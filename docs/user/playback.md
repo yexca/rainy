@@ -176,8 +176,9 @@ still find them, and your own play history counts them. An artist's page lists
 the artist's programs, and the ones the artist appears in, under **Programs**;
 its album and song counts cover music only.
 
-**Radio → Programs** shows each program as a card with its number of episodes
-and how far you got, the most recently active first. A program opens its page:
+**Radio → Programs**, the tab the **Radio** page opens on, shows each program
+as a card with its number of episodes and how far you got, the most recently
+active first. A program opens its page:
 each episode shows **Played**, or a thin bar with the time left when you
 stopped partway. **Continue** plays from the first episode you have not
 finished; **Play** starts a program you have not listened to yet.

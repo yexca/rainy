@@ -44,15 +44,15 @@ import { programsQuery, radiosQuery } from '../lib/queries'
 import { RADIO_ID_PREFIX, isHttpUrl, radioToTrack, urlHost } from '../lib/radio'
 
 type Editing = { mode: 'create' } | { mode: 'edit'; station: RadioStation } | null
-type Tab = 'stations' | 'programs'
-const TABS: readonly Tab[] = ['stations', 'programs']
+type Tab = 'programs' | 'stations'
+const TABS: readonly Tab[] = ['programs', 'stations']
 
 export default function RadioPage() {
   const { t } = useTranslation('library')
   const { isAdmin } = useAuth()
   const isMobile = useIsMobile()
   const [params, setParams] = useSearchParams()
-  const tab: Tab = params.get('tab') === 'programs' ? 'programs' : 'stations'
+  const tab: Tab = params.get('tab') === 'stations' ? 'stations' : 'programs'
   const query = useQuery(radiosQuery())
   const programs = useQuery(programsQuery())
   const [editing, setEditing] = useState<Editing>(null)
@@ -94,7 +94,7 @@ export default function RadioPage() {
         actions={isMobile ? undefined : addButton}
       />
 
-      <Tabs value={tab} onValueChange={(value) => setParams(value === 'stations' ? {} : { tab: value }, { replace: true })}>
+      <Tabs value={tab} onValueChange={(value) => setParams(value === 'programs' ? {} : { tab: value }, { replace: true })}>
         <SegmentedTabs<Tab> items={TABS.map((value) => ({ value, label: t(`radio.tabs.${value}`) }))} />
         <TabsContent value="programs">
           <ProgramShows query={programs} />

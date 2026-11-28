@@ -1905,7 +1905,7 @@ web/src/
 | `/genres`, `/genres/:name` | Redirects to `/albums` and `/albums?genre=<name>` (`GenreRedirect`) | library |
 | `/favorites` | Starred | library |
 | `/playlists`, `/playlists/:id` | Playlists, playlist detail | library |
-| `/radio`, `/radio?tab=programs` | Internet radio stations; program shows | library |
+| `/radio`, `/radio?tab=stations` | Program shows; internet radio stations | library |
 | `/listening` | Listening report (overview + history; `?range=7d|30d|90d|12m|all|m<YYYY-MM>|y<year>&tab=history`) | library |
 | `/daily` | Daily mix (today's songs, play / shuffle) | library |
 | `/weekly` | Weekly mix (this week's songs, play / shuffle) | library |
@@ -2186,10 +2186,11 @@ features only through the player store, types and dock and the shell slots liste
   from one request (`songPicksQuery`, key `['random', 'picks']`, fresh for 30 minutes and outside `LIBRARY_QUERY_ROOTS` so
   library events don't reshuffle them; stars are patched through `STAR_ROOTS`); while it loads the shelf shows a skeleton,
   and a failed request hides the song shelf.
-- **Programs** (`/radio?tab=programs`, a Stations / Programs `SegmentedTabs` on the Radio page; `components/program-shows.tsx`):
-  program shows from `GET /api/programs` (`programsQuery`, key `['programs']`) as album cards whose caption gives the
-  episodes and the user's progress ("12 episodes · 2 in progress", "All played"); an empty state tells managers where to
-  mark folders. A show opens its album page, which for `program` albums says "Program", replaces Play / Shuffle with
+- **Programs** (`/radio`, the first tab of a Programs / Stations `SegmentedTabs` on the Radio page, Stations at
+  `/radio?tab=stations`; `components/program-shows.tsx`): program shows from `GET /api/programs` (`programsQuery`,
+  key `['programs']`) as album cards whose caption gives the episodes and the user's progress ("12 episodes · 2 in
+  progress", "All played"); an empty state tells managers where to mark folders. A show opens its album page, which
+  for `program` albums says "Program", replaces Play / Shuffle with
   `ProgramPlayButton` ("Continue" from the first episode not played once the listener started the show, else "Play";
   disabled while the positions are first read; the player resumes the episode at its bookmark, §9.4), counts episodes in the footer, and shows each episode's progress under
   its title (`TrackList` `progressOf`, `EpisodeProgressMark`; pure helpers in `lib/program-progress.ts`, unit-tested): a
