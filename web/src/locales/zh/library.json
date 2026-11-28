@@ -260,11 +260,20 @@
     "title": "收听统计",
     "rangeLabel": "时间范围",
     "ranges": {
-      "7d": "最近 7 天",
-      "30d": "最近 30 天",
-      "90d": "最近 90 天",
-      "12m": "最近 12 个月",
-      "all": "全部时间"
+      "7d": "7 天",
+      "30d": "30 天",
+      "90d": "90 天",
+      "12m": "12 个月",
+      "all": "全部"
+    },
+    "picker": {
+      "previousMonth": "上个月",
+      "nextMonth": "下个月",
+      "previousYear": "上一年",
+      "nextYear": "下一年",
+      "showPreviousYear": "显示前一年",
+      "showNextYear": "显示后一年",
+      "wholeYear": "全年"
     },
     "tabs": {
       "overview": "概览",

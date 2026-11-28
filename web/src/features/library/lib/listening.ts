@@ -74,19 +74,64 @@ export function isListeningRange(value: string | null | undefined): value is Lis
   return (ROLLING_RANGES as readonly string[]).includes(value) || yearOf(value) !== null || monthOf(value) !== null
 }
 
+/** Calendar months a report can cover, as month indexes (`year × 12 + month − 1`), inclusive. */
+export interface CalendarSpan {
+  first: number
+  last: number
+}
+
+function monthIndex(d: Date): number {
+  return d.getFullYear() * 12 + d.getMonth()
+}
+
 /**
- * Calendar months with plays, newest first: from `now`'s month back to the first play's month,
- * at most `max` (the current month included).
+ * The calendar months with plays: from the first play's month to `now`'s (only `now`'s
+ * without plays, `firstPlayAt` 0).
  */
-export function monthsSince(firstPlayAt: number, now: Date = new Date(), max = 12): ListeningRange[] {
-  if (!firstPlayAt) return []
-  const first = new Date(firstPlayAt)
-  const firstIndex = first.getFullYear() * 12 + first.getMonth()
-  const out: ListeningRange[] = []
-  for (let i = now.getFullYear() * 12 + now.getMonth(); i >= firstIndex && out.length < max; i--) {
-    out.push(monthRange(Math.floor(i / 12), (i % 12) + 1))
+export function calendarSpan(firstPlayAt: number, now: Date = new Date()): CalendarSpan {
+  const last = monthIndex(now)
+  return { first: firstPlayAt > 0 ? Math.min(monthIndex(new Date(firstPlayAt)), last) : last, last }
+}
+
+/** Whether a calendar month (`month` 1–12) lies within the span. */
+export function monthInSpan(year: number, month: number, span: CalendarSpan): boolean {
+  const i = year * 12 + month - 1
+  return i >= span.first && i <= span.last
+}
+
+/** Whether a calendar year has a month within the span. */
+export function yearInSpan(year: number, span: CalendarSpan): boolean {
+  return year >= Math.floor(span.first / 12) && year <= Math.floor(span.last / 12)
+}
+
+/**
+ * The calendar month or year before (`-1`) or after (`1`) a calendar range, `null` outside
+ * the span and for rolling ranges (they have no neighbours).
+ */
+export function stepRange(range: ListeningRange, delta: -1 | 1, span: CalendarSpan): ListeningRange | null {
+  const month = monthOf(range)
+  if (month) {
+    const i = month.year * 12 + month.month - 1 + delta
+    return i >= span.first && i <= span.last ? monthRange(Math.floor(i / 12), (i % 12) + 1) : null
   }
-  return out
+  const year = yearOf(range)
+  if (year === null) return null
+  return yearInSpan(year + delta, span) ? `y${year + delta}` : null
+}
+
+/**
+ * The first and last local day of a rolling range or all time (both end today), `null` for
+ * calendar ranges (their label names them) and for all time without plays.
+ */
+export function rangeDays(range: ListeningRange, firstPlayAt: number, now: Date = new Date()): { from: Date; to: Date } | null {
+  if (isCalendarRange(range)) return null
+  const to = startOfDay(now, 0)
+  if (range === 'all') {
+    if (!(firstPlayAt > 0)) return null
+    const first = new Date(firstPlayAt)
+    return { from: new Date(first.getFullYear(), first.getMonth(), first.getDate()), to }
+  }
+  return { from: new Date(rangeBounds(range, now).from), to }
 }
 
 /**
@@ -122,15 +167,6 @@ export function busiestTimes(clock: readonly (readonly number[])[]): { weekday: 
   })
   if (total === 0) return null
   return { weekday, hour: hours.indexOf(Math.max(...hours)) }
-}
-
-/** Calendar years with plays, newest first (from the first play's year to `now`'s). */
-export function yearsSince(firstPlayAt: number, now: Date = new Date()): number[] {
-  if (!firstPlayAt) return []
-  const first = new Date(firstPlayAt).getFullYear()
-  const out: number[] = []
-  for (let y = now.getFullYear(); y >= first && out.length < 50; y--) out.push(y)
-  return out
 }
 
 /** Relative change in percent, rounded; `null` when there is nothing to compare with. */

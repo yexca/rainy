@@ -11,7 +11,6 @@ import { Page } from '@/components/page'
 import { PageHeader } from '@/components/page-header'
 import { Spinner } from '@/components/spinner'
 import { Button } from '@/components/ui/button'
-import { Select, SelectContent, SelectItem, SelectSeparator, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { Skeleton } from '@/components/ui/skeleton'
 import { Tabs, TabsContent } from '@/components/ui/tabs'
 import { usePlayer } from '@/features/player/store'
@@ -28,28 +27,34 @@ import { SectionHeader } from '../components/section-header'
 import { SegmentedTabs } from '../components/tab-bar'
 import { TrackActionsMenu } from '../components/track-actions'
 import { HorizontalShelf } from '../components/horizontal-shelf'
+import { ListeningRangePicker } from '../components/listening-range-picker'
 import { ListeningRecap } from '../components/listening-recap'
 import {
-  ROLLING_RANGES,
   groupByDay,
   isListeningRange,
   monthOf,
-  monthsSince,
   percentChange,
   rangeBounds,
+  rangeDays,
   relativeDay,
   yearOf,
-  yearsSince,
   type ListeningRange,
 } from '../lib/listening'
+import { useRangeLabel } from '../lib/range-label'
 
 type Tab = 'overview' | 'history'
 const TABS: readonly Tab[] = ['overview', 'history']
 const HISTORY_PAGE = 100
 
-/** "September 2026" / "2026年9月". */
-function monthLabel(year: number, month: number): string {
-  return new Intl.DateTimeFormat(currentLocale(), { year: 'numeric', month: 'long' }).format(new Date(year, month - 1, 1))
+/** "Nov 23 – 29" / "11月23日至29日"; the year only when the days reach into another one. */
+function formatDays({ from, to }: { from: Date; to: Date }): string {
+  const thisYear = new Date().getFullYear()
+  const format = new Intl.DateTimeFormat(currentLocale(), {
+    year: from.getFullYear() !== thisYear || to.getFullYear() !== thisYear ? 'numeric' : undefined,
+    month: 'short',
+    day: 'numeric',
+  })
+  return format.formatRange(from, to)
 }
 
 function timeZone(): string {
@@ -90,16 +95,9 @@ export default function ListeningPage() {
     setParams(out, { replace: true })
   }
 
-  const years = yearsSince(report.data?.firstPlayAt ?? 0)
-  const months = monthsSince(report.data?.firstPlayAt ?? 0)
-  // A month opened from a link (the home page recap) stays selectable before the report loads.
-  if (monthOf(range) && !months.includes(range)) months.unshift(range)
-  const rangeLabel = (r: ListeningRange) => {
-    const month = monthOf(r)
-    if (month) return monthLabel(month.year, month.month)
-    const year = yearOf(r)
-    return year !== null ? String(year) : t(`listening.ranges.${r}`)
-  }
+  const rangeLabel = useRangeLabel()
+  const firstPlayAt = report.data?.firstPlayAt ?? 0
+  const days = rangeDays(range, firstPlayAt)
   const recapKind = monthOf(range) ? 'month' : yearOf(range) !== null ? 'year' : null
 
   return (
@@ -107,32 +105,8 @@ export default function ListeningPage() {
       <PageHeader
         title={t('listening.title')}
         back={isMobile}
-        actions={
-          <Select value={range} onValueChange={(v) => update({ range: v as ListeningRange })}>
-            <SelectTrigger className="w-full sm:w-48" aria-label={t('listening.rangeLabel')}>
-              <SelectValue>{rangeLabel(range)}</SelectValue>
-            </SelectTrigger>
-            <SelectContent>
-              {ROLLING_RANGES.map((r) => (
-                <SelectItem key={r} value={r}>
-                  {rangeLabel(r)}
-                </SelectItem>
-              ))}
-              {months.length > 0 ? <SelectSeparator /> : null}
-              {months.map((m) => (
-                <SelectItem key={m} value={m}>
-                  {rangeLabel(m)}
-                </SelectItem>
-              ))}
-              {years.length > 0 ? <SelectSeparator /> : null}
-              {years.map((y) => (
-                <SelectItem key={y} value={`y${y}`}>
-                  {String(y)}
-                </SelectItem>
-              ))}
-            </SelectContent>
-          </Select>
-        }
+        subtitle={days ? formatDays(days) : undefined}
+        actions={<ListeningRangePicker range={range} firstPlayAt={firstPlayAt} onChange={(next) => update({ range: next })} />}
       />
       <Tabs value={tab} onValueChange={(v) => update({ tab: v as Tab })}>
         <SegmentedTabs<Tab> items={TABS.map((value) => ({ value, label: t(`listening.tabs.${value}`) }))} />

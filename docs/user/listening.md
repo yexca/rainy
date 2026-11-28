@@ -17,9 +17,13 @@ cannot see them in the app.
 
 ## The Report
 
-Open **Listening** in the sidebar (on phones: **Library → Listening**). Choose
-a period in the top-right corner: the last 7, 30, or 90 days, the last 12
-months, all time, a calendar month, or a calendar year. Days and hours follow
+Open **Listening** in the sidebar (on phones: **Library → Listening**). The
+period button in the top-right corner (below the title on phones) opens a
+panel: pick the last 7, 30, or 90 days, the last 12 months, or all time, or
+choose a year and then one of its months or **Whole year**. Months before your
+first play are greyed out. While a month or year is shown, the arrows beside
+the button step to the one before or after it. For the last days or months and
+all time, the dates they cover appear beside the title. Days and hours follow
 your device's time zone.
 
 The **Overview** tab shows:
@@ -36,7 +40,7 @@ The **Overview** tab shows:
 - **When you listen**: a weekday-by-hour grid; darker squares mean more plays.
 - **Top genres** and **Players** (web, Symfonium, and so on).
 
-For a calendar month (the last 12 are listed) or a calendar year, the
+For a calendar month or a calendar year, the
 overview opens with a **recap**: your listening time, plays, songs, and
 artists, your top artist and song, how many artists and songs were new to you,
 the day of the week and time you listen most, your longest streak, and the

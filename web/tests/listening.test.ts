@@ -4,20 +4,23 @@ import { describe, it } from 'node:test'
 
 import {
   busiestTimes,
+  calendarSpan,
   dayKey,
   groupByDay,
   heatLevel,
   isCalendarRange,
   isListeningRange,
+  monthInSpan,
   monthOf,
-  monthsSince,
   niceMax,
   percentChange,
   rangeBounds,
+  rangeDays,
   recapMonth,
   relativeDay,
+  stepRange,
   weekdayOrder,
-  yearsSince,
+  yearInSpan,
 } from '../src/features/library/lib/listening.ts'
 
 const now = new Date(2026, 8, 30, 15, 30) // 30 Sep 2026, 15:30 local
@@ -50,19 +53,57 @@ describe('rangeBounds', () => {
   })
 })
 
-describe('yearsSince', () => {
-  it('lists the years with plays, newest first', () => {
-    assert.deepEqual(yearsSince(new Date(2024, 5, 1).getTime(), now), [2026, 2025, 2024])
-    assert.deepEqual(yearsSince(0, now), [])
+describe('calendarSpan', () => {
+  it('runs from the first play month to the current month, without a cap', () => {
+    const span = calendarSpan(new Date(2020, 0, 15).getTime(), now)
+    assert.ok(monthInSpan(2020, 1, span))
+    assert.ok(!monthInSpan(2019, 12, span))
+    assert.ok(monthInSpan(2026, 9, span))
+    assert.ok(!monthInSpan(2026, 10, span))
+    assert.ok(yearInSpan(2020, span) && yearInSpan(2026, span))
+    assert.ok(!yearInSpan(2019, span) && !yearInSpan(2027, span))
+  })
+
+  it('holds only the current month without plays', () => {
+    const span = calendarSpan(0, now)
+    assert.ok(monthInSpan(2026, 9, span))
+    assert.ok(!monthInSpan(2026, 8, span))
   })
 })
 
-describe('monthsSince', () => {
-  it('lists the months with plays, newest first, at most a year', () => {
-    assert.deepEqual(monthsSince(new Date(2026, 6, 20).getTime(), now), ['m2026-09', 'm2026-08', 'm2026-07'])
-    assert.equal(monthsSince(new Date(2020, 0, 1).getTime(), now).length, 12)
-    assert.deepEqual(monthsSince(new Date(2025, 11, 31).getTime(), new Date(2026, 0, 5)), ['m2026-01', 'm2025-12'])
-    assert.deepEqual(monthsSince(0, now), [])
+describe('stepRange', () => {
+  const span = calendarSpan(new Date(2025, 11, 31).getTime(), now)
+
+  it('steps calendar months across a year boundary', () => {
+    assert.equal(stepRange('m2026-01', -1, span), 'm2025-12')
+    assert.equal(stepRange('m2025-12', 1, span), 'm2026-01')
+  })
+
+  it('stops at the first play and the current period', () => {
+    assert.equal(stepRange('m2025-12', -1, span), null)
+    assert.equal(stepRange('m2026-09', 1, span), null)
+    assert.equal(stepRange('y2026', -1, span), 'y2025')
+    assert.equal(stepRange('y2025', -1, span), null)
+    assert.equal(stepRange('y2026', 1, span), null)
+  })
+
+  it('leaves rolling ranges without neighbours', () => {
+    assert.equal(stepRange('30d', -1, span), null)
+    assert.equal(stepRange('all', 1, span), null)
+  })
+})
+
+describe('rangeDays', () => {
+  it('gives the days of rolling ranges and all time, ending today', () => {
+    const today = new Date(2026, 8, 30)
+    assert.deepEqual(rangeDays('7d', 0, now), { from: new Date(2026, 8, 24), to: today })
+    assert.deepEqual(rangeDays('all', new Date(2024, 5, 1, 20).getTime(), now), { from: new Date(2024, 5, 1), to: today })
+  })
+
+  it('names no days for calendar ranges or all time without plays', () => {
+    assert.equal(rangeDays('m2026-09', 0, now), null)
+    assert.equal(rangeDays('y2025', 0, now), null)
+    assert.equal(rangeDays('all', 0, now), null)
   })
 })
 

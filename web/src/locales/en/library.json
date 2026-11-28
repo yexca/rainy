@@ -265,11 +265,20 @@
     "title": "Listening",
     "rangeLabel": "Period",
     "ranges": {
-      "7d": "Last 7 days",
-      "30d": "Last 30 days",
-      "90d": "Last 90 days",
-      "12m": "Last 12 months",
-      "all": "All time"
+      "7d": "7 days",
+      "30d": "30 days",
+      "90d": "90 days",
+      "12m": "12 months",
+      "all": "All"
+    },
+    "picker": {
+      "previousMonth": "Previous month",
+      "nextMonth": "Next month",
+      "previousYear": "Previous year",
+      "nextYear": "Next year",
+      "showPreviousYear": "Show the year before",
+      "showNextYear": "Show the year after",
+      "wholeYear": "Whole year"
     },
     "tabs": {
       "overview": "Overview",

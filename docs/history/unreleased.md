@@ -24,6 +24,11 @@ Changes through v0.2.1 are summarized in [v0.2.1](v0.2.1.md).
 - Hovering the song in the bottom bar no longer clips the corners of the
   title and artist text.
 - The **Radio** page opens on **Programs**; **Stations** is the second tab.
+- **Listening** picks its period from a panel instead of a long list: the
+  recent periods as chips, then a year and its months, back to your first
+  play rather than only the last 12 months. Arrows beside the period step to
+  the month or year before or after it, and the dates a recent period covers
+  appear beside the title.
 
 </details>
 

@@ -2200,8 +2200,13 @@ features only through the player store, types and dock and the shell slots liste
 
 ### 9.5a Listening UI
 - **Listening** `/listening` (`features/library/pages/listening-page.tsx`; pure helpers in `features/library/lib/listening.ts`,
-  unit-tested): a period select (last 7 / 30 / 90 days, last 12 months, all time, then the last 12 calendar months with plays,
-  then each calendar year with plays; rolling periods start at a local midnight; a month linked from elsewhere stays selectable), tabs Overview / History, and the browser's time zone sent as `tz`. Overview: stat tiles
+  unit-tested): a period control (`components/listening-range-picker.tsx`, labels from `lib/range-label.ts`) whose button
+  opens a popover (bottom sheet on phones) with chips for last 7 / 30 / 90 days, last 12 months and all time, then a year
+  stepper with **Whole year** and a 4 × 3 month grid; months and years run from the first play's month to now
+  (`calendarSpan`; others disabled, a selected month linked from elsewhere stays reachable). While a calendar month or
+  year is shown, previous / next buttons flank the control (`stepRange`, disabled at either end). Rolling periods start at a
+  local midnight and all time at the first play; their days (`rangeDays`) form the page subtitle ("Nov 23 – 29", the year
+  only when it is not the current one); calendar periods have none. Tabs Overview / History, and the browser's time zone sent as `tz`. Overview: stat tiles
   (plays and listening time with the change against the previous period, artists and songs with the new ones, albums, days
   with music + longest streak, plays per day, first play), a one-hue bar timeline (plays or hours; 2px gaps; hover / touch /
   arrow-key tooltip; a hidden data table), top artists and albums shelves, top songs (tapping plays them as a queue; purged
