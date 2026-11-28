@@ -32,9 +32,10 @@ type trackState struct {
 	AlbumID       string  `db:"album_id"`
 	ArtistID      string  `db:"artist_id"`
 	AlbumArtistID string  `db:"album_artist_id"`
+	SegmentsSig   string  `db:"segments_sig"`
 }
 
-const trackStateCols = `id, path, size, mtime, missing, has_lrc, title, duration, album_id, artist_id, album_artist_id`
+const trackStateCols = `id, path, size, mtime, missing, has_lrc, title, duration, album_id, artist_id, album_artist_id, segments_sig`
 
 // loadStates returns the stored tracks of a library (optionally only those under dir),
 // keyed by path.
@@ -213,6 +214,10 @@ func (ls *libScan) scan(ctx context.Context, sub string) (*scanResult, error) {
 
 	// 4. Sidecar .lrc changes (no tag re-read needed).
 	if err := ls.updateLrc(ctx, lrcChanged); err != nil {
+		return nil, err
+	}
+	// 4b. Segments from sidecar cue sheets.
+	if err := ls.updateSegments(ctx, sub, walked, stored); err != nil {
 		return nil, err
 	}
 

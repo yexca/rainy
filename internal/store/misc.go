@@ -19,17 +19,18 @@ import (
 func (s *Store) GetPlayQueue(ctx context.Context, userID string) (*model.PlayQueue, error) {
 	var row struct {
 		TrackIDs   string `db:"track_ids"`
+		Segments   string `db:"segments"`
 		CurrentID  string `db:"current_id"`
 		PositionMs int64  `db:"position_ms"`
 		ChangedBy  string `db:"changed_by"`
 		UpdatedAt  int64  `db:"updated_at"`
 		Index      int    `db:"current_index"`
 	}
-	err := s.db.R.GetContext(ctx, &row, `SELECT track_ids, current_id, position_ms, changed_by, updated_at, current_index
+	err := s.db.R.GetContext(ctx, &row, `SELECT track_ids, segments, current_id, position_ms, changed_by, updated_at, current_index
 		FROM play_queues WHERE user_id = ?`, userID)
 	if err != nil {
 		if notFound(err) == ErrNotFound {
-			return &model.PlayQueue{TrackIDs: []string{}}, nil
+			return &model.PlayQueue{TrackIDs: []string{}, Segments: []int{}}, nil
 		}
 		return nil, err
 	}
@@ -38,8 +39,26 @@ func (s *Store) GetPlayQueue(ctx context.Context, userID string) (*model.PlayQue
 	if err := json.Unmarshal([]byte(row.TrackIDs), &q.TrackIDs); err != nil || q.TrackIDs == nil {
 		q.TrackIDs = []string{}
 	}
+	if err := json.Unmarshal([]byte(row.Segments), &q.Segments); err != nil {
+		q.Segments = nil
+	}
+	q.Segments = queueSegments(q.TrackIDs, q.Segments)
 	q.CurrentIndex = q.CurrentPos()
 	return q, nil
+}
+
+// queueSegments returns segs when it has one non-negative position per track id, else zeros.
+func queueSegments(ids []string, segs []int) []int {
+	if len(segs) == len(ids) {
+		ok := true
+		for _, p := range segs {
+			ok = ok && p >= 0
+		}
+		if ok {
+			return segs
+		}
+	}
+	return make([]int, len(ids))
 }
 
 // SavePlayQueue replaces the user's queue (UpdatedAt is set to now).
@@ -52,14 +71,19 @@ func (s *Store) SavePlayQueue(ctx context.Context, userID string, q *model.PlayQ
 	if err != nil {
 		return err
 	}
+	q.Segments = queueSegments(ids, q.Segments)
+	sb, err := json.Marshal(q.Segments)
+	if err != nil {
+		return err
+	}
 	q.UpdatedAt = util.NowMs()
 	q.CurrentIndex = q.CurrentPos()
-	_, err = s.db.W.ExecContext(ctx, `INSERT INTO play_queues (user_id, track_ids, current_id, position_ms, changed_by, updated_at, current_index)
-		VALUES (?, ?, ?, ?, ?, ?, ?)
-		ON CONFLICT (user_id) DO UPDATE SET track_ids = excluded.track_ids, current_id = excluded.current_id,
+	_, err = s.db.W.ExecContext(ctx, `INSERT INTO play_queues (user_id, track_ids, segments, current_id, position_ms, changed_by, updated_at, current_index)
+		VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+		ON CONFLICT (user_id) DO UPDATE SET track_ids = excluded.track_ids, segments = excluded.segments, current_id = excluded.current_id,
 			position_ms = excluded.position_ms, changed_by = excluded.changed_by, updated_at = excluded.updated_at,
 			current_index = excluded.current_index`,
-		userID, string(b), q.CurrentID, q.PositionMs, q.ChangedBy, q.UpdatedAt, q.CurrentIndex)
+		userID, string(b), string(sb), q.CurrentID, q.PositionMs, q.ChangedBy, q.UpdatedAt, q.CurrentIndex)
 	return err
 }
 

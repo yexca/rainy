@@ -6,7 +6,20 @@
  * engine plays `streamUrlOverride` as-is, disables seeking, scrobbling, preloading and the
  * server-side queue sync, and the UI shows a "Live" badge instead of a scrubber.
  */
-import type { Track } from '@/lib/api/types'
+import type { Track, TrackSegment } from '../../lib/api/types.ts'
+
+/**
+ * The song of a segment entry: where it lies in the file (seconds) and the track it comes from.
+ * The entry itself carries the song's title, artist and duration.
+ */
+export interface EntrySegment {
+  position: number
+  /** Seconds from the start of the file. */
+  start: number
+  end: number
+  /** The whole track, as the library knows it. */
+  track: Track
+}
 
 export type PlayableTrack = Track & {
   /** Play this URL instead of `/api/stream/{id}` (internet radio). */
@@ -15,6 +28,44 @@ export type PlayableTrack = Track & {
   isRadio?: boolean
   /** Added by infinite mode (shown as a suggestion; "Add to queue" goes before these). */
   autoAdded?: boolean
+  /**
+   * A song inside the track's file (segment contract): the engine plays only `start`–`end` of
+   * the file and reports times relative to `start`.
+   */
+  segment?: EntrySegment
+}
+
+/**
+ * A queue entry that plays one segment of a track: titled after the song (artist: the song's,
+ * else the track's), as long as the song, and never a program episode (no bookmarks).
+ */
+export function segmentEntry(track: Track, segment: TrackSegment, fallbackTitle: string): PlayableTrack {
+  const start = segment.startMs / 1000
+  const end = segment.endMs / 1000
+  return {
+    ...track,
+    title: segment.title || fallbackTitle,
+    artist: segment.artist || track.artist,
+    duration: Math.max(0, end - start),
+    program: false,
+    segmentCount: 0,
+    segment: { position: segment.position, start, end, track },
+  }
+}
+
+/** The file time (seconds) of a time within an entry. */
+export function fileTime(entry: PlayableTrack | undefined, time: number): number {
+  return entry?.segment ? entry.segment.start + time : time
+}
+
+/**
+ * The time within an entry (seconds) of a file time, the inverse of {@link fileTime}: 0 when it
+ * lies outside the entry's segment (the server queue keeps file positions, §7.4).
+ */
+export function entryTime(entry: Pick<PlayableTrack, 'segment'> | undefined, fileSeconds: number): number {
+  const segment = entry?.segment
+  if (!segment) return fileSeconds
+  return fileSeconds >= segment.start && fileSeconds < segment.end ? fileSeconds - segment.start : 0
 }
 
 export type RepeatMode = 'off' | 'all' | 'one'

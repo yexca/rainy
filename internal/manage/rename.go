@@ -255,7 +255,7 @@ func (s *Service) applyRename(ctx context.Context, pl *RenamePlan) error {
 	if err := os.MkdirAll(filepath.Dir(pl.toAbs), 0o755); err != nil {
 		return err
 	}
-	lrc := ownSidecar(pl.fromAbs)
+	sidecars := ownSidecars(pl.fromAbs)
 	caseOnly := strings.EqualFold(pl.fromAbs, pl.toAbs)
 	move := moveFile
 	if caseOnly {
@@ -272,16 +272,20 @@ func (s *Service) applyRename(ctx context.Context, pl *RenamePlan) error {
 		}
 		return err
 	}
-	if lrc != "" {
-		dst := stem(pl.toAbs) + ".lrc"
+	for ext, side := range sidecars {
+		dst := stem(pl.toAbs) + ext
 		var err error
-		if strings.EqualFold(lrc, dst) {
-			err = renameCaseOnly(lrc, dst)
+		if strings.EqualFold(side, dst) {
+			err = renameCaseOnly(side, dst)
 		} else {
-			err = moveFile(lrc, dst)
+			err = moveFile(side, dst)
 		}
 		if err != nil && !errors.Is(err, errExists) {
-			slog.Warn("manage: moving lyrics sidecar", "path", lrc, "err", err)
+			slog.Warn("manage: moving sidecar", "path", side, "err", err)
+		}
+		if err == nil && ext == ".cue" {
+			// Other players find the audio by the sheet's FILE entry.
+			retargetCue(dst, filepath.Base(pl.fromAbs), filepath.Base(pl.toAbs))
 		}
 	}
 	return nil

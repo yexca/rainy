@@ -1,4 +1,4 @@
-/** Pending (unsaved) cover and lyrics changes of the tag editor. */
+/** Pending (unsaved) cover and lyrics changes of the tag editor; its tabs. */
 
 export type CoverScope = 'tracks' | 'album'
 
@@ -25,4 +25,4 @@ export interface LyricsDraft {
   target: LyricsTarget
 }
 
-export type EditorTab = 'details' | 'cover' | 'lyrics' | 'raw' | 'file'
+export type EditorTab = 'details' | 'cover' | 'lyrics' | 'segments' | 'raw' | 'file'

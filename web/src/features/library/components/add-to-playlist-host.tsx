@@ -20,6 +20,7 @@ import { useUI } from '@/stores/ui'
 import { playlistsQuery } from '../lib/queries'
 import { PlaylistFormDialog } from './playlist-form-dialog'
 import { ResponsiveDialog } from './responsive-dialog'
+import { SegmentsHost } from './segments-host'
 
 /** Show a filter field once the user has this many playlists. */
 const FILTER_THRESHOLD = 8
@@ -27,7 +28,8 @@ const FILTER_THRESHOLD = 8
 /**
  * Mounted once by the app shell; opened with `useUI.getState().openAddToPlaylist(trackIds)`.
  * Lists the user's own playlists (most recently changed first) and can create a new one with
- * the tracks directly.
+ * the tracks directly. It also mounts the other track dialog the menus open, the songs of a
+ * file (`<SegmentsHost/>`).
  */
 export function AddToPlaylistHost() {
   const { t } = useTranslation()
@@ -60,6 +62,7 @@ export function AddToPlaylistHost() {
         />
       </ResponsiveDialog>
       <PlaylistFormDialog open={creating} onOpenChange={setCreating} trackIds={createIds} />
+      <SegmentsHost />
     </>
   )
 }

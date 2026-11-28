@@ -7,6 +7,7 @@ import { api, type SaveQueueInput } from '@/lib/api/endpoints'
 import { isDemo } from '@/lib/demo'
 
 import { usePlayback, usePlayer } from '../store'
+import { fileTime } from '../types'
 
 const DEBOUNCE_MS = 10_000
 /** While playing, re-save the position at most this often. */
@@ -74,9 +75,11 @@ export class QueueSync {
     const tracks = queue.filter((t) => !t.isRadio)
     return {
       trackIds: tracks.map((t) => t.id),
+      segments: tracks.map((t) => t.segment?.position ?? 0),
       currentId: current?.id ?? '',
       currentIndex: current ? tracks.indexOf(current) : undefined,
-      positionMs: current ? Math.max(0, Math.round(usePlayback.getState().currentTime * 1000)) : 0,
+      // A position in the file, also for a segment entry: Subsonic clients play the whole track.
+      positionMs: current ? Math.max(0, Math.round(fileTime(current, usePlayback.getState().currentTime) * 1000)) : 0,
     }
   }
 

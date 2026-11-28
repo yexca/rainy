@@ -21,6 +21,7 @@ import { useElementGeometry } from '../lib/use-element-geometry'
 import { useTrackState } from '../lib/use-track-state'
 import { Hairline } from './hairline'
 import { PlayingIndicator } from './playing-indicator'
+import { SegmentsButton } from './segments-button'
 import { StarButton } from './star-button'
 import { TrackActionItems, TrackActionsMenu } from './track-actions'
 
@@ -388,7 +389,10 @@ const DesktopTrackRow = memo(function DesktopTrackRow({
           <div className="flex min-w-0 items-center gap-3">
             {art ? <CoverArt coverArt={track.coverArt} size={36} rounded="sm" /> : null}
             <div className="min-w-0 flex-1">
-              <div className={cn('truncate font-medium', current && 'text-primary')}>{track.title}</div>
+              <div className="flex min-w-0 items-center gap-2">
+                <span className={cn('truncate font-medium', current && 'text-primary')}>{track.title}</span>
+                <SegmentsButton track={track} />
+              </div>
               {showArtist ? (
                 <div className="truncate text-[13px] text-muted-foreground">
                   {track.artistId ? (
@@ -545,6 +549,8 @@ const MobileTrackRow = memo(function MobileTrackRow({
       ) : null}
       {/* Lyrics column: next to the menu, so the marks line up whether or not the song is starred. */}
       {isAlbum ? <span className="ml-2 grid w-3.5 shrink-0 place-items-center">{track.hasLyrics ? <LyricsMark /> : null}</span> : null}
+      {/* A 44 px tall touch target around the 32 px pill. */}
+      <SegmentsButton track={track} className="relative ml-2 min-h-8 leading-8 after:absolute after:inset-x-0 after:-inset-y-1.5" />
       <TrackActionsMenu tracks={[track]} context={playlistContext(playlist, index)} className="-mr-2.5" />
       {last ? null : (
         <Hairline inset={`calc(var(--page-px) + var(--safe-left) + ${art ? 56 : 40}px)`} />

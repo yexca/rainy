@@ -46,7 +46,8 @@
     "cover": "Cover",
     "lyrics": "Lyrics",
     "raw": "All tags",
-    "file": "File"
+    "file": "File",
+    "segments": "Songs"
   },
   "editor": {
     "titleMany_one": "{{count}} track",
@@ -844,6 +845,38 @@
       "disc": "Disc number",
       "date": "Year or date",
       "genre": "Genre"
+    }
+  },
+  "segments": {
+    "singleOnly": "Songs can be edited for one track at a time.",
+    "timeline": "Timeline",
+    "timelinePlaceholder": "Paste a timeline, one song per line:\n03:21 Song / Original artist\n1:02:03 Next song",
+    "useTimeline": "Use timeline",
+    "replaceWithTimeline": "Replace with timeline",
+    "noTimes": "No line starts with a time",
+    "imported_one": "{{count}} song read from the timeline",
+    "imported_other": "{{count}} songs read from the timeline",
+    "listLabel": "Songs",
+    "empty": "No songs marked. Paste a timeline or add the songs one by one.",
+    "add": "Add song",
+    "remove": "Remove song {{position}}",
+    "songTitle": "Title of song {{position}}",
+    "songArtist": "Original artist of song {{position}}",
+    "titlePlaceholder": "Song {{position}}",
+    "artistPlaceholder": "Original artist",
+    "start": "Start of song {{position}}",
+    "end": "End of song {{position}}",
+    "now": "Now",
+    "setToNow": "Set {{label}} to the playback position",
+    "playToSet": "Play this track to take times from playback",
+    "preview": "Play from just before {{label}}",
+    "problems": {
+      "start": "The start is not a time.",
+      "end": "The end is not a time.",
+      "short": "A song lasts at least a second.",
+      "overlap": "This song starts before the previous one ends.",
+      "outside": "This song ends after the track.",
+      "tooMany": "A file holds at most 99 songs."
     }
   }
 }

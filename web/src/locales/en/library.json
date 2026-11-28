@@ -414,5 +414,12 @@
     "emptyTitle": "No programs",
     "emptyManager": "Mark a folder of recorded shows as a program folder in Library tools → Folders.",
     "emptyListener": "A library manager can mark folders of recorded shows as programs."
+  },
+  "segments": {
+    "show_one": "Show the {{count}} song in this file",
+    "show_other": "Show the {{count}} songs in this file",
+    "playAll": "Play songs",
+    "listLabel": "Songs in this file",
+    "empty": "No songs are marked in this file"
   }
 }

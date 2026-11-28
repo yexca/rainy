@@ -1,5 +1,5 @@
 import { useQueryClient } from '@tanstack/react-query'
-import { Disc3, Download, ListEnd, ListMinus, ListPlus, ListStart, MicVocal, Star, StarOff, Tags } from 'lucide-react'
+import { Disc3, Download, ListEnd, ListMinus, ListMusic, ListPlus, ListStart, MicVocal, Star, StarOff, Tags } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 import { useLocation, useNavigate } from 'react-router'
 import { toast } from 'sonner'
@@ -133,6 +133,17 @@ export function useTrackActionGroups(tracks: readonly Track[], context?: TrackAc
         icon: allStarred ? StarOff : Star,
         onSelect: () => void toggleStar('track', list, !allStarred),
       },
+      ...(single && first.segmentCount > 0
+        ? [
+            {
+              key: 'segments',
+              label: t('common:actions.showSegments'),
+              icon: ListMusic,
+              deferred: true,
+              onSelect: () => useUI.getState().openSegments(first),
+            },
+          ]
+        : []),
       ...(single && user?.canDownload
         ? [{ key: 'download', label: t('common:actions.download'), icon: Download, href: api.downloadUrl(first.id), download: true }]
         : []),

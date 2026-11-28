@@ -20,6 +20,7 @@ function fakeTrack(id: string, path: string, duration = 180): Track {
     id,
     libraryId: 1,
     program: false,
+    segmentCount: 0,
     path,
     dir,
     filename,

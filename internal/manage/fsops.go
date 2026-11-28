@@ -206,11 +206,18 @@ func checkWritable(rel, path string) error {
 	return f.Close()
 }
 
+// sidecarExts are the files that belong to the audio file of the same stem and move with
+// it: lyrics and the cue sheet of its segments.
+var sidecarExts = []string{".lrc", ".cue"}
+
 // findSidecar returns the path of the .lrc sidecar of an audio file (matched
 // case-insensitively: "01 Song.lrc", "01 Song.LRC"), or "".
-func findSidecar(audioAbs string) string {
+func findSidecar(audioAbs string) string { return findSidecarExt(audioAbs, ".lrc") }
+
+// findSidecarExt is findSidecar for the sidecar with extension ext (".lrc", ".cue").
+func findSidecarExt(audioAbs, ext string) string {
 	dir := filepath.Dir(audioAbs)
-	want := stem(filepath.Base(audioAbs)) + ".lrc"
+	want := stem(filepath.Base(audioAbs)) + ext
 	if p := filepath.Join(dir, want); exists(p) {
 		return p
 	}
@@ -226,25 +233,31 @@ func findSidecar(audioAbs string) string {
 	return ""
 }
 
-// ownSidecar returns the .lrc sidecar that moves with an audio file (rename, trash), or
-// "". A sidecar shared with another audio file of the same stem ("Song.mp3" and
-// "Song.flac" next to "Song.lrc") stays where it is, with the file that remains.
-func ownSidecar(audioAbs string) string {
-	lrc := findSidecar(audioAbs)
-	if lrc == "" {
-		return ""
+// ownSidecars returns the sidecars (extension in sidecarExts → path) that move with an audio
+// file (rename, trash). Sidecars shared with another audio file of the same stem
+// ("Song.mp3" and "Song.flac" next to "Song.lrc") stay where they are, with the file that
+// remains.
+func ownSidecars(audioAbs string) map[string]string {
+	out := map[string]string{}
+	for _, ext := range sidecarExts {
+		if p := findSidecarExt(audioAbs, ext); p != "" {
+			out[ext] = p
+		}
+	}
+	if len(out) == 0 {
+		return out
 	}
 	entries, err := os.ReadDir(filepath.Dir(audioAbs))
 	if err != nil {
-		return ""
+		return map[string]string{}
 	}
 	self, want := filepath.Base(audioAbs), stem(filepath.Base(audioAbs))
 	for _, e := range entries {
 		if n := e.Name(); n != self && !e.IsDir() && tags.IsAudioFile(n) && strings.EqualFold(stem(n), want) {
-			return ""
+			return map[string]string{}
 		}
 	}
-	return lrc
+	return out
 }
 
 // stemTaken reports whether a directory entry other than p itself has p's stem

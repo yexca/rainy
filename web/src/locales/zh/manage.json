@@ -45,7 +45,8 @@
     "cover": "封面",
     "lyrics": "歌词",
     "raw": "全部标签",
-    "file": "文件"
+    "file": "文件",
+    "segments": "歌曲"
   },
   "editor": {
     "titleMany_one": "{{count}} 首歌曲",
@@ -826,6 +827,38 @@
       "disc": "碟号",
       "date": "年份或日期",
       "genre": "流派"
+    }
+  },
+  "segments": {
+    "singleOnly": "一次只能编辑一首曲目的歌曲。",
+    "timeline": "时间轴",
+    "timelinePlaceholder": "粘贴时间轴，每行一首：\n03:21 曲名 / 原唱\n1:02:03 下一首",
+    "useTimeline": "使用时间轴",
+    "replaceWithTimeline": "用时间轴替换",
+    "noTimes": "没有以时间开头的行",
+    "imported_one": "从时间轴读取了 {{count}} 首歌",
+    "imported_other": "从时间轴读取了 {{count}} 首歌",
+    "listLabel": "歌曲",
+    "empty": "还没有标记歌曲。粘贴时间轴，或逐首添加。",
+    "add": "添加歌曲",
+    "remove": "删除第 {{position}} 首",
+    "songTitle": "第 {{position}} 首的曲名",
+    "songArtist": "第 {{position}} 首的原唱",
+    "titlePlaceholder": "第 {{position}} 首",
+    "artistPlaceholder": "原唱",
+    "start": "第 {{position}} 首的开始",
+    "end": "第 {{position}} 首的结束",
+    "now": "当前",
+    "setToNow": "把{{label}}设为播放位置",
+    "playToSet": "播放这首曲目后可从播放位置取时间",
+    "preview": "从{{label}}前一点开始播放",
+    "problems": {
+      "start": "开始时间无效。",
+      "end": "结束时间无效。",
+      "short": "每首歌至少一秒。",
+      "overlap": "这首歌在上一首结束前就开始了。",
+      "outside": "这首歌的结束超出了曲目长度。",
+      "tooMany": "一个文件最多标记 99 首歌。"
     }
   }
 }

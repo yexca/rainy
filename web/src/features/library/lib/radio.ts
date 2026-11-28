@@ -39,6 +39,7 @@ export function radioToTrack(station: RadioStation, liveLabel: string): Playable
     id: `${RADIO_ID_PREFIX}${station.id}`,
     libraryId: 0,
     program: false,
+    segmentCount: 0,
     path: '',
     dir: '',
     filename: '',

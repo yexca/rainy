@@ -3,11 +3,12 @@
 Changes through v0.2.1 are summarized in [v0.2.1](v0.2.1.md).
 
 > [!IMPORTANT]
-> This release adds a database migration (`0010_album_artist_tag`). Back up the
-> application-state directory (`/config`) before upgrading. The first library
-> scan after the upgrade merges albums that were split by artist and separates
-> releases that share a name; favorites, ratings, and play counts move to the
-> albums the songs end up in.
+> This release adds database migrations (`0010_album_artist_tag` and
+> `0011_track_segments`). Back up the application-state directory (`/config`)
+> before upgrading. The first library scan after the upgrade merges albums that
+> were split by artist and separates releases that share a name; favorites,
+> ratings, and play counts move to the albums the songs end up in. Songs in
+> existing cue sheets appear after the same scan.
 
 <details>
 <summary><strong>Library Browsing And Search</strong></summary>
@@ -34,6 +35,22 @@ Changes through v0.2.1 are summarized in [v0.2.1](v0.2.1.md).
   play rather than only the last 12 months. Arrows beside the period step to
   the month or year before or after it, and the dates a recent period covers
   appear beside the title.
+- Songs inside a long file, such as a karaoke live stream, play on their own:
+  a file with a cue sheet shows **N songs**, and **Play songs** plays them in
+  order without the talk between them. The queue keeps the songs across
+  reloads and devices.
+
+</details>
+
+<details>
+<summary><strong>Library Management</strong></summary>
+
+- The tag editor has a **Songs** tab: paste a timeline such as
+  `03:21 Song / Original artist`, adjust each song's start and end against
+  playback, and save it as the file's `.cue` sheet; editing an existing sheet
+  keeps its album details. Existing cue sheets are read on the next scan, and
+  `.cue` files move, go to the trash, and come back with their audio files like
+  `.lrc` lyrics, follow a rename of their file, and come with album downloads.
 
 </details>
 

@@ -394,5 +394,12 @@
     "emptyTitle": "暂无节目",
     "emptyManager": "在「管理工具 → 文件夹」中把存放节目录音的文件夹标记为节目文件夹。",
     "emptyListener": "资料库管理员可以把存放节目录音的文件夹标记为节目。"
+  },
+  "segments": {
+    "show_one": "查看这个文件中的 {{count}} 首歌",
+    "show_other": "查看这个文件中的 {{count}} 首歌",
+    "playAll": "播放歌曲",
+    "listLabel": "这个文件中的歌曲",
+    "empty": "这个文件里没有标记歌曲"
   }
 }

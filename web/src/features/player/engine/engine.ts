@@ -10,6 +10,9 @@
  *   inside the user's click — required by iOS / autoplay policies.
  * - Original files are seeked with byte ranges; transcoded streams are re-requested with
  *   `offset` when seeking outside what is buffered.
+ * - A segment entry (`PlayableTrack.segment`) plays `start`–`end` of its file: published times
+ *   are relative to `start`, and reaching `end` ends the entry. The next song of the same file
+ *   seeks the loaded element instead of reloading it.
  * - Also: Media Session, scrobbling, ReplayGain, error handling (toast + skip, stop after 3
  *   consecutive failures), queue persistence (localStorage + debounced `/api/queue`) and the
  *   startup restore (paused), keyboard shortcuts.
@@ -28,11 +31,12 @@ import { RESUME_MIN_SECONDS } from '../lib/program-resume'
 import { loadQueue, savePosition, saveQueue } from '../lib/queue-storage'
 import { restoreQueue } from '../lib/queue-restore'
 import { replayGainFactor, sliderToGain } from '../lib/replay-gain'
+import { restoreSegments } from '../lib/segments'
 import { planStream, type StreamPlan } from '../lib/stream'
 import { usePlaybackPrefs, type PlaybackPrefsState } from '../prefs'
 import { entryKey, usePlayback, usePlayer, type PlayerState } from '../store'
 import { useStopTimer } from '../stop-timer'
-import type { PlayableTrack } from '../types'
+import { entryTime, fileTime, type PlayableTrack } from '../types'
 import { installKeyboardShortcuts } from './keyboard'
 import {
   setMediaSessionHandlers,
@@ -53,6 +57,10 @@ const MAX_FAILURES = 3
 const POSITION_SAVE_INTERVAL = 1000
 /** Chunk size when re-fetching a queue by ids. */
 const ID_CHUNK = 200
+/** A segment ends this close to its end (s): `timeupdate` fires only every ~250 ms. */
+const SEGMENT_END_SLACK = 0.05
+/** Within this many seconds of a segment's end a timer ends it precisely. */
+const SEGMENT_TIMER_WINDOW = 1.5
 
 interface Loaded {
   entry: PlayableTrack
@@ -118,6 +126,8 @@ export class PlayerEngine {
   private failures = 0
   /** Element-relative position to apply once metadata is available. */
   private pendingSeek: number | null = null
+  /** Ends the current segment entry on time (see checkSegmentEnd). */
+  private segmentTimer: ReturnType<typeof setTimeout> | undefined
   private lastPositionSave = 0
   private saveQueued = false
   private disposed = false
@@ -252,8 +262,9 @@ export class PlayerEngine {
       if (saved.kind === 'ids') {
         if (saved.userId && saved.userId !== currentUserId()) return this.restoreFromServer()
         const tracks = await this.fetchTracks(saved.ids)
+        const occurrences = await restoreSegments(saved.ids, saved.segments, tracks, this.abort.signal)
         if (this.disposed || usePlayer.getState().queue.length > 0) return
-        const restored = restoreQueue(saved.ids, tracks, saved.ids[saved.index], saved.index, saved.position)
+        const restored = restoreQueue(saved.ids, tracks, saved.ids[saved.index], saved.index, saved.position, occurrences)
         this.applyRestore(restored.queue, restored.index, restored.position)
         return
       }
@@ -267,9 +278,12 @@ export class PlayerEngine {
 
   private async restoreFromServer(): Promise<void> {
     const remote = await api.queue.get({ signal: this.abort.signal })
+    const tracks = remote.tracks ?? []
+    const occurrences = await restoreSegments(remote.trackIds, remote.segments, tracks, this.abort.signal)
     if (this.disposed || usePlayer.getState().queue.length > 0) return
-    const restored = restoreQueue(remote.trackIds, remote.tracks ?? [], remote.currentId, remote.currentIndex, remote.positionMs / 1000)
-    this.applyRestore(restored.queue, restored.index, restored.position)
+    const restored = restoreQueue<PlayableTrack>(remote.trackIds, tracks, remote.currentId, remote.currentIndex, remote.positionMs / 1000, occurrences)
+    // The server keeps the position in the file; a segment entry times from its own start.
+    this.applyRestore(restored.queue, restored.index, entryTime(restored.queue[restored.index], restored.position))
   }
 
   private async fetchTracks(ids: string[]): Promise<Track[]> {
@@ -443,7 +457,9 @@ export class PlayerEngine {
   // -------------------------------------------------------------------------------------------
 
   private load(entry: PlayableTrack, startAt: number, autoplay: boolean): void {
-    const plan = planStream(entry, usePlaybackPrefs.getState(), startAt)
+    this.clearSegmentTimer()
+    const fileStart = fileTime(entry, startAt)
+    const plan = planStream(entry, usePlaybackPrefs.getState(), fileStart)
     const key = entryKey(entry)
     if (!plan.url) {
       this.loaded = { entry, key, plan, retried: false }
@@ -455,7 +471,18 @@ export class PlayerEngine {
     this.preloaded = null
     this.swappedFrom = null
     this.pendingSeek = null
-    if (this.dual && pre && pre.key === key && pre.plan.url === plan.url && startAt < 0.5) {
+    const current = this.el
+    if (
+      entry.segment &&
+      !plan.transcoded &&
+      !plan.live &&
+      current.getAttribute('src') === plan.url &&
+      current.readyState >= HTMLMediaElement.HAVE_METADATA
+    ) {
+      // Another song of the file that is already loaded: seek instead of reloading.
+      if (pre) this.unload(this.spare)
+      current.currentTime = fileStart
+    } else if (this.dual && pre && pre.key === key && pre.plan.url === plan.url && startAt < 0.5 && !entry.segment) {
       // Near-gapless: the spare element already buffered this entry.
       const old = this.el
       this.primary = 1 - this.primary
@@ -466,7 +493,7 @@ export class PlayerEngine {
       const el = this.el
       el.preload = 'auto'
       el.src = plan.url
-      if (!plan.transcoded && !plan.live && startAt > 0.5) this.pendingSeek = startAt
+      if (!plan.transcoded && !plan.live && fileStart > 0.5) this.pendingSeek = fileStart
     }
 
     this.loaded = { entry, key, plan, retried: false }
@@ -507,6 +534,7 @@ export class PlayerEngine {
   }
 
   private unload(el: HTMLAudioElement): void {
+    if (el === this.el) this.clearSegmentTimer()
     el.pause()
     if (el.hasAttribute('src')) {
       el.removeAttribute('src')
@@ -535,7 +563,8 @@ export class PlayerEngine {
     const { duration } = usePlayback.getState()
     if (!(duration > 0) || duration - time > PRELOAD_BEFORE_END) return
     const next = this.nextEntry()
-    if (!next || next.isRadio) return
+    // A segment starts mid-file: it seeks when its turn comes (load).
+    if (!next || next.isRadio || next.segment) return
     const key = entryKey(next)
     if (key === loaded.key) return
     const plan = planStream(next, prefs, 0)
@@ -561,6 +590,7 @@ export class PlayerEngine {
   // -------------------------------------------------------------------------------------------
 
   private onSeek(time: number): void {
+    this.clearSegmentTimer()
     this.scrobbler.onSeek(time)
     this.programs.stopped(time)
     const loaded = this.loaded
@@ -572,13 +602,14 @@ export class PlayerEngine {
     }
     if (loaded.plan.live) return
     const el = this.el
+    const at = fileTime(loaded.entry, time)
     if (!loaded.plan.transcoded) {
-      if (el.readyState >= HTMLMediaElement.HAVE_METADATA) el.currentTime = time
-      else this.pendingSeek = time
+      if (el.readyState >= HTMLMediaElement.HAVE_METADATA) el.currentTime = at
+      else this.pendingSeek = at
     } else {
       // Only what is already buffered: browsers report chunked streams as seekable to
       // Infinity and would re-request them with a Range header the transcoder ignores.
-      const rel = time - loaded.plan.offset
+      const rel = at - loaded.plan.offset
       if (rel >= 0 && el.readyState >= HTMLMediaElement.HAVE_METADATA && inRanges(el.buffered, rel)) {
         el.currentTime = rel
       } else if (usePlayer.getState().isPlaying) {
@@ -621,7 +652,7 @@ export class PlayerEngine {
       this.publishTimes()
     })
     on('progress', () => {
-      if (primary()) usePlayback.getState().update({ buffered: (this.loaded?.plan.offset ?? 0) + bufferedEnd(el) })
+      if (primary()) usePlayback.getState().update({ buffered: this.bufferedTime() })
     })
     on('waiting', () => {
       if (primary() && usePlayer.getState().isPlaying) usePlayback.getState().update({ buffering: true })
@@ -654,9 +685,21 @@ export class PlayerEngine {
     return el
   }
 
-  /** Position in the track (seconds), accounting for transcode offsets. */
-  private position(): number {
+  /** Position in the file (seconds), accounting for transcode offsets. */
+  private filePosition(): number {
     return (this.loaded?.plan.offset ?? 0) + this.el.currentTime
+  }
+
+  /** Position in the entry (seconds): in the file, or in the song of a segment entry. */
+  private position(): number {
+    return Math.max(0, this.filePosition() - (this.loaded?.entry.segment?.start ?? 0))
+  }
+
+  /** End of the buffered range, in entry time (seconds). */
+  private bufferedTime(): number {
+    const loaded = this.loaded
+    if (!loaded) return 0
+    return Math.max(0, loaded.plan.offset + bufferedEnd(this.el) - (loaded.entry.segment?.start ?? 0))
   }
 
   private publishTimes(): void {
@@ -665,16 +708,48 @@ export class PlayerEngine {
     const el = this.el
     let duration: number
     if (loaded.plan.live) duration = 0
+    else if (loaded.entry.segment) duration = loaded.entry.duration
     else if (loaded.plan.transcoded) {
       duration = loaded.entry.duration > 0 ? loaded.entry.duration : loaded.plan.offset + (Number.isFinite(el.duration) ? el.duration : 0)
     } else {
       duration = Number.isFinite(el.duration) && el.duration > 0 ? el.duration : loaded.entry.duration
     }
-    usePlayback.getState().update({ duration, buffered: loaded.plan.offset + bufferedEnd(el) })
+    usePlayback.getState().update({ duration, buffered: this.bufferedTime() })
     if (!el.paused) setMediaSessionPosition(this.position(), duration)
   }
 
+  private clearSegmentTimer(): void {
+    clearTimeout(this.segmentTimer)
+    this.segmentTimer = undefined
+  }
+
+  /**
+   * A playing segment entry reached its end: end the entry. `timeupdate` alone would overshoot
+   * by up to ~250 ms into the next talk, so near the end a timer fires on time.
+   */
+  private checkSegmentEnd(): boolean {
+    const loaded = this.loaded
+    const segment = loaded?.entry.segment
+    if (!loaded || !segment || this.el.paused) return false
+    const remaining = segment.end - this.filePosition()
+    if (remaining <= SEGMENT_END_SLACK) {
+      this.clearSegmentTimer()
+      this.onEnded()
+      return true
+    }
+    if (remaining < SEGMENT_TIMER_WINDOW && this.segmentTimer === undefined) {
+      const key = loaded.key
+      const rate = this.el.playbackRate > 0 ? this.el.playbackRate : 1
+      this.segmentTimer = setTimeout(() => {
+        this.segmentTimer = undefined
+        if (!this.disposed && this.loaded?.key === key) this.checkSegmentEnd()
+      }, (remaining * 1000) / rate)
+    }
+    return false
+  }
+
   private onTimeUpdate(): void {
+    if (this.checkSegmentEnd()) return
     const time = this.position()
     const playing = !this.el.paused
     usePlayback.getState().update({ currentTime: time })
@@ -717,6 +792,7 @@ export class PlayerEngine {
   }
 
   private onEnded(): void {
+    this.clearSegmentTimer()
     const before = this.currentKey
     this.programs.finished()
     usePlayer.getState().onTrackEnded()
@@ -725,7 +801,7 @@ export class PlayerEngine {
     const loaded = this.loaded
     if (!loaded || !usePlayer.getState().isPlaying) return
     this.scrobbler.reset(loaded.entry)
-    if (this.el.ended) usePlayback.getState().seek(0)
+    if (this.el.ended || loaded.entry.segment) usePlayback.getState().seek(0)
     if (this.el.paused && this.loaded) this.playElement()
   }
 

@@ -153,7 +153,8 @@ interface PlaybackStripProps {
 /** Mini transport for syncing: play this track, see the position, stamp the current line. */
 function PlaybackStrip({ item, onStamp, disabled }: PlaybackStripProps) {
   const { t } = useTranslation('manage')
-  const isCurrent = usePlayer((s) => s.index >= 0 && s.queue[s.index]?.id === item.track.id)
+  // A song of the file (segment entry) times from its own start: only the whole track stamps.
+  const isCurrent = usePlayer((s) => s.index >= 0 && s.queue[s.index]?.id === item.track.id && !s.queue[s.index]?.segment)
   const isPlaying = usePlayer((s) => s.isPlaying)
   const togglePlay = usePlayer((s) => s.togglePlay)
   const playTracks = usePlayer((s) => s.playTracks)

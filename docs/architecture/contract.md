@@ -171,7 +171,7 @@ Runtime-editable settings live in the `settings` table (see `model.Settings`, §
 ## 5. Backend contracts
 
 ### 5.1 Database
-The schema is the numbered migrations `internal/db/migrations/0001_init.sql` … `0010_album_artist_tag.sql`; read them,
+The schema is the numbered migrations `internal/db/migrations/0001_init.sql` … `0011_track_segments.sql`; read them,
 their column comments are part of this contract. Migrations are embedded, applied in lexical order, each in its own
 transaction, and tracked in `schema_migrations(version TEXT PK, applied_at INTEGER)`. Released migrations are immutable;
 a schema change adds the next number (see [Migrations](../development/migrations.md)).
@@ -188,12 +188,13 @@ with `/`, text columns `NOT NULL DEFAULT ''` unless NULL carries meaning.
 | `user_folders` | `(user_id, library_id, path)` | the folders (library-relative, never the root) a user with `restrict_libraries = 1` may read besides `user_libraries`: tracks whose `dir` is the folder or lies below it; both sides cascade on delete |
 | `sessions` | `token_hash` | user, user agent, ip, `expires_at` (sliding) |
 | `artists`, `albums` | hash id | aggregates refreshed from tracks (§5.4); `albums.cover_path` / `cover_track_id`, `artists.image_path` |
-| `tracks` | random id | one audio file; `UNIQUE (library_id, path)`; tag, property and sort columns, the effective `album_artist` and the raw `album_artist_tag` (§5.8), `search_text`, `missing` |
+| `tracks` | random id | one audio file; `UNIQUE (library_id, path)`; tag, property and sort columns, the effective `album_artist` and the raw `album_artist_tag` (§5.8), `search_text`, `missing`, `segment_count` and `segments_sig` (size and mtime of the indexed `.cue` and the file's duration) |
+| `track_segments` | `(track_id, position)` | the songs inside a track's file, indexed from its sidecar `.cue` (§5.8): 1-based `position`, `start_ms` < `end_ms` ≤ duration, `title`, `artist`; cascade on track delete |
 | `genres`, `track_genres` | hash id; `(track_id, genre_id)` | genre names (unique, NOCASE) and their tracks |
 | `annotations` | `(user_id, item_type, item_id)` | stars, ratings, play counts and last play per user for tracks, albums, artists |
 | `play_history` | autoincrement | one row per play with the client and a snapshot of title, artist, album, album artist, their ids and duration |
 | `playlists`, `playlist_tracks` | id; `(playlist_id, position)` | positions are 0-based and contiguous; entries have no FK so they survive missing or purged tracks |
-| `play_queues` | `user_id` | JSON `track_ids`, `current_id`, `current_index` (−1 = first occurrence of `current_id`), `position_ms`, `changed_by` |
+| `play_queues` | `user_id` | JSON `track_ids` and parallel `segments` (segment position per entry, 0 = the whole track), `current_id`, `current_index` (−1 = first occurrence of `current_id`), `position_ms`, `changed_by` |
 | `bookmarks` | `(user_id, track_id)` | position and comment; shared by Subsonic bookmarks and the web player's program resume |
 | `program_folders` | `(library_id, path)` | library folders (library-relative, never the root) whose tracks, in them and below them, are program episodes (`Track.Program`, §5.4); cascade on library delete |
 | `radio_stations` | id | stream and homepage URLs |
@@ -270,16 +271,19 @@ type Track struct {
     // query helpers selected by the store, never serialised
     HasEmbeddedLyrics bool /*(lyrics != '')*/; AlbumUpdatedAt int64 /*albums.updated_at, for CoverArt*/
     Program bool /*selected by the store, never stored: the track lies in a program folder*/
+    SegmentCount int /*songs its sidecar .cue marks in the file*/; SegmentsSig string /*json:"-" — the indexed sheet, for the scanner*/
     // computed
     Starred bool; CoverArt string; ContentType string; HasLyrics bool
 }
+type Segment struct { Position int; StartMs, EndMs int64; Title, Artist string } // json: position,startMs,endMs,title,artist
+// a song inside a track's file; Position 1-based in time order, StartMs < EndMs ≤ the duration
 // JSON names: id, libraryId, path, dir, filename, suffix, size, mtime, title, album, artist,
 // albumArtist, albumId, artistId, albumArtistId, trackNumber, trackTotal, discNumber, discTotal,
 // discSubtitle, year, date, originalYear, genre, genres, composer, comment, hasLrc, bpm,
 // compilation, duration, bitrate, sampleRate, bitDepth, channels, codec, hasCover, rgTrackGain,
 // rgTrackPeak, rgAlbumGain, rgAlbumPeak, mbzTrackId, mbzAlbumId, mbzArtistId, mbzAlbumArtistId,
 // sortTitle, sortAlbum, sortArtist, sortAlbumArtist, missing, createdAt, updatedAt, starredAt,
-// rating, playCount, playedAt, starred, coverArt, contentType, hasLyrics, program
+// rating, playCount, playedAt, starred, coverArt, contentType, hasLyrics, program, segmentCount
 
 type Album struct {
     ID string; LibraryID int64; Name, SortName string
@@ -304,7 +308,8 @@ type Playlist struct {
     CreatedAt, UpdatedAt int64; CoverArt string /*computed "pl-<id>_<v>"*/
     AlbumsUpdatedAt int64 /*json:"-"; latest updated_at of its tracks' albums, versions CoverArt*/
 }
-type PlayQueue struct { TrackIDs []string; CurrentID string; PositionMs int64; ChangedBy string; UpdatedAt int64
+type PlayQueue struct { TrackIDs []string; Segments []int /*segment position per entry, 0 = whole track*/
+    CurrentID string; PositionMs int64; ChangedBy string; UpdatedAt int64
     CurrentIndex int /*json:"-"; position of the current entry in TrackIDs, normalized by the store (CurrentPos)*/ }
 type Bookmark struct { TrackID string; PositionMs int64; Comment string; CreatedAt, UpdatedAt int64 }
 type ProgramFolder struct { LibraryID int64; Path string; CreatedAt int64 } // json: libraryId,path,createdAt; Path never ""
@@ -554,8 +559,12 @@ RemovePlaylistPositions(ctx, id string, positions []int) error // indexes into t
                                      // out-of-range ignored; then renumber contiguous
 
 // Queue, bookmarks, radio, settings, edit log, trash, stats
-GetPlayQueue(ctx, userID) (*model.PlayQueue, error) // empty queue (non-nil TrackIDs) when none is saved, never ErrNotFound
-SavePlayQueue(ctx, userID string, q *model.PlayQueue) error
+GetPlayQueue(ctx, userID) (*model.PlayQueue, error) // empty queue (non-nil TrackIDs) when none is saved, never ErrNotFound;
+                                     // Segments always holds one position per track id
+SavePlayQueue(ctx, userID string, q *model.PlayQueue) error // Segments of another length (Subsonic: nil) or with negatives → zeros
+ListSegments(ctx, trackID) ([]model.Segment, error)  // in time order, [] without a sheet (no scope check: callers read the track first)
+SetSegments(ctx, trackID, sig string, segs []model.Segment) error // scanner only: replaces the rows (positions renumbered 1…n),
+                                     // segment_count and segments_sig; bumps updated_at when the segments change
 ListBookmarks(ctx, userID) ([]model.Bookmark, error); UpsertBookmark(ctx, userID string, b *model.Bookmark) error; DeleteBookmark(ctx, userID, trackID) error
 TrackBookmarks(ctx, userID string, trackIDs []string) ([]model.Bookmark, error) // of readable tracks only, unordered
 SetBookmarkPosition(ctx, userID, trackID string, positionMs int64) (*model.Bookmark, error) // keeps an existing comment
@@ -831,6 +840,34 @@ Offline protection: a library whose root is missing, unreadable or empty while t
 skipped with `ErrLibraryUnavailable`; unreadable sub-directories are excluded from missing-marking; a directory that
 is completely empty but held ≥ 20 live tracks is treated like an unreadable one (offline bind mount or NAS
 share), so its tracks stay until the directory itself is deleted, with a logged warning.
+
+Segments: the sidecar `<basename>.cue` of an audio file (else the first `.cue` whose name matches it
+case-insensitively, as manage finds it) marks the songs inside it. Scans and `RescanFiles` (also for a `.cue` path,
+like `.lrc`) compare the sheet's size and mtime and the file's duration with `tracks.segments_sig` and, when they
+differ, re-index `track_segments` with `store.SetSegments` (an unreadable sheet keeps the indexed segments; a
+removed one clears them). The sheet is the source of truth; package `internal/cue` parses it:
+```go
+const cue.MaxTracks = 99; const cue.FramesPerSecond = 75
+type cue.Segment struct { StartMs, EndMs int64 /*-1: end of the file*/; Title, Performer string }
+type cue.Sheet struct { Files int; Title, Performer string; Segments []cue.Segment }
+func cue.Parse(text string) cue.Sheet           // unknown commands ignored; tracks without INDEX 01 left out; in time order
+func cue.Format(filename string, segs []cue.Segment, durationMs int64) string
+func cue.Update(old, filename string, segs []cue.Segment, durationMs int64) string // Format keeping old's other lines
+func cue.Retarget(text, oldName, newName string) (string, bool) // the FILE entry of a renamed audio file (its stem), the rest unchanged
+func cue.ParseTime(s string) (int64, bool); func cue.FormatTime(ms int64) string // mm:ss:ff ↔ ms
+const scanner.MaxCueSize = 256 << 10
+func scanner.ReadCue(p string) (string, error)  // ≤ MaxCueSize, decoded with lyrics.DecodeText
+func scanner.SheetSegments(sh cue.Sheet, durationSec float64) []model.Segment
+func scanner.CuePath(audioAbs string) string
+```
+Only a sheet with exactly one `FILE` describes segments (the file name in it is not compared). A track starts at its
+`INDEX 01` and ends at `REM RAINY END` inside it, else at the next track's `INDEX 00` (the gap before the next
+song), else at the next track's `INDEX 01`, else at the end of the file; ends past the file are cut there, empty
+segments dropped, at most 99 kept. `TITLE` and `PERFORMER` of a track become its title and artist (the sheet's
+`PERFORMER` when a track has none; an empty `PERFORMER ""` keeps it empty). `cue.Update` rewrites a sheet with new
+segments and keeps the rest of it: the lines outside tracks (album `TITLE` and `PERFORMER`, `REM DATE`, `CATALOG`, …),
+the `FILE` type, and the other lines (`ISRC`, `FLAGS`, `PREGAP`, `POSTGAP`, `REM` …) of every track whose `INDEX 01`
+is unchanged.
 
 ### 5.9 artwork
 ```go
@@ -1446,6 +1483,7 @@ production code.
 | GET | `/api/artists/{id}` | | `ArtistDetail` (`Artist & {albums: Album[], appearsOn: Album[], programs: Album[], topTracks: Track[]}`; albums, appears-on and top tracks leave program shows and episodes out, `programs` lists the artist's shows, most recent first, then the shows it appears in; `albumCount` and `songCount` count music only, `ArtistMusicCounts`) |
 | GET | `/api/tracks` | `q, sort, order, offset, limit, albumId, artistId, genre, starred, fromYear, toYear, libraryId, dir, dirPrefix, missing(include|only), ids(comma), programs(include|only)` | `Page<Track>` |
 | GET | `/api/tracks/{id}` | | `Track` |
+| GET | `/api/tracks/{id}/segments` | | `TrackSegment[]` (the songs inside a readable track's file, from its `.cue` sheet; `[]` without one) |
 | GET | `/api/genres` | | `Genre[]` |
 | GET | `/api/search` | `q, artists=6, albums=12, tracks=30 (each ≤ 500), libraryId` | `SearchResult` (empty lists for a blank `q`) |
 | GET | `/api/starred` | | `{artists: Artist[], albums: Album[], tracks: Track[]}` |
@@ -1488,8 +1526,8 @@ Star and rating requests reject unknown item ids with `404` and leave annotation
 | POST | `/api/playlists/{id}/tracks` | `{trackIds}` (append) | `Playlist` |
 | PUT | `/api/playlists/{id}/tracks` | `{trackIds}` (replace the visible order, `store.SetPlaylistTracks`) | `Playlist` |
 | DELETE | `/api/playlists/{id}/tracks` | `{positions:number[]}` (indexes into the visible list) | `Playlist` |
-| GET | `/api/queue` | | `{trackIds, currentId, currentIndex, positionMs, changedBy, updatedAt, tracks: Track[]}` (`tracks` without missing ones; `currentIndex` indexes the unfiltered `trackIds`, −1 when absent) |
-| PUT | `/api/queue` | `{trackIds (≤ 10000), currentId, positionMs, currentIndex?}` (`currentIndex` picks which copy of a song queued twice is current) | 204 |
+| GET | `/api/queue` | | `{trackIds, segments, currentId, currentIndex, positionMs, changedBy, updatedAt, tracks: Track[]}` (`tracks` without missing ones; `segments` and `currentIndex` index the unfiltered `trackIds`, −1 when absent; `positionMs` is the position in the current track's file, also when it plays a segment) |
+| PUT | `/api/queue` | `{trackIds (≤ 10000), currentId, positionMs, currentIndex?, segments?}` (`currentIndex` picks which copy of a song queued twice is current; `segments` holds one segment position per id, 0 = the whole track, else `400`; `positionMs` is a position in the file, so Subsonic clients resume the right place) | 204 |
 | GET | `/api/radios` | | `RadioStation[]` |
 | POST/PUT/DELETE | `/api/radios`, `/api/radios/{id}` (admin) | `{name, streamUrl, homepageUrl?}` | 201 / 200 `RadioStation`, 204 |
 
@@ -1520,7 +1558,7 @@ download permission. Paths that cannot be represented safely in M3U cause an err
 |---|---|---|---|
 | GET, HEAD | `/api/stream/{trackId}` | `format=raw|mp3|opus|aac, bitrate, offset` (seconds) | audio. raw → `http.ServeContent` (Range); transcode → chunked with `X-Content-Duration` |
 | GET, HEAD | `/api/download/{trackId}` | | file (attachment) |
-| GET | `/api/download/album/{albumId}` | | streamed, uncompressed zip: an `Artist - Album/` folder with the tracks, their `.lrc` sidecars and the folder image |
+| GET | `/api/download/album/{albumId}` | | streamed, uncompressed zip: an `Artist - Album/` folder with the tracks, their `.lrc` sidecars, the `.cue` sheets of tracks with segments and the folder image |
 | GET | `/api/cover/{coverArtId}` | `size` (snapped up to 64/128/256/512/1024/2048; 0 = original) | image. `Cache-Control: public, max-age=31536000, immutable` when id has `_<version>`, else `private, no-cache`; ETag; `nosniff` and a sandbox CSP; `404` when none |
 | GET | `/api/lyrics/{trackId}` | | `Lyrics` |
 | GET | `/api/events` | | `text/event-stream`: `retry: 5000`, then `event: scan|library|nowPlaying` + `data: <json>` blocks, starting with the current now-playing list; `: ping` every 25 s; `X-Accel-Buffering: no` |
@@ -1540,6 +1578,7 @@ served. Downloads (single files and album zips) need download permission: admin,
 | POST | `/api/manage/cover` | multipart: `file` (≤ 32 MiB), `trackIds` (comma list) **or** `albumId`, `embed` (default true), `saveToFolder` (default false) | `BatchResult` |
 | DELETE | `/api/manage/cover` | `{trackIds?, albumId?, removeFolderImage?:boolean}` | `BatchResult` |
 | PUT | `/api/manage/tracks/{id}/lyrics` | `{text, target:'embedded'|'lrc'}` (empty text removes) | `Track` |
+| PUT | `/api/manage/tracks/{id}/segments` | `{segments: {startMs, endMs, title, artist}[]}` (≤ 99, in time order, ≥ 1 s each, not overlapping, within the track — an end ≤ 1 s past it is its end; else `400`; `[]` removes the sheet) | `Track` — writes the sidecar `<basename>.cue` (UTF-8 with BOM; gaps as the next track's `INDEX 00`, an early end of the last song as `REM RAINY END`; the rest of an existing sheet is kept, `cue.Update`); `409` when the existing sheet describes several files |
 | POST | `/api/manage/rename/preview` | `{trackIds, pattern}` | `{items: RenamePlan[]}` |
 | POST | `/api/manage/rename` | `{trackIds, pattern}` | `BatchResult` |
 | GET | `/api/manage/placement` | | `Placement` (`settings.organizeByTags` and `settings.renamePattern`, for managers who cannot read the settings) |
@@ -1580,9 +1619,9 @@ served. Downloads (single files and album zips) need download permission: admin,
 Batch endpoints answer 200 with per-item errors; they answer `409 readonly` only when every item failed because the
 library is read-only. Waiting for the library lock gives up after 90 s with `409 conflict`. Deleting moves files to
 `<data>/trash/<libraryId>/<path>` and marks the tracks missing; `removeFolderImage` and replacing a folder cover with
-`saveToFolder` move the old `cover.*` images to the trash too (a trash entry with an empty `trackId`). A shared `.lrc`
-sidecar stays with the file that remains. Edit-log `details` per action: `tags` / `lyrics` / `encoding`
-`{"changes":{KEY:{old,new}}}` (+ `target` for lyrics, `encoding` for encoding), `tag_rebuild` `{source}`, `rename`
+`saveToFolder` move the old `cover.*` images to the trash too (a trash entry with an empty `trackId`). Sidecar `.lrc` and `.cue` files move with
+their track to the trash and back; a shared one stays with the file that remains. Edit-log `details` per action: `tags` / `lyrics` / `encoding`
+`{"changes":{KEY:{old,new}}}` (+ `target` for lyrics, `encoding` for encoding), `segments` `{segments, changes:{CUE:{old,new}}}`, `tag_rebuild` `{source}`, `rename`
 `{from,to}`, `restore` `{trashId,from,to}`, `delete` `{trashId,trashPath}` (+ `replacedBy` for replaced folder images),
 `cover` `{op,embedded,folderImage?}`, `upload` `{name,size}`, `download` (below; `reviewed: true` when imported from
 the staging area), `purge` `{trashId}` or
@@ -1649,8 +1688,8 @@ token inside is empty; the original extension is always appended; illegal charac
 and control chars) → `_`; trailing dots/spaces trimmed; each component ≤ 200 bytes; empty directory levels are
 dropped. `{disc}` is empty for single-disc albums, so the default pattern's `[{disc}-]` disappears. A plan is a
 `conflict` when several tracks of the batch would get one name, when a file already exists at the target (so names
-cannot be swapped within one batch), or when the path belongs to another (missing) track. Sidecar `.lrc` files move
-with their track; folder images move only when every audio file of a leaf folder moves to the same new folder (never
+cannot be swapped within one batch), or when the path belongs to another (missing) track. Sidecar `.lrc` and `.cue` files move
+with their track (a moved `.cue` of one file gets its `FILE` entry renamed, `cue.Retarget`); folder images move only when every audio file of a leaf folder moves to the same new folder (never
 from the library root or a folder whose sub-folders still hold audio). Directories left empty — or holding only
 `.DS_Store`, `Thumbs.db`, `ehthumbs.db`, `desktop.ini`, `._*` files and `@eaDir` / `.@__thumb` directories — are
 removed (never the library root).
@@ -1749,7 +1788,11 @@ export interface Track {
   coverArt: string; contentType: string
   /** In a program folder (computed by the server): a spoken-word episode, kept out of mixes and random picks. */
   program: boolean
+  /** Songs the sidecar `.cue` sheet marks inside the file (`GET /api/tracks/{id}/segments`). */
+  segmentCount: number
 }
+/** A song inside a track's file, in milliseconds from the start of the file (`position` is 1-based). */
+export interface TrackSegment { position: number; startMs: number; endMs: number; title: string; artist: string }
 export interface Album {
   id: string; libraryId: number; name: string; sortName: string; artist: string; artistId: string
   year: number; genre: string; compilation: boolean; songCount: number; discCount: number
@@ -1786,7 +1829,7 @@ export interface Playlist {
 export interface PlaylistDetail extends Playlist { tracks: Track[]; readonly: boolean }
 export interface PlaylistImportEntry { line: number; path: string; status: 'matched' | 'missing' | 'ambiguous' | 'invalid'; trackId: string }
 export interface PlaylistImportPreview { entries: PlaylistImportEntry[]; libraries: { id: number; name: string }[] }
-export interface PlayQueue { trackIds: string[]; currentId: string; currentIndex: number; positionMs: number; /** Client name of the last writer. */ changedBy: string; updatedAt: number; tracks: Track[] }
+export interface PlayQueue { trackIds: string[]; /** Segment position of each entry (0 = the whole track). */ segments: number[]; currentId: string; currentIndex: number; positionMs: number; /** Client name of the last writer. */ changedBy: string; updatedAt: number; tracks: Track[] }
 export interface RadioStation { id: string; name: string; streamUrl: string; homepageUrl: string; createdAt: number; updatedAt: number }
 export interface LyricsLine { start: number; text: string }   // start ms, -1 unsynced
 export interface Lyrics { synced: boolean; lines: LyricsLine[]; source: 'lrc' | 'embedded' | 'none'; raw: string; offset: number; lang: string }
@@ -2021,8 +2064,8 @@ features only through the player store, types and dock and the shell slots liste
   invalidates the `['auth']` query so the router redirects to `/login`.
 - `@/lib/cover` — `coverUrl(coverArt: string, size: number): string` snaps size to 64/128/256/512/1024 (device-pixel aware), returns `''` for empty ids.
 - `@/lib/format` — `formatDuration(sec)`, `formatDurationLong(sec)`, `formatBytes(n)`, `formatDate(ms)`, `formatRelative(ms)`, `formatBitrate`.
-- `@/stores/ui` — `useUI` zustand store: `tagEditor: {open: boolean, trackIds: string[]}`, `openTagEditor(ids)`, `closeTagEditor()`, `addToPlaylist: {open, trackIds}`, `openAddToPlaylist(ids)`, `closeAddToPlaylist()`; `headerTitle: {title: string, shown: boolean} | null`, `setHeaderTitle(v)` (the title a `PageHeader bar={false}` hands to the app header, see §9.3); persisted as `rainy.ui`: `sidebarOpen`/`setSidebarOpen(b)`, `mascotArt`/`setMascotArt(b)` (mascot illustrations, default on), `mascotCompanion`/`setMascotCompanion(b)` (corner companion, default on).
-  The shell mounts `<TagEditorHost/>` (from `@/features/manage/tag-editor-host`) and `<AddToPlaylistHost/>` (from `@/features/library/components/add-to-playlist-host`).
+- `@/stores/ui` — `useUI` zustand store: `tagEditor: {open: boolean, trackIds: string[]}`, `openTagEditor(ids)`, `closeTagEditor()`, `addToPlaylist: {open, trackIds}`, `openAddToPlaylist(ids)`, `closeAddToPlaylist()`, `segments: {open, track: Track | null}`, `openSegments(track)`, `closeSegments()`; `headerTitle: {title: string, shown: boolean} | null`, `setHeaderTitle(v)` (the title a `PageHeader bar={false}` hands to the app header, see §9.3); persisted as `rainy.ui`: `sidebarOpen`/`setSidebarOpen(b)`, `mascotArt`/`setMascotArt(b)` (mascot illustrations, default on), `mascotCompanion`/`setMascotCompanion(b)` (corner companion, default on).
+  The shell mounts `<TagEditorHost/>` (from `@/features/manage/tag-editor-host`) and `<AddToPlaylistHost/>` (from `@/features/library/components/add-to-playlist-host`), which also mounts `<SegmentsHost/>`: the songs of one track's file, with Play songs (all in order) and Add to queue.
 - `@/features/player/store` — `usePlayer` zustand store (persisted as `rainy.player`: `volume`, `muted`, `repeat`, `infinite`, `nowPlayingLyrics`):
   ```ts
   type RepeatMode = 'off' | 'all' | 'one'
@@ -2052,7 +2095,7 @@ features only through the player store, types and dock and the shell slots liste
   export const usePlayer: UseBoundStore<StoreApi<PlayerState>>
   export const useCurrentTrack: () => PlayableTrack | undefined
   ```
-  Queue entries are `PlayableTrack` (`Track & {streamUrlOverride?, isRadio?, autoAdded?}`); `autoAdded` marks songs infinite
+  Queue entries are `PlayableTrack` (`Track & {streamUrlOverride?, isRadio?, autoAdded?, segment?}`); `autoAdded` marks songs infinite
   mode added. Infinite mode (`engine/infinite.ts`, pure helpers in `lib/infinite.ts`, started by `<AudioEngine/>`): with
   `infinite` on, `repeat` off and a current entry that is neither radio nor a program episode (`program`), when two or
   fewer entries follow the current one it posts `/recommend/mix` (seeds: the last 5 distinct entries up to the current one
@@ -2065,8 +2108,17 @@ features only through the player store, types and dock and the shell slots liste
   (`player:longTracks.skipped`). The song at an explicit `startIndex` always stays (callers playing a whole list pass
   `undefined`); when it is long, or when every song in the list is long, the list is queued unchanged. `appendAuto` drops long suggestions silently.
   `restoreQueue` never filters.
+  Segment entries (`segmentEntry`): one song inside a track's file, built from a `TrackSegment`. The entry keeps the
+  track's id and fields but carries the song's title (else the fallback "Song n"), its artist (else the track's), its
+  length as `duration`, `program: false` (no bookmarks) and `segment: {position, start, end, track}` (seconds in the
+  file). The engine plays only `start`–`end`, publishes times relative to `start` (`fileTime` maps back), seeks the
+  loaded element instead of reloading for the next song of the same file, never preloads a segment, and does not
+  scrobble it. Lyrics of a segment entry are the synced lines within it, timed from its start (unsynced lyrics: none).
+  The local and server queues keep each entry's segment position (§7.4; the server position is in the file, `entryTime` maps it back); a restored position whose segment is gone
+  drops that entry; segments that cannot be loaded (offline, a server error) fail the restore, so the saved queue is
+  kept for the next start.
   Playback position lives in a separate high-frequency store `usePlayback` (`currentTime, duration, buffered, buffering, seek(t)`; the engine publishes with `update` and registers its seek handler) so lists don't re-render.
-- `@/features/player/types` — `PlayableTrack`, `RepeatMode`, `PlayerPanel`, `isLive(track)`, and the stream quality,
+- `@/features/player/types` — `PlayableTrack`, `EntrySegment`, `segmentEntry(track, segment, fallbackTitle)`, `fileTime(entry, t)`, `RepeatMode`, `PlayerPanel`, `isLive(track)`, and the stream quality,
   transcode format and ReplayGain mode lists and types.
 - Shell slots imported from the player feature: `<PlayerDock/>` (tablet/desktop: bottom bar or floating window; positions itself), `<MiniPlayer/>` (mobile, above tab bar), `<NowPlayingSheet/>`, `<AudioEngine/>` (headless), `<MascotCompanion/>` (tablet/desktop while `mascotCompanion` is on; positions itself above the player chrome).
 - Other shell slots: `<ImmersiveTheme/>` (from `@/features/library/components/immersive-theme`) and the header's
@@ -2082,7 +2134,7 @@ features only through the player store, types and dock and the shell slots liste
 - `@/lib/admin-queries` — `adminKeys` and the admin `queryOptions` (`librariesQuery`, `settingsQuery`, …) plus
   `DEFAULT_RENAME_PATTERN`; `@/hooks/use-libraries` — `useLibraries()` (managers who cannot list libraries get the
   default library), `useOptionalSettings()`, `useDefaultRenamePattern()`. Shared by the admin and manage areas.
-- `@/features/library/components/track-actions` — `<TrackActionsMenu tracks={Track[]} context?:{playlistId?:string, position?:number} trigger?>` renders a "…" button (DropdownMenu on desktop, Drawer action sheet on mobile) with: Play next, Add to queue, Add to playlist, Go to album, Go to artist, Star/Unstar, Download, Edit tags (managers → `openTagEditor`), Remove from playlist (when in playlist context).
+- `@/features/library/components/track-actions` — `<TrackActionsMenu tracks={Track[]} context?:{playlistId?:string, position?:number} trigger?>` renders a "…" button (DropdownMenu on desktop, Drawer action sheet on mobile) with: Play next, Add to queue, Add to playlist, Go to album, Go to artist, Star/Unstar, Songs… (a single track with `segmentCount > 0` → `openSegments`), Download, Edit tags (managers → `openTagEditor`), Remove from playlist (when in playlist context).
 
 ### 9.3 Design system
 - Aesthetic: calm, modern, Apple-Music-inspired minimalism. Lots of whitespace, big artwork, restrained colour; the accent is used sparingly (play buttons, active nav, progress).
@@ -2145,7 +2197,7 @@ features only through the player store, types and dock and the shell slots liste
   palette changes and every second; the video's play / pause drive the player and follow it; leaving picture-in-picture
   stops it. Failures toast `player:pip.failed`.
 - **Player layouts** (≥ 768px, layout menu = the `PictureInPicture2` button in the window and the top of the bar's options menu, with three radio options top to bottom: full screen — opens Now Playing over the current layout, disabled while idle —, floating window, bottom bar; the last two are persisted in `usePlayerDock`): *bottom bar* (default; see *Desktop player bar*; a centred handle tab above it holds a chevron and a pin, shown on hover / focus while pinned and always while unpinned or on devices without hover; *unpinned* = auto-hide, NetEase style: the bar slides below the viewport leaving the handle; hovering the handle / bottom edge or keyboard focus peeks it until the pointer or focus leaves, and a press outside hides it; the chevron hides the bar right away — unpinning a pinned bar — or shows a hidden one; the pin switches between pinned and auto-hide, and a bar that was just unpinned stays up until the pointer or focus leaves); *floating window* (bottom-right 400×min(640px, viewport − 3rem), artwork backdrop like Now Playing: queue position, grabber → bottom bar, layout menu, full screen; artwork that scales down while paused, title/star/…, scrubber, shuffle/prev/play/next/repeat, volume, lyrics/translation/AirPlay/auto-stop timer/queue — lyrics and queue replace the artwork inside the window; not modal). The floating window renders nothing while idle and hides under full-screen Now Playing, which is available from every layout and returns to it on close. Phones keep the mini pill + sheet.
-- Audio engine: single `HTMLAudioElement`, `preload="auto"`, next track preloaded ~20 s before the end with a second element; Media Session (metadata with artwork 96–512, play/pause/prev/next/seekto/seekbackward/seekforward, `setPositionState`); scrobble "now playing" on start and submission after 50 % or 4 min; queue persisted to localStorage immediately and to `/api/queue` debounced (10 s) so the Subsonic clients can resume it; restore on load (paused). Streaming quality setting (original / 320 / 192 / 128 kbps + format) → stream URL params. ReplayGain option (track/album/off) applied via volume scaling (not on iOS). Keyboard: space, ←/→ seek 5s, shift+←/→ prev/next, m mute (Ctrl/⌘+K, Spotlight search & quick actions, belongs to the app shell; Settings › Playback lists them all). Errors → toast and skip.
+- Audio engine: single `HTMLAudioElement`, `preload="auto"`, next track preloaded ~20 s before the end with a second element; Media Session (metadata with artwork 96–512, play/pause/prev/next/seekto/seekbackward/seekforward, `setPositionState`); scrobble "now playing" on start and submission after 50 % or 4 min (not for segment entries, §9.2); queue persisted to localStorage immediately and to `/api/queue` debounced (10 s) so the Subsonic clients can resume it; restore on load (paused). Streaming quality setting (original / 320 / 192 / 128 kbps + format) → stream URL params. ReplayGain option (track/album/off) applied via volume scaling (not on iOS). Keyboard: space, ←/→ seek 5s, shift+←/→ prev/next, m mute (Ctrl/⌘+K, Spotlight search & quick actions, belongs to the app shell; Settings › Playback lists them all). Segment entries play only their part of the file (§9.2). Errors → toast and skip.
 - **Program resume** (`engine/program-resume.ts`, pure helpers in `lib/program-resume.ts`, unit-tested): for an entry
   with `program` the engine starts the stream inside the user's gesture, like a song (iOS needs `play()` there): at the
   position this tab last saved or read for it, else from a cached `bookmarksQuery` list such as the album page's
@@ -2184,7 +2236,7 @@ features only through the player store, types and dock and the shell slots liste
   final action. Canceling either stage sends no mutation request. Reopening starts
   at stage one; failed requests restart confirmation. API manager authorization and
   filesystem checks remain authoritative; API shapes are unchanged.
-- **Tag editor** (`TagEditorHost`, opened via `useUI.openTagEditor(ids)`): right-side Sheet (desktop, ~560px) / full-screen Drawer (mobile). Tabs: *Details* (common fields; with multiple tracks selected, differing values show a "Multiple values" placeholder and are only written if edited — each field has a revert button; artist, album artist, composer and genre are `MultiValueInput` chips — `;` or Enter adds one, clicking a chip takes it back into the text field and committing puts it back at its position (`lib/multi-value.ts`), Backspace on an empty field removes the last one), *Cover* (preview, which is also the file picker; drop/paste/upload, remove, apply to whole album, save as folder image), *Lyrics* (textarea with LRC highlighting, "insert timestamp at current playback time" button that also restamps following lines sharing the old timestamps, target embedded / .lrc; `analyzeBilingual` runs on every edit and, when most non-Chinese lines (credit lines such as `词：…` excepted) are `original 中文` or `original「中文」`, shows a banner with a preview and "Split lines" → `toPairedLrc` rewrites timed lines as same-timestamp pairs, original first; nothing is applied without the user; a "Bilingual" badge marks already paired text), *All tags* (raw key/value table incl. custom keys, add/remove), *File* (read-only file info, including the embedded pictures). *Search online* (`OnlineDialog`, `lib/online.ts`): pick a catalogue, search (prefilled with title + artist, or album + album artist for several tracks), open a result to see current → new values with checkboxes (fields that would change are pre-selected; with several tracks only album-level fields are offered), plus the cover (proxied through `/manage/metadata/cover`) and, for one track, lyrics with an optional translation paired as same-timestamp lines; "Fill in editor" only changes the draft — the user saves as usual. When `onlineMetadata` is off the dialog explains how to enable it. Tools menu with preview-before-apply: auto-number tracks (by current order), tags from filename pattern, find & replace in a field (regex optional), case transforms, copy field to field, clear field. Save → `POST /api/manage/tags` with per-track diffs only; show per-track errors.
+- **Tag editor** (`TagEditorHost`, opened via `useUI.openTagEditor(ids)`): right-side Sheet (desktop, ~560px) / full-screen Drawer (mobile). Tabs: *Details* (common fields; with multiple tracks selected, differing values show a "Multiple values" placeholder and are only written if edited — each field has a revert button; artist, album artist, composer and genre are `MultiValueInput` chips — `;` or Enter adds one, clicking a chip takes it back into the text field and committing puts it back at its position (`lib/multi-value.ts`), Backspace on an empty field removes the last one), *Cover* (preview, which is also the file picker; drop/paste/upload, remove, apply to whole album, save as folder image), *Lyrics* (textarea with LRC highlighting, "insert timestamp at current playback time" button that also restamps following lines sharing the old timestamps, target embedded / .lrc; `analyzeBilingual` runs on every edit and, when most non-Chinese lines (credit lines such as `词：…` excepted) are `original 中文` or `original「中文」`, shows a banner with a preview and "Split lines" → `toPairedLrc` rewrites timed lines as same-timestamp pairs, original first; nothing is applied without the user; a "Bilingual" badge marks already paired text), *Songs* (one track: the segments of its `.cue` sheet — paste a timeline (`lib/segments.ts` `parseTimeline`: one song per line, `03:21 Song / Original artist`, `1:02:03 - Song`, `03:21~07:45 Song`, list markers ignored; a song without an end runs to the next), then edit each song's title, original artist, start and end (`h:mm:ss`, `m:ss`, `.fff`), take a time from playback of the whole file ("Now") or play from 3 s before it; rows are checked like the server does and block saving while invalid; saved with `PUT /manage/tracks/{id}/segments`), *All tags* (raw key/value table incl. custom keys, add/remove), *File* (read-only file info, including the embedded pictures). *Search online* (`OnlineDialog`, `lib/online.ts`): pick a catalogue, search (prefilled with title + artist, or album + album artist for several tracks), open a result to see current → new values with checkboxes (fields that would change are pre-selected; with several tracks only album-level fields are offered), plus the cover (proxied through `/manage/metadata/cover`) and, for one track, lyrics with an optional translation paired as same-timestamp lines; "Fill in editor" only changes the draft — the user saves as usual. When `onlineMetadata` is off the dialog explains how to enable it. Tools menu with preview-before-apply: auto-number tracks (by current order), tags from filename pattern, find & replace in a field (regex optional), case transforms, copy field to field, clear field. Save → `POST /api/manage/tags` with per-track diffs only; show per-track errors.
 - **Rename / organize** dialog: pattern input with token chips + saved default from settings, live preview table (from → to, status badges), apply.
 - **Upload** `/manage/upload`: drag & drop zone (files + folders), per-file progress (XHR upload progress), target library + folder picker; files picked or dropped (folders included) are placed like every other import.
 - **Links** `/manage/links` (`LinkDownload` below `AddBar`): YouTube / bilibili link (share text accepted; `detectSite` shows a site chip), audio format

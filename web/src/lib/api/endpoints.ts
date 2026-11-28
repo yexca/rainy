@@ -77,6 +77,7 @@ import type {
   TagEdit,
   TagMap,
   Track,
+  TrackSegment,
   TrackTags,
   TrashEntry,
   User,
@@ -195,6 +196,8 @@ export interface SaveQueueInput {
   positionMs: number
   /** Index of the current entry in `trackIds` (disambiguates a song queued twice). */
   currentIndex?: number
+  /** Segment position of each entry (0 = the whole track). */
+  segments?: number[]
 }
 
 export interface RadioInput { name: string; streamUrl: string; homepageUrl?: string }
@@ -222,6 +225,8 @@ export interface SetCoverInput {
   saveToFolder?: boolean
 }
 export interface RemoveCoverInput { trackIds?: string[]; albumId?: string; removeFolderImage?: boolean }
+/** A song of `manage.setSegments`, in milliseconds (in time order, at least a second, not overlapping). */
+export type SegmentInput = Omit<TrackSegment, 'position'>
 export interface SetLyricsInput { /** Empty text removes the lyrics. */ text: string; target: 'embedded' | 'lrc' }
 export interface RenameInput { trackIds: string[]; pattern: string }
 
@@ -363,6 +368,8 @@ export const api = {
     list: (params: TrackListParams = {}, opts?: CallOptions) =>
       request<Page<Track>>('/tracks', { ...opts, query: { ...params } }),
     get: (id: string, opts?: CallOptions) => request<Track>(`/tracks/${seg(id)}`, opts),
+    /** Songs inside the track's file (empty without a cue sheet). */
+    segments: (id: string, opts?: CallOptions) => request<TrackSegment[]>(`/tracks/${seg(id)}/segments`, opts),
   },
   genres: (opts?: CallOptions) => request<Genre[]>('/genres', opts),
   search: (params: SearchParams, opts?: CallOptions) =>
@@ -491,6 +498,9 @@ export const api = {
     },
     setLyrics: (trackId: string, body: SetLyricsInput) =>
       request<Track>(`/manage/tracks/${seg(trackId)}/lyrics`, { method: 'PUT', body }),
+    /** Replace the songs of a track (writes its `.cue` sheet; none removes it). */
+    setSegments: (trackId: string, segments: SegmentInput[]) =>
+      request<Track>(`/manage/tracks/${seg(trackId)}/segments`, { method: 'PUT', body: { segments } }),
     rename: {
       preview: (body: RenameInput, opts?: CallOptions) =>
         request<{ items: RenamePlan[] }>('/manage/rename/preview', { ...opts, method: 'POST', body }),

@@ -4,10 +4,13 @@
  *   const openTagEditor = useUI((s) => s.openTagEditor)
  *   openTagEditor(tracks.map((t) => t.id))
  *
- * The shell mounts the hosts that react to it: `<TagEditorHost/>` and `<AddToPlaylistHost/>`.
+ * The shell mounts the hosts that react to it: `<TagEditorHost/>`, `<AddToPlaylistHost/>` and
+ * `<SegmentsHost/>` (mounted by `<AddToPlaylistHost/>`).
  */
 import { create } from 'zustand'
 import { createJSONStorage, persist } from 'zustand/middleware'
+
+import type { Track } from '@/lib/api/types'
 
 export interface TrackSelectionDialog {
   open: boolean
@@ -22,6 +25,11 @@ export interface UIState {
   addToPlaylist: TrackSelectionDialog
   openAddToPlaylist: (trackIds: string[]) => void
   closeAddToPlaylist: () => void
+
+  /** The songs inside one track's file (`<SegmentsHost/>`). */
+  segments: { open: boolean; track: Track | null }
+  openSegments: (track: Track) => void
+  closeSegments: () => void
 
   /**
    * The title of a page without a top bar of its own (`PageHeader bar={false}`), for the app
@@ -61,6 +69,10 @@ export const useUI = create<UIState>()(
       openAddToPlaylist: (trackIds) =>
         set({ addToPlaylist: { open: trackIds.length > 0, trackIds: [...trackIds] } }),
       closeAddToPlaylist: () => set((s) => ({ addToPlaylist: { ...s.addToPlaylist, open: false } })),
+
+      segments: { open: false, track: null },
+      openSegments: (track) => set({ segments: { open: true, track } }),
+      closeSegments: () => set((s) => ({ segments: { ...s.segments, open: false } })),
 
       headerTitle: null,
       setHeaderTitle: (headerTitle) => set({ headerTitle }),

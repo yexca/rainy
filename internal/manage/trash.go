@@ -47,9 +47,9 @@ func (s *Service) moveToTrash(ctx context.Context, lib *model.Library, entry *mo
 	if err := os.MkdirAll(filepath.Dir(dst), 0o755); err != nil {
 		return err
 	}
-	lrc := ""
+	sidecars := map[string]string{}
 	if tags.IsAudioFile(src) {
-		lrc = ownSidecar(src)
+		sidecars = ownSidecars(src)
 	}
 	idx := newNameIndex()
 	want := dst
@@ -62,9 +62,9 @@ func (s *Service) moveToTrash(ctx context.Context, lib *model.Library, entry *mo
 	if err := moveFile(src, dst); err != nil {
 		return err
 	}
-	if lrc != "" {
-		if err := moveFile(lrc, stem(dst)+".lrc"); err != nil {
-			slog.Warn("manage: moving lyrics sidecar to trash", "path", lrc, "err", err)
+	for ext, side := range sidecars {
+		if err := moveFile(side, stem(dst)+ext); err != nil {
+			slog.Warn("manage: moving sidecar to trash", "path", side, "err", err)
 		}
 	}
 	rel, err := filepath.Rel(s.cfg.TrashDir(), dst)
@@ -75,8 +75,10 @@ func (s *Service) moveToTrash(ctx context.Context, lib *model.Library, entry *mo
 	entry.Size = fi.Size()
 	if err := s.st.AddTrash(ctx, entry); err != nil {
 		// Put the file back so nothing is lost without a record.
-		if moveFile(dst, src) == nil && lrc != "" {
-			_ = moveFile(stem(dst)+".lrc", lrc)
+		if moveFile(dst, src) == nil {
+			for ext, side := range sidecars {
+				_ = moveFile(stem(dst)+ext, side)
+			}
 		}
 		return err
 	}
@@ -238,9 +240,11 @@ func (s *Service) restoreOne(ctx context.Context, libs *libraries, e *model.Tras
 	if err := moveFile(src, dst); err != nil {
 		return err
 	}
-	if lrc := stem(src) + ".lrc"; exists(lrc) {
-		if err := moveFile(lrc, stem(dst)+".lrc"); err != nil {
-			slog.Warn("manage: restoring lyrics sidecar", "path", lrc, "err", err)
+	for _, ext := range sidecarExts {
+		if side := stem(src) + ext; exists(side) {
+			if err := moveFile(side, stem(dst)+ext); err != nil {
+				slog.Warn("manage: restoring sidecar", "path", side, "err", err)
+			}
 		}
 	}
 	if err := s.st.DeleteTrash(ctx, e.ID); err != nil && !errors.Is(err, store.ErrNotFound) {
@@ -308,7 +312,7 @@ func (s *Service) PurgeTrash(ctx context.Context, u *model.User, ids []string) (
 			firstErr = cmpErr(firstErr, err)
 			continue
 		}
-		for _, f := range []string{p, stem(p) + ".lrc"} {
+		for _, f := range []string{p, stem(p) + ".lrc", stem(p) + ".cue"} {
 			if err := os.Remove(f); err != nil && !errors.Is(err, fs.ErrNotExist) {
 				firstErr = cmpErr(firstErr, fsErr(e.TrashPath, err))
 			}

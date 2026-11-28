@@ -82,7 +82,8 @@
     "copy": "复制",
     "copied": "已复制",
     "goHome": "返回首页",
-    "logout": "退出登录"
+    "logout": "退出登录",
+    "showSegments": "歌曲列表…"
   },
   "user": {
     "menu": "账户菜单",
@@ -234,5 +235,10 @@
         "按空格键可以播放或暂停哦。"
       ]
     }
+  },
+  "segments": {
+    "untitled": "第 {{position}} 首",
+    "count_one": "{{count}} 首",
+    "count_other": "{{count}} 首"
   }
 }

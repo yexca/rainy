@@ -56,6 +56,8 @@ is also available from the "…" menu of any track.
   replace it. It can remove the cover, apply it to the whole album, or save it
   as the folder image.
 - **Lyrics** edits embedded lyrics or the `.lrc` file (see below).
+- **Songs** marks the songs inside a long file (see
+  [Songs Inside a File](#songs-inside-a-file)).
 - **All tags** shows every raw tag, including custom ones, and lets you add or
   remove them.
 - **File** shows read-only file information, including the embedded pictures.
@@ -136,6 +138,40 @@ a purely Chinese part, and only when most lines of the text look that way;
 credit lines such as `词：…` do not count. Brackets around a translation are
 dropped.
 
+## Songs Inside a File
+
+A long recording that holds several songs, such as a karaoke live stream, can
+mark where each song starts and ends, one track at a time, on the **Songs** tab.
+Listeners then play the songs on their own (see
+[Playback](playback.md#songs-inside-a-file)).
+
+1. Paste a timeline, one song per line, and choose **Use timeline**. A line
+   starts with a time; the rest is the title, and the original artist after
+   ` / ` or ` - `:
+
+   ```text
+   03:21 First Song / Original Artist
+   1:02:03 - Second Song
+   1:10:00~1:14:30 Third Song
+   ```
+
+   List markers such as `1.` or `-` are ignored. A song without an end runs to
+   the next one, and the last one to the end of the file.
+2. Adjust each song. Times are `h:mm:ss` or `m:ss`, with optional fractions.
+   While the file plays, **Now** takes the playback position, and the play
+   button next to a time plays the file from just before it, to check the cut.
+   Move a song's end back to leave the talk after it out.
+3. Save. A song lasts at least a second, the songs must not overlap, and the
+   last one must end within the file; the tab marks a row that breaks a rule.
+
+Rainy saves the songs as a cue sheet, a `.cue` file with the audio file's name
+beside it, which other players such as foobar2000 also read. Saving no songs
+removes the sheet. Editing an existing sheet changes only its songs: album
+details, dates, and the codes of songs whose start stays the same are kept. A
+sheet that describes several files (a CD image split into one file per track)
+cannot be edited here. Cue sheets added to the library by other means are read
+on the next scan; the history keeps the previous sheet of every change.
+
 ## Rename and Organize
 
 **Rename / organize** moves and renames files by a pattern such as the default
@@ -152,7 +188,8 @@ dropped.
 
 The file extension is kept. Characters that are not allowed in file names are
 replaced with `_`. The preview marks every file as ok, unchanged, conflict, or
-invalid before anything moves. `.lrc` files move with their songs; when every
+invalid before anything moves. `.lrc` and `.cue` files move with their songs (a
+cue sheet is updated to name the renamed file); when every
 song of a folder moves to the same new folder, its folder images move too.
 Folders left empty are removed (never the library root). The default pattern
 is **Default rename pattern** in **Admin → Settings**.
@@ -289,7 +326,7 @@ data directory until they are imported or discarded.
 
 ## Trash
 
-**Delete** moves files (with their `.lrc` lyrics) to the trash in the data
+**Delete** moves files (with their `.lrc` lyrics and `.cue` sheets) to the trash in the data
 folder; their tracks stay in the database as missing, so a restore brings back
 their favorites, ratings, play counts, and playlist entries. **Library tools →
 Trash** can restore files to their original place, which fails when another

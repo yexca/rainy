@@ -27,6 +27,7 @@ func (a *API) routesManage(r chi.Router) {
 	r.Post("/cover", a.manageSetCover)
 	r.Delete("/cover", a.manageRemoveCover)
 	r.Put("/tracks/{id}/lyrics", a.manageSetLyrics)
+	r.Put("/tracks/{id}/segments", a.manageSetSegments)
 	r.Post("/rename/preview", a.manageRenamePreview)
 	r.Post("/rename", a.manageRename)
 	r.Get("/placement", a.managePlacement)
@@ -268,6 +269,22 @@ func (a *API) manageSetLyrics(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	t, err := a.app.Manage.SetLyrics(r.Context(), userFrom(r), chi.URLParam(r, "id"), body.Text, body.Target)
+	if err != nil {
+		writeManageErr(w, r, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, t)
+}
+
+func (a *API) manageSetSegments(w http.ResponseWriter, r *http.Request) {
+	var body struct {
+		Segments []model.Segment `json:"segments"`
+	}
+	if err := decodeJSON(w, r, &body); err != nil {
+		writeErr(w, r, err)
+		return
+	}
+	t, err := a.app.Manage.SetSegments(r.Context(), userFrom(r), chi.URLParam(r, "id"), body.Segments)
 	if err != nil {
 		writeManageErr(w, r, err)
 		return

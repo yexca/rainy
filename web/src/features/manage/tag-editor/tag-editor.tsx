@@ -1,4 +1,4 @@
-import { useQueryClient } from '@tanstack/react-query'
+import { useQuery, useQueryClient } from '@tanstack/react-query'
 import {
   CaseSensitive,
   ChevronDown,
@@ -35,8 +35,10 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { api } from '@/lib/api/endpoints'
 import type { BatchResult, ItemError, TrackTags } from '@/lib/api/types'
 import { isReadonlyMessage, toastError } from '@/lib/batch'
+import { queryKeys } from '@/lib/query-keys'
 import { cn } from '@/lib/utils'
 
+import { checkRows, rowsOf, sameSegments, type SegmentRow } from '../lib/segments'
 import { FIELDS } from '../lib/tag-fields'
 import { buildTagEdits, keepEdits, setFieldValues, type Edits } from '../lib/tag-state'
 import type { FieldValues, ToolId } from '../lib/tag-tools'
@@ -48,6 +50,7 @@ import { FileTab } from './file-tab'
 import { LyricsTab } from './lyrics-tab'
 import { OnlineDialog, type OnlineApply } from './online-dialog'
 import { RawTab } from './raw-tab'
+import { SegmentsTab } from './segments-tab'
 import { ToolsDialog } from './tools-dialog'
 import type { EditorTab, LyricsDraft, PendingCover } from './types'
 
@@ -97,9 +100,28 @@ export function TagEditor({ trackIds, onClose, onRequestClose, onDirtyChange }: 
   const lyrics = lyricsDraft ?? lyricsInitial
   const lyricsDirty = !!single && lyricsDraft !== null && (lyricsDraft.text !== lyricsInitial.text || lyricsDraft.target !== lyricsInitial.target)
 
+  // Songs inside the file (its cue sheet), for one track at a time.
+  const singleId = single?.track.id ?? ''
+  const segmentsQuery = useQuery({
+    queryKey: queryKeys.segments(singleId),
+    queryFn: ({ signal }) => api.tracks.segments(singleId, { signal }),
+    enabled: singleId !== '',
+  })
+  const [segmentsDraft, setSegmentsDraft] = useState<SegmentRow[] | null>(null)
+  const segmentsInitial = useMemo(() => rowsOf(segmentsQuery.data ?? []), [segmentsQuery.data])
+  const segmentRows = segmentsDraft ?? segmentsInitial
+  const segmentsDirty = !!single && segmentsDraft !== null && !sameSegments(segmentsDraft, segmentsQuery.data ?? [])
+  const segmentCheck = useMemo(
+    () => checkRows(segmentRows, Math.round((single?.track.duration ?? 0) * 1000)),
+    [segmentRows, single?.track.duration],
+  )
+  const segmentsInvalid = segmentsDirty && segmentCheck.problems.size > 0
+
   const tagEdits = useMemo(() => buildTagEdits(items, edits), [items, edits])
   const coverInvalid = cover?.kind === 'set' && !cover.embed && !cover.saveToFolder
-  const dirty = tagEdits.length > 0 || cover !== null || lyricsDirty
+  const invalid = coverInvalid || segmentsInvalid
+  const dirty = tagEdits.length > 0 || cover !== null || lyricsDirty || segmentsDirty
+  const fileEdits = cover || lyricsDirty || segmentsDirty ? 1 : 0
   const readonlyCount = items.filter((i) => !i.writable).length
   const allReadonly = items.length > 0 && readonlyCount === items.length
   const busy = saving || status === 'loading'
@@ -129,7 +151,7 @@ export function TagEditor({ trackIds, onClose, onRequestClose, onDirtyChange }: 
   }
 
   const save = async () => {
-    if (!dirty || busy || coverInvalid || allReadonly) return
+    if (!dirty || busy || invalid || allReadonly) return
     setSaving(true)
     setSaveErrors([])
     const errors: ItemError[] = []
@@ -137,6 +159,7 @@ export function TagEditor({ trackIds, onClose, onRequestClose, onDirtyChange }: 
     let tagsDone = tagEdits.length === 0
     let coverDone = cover === null
     let lyricsDone = !lyricsDirty
+    let segmentsDone = !segmentsDirty
     const ids = items.map((i) => i.track.id)
     try {
       if (!tagsDone) {
@@ -160,6 +183,10 @@ export function TagEditor({ trackIds, onClose, onRequestClose, onDirtyChange }: 
         await api.manage.setLyrics(single.track.id, { text: lyrics.text, target: lyrics.target })
         lyricsDone = true
       }
+      if (segmentsDirty && single) {
+        await api.manage.setSegments(single.track.id, segmentCheck.segments)
+        segmentsDone = true
+      }
     } catch (error) {
       failed = true
       toastError(error)
@@ -169,7 +196,7 @@ export function TagEditor({ trackIds, onClose, onRequestClose, onDirtyChange }: 
 
     if (!failed && errors.length === 0) {
       setSaving(false)
-      toast.success(t('editor.saved', { count: Math.max(tagEdits.length, cover ? ids.length : 0, lyricsDirty ? 1 : 0) }))
+      toast.success(t('editor.saved', { count: Math.max(tagEdits.length, cover ? ids.length : 0, fileEdits) }))
       onClose()
       return
     }
@@ -180,13 +207,14 @@ export function TagEditor({ trackIds, onClose, onRequestClose, onDirtyChange }: 
     setEdits((current) => (tagsDone ? keepEdits(current, failedIds) : current))
     if (coverDone && errors.length === 0) setCover(null)
     if (lyricsDone) setLyricsDraft(null)
+    if (segmentsDone) setSegmentsDraft(null)
     setSaveErrors(errors)
     setSaving(false)
     if (errors.length > 0) toast.error(t('batch.failed', { count: errors.length, ok: ids.length - failedIds.size }))
   }
 
   const requestSave = () => {
-    if (dirty && !busy && !coverInvalid && !allReadonly && !confirmSave) setConfirmSave(true)
+    if (dirty && !busy && !invalid && !allReadonly && !confirmSave) setConfirmSave(true)
   }
 
   const onKeyDown = (e: KeyboardEvent) => {
@@ -230,6 +258,9 @@ export function TagEditor({ trackIds, onClose, onRequestClose, onDirtyChange }: 
               <EditorTabTrigger value="lyrics" dirty={lyricsDirty}>
                 {t('tabs.lyrics')}
               </EditorTabTrigger>
+              <EditorTabTrigger value="segments" dirty={segmentsDirty}>
+                {t('tabs.segments')}
+              </EditorTabTrigger>
               <EditorTabTrigger value="raw" dirty={tagEdits.length > 0}>
                 {t('tabs.raw')}
               </EditorTabTrigger>
@@ -252,6 +283,27 @@ export function TagEditor({ trackIds, onClose, onRequestClose, onDirtyChange }: 
                 <p className="py-10 text-center text-sm text-balance text-muted-foreground">{t('lyrics.singleOnly')}</p>
               )}
             </TabsContent>
+            <TabsContent value="segments">
+              {single ? (
+                segmentsQuery.isError ? (
+                  <ErrorState error={segmentsQuery.error} size="compact" onRetry={() => void segmentsQuery.refetch()} />
+                ) : segmentsQuery.isPending ? (
+                  <div className="grid place-items-center py-10">
+                    <Spinner />
+                  </div>
+                ) : (
+                  <SegmentsTab
+                    item={single}
+                    rows={segmentRows}
+                    problems={segmentsDirty ? segmentCheck.problems : new Map()}
+                    onRowsChange={setSegmentsDraft}
+                    disabled={saving || allReadonly}
+                  />
+                )
+              ) : (
+                <p className="py-10 text-center text-sm text-balance text-muted-foreground">{t('segments.singleOnly')}</p>
+              )}
+            </TabsContent>
             <TabsContent value="raw">
               <RawTab items={items} edits={edits} onEditsChange={setEdits} disabled={saving || allReadonly} />
             </TabsContent>
@@ -264,7 +316,7 @@ export function TagEditor({ trackIds, onClose, onRequestClose, onDirtyChange }: 
 
       <footer className="hairline-t flex items-center gap-3 px-4 pt-3 pb-[calc(var(--safe-bottom)+0.75rem)] sm:px-5 sm:pb-4">
         <p className="min-w-0 flex-1 truncate text-sm text-muted-foreground">
-          {dirty ? t('editor.pending', { count: Math.max(tagEdits.length, cover || lyricsDirty ? 1 : 0) }) : null}
+          {dirty ? t('editor.pending', { count: Math.max(tagEdits.length, fileEdits) }) : null}
         </p>
         {dirty ? (
           <Button
@@ -275,13 +327,14 @@ export function TagEditor({ trackIds, onClose, onRequestClose, onDirtyChange }: 
               setEdits({})
               setCover(null)
               setLyricsDraft(null)
+              setSegmentsDraft(null)
               setSaveErrors([])
             }}
           >
             {t('editor.revertAll')}
           </Button>
         ) : null}
-        <Button className="min-w-24 max-sm:h-11" onClick={requestSave} disabled={!dirty || busy || coverInvalid || allReadonly}>
+        <Button className="min-w-24 max-sm:h-11" onClick={requestSave} disabled={!dirty || busy || invalid || allReadonly}>
           {saving ? <Spinner size="sm" className="text-current" /> : null}
           {t('common:actions.save')}
         </Button>

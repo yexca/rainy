@@ -31,6 +31,7 @@ func (a *API) routesLibrary(r chi.Router) {
 	r.Get("/artists/{id}", a.libArtist)
 	r.Get("/tracks", a.libTracks)
 	r.Get("/tracks/{id}", a.libTrack)
+	r.Get("/tracks/{id}/segments", a.libTrackSegments)
 	r.Get("/genres", a.libGenres)
 	r.Get("/search", a.libSearch)
 	r.Get("/starred", a.libStarred)
@@ -302,6 +303,21 @@ func (a *API) libTrack(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	writeJSON(w, http.StatusOK, t)
+}
+
+// libTrackSegments lists the songs inside a readable track's file (empty without a sheet).
+func (a *API) libTrackSegments(w http.ResponseWriter, r *http.Request) {
+	t, err := a.app.Store.GetTrack(r.Context(), chi.URLParam(r, "id"), userFrom(r).ID)
+	if err != nil {
+		writeErr(w, r, err)
+		return
+	}
+	segs, err := a.app.Store.ListSegments(r.Context(), t.ID)
+	if err != nil {
+		writeErr(w, r, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, segs)
 }
 
 // ---- genres, search, starred, random, recent

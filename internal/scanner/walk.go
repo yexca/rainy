@@ -30,6 +30,7 @@ type fileInfo struct {
 	size   int64
 	mtime  int64 // unix ms
 	hasLrc bool
+	cue    cueFile // sidecar <basename>.cue (zero when none)
 }
 
 // walkResult is the outcome of walking a (sub)tree.
@@ -155,12 +156,16 @@ func (w *walker) dir(ctx context.Context, abs, rel string, isStart bool) error {
 		w.res.empty = append(w.res.empty, rel)
 	}
 	lrc := map[string]bool{}
+	var cues []string // in name order, like os.ReadDir
 	for _, e := range entries {
 		if e.Name() == IgnoreFile {
 			return nil // excluded subtree
 		}
-		if ext := path.Ext(e.Name()); ext == ".lrc" || ext == ".LRC" {
+		switch ext := path.Ext(e.Name()); {
+		case ext == ".lrc" || ext == ".LRC":
 			lrc[e.Name()] = true
+		case strings.EqualFold(ext, ".cue"):
+			cues = append(cues, e.Name())
 		}
 	}
 
@@ -215,6 +220,7 @@ func (w *walker) dir(ctx context.Context, abs, rel string, isStart bool) error {
 				size:   fi.Size(),
 				mtime:  fi.ModTime().UnixMilli(),
 				hasLrc: lrc[base+".lrc"] || lrc[base+".LRC"],
+				cue:    dirCue(abs, base, cues),
 			})
 			found++
 		}

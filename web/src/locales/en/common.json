@@ -82,7 +82,8 @@
     "copy": "Copy",
     "copied": "Copied",
     "goHome": "Go to Home",
-    "logout": "Log out"
+    "logout": "Log out",
+    "showSegments": "Songs…"
   },
   "user": {
     "menu": "Account menu",
@@ -243,5 +244,10 @@
         "Press Space to play or pause."
       ]
     }
+  },
+  "segments": {
+    "untitled": "Song {{position}}",
+    "count_one": "{{count}} song",
+    "count_other": "{{count}} songs"
   }
 }

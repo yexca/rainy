@@ -25,6 +25,8 @@ export const queryKeys = {
   random: ['random'] as const,
   recentTracks: ['recent-tracks'] as const,
   lyrics: (trackId: string) => ['lyrics', trackId] as const,
+  /** `/api/tracks/{id}/segments`. */
+  segments: (trackId: string) => ['segments', trackId] as const,
   radios: ['radios'] as const,
   /** `/api/programs`: program shows with the user's progress. */
   programs: ['programs'] as const,
@@ -63,6 +65,7 @@ export const LIBRARY_QUERY_ROOTS: ReadonlySet<string> = new Set([
   'bookmarks',
   'playlists',
   'lyrics',
+  'segments',
   'manage',
   'admin',
 ])

@@ -75,6 +75,10 @@ articles such as "The" and "La" are ignored when sorting; the list is
 - **Lyrics** come from a `.lrc` file with the same name as the audio file
   (UTF-8, UTF-16, GBK, Big5, or Shift-JIS), then from the embedded `LYRICS` or
   `UNSYNCEDLYRICS` tag.
+- **Songs inside a file**, such as the songs of a recorded live stream or the
+  tracks of a CD kept as one file, come from a `.cue` sheet with the same name
+  as the audio file that describes that one file; see
+  [Playback](playback.md#songs-inside-a-file).
 
 ## Supported Formats
 

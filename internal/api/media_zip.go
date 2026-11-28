@@ -20,6 +20,7 @@ import (
 
 	"rainy/internal/lyrics"
 	"rainy/internal/model"
+	"rainy/internal/scanner"
 	"rainy/internal/store"
 	"rainy/internal/util"
 )
@@ -159,6 +160,12 @@ func (a *API) albumZipEntries(ctx context.Context, album *model.Album, tracks []
 				if add(lib.Path, absBase+ext, relBase+ext); len(entries) > before {
 					break
 				}
+			}
+		}
+		if t.SegmentCount > 0 {
+			// The cue sheet of the songs inside the file, found like the scanner finds it.
+			if p := scanner.CuePath(abs); p != "" {
+				add(lib.Path, p, strings.TrimSuffix(t.Path, path.Ext(t.Path))+filepath.Ext(p))
 			}
 		}
 	}

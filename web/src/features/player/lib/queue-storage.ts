@@ -29,6 +29,8 @@ interface StoredIds {
   kind: 'ids'
   userId: string
   ids: string[]
+  /** Segment position of each id (0 = the whole track). */
+  segments?: number[]
   index: number
 }
 
@@ -44,7 +46,7 @@ interface StoredPosition {
 
 export type LoadedQueue =
   | { kind: 'full'; userId: string; snapshot: QueueSnapshot; position: number }
-  | { kind: 'ids'; userId: string; ids: string[]; index: number; position: number }
+  | { kind: 'ids'; userId: string; ids: string[]; segments: number[] | undefined; index: number; position: number }
   | { kind: 'empty' }
 
 function read(key: string): unknown {
@@ -102,6 +104,7 @@ export function saveQueue(snapshot: QueueSnapshot, userId: string): void {
     kind: 'ids',
     userId,
     ids: kept.map((t) => t.id),
+    segments: kept.map((t) => t.segment?.position ?? 0),
     index: current ? Math.max(0, kept.indexOf(current)) : 0,
   }
   if (!write(QUEUE_KEY, ids)) remove(QUEUE_KEY)
@@ -133,7 +136,11 @@ export function loadQueue(): LoadedQueue {
     if (ids.length === 0) return { kind: 'empty' }
     const index = typeof value.index === 'number' ? Math.min(Math.max(0, value.index), ids.length - 1) : 0
     const userId = typeof value.userId === 'string' ? value.userId : ''
-    return { kind: 'ids', userId, ids, index, position: readPosition(ids[index], index) }
+    const segments =
+      Array.isArray(value.segments) && value.segments.length === ids.length && ids.length === value.ids.length
+        ? value.segments.map((p) => (Number.isInteger(p) && p > 0 ? p : 0))
+        : undefined
+    return { kind: 'ids', userId, ids, segments, index, position: readPosition(ids[index], index) }
   }
 
   if (value.kind === 'full' && Array.isArray(value.queue)) {

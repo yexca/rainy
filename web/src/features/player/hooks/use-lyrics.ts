@@ -7,22 +7,42 @@ import type { Lyrics } from '@/lib/api/types'
 import { groupBilingual } from '@/lib/lyrics/bilingual'
 import { queryKeys } from '@/lib/query-keys'
 
-import type { PlayableTrack } from '../types'
+import type { EntrySegment, PlayableTrack } from '../types'
 
 const NO_LYRICS: Lyrics = { synced: false, lines: [], source: 'none', raw: '', offset: 0, lang: '' }
+/** A line starting this little before a segment (ms) still belongs to its song. */
+const SEGMENT_LEAD_MS = 2000
 
 /**
- * Lyrics of a track (`/api/lyrics/{id}`); missing / unsupported lyrics resolve to "none". Shared
- * by {@link useLyrics} and code outside React (the picture-in-picture lyrics canvas).
+ * The lyrics of one song of a file: the synced lines within the segment, timed from its start.
+ * Unsynced lyrics belong to the whole file, so a segment has none.
+ */
+export function segmentLyrics(lyrics: Lyrics, segment: Pick<EntrySegment, 'start' | 'end'>): Lyrics {
+  if (!lyrics.synced) return NO_LYRICS
+  const start = segment.start * 1000
+  const end = segment.end * 1000
+  const lines = lyrics.lines
+    .filter((line) => line.start >= start - SEGMENT_LEAD_MS && line.start < end)
+    .map((line) => ({ ...line, start: Math.max(0, line.start - start) }))
+  if (lines.length === 0) return NO_LYRICS
+  return { ...lyrics, lines, raw: '' }
+}
+
+/**
+ * Lyrics of a track (`/api/lyrics/{id}`); missing / unsupported lyrics resolve to "none". A
+ * segment entry gets the lines of its song ({@link segmentLyrics}). Shared by {@link useLyrics}
+ * and code outside React (the picture-in-picture lyrics canvas).
  */
 export function lyricsQuery(track: PlayableTrack | undefined) {
   const id = track && !track.isRadio ? track.id : ''
+  const segment = track?.segment
   return queryOptions({
-    queryKey: queryKeys.lyrics(id),
+    queryKey: segment ? ([...queryKeys.lyrics(id), segment.start, segment.end] as const) : queryKeys.lyrics(id),
     queryFn: async ({ signal }) => {
       try {
-        const lyrics = await api.lyrics(id, { signal })
-        return { ...NO_LYRICS, ...lyrics, lines: lyrics.lines ?? [] }
+        const raw = await api.lyrics(id, { signal })
+        const lyrics = { ...NO_LYRICS, ...raw, lines: raw.lines ?? [] }
+        return segment ? segmentLyrics(lyrics, segment) : lyrics
       } catch (error) {
         if (isApiError(error) && (error.status === 404 || error.status === 501)) return NO_LYRICS
         throw error

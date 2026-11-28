@@ -1,7 +1,8 @@
 /**
  * Scrobbling (docs/architecture/contract.md §9.4): "now playing" once playback of an entry starts, a
  * submission after the user actually listened to 50 % of the track or 4 minutes (whichever
- * comes first). Only real listening time counts — seeking forward does not.
+ * comes first). Only real listening time counts — seeking forward does not. Segment entries
+ * (songs inside a longer file) are not reported.
  */
 import { api } from '@/lib/api/endpoints'
 import { isDemo } from '@/lib/demo'
@@ -33,7 +34,7 @@ export class Scrobbler {
   /** Playback actually started (the `playing` event). */
   onPlaying(time: number): void {
     const track = this.track
-    if (!track || track.isRadio) return
+    if (!track || track.isRadio || track.segment) return
     this.lastTime = time
     if (!this.startedAt) this.startedAt = Date.now()
     if (!this.nowPlayingSent) {
@@ -45,7 +46,7 @@ export class Scrobbler {
   /** Progress tick (`timeupdate`), `time` in seconds into the track. */
   onTime(time: number, playing: boolean): void {
     const track = this.track
-    if (!track || track.isRadio || this.submitted) return
+    if (!track || track.isRadio || track.segment || this.submitted) return
     if (playing && this.lastTime >= 0) {
       const delta = time - this.lastTime
       if (delta > 0 && delta <= MAX_TICK) this.listened += delta

@@ -64,7 +64,7 @@ func (s *Scanner) RescanFiles(ctx context.Context, libraryID int64, relPaths []s
 		switch {
 		case tags.IsAudioFile(name):
 			addAudio(rel)
-		case suffix == "lrc":
+		case suffix == "lrc" || suffix == "cue":
 			base := strings.TrimSuffix(name, path.Ext(name))
 			siblings, err := s.st.DB().R.QueryxContext(ctx,
 				`SELECT path FROM tracks WHERE library_id = ? AND dir = ?`, lib.ID, dir)
@@ -77,7 +77,8 @@ func (s *Scanner) RescanFiles(ctx context.Context, libraryID int64, relPaths []s
 					_ = siblings.Close()
 					return nil, err
 				}
-				if _, sn, _ := util.PathParts(sp); strings.TrimSuffix(sn, path.Ext(sn)) == base {
+				// Case-insensitively: "SONG.cue" is the sheet of "Song.flac" (cueName).
+				if _, sn, _ := util.PathParts(sp); strings.EqualFold(strings.TrimSuffix(sn, path.Ext(sn)), base) {
 					addAudio(sp)
 				}
 			}
@@ -117,7 +118,7 @@ func (s *Scanner) RescanFiles(ctx context.Context, libraryID int64, relPaths []s
 		base := strings.TrimSuffix(abs, path.Ext(abs))
 		present = append(present, &item{
 			f: fileInfo{rel: rel, abs: abs, size: fi.Size(), mtime: fi.ModTime().UnixMilli(),
-				hasLrc: fileExists(base+".lrc") || fileExists(base+".LRC")},
+				hasLrc: fileExists(base+".lrc") || fileExists(base+".LRC"), cue: cueOf(abs)},
 			state: states[rel],
 		})
 	}
@@ -191,6 +192,15 @@ func (s *Scanner) RescanFiles(ctx context.Context, libraryID int64, relPaths []s
 	}
 	if err := s.st.MarkTracksMissing(ctx, missing, true); err != nil {
 		return nil, fmt.Errorf("marking tracks missing: %w", err)
+	}
+	var segJobs []segmentJob
+	for _, it := range present {
+		if it.track != nil {
+			segJobs = append(segJobs, segmentJob{id: it.track.ID, cue: it.f.cue, duration: it.track.Duration})
+		}
+	}
+	if err := s.rescanSegments(ctx, segJobs); err != nil {
+		return nil, err
 	}
 	if err := s.inferAlbums(ctx, lib.ID, &res, false); err != nil {
 		return nil, err

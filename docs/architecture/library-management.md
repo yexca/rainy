@@ -156,13 +156,13 @@ legitimate Western text is left alone.
 Rename patterns use tokens such as `{albumartist}`, `{album}`, `{track:2}`, and
 `{title}`, with `/` for directories and `[...]` for optional segments. Rainy
 always previews a batch first, marking each item `ok`, `unchanged`,
-`conflict`, or `invalid`. Illegal characters are replaced, sidecar `.lrc` files
+`conflict`, or `invalid`. Illegal characters are replaced, sidecar `.lrc` and `.cue` files
 move with their track, and folders left empty (or holding only NAS junk files
 such as `@eaDir` or `.DS_Store`) are removed, never the library root.
 
 ## Trash
 
-Deleting a track moves the file (with its `.lrc` sidecar) to
+Deleting a track moves the file (with its `.lrc` and `.cue` sidecars) to
 `<data>/trash/<libraryId>/<original path>`, adding ` (n)` when that name is
 taken, records a trash entry, and marks the track missing. Replaced folder covers go to the trash as well.
 Restoring moves the file back and rescans it, so the track returns with the

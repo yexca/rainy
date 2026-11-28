@@ -36,7 +36,11 @@ export interface Track {
   coverArt: string; contentType: string
   /** In a program folder (computed by the server): a spoken-word episode, kept out of mixes and random picks. */
   program: boolean
+  /** Songs the sidecar `.cue` sheet marks inside the file (`GET /api/tracks/{id}/segments`). */
+  segmentCount: number
 }
+/** A song inside a track's file, in milliseconds from the start of the file (`position` is 1-based). */
+export interface TrackSegment { position: number; startMs: number; endMs: number; title: string; artist: string }
 export interface Album {
   id: string; libraryId: number; name: string; sortName: string; artist: string; artistId: string
   year: number; genre: string; compilation: boolean; songCount: number; discCount: number
@@ -74,7 +78,7 @@ export interface Playlist {
 export interface PlaylistDetail extends Playlist { tracks: Track[]; readonly: boolean }
 export interface PlaylistImportEntry { line: number; path: string; status: 'matched' | 'missing' | 'ambiguous' | 'invalid'; trackId: string }
 export interface PlaylistImportPreview { entries: PlaylistImportEntry[]; libraries: { id: number; name: string }[] }
-export interface PlayQueue { trackIds: string[]; currentId: string; /** Index in trackIds, before unavailable tracks are filtered; -1 when absent. */ currentIndex: number; positionMs: number; /** Client name of the last writer. */ changedBy: string; updatedAt: number; tracks: Track[] }
+export interface PlayQueue { trackIds: string[]; /** Segment position of each entry (0 = the whole track). */ segments: number[]; currentId: string; /** Index in trackIds, before unavailable tracks are filtered; -1 when absent. */ currentIndex: number; positionMs: number; /** Client name of the last writer. */ changedBy: string; updatedAt: number; tracks: Track[] }
 export interface RadioStation { id: string; name: string; streamUrl: string; homepageUrl: string; createdAt: number; updatedAt: number }
 export interface LyricsLine { start: number; text: string }   // start ms, -1 unsynced
 export interface Lyrics { synced: boolean; lines: LyricsLine[]; source: 'lrc' | 'embedded' | 'none'; raw: string; offset: number; lang: string }

@@ -191,6 +191,29 @@ again starts from there, unless that is within its first 5 seconds or its last
 the position. The position is shared with Subsonic apps that use bookmarks.
 Long episodes are never skipped by **Skip long songs**.
 
+## Songs Inside a File
+
+A long recording, such as a karaoke live stream or a CD kept as one file, can
+mark the songs inside it with a cue sheet: a `.cue` file with the same name
+next to the audio file. A library manager can write one in the tag editor
+(see [Management](management.md#songs-inside-a-file)), and Rainy reads sheets
+already in the library on the next scan.
+
+A file with songs shows **N songs** next to its title, and **Songs…** in its
+menu. Both open the list of songs with each one's original artist, where it
+starts in the file, and its length:
+
+- Tap a song to play it, or **Play songs** to play them all in order, leaving
+  out what lies between them (talk, applause, breaks).
+- **Add to queue** adds the songs after the songs already queued.
+
+A song from a file plays only its own part: the time, the seek bar, the lock
+screen, and the queue show the song, and at its end playback moves to the next
+entry. Synced lyrics of the whole file show the lines of that song. Playing
+songs of a file is not reported as a play of the file, not scrobbled, and does
+not move a program episode's saved position. The queue keeps which song each
+entry plays across reloads and devices; Subsonic apps get the whole file.
+
 ## Install the App
 
 Installing requires HTTPS; see [Reverse proxy](../operations/reverse-proxy.md).

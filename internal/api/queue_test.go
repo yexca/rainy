@@ -44,6 +44,24 @@ func TestNativeQueue(t *testing.T) {
 	nativeErrorCode(t, e.do("PUT", "/queue", e.aliceTok, map[string]any{"trackIds": big}), 400)
 }
 
+// Segment positions are kept parallel to the track ids (the empty id and its position are
+// dropped); a queue saved without them, as by Subsonic clients, plays whole tracks.
+func TestNativeQueueSegments(t *testing.T) {
+	e := newNativeEnv(t)
+	one, tone := e.id("one"), e.id("tone")
+	nativeExpect(t, e.do("PUT", "/queue", e.aliceTok, map[string]any{
+		"trackIds": []string{one, "", tone, one}, "segments": []int{2, 7, 0, -3}, "currentId": one}), 204)
+	q := nativeJSON[queueResponse](t, e.do("GET", "/queue", e.aliceTok, nil), 200)
+	if !slices.Equal(q.Segments, []int{2, 0, 0}) {
+		t.Fatalf("segments %v", q.Segments)
+	}
+	nativeErrorCode(t, e.do("PUT", "/queue", e.aliceTok, map[string]any{"trackIds": []string{one}, "segments": []int{1, 2}}), 400)
+	nativeExpect(t, e.do("PUT", "/queue", e.aliceTok, map[string]any{"trackIds": []string{one, tone}}), 204)
+	if q = nativeJSON[queueResponse](t, e.do("GET", "/queue", e.aliceTok, nil), 200); !slices.Equal(q.Segments, []int{0, 0}) {
+		t.Fatalf("segments without positions %v", q.Segments)
+	}
+}
+
 // currentIndex (optional) picks which copy of a song queued twice is current; it is kept
 // for native and Subsonic clients. An index that does not point at currentId is ignored.
 func TestNativeQueueCurrentIndex(t *testing.T) {

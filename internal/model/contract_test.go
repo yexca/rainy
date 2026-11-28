@@ -51,14 +51,14 @@ func TestJSONMatchesTSContract(t *testing.T) {
 			duration bitrate sampleRate bitDepth channels codec hasCover
 			rgTrackGain rgTrackPeak rgAlbumGain rgAlbumPeak mbzTrackId mbzAlbumId mbzArtistId mbzAlbumArtistId
 			sortTitle sortAlbum sortArtist sortAlbumArtist missing createdAt updatedAt
-			starred starredAt rating playCount playedAt coverArt contentType program`, ""},
+			starred starredAt rating playCount playedAt coverArt contentType program segmentCount`, ""},
 		{"Album", Album{}, `id libraryId name sortName artist artistId year genre compilation songCount discCount
 			duration size mbzAlbumId createdAt updatedAt starred starredAt rating playCount playedAt coverArt program`, ""},
 		{"Artist", Artist{}, `id name sortName indexKey albumCount songCount mbzArtistId createdAt updatedAt
 			starred starredAt rating playCount playedAt coverArt`, ""},
 		{"Genre", Genre{}, `id name songCount albumCount`, ""},
 		{"Playlist", Playlist{}, `id name comment ownerId ownerName public songCount duration createdAt updatedAt coverArt`, ""},
-		{"PlayQueue", PlayQueue{}, `trackIds currentId positionMs updatedAt`, "changedBy"},
+		{"PlayQueue", PlayQueue{}, `trackIds segments currentId positionMs updatedAt`, "changedBy"},
 		{"RadioStation", RadioStation{}, `id name streamUrl homepageUrl createdAt updatedAt`, ""},
 		{"EditLogEntry", EditLogEntry{}, `id userId username action trackId path details createdAt`, ""},
 		{"Play", Play{}, `id trackId playedAt client title artist album albumArtist artistId albumId duration track`, ""},

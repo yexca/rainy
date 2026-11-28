@@ -243,6 +243,11 @@ type Track struct {
 	// Program is computed by the store, never stored: the track lies in a program folder.
 	Program bool `db:"program" json:"program"`
 
+	// SegmentCount is the number of songs its sidecar .cue sheet marks inside the file
+	// (ListSegments); SegmentsSig identifies the indexed sheet for the scanner.
+	SegmentCount int    `db:"segment_count" json:"segmentCount"`
+	SegmentsSig  string `db:"segments_sig" json:"-"`
+
 	// Computed.
 	Starred     bool   `db:"-" json:"starred"`
 	CoverArt    string `db:"-" json:"coverArt"`
@@ -390,10 +395,24 @@ type PlayQueue struct {
 	PositionMs int64    `json:"positionMs"`
 	ChangedBy  string   `json:"changedBy"`
 	UpdatedAt  int64    `json:"updatedAt"`
+	// Segments holds the segment position played by each entry of TrackIDs (0 = the whole
+	// track). The store always returns one per track id; a missing or mismatched list is
+	// saved as zeros.
+	Segments []int `json:"segments"`
 	// CurrentIndex is the position of the current entry in TrackIDs (a queue may hold the
 	// same song twice). The store normalizes it: when it does not point at CurrentID it
 	// becomes the first occurrence of CurrentID (-1 when absent).
 	CurrentIndex int `json:"-"`
+}
+
+// Segment is one song inside a track's file (a track of its sidecar .cue sheet). Position is
+// 1-based in time order; StartMs < EndMs ≤ the file's duration.
+type Segment struct {
+	Position int    `db:"position" json:"position"`
+	StartMs  int64  `db:"start_ms" json:"startMs"`
+	EndMs    int64  `db:"end_ms" json:"endMs"`
+	Title    string `db:"title" json:"title"`
+	Artist   string `db:"artist" json:"artist"`
 }
 
 // CurrentPos returns the index of the current entry in TrackIDs (normalized

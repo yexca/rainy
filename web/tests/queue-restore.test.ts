@@ -27,3 +27,14 @@ test('an unavailable current song never transfers its position to another song',
   })
   assert.deepEqual(restoreQueue(['gone'], [], 'gone', 0, 42), { queue: [], index: -1, position: 0 })
 })
+
+test('occurrences replace their tracks, and a song that is gone drops its entry', () => {
+  type Entry = { id: string; missing?: boolean; song?: number }
+  const tracks: Entry[] = [{ id: 'a' }, { id: 'b' }, { id: 'm', missing: true }]
+  const occurrences: (Entry | null)[] = [{ id: 'a', song: 2 }, null, { id: 'm', song: 1 }, { id: 'b' }]
+  const restored = restoreQueue(['a', 'a', 'm', 'b'], tracks, 'a', 1, 30, occurrences)
+  assert.deepEqual(restored.queue, [{ id: 'a', song: 2 }, { id: 'b' }])
+  // The current occurrence was dropped: the first entry plays from its start.
+  assert.equal(restored.index, 0)
+  assert.equal(restored.position, 0)
+})

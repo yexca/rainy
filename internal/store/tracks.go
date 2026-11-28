@@ -59,7 +59,7 @@ func (s *Store) trackSelect(ctx context.Context, from string, withLyrics bool) s
 	if withLyrics {
 		cols += ", t.lyrics"
 	}
-	return `SELECT ` + cols + `, (t.lyrics != '') AS has_embedded_lyrics,
+	return `SELECT ` + cols + `, t.segment_count, (t.lyrics != '') AS has_embedded_lyrics,
 		COALESCE(al.updated_at, t.updated_at) AS album_updated_at, (` + s.programCond(ctx, "t.") + `) AS program, ` + annotationCols + `
 		FROM ` + from + `
 		LEFT JOIN albums al ON al.id = t.album_id` + annotationJoin("track", "t.id")
