@@ -5,8 +5,9 @@ Changes through v0.2.1 are summarized in [v0.2.1](v0.2.1.md).
 > [!IMPORTANT]
 > This release adds a database migration (`0010_album_artist_tag`). Back up the
 > application-state directory (`/config`) before upgrading. The first library
-> scan after the upgrade merges albums that were split by artist; their
-> favorites, ratings, and play counts move to the merged album.
+> scan after the upgrade merges albums that were split by artist and separates
+> releases that share a name; favorites, ratings, and play counts move to the
+> albums the songs end up in.
 
 <details>
 <summary><strong>Library Browsing And Search</strong></summary>
@@ -15,6 +16,10 @@ Changes through v0.2.1 are summarized in [v0.2.1](v0.2.1.md).
   longer split into one album per artist. It is filed under the artist every
   song starts with, else under **Various Artists**, and opening it from any of
   its artists shows every song.
+- Songs tagged with the same MusicBrainz album ID form one album wherever
+  they are, even when their album artist tags are missing or differ. Two
+  releases with the same name, such as an original and a deluxe edition, are
+  separate albums.
 
 </details>
 

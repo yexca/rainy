@@ -55,11 +55,12 @@ directly.
 `UpsertTracks` owns the derived track columns (`dir`, `filename`, `suffix`, the
 joined `genre`, and `search_text`); callers set the source fields only.
 
-A track's `album_artist`, and with it its album ID, is the effective album
-artist: the ALBUMARTIST tag, else a fallback the scanner may infer from the
-other tracks of the album folder. `album_artist_tag` keeps the raw tag so the
-inference can be redone when the folder changes; the rules are in
-[contract §5.8](contract.md#58-scanner). When inference merges or splits
+A track's `album_artist` is the effective album artist and its `album_id` the
+album it belongs to. The scanner settles both from the other tracks of the
+album: tracks with the same MusicBrainz album ID form one album, and tracks
+without ALBUMARTIST are grouped by album folder. `album_artist_tag` keeps the
+raw tag so this can be redone when the album changes; the rules are in
+[contract §5.8](contract.md#58-scanner). When grouping merges or splits
 albums, `SetAlbumArtists` moves the album annotations of albums left without
 tracks to the albums their tracks went to.
 

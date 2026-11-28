@@ -87,7 +87,8 @@ rainy/
 ### General
 - IDs are opaque strings. Tracks, users, playlists, radio stations, trash entries: `util.NewID()`
   (22-char random base62). Albums, artists, genres: deterministic `util.HashID(kind, parts...)`
-  so they survive re-scans: `util.AlbumID(albumArtist, name)` (the effective album artist, §5.8), `util.ArtistID(name)`,
+  so they survive re-scans: `util.AlbumID(albumArtist, name)` (the effective album artist; two MusicBrainz releases with
+  the same album artist and name add their release id, §5.8), `util.ArtistID(name)`,
   `util.GenreID(name)`. `HashID` trims and lower-cases every part itself, so callers pass raw names.
 - Timestamps: `int64` unix **milliseconds** in DB, Go models and JSON. `0` = never/unknown.
   Subsonic responses convert to RFC3339 (`time.UnixMilli(ms).UTC().Format(time.RFC3339)`).
@@ -449,7 +450,7 @@ DeleteTracks(ctx, ids []string) error               // purge rows + track annota
 UpdateTrackPath(ctx, id string, path string) error  // sets path, dir, filename, suffix, search_text, updated_at; ErrConflict if taken
 AlbumIDsForTracks(ctx, ids []string) ([]string, error); ArtistIDsForTracks(ctx, ids []string) ([]string, error)
 type AlbumArtistChange struct { TrackID, AlbumArtist, AlbumArtistID, AlbumID string }
-SetAlbumArtists(ctx, changes []AlbumArtistChange) error // one tx (scanner album-artist inference, §5.8): sets album_artist,
+SetAlbumArtists(ctx, changes []AlbumArtistChange) error // one tx (scanner album grouping, §5.8): sets album_artist,
                                                    // album_artist_id, album_id, search_text, bumps updated_at; the album
                                                    // annotations of an album left without non-missing tracks move to the albums
                                                    // its tracks went to (earliest star, highest rating, summed plays, latest play)
@@ -795,15 +796,24 @@ annotations are lost). Fallbacks when building a `model.Track`: title ← filena
 `"Various Artists"` if compilation, else artist (the raw tag is kept in `album_artist_tag`); genres split on
 `settings.genreSeparators`. `created_at` on first discovery = min(mtime, now).
 
-Album-artist inference replaces the last fallback once the other tracks of an album are known. Non-missing tracks
-without ALBUMARTIST that are not compilations are grouped by album folder (the track's folder, or its parent for
-per-disc folders such as `CD1` or `Disc 2`) and album name (case-insensitive). A group keeps each track's own artist
-as album artist when it has one artist, when the album is `"[Unknown Album]"`, or when two different artists share a
-disc and track number (different albums with the same name in one folder). Otherwise every track of the group gets the
-first artist all of them share (the first value of a multi-valued ARTIST, spelled as on the first track by path), else
-`"Various Artists"`, and with it one album id (`store.SetAlbumArtists`). It runs over every folder of the library on a
-library scan, over the album folders of changed, moved and vanished tracks on `RescanDir` / `RescanFiles`, and a full
-scan does not rewrite a track whose only difference is its inferred album artist.
+Album grouping then settles what depends on the other tracks of an album, and saves it with `store.SetAlbumArtists`.
+The *shared artist* of a set of tracks is the first artist all of them start with (the first value of a multi-valued
+ARTIST, spelled as on the first track by path), else `"Various Artists"`.
+- **MusicBrainz releases.** Non-missing tracks with the same `MUSICBRAINZ_ALBUMID` (case-insensitive, across folders
+  and libraries) form one album. Its album artist is the most common explicit album artist of its tracks (ALBUMARTIST,
+  else `"Various Artists"` for a compilation); without one, the artist of its tracks, or their shared artist when there
+  are several. Its album name is the most common one. The album id is `util.AlbumID(albumArtist, name)` unless another
+  release has the same album artist and name; then each such release gets
+  `util.HashID("album", albumArtist, name, mbzAlbumID)`.
+- **Folder groups.** Non-missing tracks without ALBUMARTIST, compilation flag or MusicBrainz album id are grouped by
+  album folder (the track's folder, or its parent for per-disc folders such as `CD1` or `Disc 2`) and album name
+  (case-insensitive). A group keeps each track's own artist as album artist when it has one artist, when the album is
+  `"[Unknown Album]"`, or when two different artists share a disc and track number (different albums with the same
+  name in one folder); otherwise every track gets the group's shared artist.
+
+Every pass covers all tracks with a MusicBrainz album id, and the folder groups of every folder of the library on a
+library scan, or of the album folders of changed, moved and vanished tracks on `RescanDir` / `RescanFiles`. A full scan
+does not rewrite a track whose only difference is the album artist or album id the grouping gave it.
 
 After a scan: `RefreshAll`, album cover paths via `artwork.FindFolderImage` in each
 album's directories (settings.CoverArtFiles; one level up from per-disc folders such as `CD1` or `Disc 2`), artist

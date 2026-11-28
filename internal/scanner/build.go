@@ -19,8 +19,8 @@ const (
 // buildTrack converts file info and metadata into a track row (without id), applying the
 // fallbacks: title ← file name without extension; album ← "[Unknown Album]"; artist ←
 // "[Unknown Artist]"; album artist ← ALBUMARTIST, else "Various Artists" for compilations,
-// else the artist (inferAlbumArtists may replace that last fallback once the other tracks of
-// the album folder are known). Genres are split on settings.GenreSeparators. created_at (only
+// else the artist (groupAlbums settles the album once the other tracks of the album are
+// known). Genres are split on settings.GenreSeparators. created_at (only
 // used on first discovery) = min(mtime, now).
 func buildTrack(libraryID int64, f fileInfo, m *tags.Metadata, set model.Settings) model.Track {
 	now := util.NowMs()
@@ -106,13 +106,16 @@ func buildTrack(libraryID int64, f fileInfo, m *tags.Metadata, set model.Setting
 	}
 }
 
-// inferable reports whether a track's album artist comes from the last fallback (no
-// ALBUMARTIST tag, not a compilation), which album-artist inference may replace.
-func inferable(t *model.Track) bool { return t.AlbumArtistTag == "" && !t.Compilation }
+// grouped reports whether groupAlbums may change a track's album artist and album id: the
+// track has a MusicBrainz album id, or its album artist comes from the last fallback (no
+// ALBUMARTIST tag, not a compilation).
+func grouped(t *model.Track) bool {
+	return t.MbzAlbumID != "" || (t.AlbumArtistTag == "" && !t.Compilation)
+}
 
 // sameContent reports whether a freshly built track equals the stored row in everything
 // the scanner derives from the file (used by full scans to avoid needless updates). The
-// album artist of two inferable tracks is left to inferAlbumArtists.
+// album artist and album id of two grouped tracks are left to groupAlbums.
 func sameContent(old *model.Track, n *model.Track) bool {
 	eqf := func(a, b *float64) bool {
 		if a == nil || b == nil {
@@ -120,7 +123,7 @@ func sameContent(old *model.Track, n *model.Track) bool {
 		}
 		return *a == *b
 	}
-	sameAlbumArtist := (inferable(old) && inferable(n)) ||
+	sameAlbumArtist := (grouped(old) && grouped(n)) ||
 		(old.AlbumArtist == n.AlbumArtist && old.AlbumID == n.AlbumID && old.AlbumArtistID == n.AlbumArtistID)
 	return !old.Missing && old.LibraryID == n.LibraryID && old.Path == n.Path && old.Size == n.Size &&
 		old.Mtime == n.Mtime && old.Title == n.Title && old.Album == n.Album && old.Artist == n.Artist &&

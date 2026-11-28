@@ -227,7 +227,7 @@ type Track struct {
 	UpdatedAt        int64  `db:"updated_at" json:"updatedAt"`
 
 	// AlbumArtistTag is the raw ALBUMARTIST tag ("" when absent); AlbumArtist is the effective
-	// album artist after the fallbacks and album-artist inference.
+	// album artist after the fallbacks and album grouping.
 	AlbumArtistTag string `db:"album_artist_tag" json:"-"`
 
 	// Per-user annotation (zero values when queried without a user).

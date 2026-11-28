@@ -11,7 +11,7 @@ import (
 )
 
 // AlbumArtistChange sets the effective album artist of one track, and with it the album id
-// (docs/architecture/contract.md §5.8, album-artist inference).
+// (docs/architecture/contract.md §5.8, album grouping).
 type AlbumArtistChange struct {
 	TrackID, AlbumArtist, AlbumArtistID, AlbumID string
 }

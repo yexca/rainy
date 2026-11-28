@@ -39,6 +39,12 @@ produces this layout automatically; see
   flag counts too); a compilation without ALBUMARTIST is filed under
   `Various Artists`. Set ALBUMARTIST when you want to choose the album artist
   yourself.
+- **MUSICBRAINZ_ALBUMID**, written by taggers such as MusicBrainz Picard,
+  keeps a release together wherever its songs are, even when their album
+  artist tags are missing or differ; the album is filed under the album
+  artist most of its songs name. Two releases with the same name, such as an
+  original and a deluxe edition, stay separate albums. Rainy reads this tag
+  from the files and does not contact MusicBrainz.
 - **DISCNUMBER** (for example `1/2`) and **TRACKNUMBER** (for example `3/12`)
   order multi-disc albums.
 - **DATE** or **YEAR** provide the year; **ORIGINALDATE** is also read.

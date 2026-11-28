@@ -6,6 +6,7 @@ import (
 	"strconv"
 	"testing"
 
+	"rainy/internal/store"
 	"rainy/internal/tags"
 	"rainy/internal/util"
 )
@@ -20,13 +21,22 @@ func TestAlbumDir(t *testing.T) {
 	}
 }
 
-func TestInferAlbumArtists(t *testing.T) {
-	row := func(id, dir, album, artist string, disc, track int) inferRow {
-		return inferRow{ID: id, Path: dir + "/" + id, Dir: dir, Album: album, Artist: artist, ArtistID: util.ArtistID(artist),
+func TestGroupAlbums(t *testing.T) {
+	row := func(id, dir, album, artist string, disc, track int) groupRow {
+		return groupRow{ID: id, Path: dir + "/" + id, Dir: dir, Album: album, Artist: artist, ArtistID: util.ArtistID(artist),
 			AlbumArtist: artist, AlbumArtistID: util.ArtistID(artist), AlbumID: util.AlbumID(artist, album),
 			DiscNumber: disc, TrackNumber: track}
 	}
-	rows := []inferRow{
+	// mbz is a track with a MusicBrainz album id and the given ALBUMARTIST, as buildTrack stores it.
+	mbz := func(id, dir, album, artist, tag, mbid string, track int) groupRow {
+		r := row(id, dir, album, artist, 1, track)
+		r.AlbumArtistTag, r.MbzAlbumID = tag, mbid
+		if tag != "" {
+			r.AlbumArtist, r.AlbumArtistID, r.AlbumID = tag, util.ArtistID(tag), util.AlbumID(tag, album)
+		}
+		return r
+	}
+	rows := []groupRow{
 		row("solo1", "F/Own", "Own", "Solo", 1, 1), row("solo2", "F/Own", "Own", "solo", 1, 2),
 		row("va1", "S/Album", "Album", "Alpha", 1, 1), row("va2", "S/Album", "album", "Beta", 1, 2),
 		row("ft1", "D/Record", "Record", "Delta", 1, 1), row("ft2", "D/Record", "Record", "delta / Echo", 1, 2),
@@ -34,34 +44,50 @@ func TestInferAlbumArtists(t *testing.T) {
 		row("same1", "Singles", "Hits", "India", 0, 1), row("same2", "Singles", "Hits", "Juliet", 0, 1),
 		row("unk1", "Loose", UnknownAlbum, "Kilo", 0, 0), row("unk2", "Loose", UnknownAlbum, "Lima", 0, 0),
 		row("other1", "S/Album", "Other", "Mike", 1, 1),
+		// One MusicBrainz release across two folders, tagged on one track only.
+		mbz("live1", "P/Live", "Live", "Papa", "Papa", "mbz-live", 1), mbz("live2", "Q/Live", "live", "Quebec", "", "MBZ-LIVE", 2),
+		// Two releases with the same album artist and name.
+		mbz("orig1", "R/Hits", "Hits", "Romeo", "Romeo", "mbz-orig", 1), mbz("dlx1", "R/Hits (Deluxe)", "Hits", "Romeo", "Romeo", "mbz-dlx", 1),
+		// A release without album artist tags by two artists, and one by a single artist.
+		mbz("duo1", "T/Duo", "Duo", "Sierra", "", "mbz-duo", 1), mbz("duo2", "T/Duo", "Duo", "Tango", "", "mbz-duo", 2),
+		mbz("uv1", "U/Pair", "Pair", "Uniform / Victor", "", "mbz-uv", 1),
 	}
-	got := map[string]string{}
-	for _, c := range inferAlbumArtists(rows) {
-		got[c.TrackID] = c.AlbumArtist
+	type want struct{ albumArtist, albumID string }
+	plain := func(aa, album string) want { return want{aa, util.AlbumID(aa, album)} }
+	wants := map[string]want{
+		// Folder groups: two artists with nothing shared; every track starting with Delta (the
+		// first track's spelling wins); per-disc folders forming one album.
+		"va1": plain(VariousArtist, "Album"), "va2": plain(VariousArtist, "album"),
+		"ft2": plain("Delta", "Record"),
+		"cd1": plain(VariousArtist, "Set"), "cd2": plain(VariousArtist, "Set"),
+		// MusicBrainz groups: the tagged album artist; releases kept apart; no tags, two artists.
+		"live2": plain("Papa", "Live"),
+		"orig1": {"Romeo", util.HashID("album", "Romeo", "Hits", "mbz-orig")},
+		"dlx1":  {"Romeo", util.HashID("album", "Romeo", "Hits", "mbz-dlx")},
+		"duo1":  plain(VariousArtist, "Duo"), "duo2": plain(VariousArtist, "Duo"),
+	}
+	got := map[string]want{}
+	for _, c := range groupAlbums(rows) {
+		got[c.TrackID] = want{c.AlbumArtist, c.AlbumID}
 		if c.AlbumArtistID != util.ArtistID(c.AlbumArtist) {
 			t.Errorf("%s: album artist id %q for %q", c.TrackID, c.AlbumArtistID, c.AlbumArtist)
 		}
 	}
-	want := map[string]string{
-		"va1": VariousArtist, "va2": VariousArtist, // two artists, nothing shared
-		"ft2": "Delta",                             // every track starts with Delta (the first track's spelling wins)
-		"cd1": VariousArtist, "cd2": VariousArtist, // per-disc folders form one album
+	if len(got) != len(wants) {
+		t.Fatalf("changes %v, want %v", got, wants)
 	}
-	if len(got) != len(want) {
-		t.Fatalf("changes %v, want %v", got, want)
-	}
-	for id, name := range want {
-		if got[id] != name {
-			t.Errorf("%s: album artist %q, want %q", id, got[id], name)
+	for id, w := range wants {
+		if got[id] != w {
+			t.Errorf("%s: %+v, want %+v", id, got[id], w)
 		}
 	}
 	// Settled rows produce no changes.
 	for i := range rows {
-		if name, ok := got[rows[i].ID]; ok {
-			rows[i].AlbumArtist, rows[i].AlbumArtistID, rows[i].AlbumID = name, util.ArtistID(name), util.AlbumID(name, rows[i].Album)
+		if w, ok := got[rows[i].ID]; ok {
+			rows[i].AlbumArtist, rows[i].AlbumArtistID, rows[i].AlbumID = w.albumArtist, util.ArtistID(w.albumArtist), w.albumID
 		}
 	}
-	if again := inferAlbumArtists(rows); len(again) != 0 {
+	if again := groupAlbums(rows); len(again) != 0 {
 		t.Fatalf("second pass changed %+v", again)
 	}
 }
@@ -163,5 +189,81 @@ func TestScanInfersAlbumArtist(t *testing.T) {
 	}
 	if tr := e.byPath(files[0].rel); tr.AlbumID != alpha {
 		t.Fatalf("untagged track left %+v", tr)
+	}
+}
+
+// A scan puts the tracks of one MusicBrainz release into one album wherever they are, keeps
+// two releases with the same album artist and name apart, and later scans leave both alone.
+func TestScanGroupsByMusicBrainzAlbum(t *testing.T) {
+	src := filepath.Join("..", "..", "testdata", "music", "Synthetic Artist 4", "Synthetic Album 4", "01 Synthetic Track 13.ogg")
+	data, err := os.ReadFile(src)
+	if err != nil {
+		t.Skip("testdata/music missing (run: bash scripts/gen-testdata.sh)")
+	}
+	e := newEnvAt(t, filepath.Join(t.TempDir(), "music"))
+	write := func(rel string, tg map[string][]string) {
+		t.Helper()
+		abs := e.abs(rel)
+		if err := os.MkdirAll(filepath.Dir(abs), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(abs, data, 0o644); err != nil {
+			t.Fatal(err)
+		}
+		tg["COMPILATION"] = []string{}
+		if _, ok := tg["ALBUMARTIST"]; !ok {
+			tg["ALBUMARTIST"] = []string{}
+		}
+		if err := tags.Write(abs, tg); err != nil {
+			t.Fatal(err)
+		}
+	}
+	one := func(s string) []string { return []string{s} }
+	// One release split over two folders: one track tagged with the album artist, one not.
+	write("Papa/Live/01.ogg", map[string][]string{"ARTIST": one("Papa"), "ALBUMARTIST": one("Papa"), "TITLE": one("Opening"),
+		"ALBUM": one("Live"), "TRACKNUMBER": one("1"), "MUSICBRAINZ_ALBUMID": one("00000000-0000-4000-8000-000000000001")})
+	write("Bonus/Live/02.ogg", map[string][]string{"ARTIST": one("Quebec"), "TITLE": one("Encore"),
+		"ALBUM": one("Live"), "TRACKNUMBER": one("2"), "MUSICBRAINZ_ALBUMID": one("00000000-0000-4000-8000-000000000001")})
+	// Two releases of the same album.
+	write("Romeo/Hits/01.ogg", map[string][]string{"ARTIST": one("Romeo"), "ALBUMARTIST": one("Romeo"), "TITLE": one("Original"),
+		"ALBUM": one("Hits"), "TRACKNUMBER": one("1"), "MUSICBRAINZ_ALBUMID": one("00000000-0000-4000-8000-000000000002")})
+	write("Romeo/Hits (Deluxe)/01.ogg", map[string][]string{"ARTIST": one("Romeo"), "ALBUMARTIST": one("Romeo"), "TITLE": one("Remaster"),
+		"ALBUM": one("Hits"), "TRACKNUMBER": one("1"), "MUSICBRAINZ_ALBUMID": one("00000000-0000-4000-8000-000000000003")})
+
+	e.run(false)
+	live := util.AlbumID("Papa", "Live")
+	for _, rel := range []string{"Papa/Live/01.ogg", "Bonus/Live/02.ogg"} {
+		if tr := e.byPath(rel); tr.AlbumArtist != "Papa" || tr.AlbumID != live {
+			t.Fatalf("%s: %+v", rel, tr)
+		}
+	}
+	if al, err := e.st.GetAlbum(e.ctx, live, ""); err != nil || al.SongCount != 2 {
+		t.Fatalf("release across folders %+v, %v", al, err)
+	}
+	orig := util.HashID("album", "Romeo", "Hits", "00000000-0000-4000-8000-000000000002")
+	dlx := util.HashID("album", "Romeo", "Hits", "00000000-0000-4000-8000-000000000003")
+	if a, b := e.byPath("Romeo/Hits/01.ogg"), e.byPath("Romeo/Hits (Deluxe)/01.ogg"); a.AlbumID != orig || b.AlbumID != dlx {
+		t.Fatalf("releases %s / %s, want %s / %s", a.AlbumID, b.AlbumID, orig, dlx)
+	}
+	as, _, err := e.st.ListAlbums(e.ctx, store.AlbumQuery{ArtistID: util.ArtistID("Romeo")})
+	if err != nil || len(as) != 2 {
+		t.Fatalf("Romeo's albums %+v, %v", as, err)
+	}
+
+	for _, full := range []bool{false, true} {
+		if st := e.run(full); counts(st) != [4]int{} {
+			t.Fatalf("rescan (full=%v) changed %+v", full, counts(st))
+		}
+	}
+
+	// Removing the deluxe release gives the original back the plain album id.
+	if err := os.Remove(e.abs("Romeo/Hits (Deluxe)/01.ogg")); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := e.sc.RescanFiles(e.ctx, e.lib.ID, []string{"Romeo/Hits (Deluxe)/01.ogg"}); err != nil {
+		t.Fatal(err)
+	}
+	if tr := e.byPath("Romeo/Hits/01.ogg"); tr.AlbumID != util.AlbumID("Romeo", "Hits") {
+		t.Fatalf("remaining release %+v", tr)
 	}
 }

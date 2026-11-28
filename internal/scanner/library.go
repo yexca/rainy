@@ -235,8 +235,9 @@ func (ls *libScan) scan(ctx context.Context, sub string) (*scanResult, error) {
 		s.update(false, func(st *Status) { st.Removed += len(missing) })
 	}
 
-	// 6. Album artists of tracks without ALBUMARTIST, from the other tracks of their album
-	// folder (every folder on a library scan, so existing rows are settled too).
+	// 6. Albums that depend on other tracks: MusicBrainz album ids, and album artists of tracks
+	// without ALBUMARTIST from their album folder (every folder on a library scan, so existing
+	// rows are settled too).
 	if err := s.inferAlbums(ctx, ls.lib.ID, res, sub == ""); err != nil {
 		return nil, err
 	}
