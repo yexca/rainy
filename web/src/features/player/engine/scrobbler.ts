@@ -4,6 +4,7 @@
  * comes first). Only real listening time counts — seeking forward does not.
  */
 import { api } from '@/lib/api/endpoints'
+import { isDemo } from '@/lib/demo'
 
 import type { PlayableTrack } from '../types'
 
@@ -64,6 +65,7 @@ export class Scrobbler {
 }
 
 function send(trackId: string, submission: boolean, time?: number): void {
+  if (isDemo()) return
   api.scrobble({ trackId, submission, time }).catch(() => {
     // Best effort: scrobbles are not worth bothering the listener about.
   })

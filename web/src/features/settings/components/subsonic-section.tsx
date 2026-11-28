@@ -25,8 +25,11 @@ import { CopyField, SettingsRow, SettingsSection } from './settings-ui'
 
 const OPENSUBSONIC_APPS_URL = 'https://www.navidrome.org/apps/'
 
-/** Connection details for Subsonic / OpenSubsonic apps + API key management. */
-export function SubsonicSection({ user }: { user: User }) {
+/**
+ * Connection details for Subsonic / OpenSubsonic apps + API key management. A demo server
+ * (`demo`) has no API keys: apps sign in with the username and any password.
+ */
+export function SubsonicSection({ user, demo = false }: { user: User; demo?: boolean }) {
   const { t } = useTranslation('settings')
   const queryClient = useQueryClient()
   const [newKey, setNewKey] = useState<string | null>(null)
@@ -64,7 +67,7 @@ export function SubsonicSection({ user }: { user: User }) {
       id="subsonic"
       title={t('subsonic.title')}
       description={t('subsonic.description')}
-      footer={t('subsonic.passwordNote')}
+      footer={demo ? t('subsonic.demoNote') : t('subsonic.passwordNote')}
     >
       <SettingsRow label={t('subsonic.server')} stacked>
         <CopyField value={serverUrl} label={t('subsonic.server')} className="w-full sm:w-72" />
@@ -73,40 +76,42 @@ export function SubsonicSection({ user }: { user: User }) {
         <CopyField value={user.username} label={t('subsonic.username')} className="w-full sm:w-72" />
       </SettingsRow>
 
-      <SettingsRow
-        label={
-          <span className="inline-flex items-center gap-2">
-            <KeyRound className="size-4 text-muted-foreground" aria-hidden />
-            {t('subsonic.apiKey')}
-          </span>
-        }
-        description={user.hasApiKey ? t('subsonic.keyActive') : t('subsonic.keyNone')}
-        stacked
-      >
-        {user.hasApiKey ? (
-          <>
-            <Button variant="outline" size="sm" disabled={busy} onClick={() => setConfirm('regenerate')}>
-              {generate.isPending ? <Spinner size="sm" /> : null}
-              {t('subsonic.regenerate')}
+      {demo ? null : (
+        <SettingsRow
+          label={
+            <span className="inline-flex items-center gap-2">
+              <KeyRound className="size-4 text-muted-foreground" aria-hidden />
+              {t('subsonic.apiKey')}
+            </span>
+          }
+          description={user.hasApiKey ? t('subsonic.keyActive') : t('subsonic.keyNone')}
+          stacked
+        >
+          {user.hasApiKey ? (
+            <>
+              <Button variant="outline" size="sm" disabled={busy} onClick={() => setConfirm('regenerate')}>
+                {generate.isPending ? <Spinner size="sm" /> : null}
+                {t('subsonic.regenerate')}
+              </Button>
+              <Button
+                variant="ghost"
+                size="sm"
+                disabled={busy}
+                onClick={() => setConfirm('revoke')}
+                className="text-destructive hover:bg-destructive/10 hover:text-destructive"
+              >
+                {revoke.isPending ? <Spinner size="sm" /> : null}
+                {t('subsonic.revoke')}
+              </Button>
+            </>
+          ) : (
+            <Button size="sm" disabled={busy} onClick={() => generate.mutate()}>
+              {generate.isPending ? <Spinner size="sm" className="text-current" /> : null}
+              {t('subsonic.generate')}
             </Button>
-            <Button
-              variant="ghost"
-              size="sm"
-              disabled={busy}
-              onClick={() => setConfirm('revoke')}
-              className="text-destructive hover:bg-destructive/10 hover:text-destructive"
-            >
-              {revoke.isPending ? <Spinner size="sm" /> : null}
-              {t('subsonic.revoke')}
-            </Button>
-          </>
-        ) : (
-          <Button size="sm" disabled={busy} onClick={() => generate.mutate()}>
-            {generate.isPending ? <Spinner size="sm" className="text-current" /> : null}
-            {t('subsonic.generate')}
-          </Button>
-        )}
-      </SettingsRow>
+          )}
+        </SettingsRow>
+      )}
 
       {newKey ? (
         <div className="grid gap-2 bg-primary/5 px-4 py-4" role="status">

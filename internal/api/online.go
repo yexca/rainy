@@ -156,6 +156,11 @@ func (a *API) sourcesInfo(ctx context.Context) (*sourcesInfo, error) {
 	if err != nil {
 		return nil, err
 	}
+	if a.demo() {
+		for i := range list {
+			list[i].SourceURL = "" // where the script was downloaded from
+		}
+	}
 	return &sourcesInfo{Enabled: set.LxSourcesEnabled, Mode: set.LxSourceMode, SourceID: set.LxSourceID, Sources: list}, nil
 }
 

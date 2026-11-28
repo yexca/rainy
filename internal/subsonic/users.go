@@ -108,7 +108,7 @@ func (a *API) getUser(q *request) (*Response, error) {
 		return nil, err
 	}
 	resp := newResponse()
-	su := subsonicUser(u, folders)
+	su := a.userResponse(u, folders)
 	resp.User = &su
 	return resp, nil
 }
@@ -127,11 +127,20 @@ func (a *API) getUsers(q *request) (*Response, error) {
 		if err != nil {
 			return nil, err
 		}
-		out = append(out, subsonicUser(&users[i], folders))
+		out = append(out, a.userResponse(&users[i], folders))
 	}
 	resp := newResponse()
 	resp.Users = &Users{Users: out}
 	return resp, nil
+}
+
+// userResponse converts u; demo mode leaves out email addresses.
+func (a *API) userResponse(u *model.User, folders []int64) User {
+	su := subsonicUser(u, folders)
+	if a.app.Cfg.Demo() {
+		su.Email = ""
+	}
+	return su
 }
 
 // passwordParam reads a required password (plain or "enc:<hex>").

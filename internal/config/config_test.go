@@ -19,7 +19,8 @@ func TestLoadDefaults(t *testing.T) {
 	if c.Port != 7650 || c.Address != "0.0.0.0" || c.ScanInterval != time.Hour || !c.ScanOnStart ||
 		c.FFmpegPath != "ffmpeg" || c.LogLevel != "info" || c.LogFormat != "text" ||
 		c.SessionTTL != 720*time.Hour || c.TrustProxy || c.DevCORS != "" || c.Mode != ModeProduction ||
-		c.Development() || c.DevUser != "dev" || c.BackupInterval != 24*time.Hour || c.BackupKeep != 7 || !c.BackupOnUpgrade {
+		c.Development() || c.Demo() || c.DevUser != "dev" || c.BackupInterval != 24*time.Hour || c.BackupKeep != 7 ||
+		!c.BackupOnUpgrade {
 		t.Fatalf("unexpected defaults: %+v", c)
 	}
 	if !filepath.IsAbs(c.DataDir) || !filepath.IsAbs(c.MusicDir) {
@@ -57,6 +58,16 @@ func TestLoadOverrides(t *testing.T) {
 	}
 	if c.ListenAddr() != "[::1]:8080" {
 		t.Fatalf("ListenAddr = %q", c.ListenAddr())
+	}
+}
+
+func TestLoadDemoMode(t *testing.T) {
+	c, err := LoadFrom(env(map[string]string{"RAINY_DATA_DIR": t.TempDir(), "RAINY_MODE": "DEMO"}))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !c.Demo() || c.Development() {
+		t.Fatalf("mode %q: Demo() = %v, Development() = %v", c.Mode, c.Demo(), c.Development())
 	}
 }
 

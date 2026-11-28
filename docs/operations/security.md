@@ -42,6 +42,11 @@ credentials would cross the internet unencrypted.
 - `RAINY_MODE=development` signs every native API request without a valid
   session in as `RAINY_DEV_USER`, an administrator by default. Use it only for
   a local preview; never on a server anyone else can reach.
+- `RAINY_MODE=demo` lets anyone browse and play the server's libraries and
+  open its administration pages, and refuses every change; see
+  [Demo mode](configuration.md#demo-mode). Everything in its libraries and the
+  names of its accounts are public, so give it a data directory and music made
+  for showing, never a production library.
 
 ## Sessions and Rate Limiting
 

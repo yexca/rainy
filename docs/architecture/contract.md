@@ -143,7 +143,7 @@ Environment variables (all optional):
 | `RAINY_SESSION_TTL` | `720h` | web session lifetime (sliding; at least `1m`) |
 | `RAINY_TRUST_PROXY` | `false` | honour X-Forwarded-For / X-Real-IP |
 | `RAINY_DEV_CORS` | `` | extra allowed origin for /api during development (e.g. `http://localhost:5173`) |
-| `RAINY_MODE` | `production` | `production` \| `development`; development: `/api` requests without a valid session or API key are signed in as `RAINY_DEV_USER` (`auth.DevelopmentMiddleware` after `auth.Middleware`; a valid session still wins); `/rest` is unchanged. Local preview only (`deploy/compose/dev.yml` defaults to it) |
+| `RAINY_MODE` | `production` | `production` \| `development` \| `demo`; development: `/api` requests without a valid session or API key are signed in as `RAINY_DEV_USER` (`auth.DevelopmentMiddleware` after `auth.Middleware`; a valid session still wins); `/rest` is unchanged. Local preview only (`deploy/compose/dev.yml` defaults to it). demo: read-only showcase, see [Demo mode](../operations/configuration.md#demo-mode) — `/api` uses `auth.DemoMiddleware` instead of `auth.Middleware`, then `demoReadOnly` (§7); `/rest` signs `u=demo` in with any password and refuses write methods (§6); `app.Settings` applies `app.DemoSettings`; `cmd/rainy` scans once at startup and skips `Scanner.Schedule` |
 | `RAINY_DEV_USER` | `dev` | development-mode account; `app.New` calls `Auth.EnsureDevelopmentUser`, which creates a missing account as an administrator with a random password and uses an existing one unchanged (`App.DevUserID`) |
 
 Values are trimmed; an empty value counts as unset. Booleans accept `1/0`, `true/false`, `yes/no`,
@@ -152,7 +152,7 @@ Values are trimmed; an empty value counts as unset. Booleans accept `1/0`, `true
 `config.Load() (*config.Config, error)` reads them (`LoadFrom(lookup)` for tests); `Config` fields:
 `Address string; Port int; DataDir, MusicDir string /*absolute after Load*/; ScanInterval time.Duration; ScanOnStart bool;
 BackupInterval time.Duration; BackupKeep int; BackupOnUpgrade bool; FFmpegPath, YtdlpPath string; LogLevel, LogFormat string; SessionTTL time.Duration; TrustProxy bool; DevCORS string;
-Mode, DevUser string` (`Development()` reports `Mode == ModeDevelopment`)
+Mode, DevUser string` (`Development()` reports `Mode == ModeDevelopment`, `Demo()` reports `Mode == ModeDemo`)
 plus helpers `ListenAddr()`, `DBPath()`, `CacheDir()`, `ArtworkCacheDir()`, `TrashDir()`, `TmpDir()`, `YtdlpDir()`,
 `SecretKeyPath()` and `EnsureDirs()` (creates the data, cache, artwork cache, trash and tmp directories).
 
@@ -663,6 +663,13 @@ func (s *Service) Middleware(next http.Handler) http.Handler // session cookie, 
                                      // → ctx user; never rejects; refreshes the cookie when the sliding expiry moves
 func (s *Service) EnsureDevelopmentUser(ctx, username string) (*model.User, error) // RAINY_MODE=development account (§4)
 func (s *Service) DevelopmentMiddleware(userID string) func(http.Handler) http.Handler // signs anonymous requests in as userID
+const DemoUsername = "demo"
+func (s *Service) EnsureDemoUser(ctx) (*model.User, error) // RAINY_MODE=demo account: a missing one is created as a listener
+                                                           // with a random password; stored roles are never changed
+func (s *Service) DemoUser(ctx, userID string) (*model.User, error) // loads it with the demo view in memory: IsAdmin, CanManage,
+                                                                    // no CanDownload, every library, no API key
+func (s *Service) DemoMiddleware(userID string) func(http.Handler) http.Handler // every request is DemoUser; credentials are
+                                                                                // never read and no cookie is set (500 when it cannot load)
 func RequireUser(next http.Handler) http.Handler     // 401 JSON if no user
 func RequireManager(next http.Handler) http.Handler  // 403 unless CanEdit()
 func RequireAdmin(next http.Handler) http.Handler    // 403 unless IsAdmin
@@ -915,12 +922,16 @@ type App struct {
     Online *lxmusic.Service; Listening *listening.Service; Recommend *recommend.Service; Scrobble *scrobble.Service
     StartedAt time.Time
     DevUserID string // the RAINY_MODE=development account; "" in production
+    DemoUserID string // the RAINY_MODE=demo account (Auth.EnsureDemoUser); "" otherwise
 }
 func New(ctx context.Context, cfg *config.Config) (*App, error) // EnsureDirs, open DB, Migrate, key, tags.SetFFmpeg, services,
                                                                  // default library from RAINY_MUSIC_DIR when none exists and the path passes library boundary checks
 func Migrate(ctx context.Context, cfg *config.Config, d *db.DB) error // backup.BeforeMigrate when cfg.BackupOnUpgrade (§5.19), then d.Migrate
 func (a *App) DefaultSettings() model.Settings                  // model.DefaultSettings(cfg.ScanInterval)
-func (a *App) Settings(ctx context.Context) model.Settings       // store.GetSettings with defaults (errors logged → defaults)
+func (a *App) Settings(ctx context.Context) model.Settings       // store.GetSettings with defaults (errors logged → defaults);
+                                                                 // DemoSettings applied in demo mode
+func DemoSettings(s model.Settings) model.Settings              // enableDownloads, onlineMetadata(+ChinaIp), ytdlpEnabled,
+                                                                 // lxSourcesEnabled, lastfmEnabled, listenBrainzEnabled off
 func (a *App) Close() error // stops downloads, the scrobble sender, source scripts and a running yt-dlp install, then closes the DB
 
 // server
@@ -1334,6 +1345,10 @@ production code.
   50 not authorized, 70 not found. Every mechanism is supported, so 41 and 42 are never returned. Failed
   authentications are rate limited: 20 failures within 10 minutes per IP or per username lock that key for 5 minutes.
   `getOpenSubsonicExtensions` is public. The client name `c` (default `subsonic`, ≤ 128 bytes) names the player.
+  Each method is registered as a read (`rd`) or a write (`wr`, anything that changes state). In demo mode a write
+  answers error 50 before authentication, `u=demo` (any case) signs in as `Auth.DemoUser` with any password or token,
+  other usernames answer 40 and `apiKey` answers 44, `download` is refused, last-seen is not recorded, and user
+  responses leave out `email`.
 - IDs: same ids as the native API. Folder browsing is **simulated**: `getIndexes` lists album artists,
   `getMusicDirectory(artistId)` → albums as directories, `getMusicDirectory(albumId)` → songs.
   `getMusicFolders` → the libraries the user may read.
@@ -1390,7 +1405,13 @@ production code.
   `SameSite=Lax` cookie; all state-changing endpoints are non-GET.
 - Errors: HTTP status + `{"error":{"code":"<code>","message":"<human text>"}}`, codes:
   `bad_request 400, unauthorized 401, forbidden 403, not_found 404, method_not_allowed 405, conflict 409,
-  readonly 409, rate_limited 429, internal 500, not_implemented 501, unavailable 503`. A body over its limit is
+  demo_read_only 403, readonly 409, rate_limited 429, internal 500, not_implemented 501, unavailable 503`.
+  In demo mode `demoReadOnly` (`internal/api/demo.go`) answers `403 demo_read_only` before routing for every method
+  but GET, HEAD and OPTIONS, except the read-only POSTs `/recommend/mix`, `/manage/rename/preview` and
+  `/playlists/import/preview`, and for the outbound GETs `/manage/metadata/{search,lyrics,cover}` and
+  `/manage/online/{search,cover}`; `/admin/system`, `/admin/libraries`, `/admin/users`, `/admin/sources`,
+  `/admin/scrobbling` and `/admin/scan` leave out host paths, email addresses, source links, the Last.fm API key and
+  the scan's `lastError` (`errors` still counts it). A body over its limit is
   `413` with code `bad_request`; a cancelled request is `503 unavailable`. `bad_request` and `conflict` messages
   say what went wrong or what to do (the web UI shows them as they are); `internal` messages are fixed. Per-item,
   staged-item and job errors (`ItemError.error`, `StagedItem.error`, `StagedError.error`, `DownloadJob.error`) never
@@ -1405,7 +1426,7 @@ production code.
 ### 7.1 Auth & me
 | Method | Path | Body | Response |
 |---|---|---|---|
-| GET | `/api/auth/status` (public) | | `{initialized:boolean, user:User|null, version:string}` |
+| GET | `/api/auth/status` (public) | | `{initialized:boolean, user:User|null, version:string, demo:boolean}` (`demo`: RAINY_MODE=demo) |
 | POST | `/api/auth/setup` (public, only when 0 users) | `{username,password}` | 201 `User` (+cookie) — creates admin; 403 once set up |
 | POST | `/api/auth/login` (public) | `{username,password}` | `User` (+cookie); 401 wrong credentials, 429 locked (§5.5) |
 | POST | `/api/auth/logout` (public, so an expired session can clear its cookie) | | 204 |
@@ -1707,7 +1728,7 @@ export interface User {
   createdAt: number; updatedAt: number; lastLoginAt: number; lastSeenAt: number
 }
 export interface LibraryFolder { libraryId: number; path: string }
-export interface AuthStatus { initialized: boolean; user: User | null; version: string }
+export interface AuthStatus { initialized: boolean; user: User | null; version: string; demo: boolean }
 
 export interface Track {
   id: string; libraryId: number; path: string; dir: string; filename: string; suffix: string

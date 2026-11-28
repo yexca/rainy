@@ -14,7 +14,8 @@ export interface User {
 }
 /** A folder of a library granted to a restricted user; `path` is library-relative (never the root). */
 export interface LibraryFolder { libraryId: number; path: string }
-export interface AuthStatus { initialized: boolean; user: User | null; version: string }
+/** `demo`: the server runs RAINY_MODE=demo — every request is the read-only demo account. */
+export interface AuthStatus { initialized: boolean; user: User | null; version: string; demo: boolean }
 
 export interface Track {
   id: string; libraryId: number; path: string; dir: string; filename: string; suffix: string

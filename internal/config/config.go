@@ -30,7 +30,7 @@ type Config struct {
 	SessionTTL   time.Duration // sliding web session lifetime (RAINY_SESSION_TTL)
 	TrustProxy   bool          // honour X-Forwarded-For / X-Real-IP (RAINY_TRUST_PROXY)
 	DevCORS      string        // extra allowed origin for /api in development (RAINY_DEV_CORS)
-	Mode         string        // ModeProduction or ModeDevelopment (RAINY_MODE)
+	Mode         string        // ModeProduction, ModeDevelopment or ModeDemo (RAINY_MODE)
 	DevUser      string        // account development mode signs requests in as (RAINY_DEV_USER)
 
 	// BackupInterval is the age after which the server snapshots the database again; 0
@@ -47,10 +47,16 @@ const (
 	// ModeDevelopment signs native API requests without a valid session in as DevUser. It is
 	// meant for a local preview only and must never run on a reachable server.
 	ModeDevelopment = "development"
+	// ModeDemo is a public read-only showcase: every request is the built-in demo account,
+	// no one can sign in, and writes and outbound requests are refused.
+	ModeDemo = "demo"
 )
 
 // Development reports whether the server runs in development mode.
 func (c *Config) Development() bool { return c.Mode == ModeDevelopment }
+
+// Demo reports whether the server runs in demo mode.
+func (c *Config) Demo() bool { return c.Mode == ModeDemo }
 
 // Default returns the configuration used when no environment variable is set
 // (paths are still relative; Load makes them absolute).
@@ -196,10 +202,10 @@ func LoadFrom(lookup func(string) (string, bool)) (*Config, error) {
 	if v, ok := get("RAINY_MODE"); ok {
 		v = strings.ToLower(v)
 		switch v {
-		case ModeProduction, ModeDevelopment:
+		case ModeProduction, ModeDevelopment, ModeDemo:
 			c.Mode = v
 		default:
-			errs = append(errs, fmt.Errorf("RAINY_MODE: invalid mode %q (production|development)", v))
+			errs = append(errs, fmt.Errorf("RAINY_MODE: invalid mode %q (production|development|demo)", v))
 		}
 	}
 	if v, ok := get("RAINY_DEV_USER"); ok {

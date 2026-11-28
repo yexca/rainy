@@ -175,6 +175,9 @@ func (a *API) adminScrobbling(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, r, err)
 		return
 	}
+	if a.demo() {
+		info.Lastfm.APIKey = ""
+	}
 	writeJSON(w, http.StatusOK, info)
 }
 

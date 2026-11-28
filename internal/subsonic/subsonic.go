@@ -44,6 +44,7 @@ type handlerFunc func(*request) (*Response, error)
 type endpoint struct {
 	h      handlerFunc
 	public bool // no authentication required
+	read   bool // changes nothing; demo mode refuses every other method
 }
 
 // New creates the Subsonic API.
@@ -55,109 +56,112 @@ func New(a *app.App) *API {
 
 // routes is the method table.
 func (a *API) routes() map[string]endpoint {
-	h := func(f handlerFunc) endpoint { return endpoint{h: f} }
+	// Every method is a read (rd) or a write (wr); demo mode refuses writes, so a method
+	// that changes anything, even only the caller's own state, is a write.
+	rd := func(f handlerFunc) endpoint { return endpoint{h: f, read: true} }
+	wr := func(f handlerFunc) endpoint { return endpoint{h: f} }
 	return map[string]endpoint{
 		// system
-		"ping":                      h(a.ping),
-		"getLicense":                h(a.getLicense),
-		"getOpenSubsonicExtensions": {h: a.getOpenSubsonicExtensions, public: true},
-		"tokenInfo":                 h(a.tokenInfo),
-		"getScanStatus":             h(a.getScanStatus),
-		"startScan":                 h(a.startScan),
+		"ping":                      rd(a.ping),
+		"getLicense":                rd(a.getLicense),
+		"getOpenSubsonicExtensions": {h: a.getOpenSubsonicExtensions, public: true, read: true},
+		"tokenInfo":                 rd(a.tokenInfo),
+		"getScanStatus":             rd(a.getScanStatus),
+		"startScan":                 wr(a.startScan),
 
 		// browsing
-		"getMusicFolders":   h(a.getMusicFolders),
-		"getIndexes":        h(a.getIndexes),
-		"getMusicDirectory": h(a.getMusicDirectory),
-		"getGenres":         h(a.getGenres),
-		"getArtists":        h(a.getArtists),
-		"getArtist":         h(a.getArtist),
-		"getAlbum":          h(a.getAlbum),
-		"getSong":           h(a.getSong),
-		"getArtistInfo":     h(a.getArtistInfo),
-		"getArtistInfo2":    h(a.getArtistInfo2),
-		"getAlbumInfo":      h(a.getAlbumInfo),
-		"getAlbumInfo2":     h(a.getAlbumInfo),
-		"getSimilarSongs":   h(a.getSimilarSongs),
-		"getSimilarSongs2":  h(a.getSimilarSongs2),
-		"getTopSongs":       h(a.getTopSongs),
+		"getMusicFolders":   rd(a.getMusicFolders),
+		"getIndexes":        rd(a.getIndexes),
+		"getMusicDirectory": rd(a.getMusicDirectory),
+		"getGenres":         rd(a.getGenres),
+		"getArtists":        rd(a.getArtists),
+		"getArtist":         rd(a.getArtist),
+		"getAlbum":          rd(a.getAlbum),
+		"getSong":           rd(a.getSong),
+		"getArtistInfo":     rd(a.getArtistInfo),
+		"getArtistInfo2":    rd(a.getArtistInfo2),
+		"getAlbumInfo":      rd(a.getAlbumInfo),
+		"getAlbumInfo2":     rd(a.getAlbumInfo),
+		"getSimilarSongs":   rd(a.getSimilarSongs),
+		"getSimilarSongs2":  rd(a.getSimilarSongs2),
+		"getTopSongs":       rd(a.getTopSongs),
 
 		// lists
-		"getAlbumList":    h(a.getAlbumList),
-		"getAlbumList2":   h(a.getAlbumList2),
-		"getRandomSongs":  h(a.getRandomSongs),
-		"getSongsByGenre": h(a.getSongsByGenre),
-		"getNowPlaying":   h(a.getNowPlaying),
-		"getStarred":      h(a.getStarred),
-		"getStarred2":     h(a.getStarred2),
+		"getAlbumList":    rd(a.getAlbumList),
+		"getAlbumList2":   rd(a.getAlbumList2),
+		"getRandomSongs":  rd(a.getRandomSongs),
+		"getSongsByGenre": rd(a.getSongsByGenre),
+		"getNowPlaying":   rd(a.getNowPlaying),
+		"getStarred":      rd(a.getStarred),
+		"getStarred2":     rd(a.getStarred2),
 
 		// search
-		"search":  h(a.search),
-		"search2": h(a.search2),
-		"search3": h(a.search3),
+		"search":  rd(a.search),
+		"search2": rd(a.search2),
+		"search3": rd(a.search3),
 
 		// playlists
-		"getPlaylists":   h(a.getPlaylists),
-		"getPlaylist":    h(a.getPlaylist),
-		"createPlaylist": h(a.createPlaylist),
-		"updatePlaylist": h(a.updatePlaylist),
-		"deletePlaylist": h(a.deletePlaylist),
+		"getPlaylists":   rd(a.getPlaylists),
+		"getPlaylist":    rd(a.getPlaylist),
+		"createPlaylist": wr(a.createPlaylist),
+		"updatePlaylist": wr(a.updatePlaylist),
+		"deletePlaylist": wr(a.deletePlaylist),
 
 		// media
-		"stream":            h(a.stream),
-		"download":          h(a.download),
-		"getCoverArt":       h(a.getCoverArt),
-		"getLyrics":         h(a.getLyrics),
-		"getLyricsBySongId": h(a.getLyricsBySongID),
-		"getAvatar":         h(a.getAvatar),
+		"stream":            rd(a.stream),
+		"download":          rd(a.download),
+		"getCoverArt":       rd(a.getCoverArt),
+		"getLyrics":         rd(a.getLyrics),
+		"getLyricsBySongId": rd(a.getLyricsBySongID),
+		"getAvatar":         rd(a.getAvatar),
 
 		// annotation
-		"star":      h(a.star),
-		"unstar":    h(a.unstar),
-		"setRating": h(a.setRating),
-		"scrobble":  h(a.scrobble),
+		"star":      wr(a.star),
+		"unstar":    wr(a.unstar),
+		"setRating": wr(a.setRating),
+		"scrobble":  wr(a.scrobble),
 
 		// bookmarks & play queue
-		"getBookmarks":         h(a.getBookmarks),
-		"createBookmark":       h(a.createBookmark),
-		"deleteBookmark":       h(a.deleteBookmark),
-		"getPlayQueue":         h(a.getPlayQueue),
-		"savePlayQueue":        h(a.savePlayQueue),
-		"getPlayQueueByIndex":  h(a.getPlayQueueByIndex),
-		"savePlayQueueByIndex": h(a.savePlayQueueByIndex),
+		"getBookmarks":         rd(a.getBookmarks),
+		"createBookmark":       wr(a.createBookmark),
+		"deleteBookmark":       wr(a.deleteBookmark),
+		"getPlayQueue":         rd(a.getPlayQueue),
+		"savePlayQueue":        wr(a.savePlayQueue),
+		"getPlayQueueByIndex":  rd(a.getPlayQueueByIndex),
+		"savePlayQueueByIndex": wr(a.savePlayQueueByIndex),
 
 		// users
-		"getUser":        h(a.getUser),
-		"getUsers":       h(a.getUsers),
-		"createUser":     h(a.createUser),
-		"updateUser":     h(a.updateUser),
-		"deleteUser":     h(a.deleteUser),
-		"changePassword": h(a.changePassword),
+		"getUser":        rd(a.getUser),
+		"getUsers":       rd(a.getUsers),
+		"createUser":     wr(a.createUser),
+		"updateUser":     wr(a.updateUser),
+		"deleteUser":     wr(a.deleteUser),
+		"changePassword": wr(a.changePassword),
 
 		// internet radio
-		"getInternetRadioStations":   h(a.getInternetRadioStations),
-		"createInternetRadioStation": h(a.createInternetRadioStation),
-		"updateInternetRadioStation": h(a.updateInternetRadioStation),
-		"deleteInternetRadioStation": h(a.deleteInternetRadioStation),
+		"getInternetRadioStations":   rd(a.getInternetRadioStations),
+		"createInternetRadioStation": wr(a.createInternetRadioStation),
+		"updateInternetRadioStation": wr(a.updateInternetRadioStation),
+		"deleteInternetRadioStation": wr(a.deleteInternetRadioStation),
 
 		// unsupported features: empty lists / "not supported"
-		"getPodcasts":            h(a.getPodcasts),
-		"getNewestPodcasts":      h(a.getNewestPodcasts),
-		"getPodcastEpisode":      h(notFoundStub("Podcast episode")),
-		"refreshPodcasts":        h(unsupported("Podcasts")),
-		"createPodcastChannel":   h(unsupported("Podcasts")),
-		"deletePodcastChannel":   h(unsupported("Podcasts")),
-		"deletePodcastEpisode":   h(unsupported("Podcasts")),
-		"downloadPodcastEpisode": h(unsupported("Podcasts")),
-		"getShares":              h(a.getShares),
-		"createShare":            h(unsupported("Sharing")),
-		"updateShare":            h(unsupported("Sharing")),
-		"deleteShare":            h(unsupported("Sharing")),
-		"getChatMessages":        h(a.getChatMessages),
-		"addChatMessage":         h(unsupported("Chat")),
-		"jukeboxControl":         h(unsupported("Jukebox")),
-		"getVideos":              h(a.getVideos),
-		"getVideoInfo":           h(notFoundStub("Video")),
+		"getPodcasts":            rd(a.getPodcasts),
+		"getNewestPodcasts":      rd(a.getNewestPodcasts),
+		"getPodcastEpisode":      rd(notFoundStub("Podcast episode")),
+		"refreshPodcasts":        wr(unsupported("Podcasts")),
+		"createPodcastChannel":   wr(unsupported("Podcasts")),
+		"deletePodcastChannel":   wr(unsupported("Podcasts")),
+		"deletePodcastEpisode":   wr(unsupported("Podcasts")),
+		"downloadPodcastEpisode": wr(unsupported("Podcasts")),
+		"getShares":              rd(a.getShares),
+		"createShare":            wr(unsupported("Sharing")),
+		"updateShare":            wr(unsupported("Sharing")),
+		"deleteShare":            wr(unsupported("Sharing")),
+		"getChatMessages":        rd(a.getChatMessages),
+		"addChatMessage":         wr(unsupported("Chat")),
+		"jukeboxControl":         wr(unsupported("Jukebox")),
+		"getVideos":              rd(a.getVideos),
+		"getVideoInfo":           rd(notFoundStub("Video")),
 	}
 }
 
@@ -229,6 +233,10 @@ func (a *API) serve(w http.ResponseWriter, r *http.Request) {
 			failedResponse(newError(codeNotFound, "Unknown API method: %s", method)))
 		return
 	}
+	if a.app.Cfg.Demo() && !ep.read {
+		req.fail(newError(codeNotAuthorized, "This is a read-only demo"))
+		return
+	}
 	if !ep.public || hasCredentials(req.params) {
 		u, aerr := a.authenticate(req)
 		if aerr != nil {
@@ -261,8 +269,12 @@ func (q *request) fail(e *apiError) {
 	writeResponse(q.w, q.format, q.callback, http.StatusOK, failedResponse(e))
 }
 
-// touchSeen updates the user's last-seen time at most once per minute.
+// touchSeen updates the user's last-seen time at most once per minute (never in demo
+// mode, which writes nothing for a request).
 func (a *API) touchSeen(ctx context.Context, userID string) {
+	if a.app.Cfg.Demo() {
+		return
+	}
 	now := time.Now()
 	a.seenMu.Lock()
 	last, ok := a.seen[userID]

@@ -33,6 +33,9 @@ func (a *API) authenticate(q *request) (*model.User, *apiError) {
 	username, password, token, salt, apiKey := p.Get("u"), p.Get("p"), p.Get("t"), p.Get("s"), p.Get("apiKey")
 	ip := auth.ClientIP(q.r)
 
+	if a.app.Cfg.Demo() {
+		return a.demoAuthenticate(q, username, apiKey)
+	}
 	if apiKey != "" {
 		if username != "" || password != "" || token != "" || salt != "" {
 			return nil, newError(codeConflictingAuth, "Multiple conflicting authentication mechanisms provided")
@@ -93,6 +96,24 @@ func (a *API) authenticate(q *request) (*model.User, *apiError) {
 		a.limiter.fail(userKey)
 		a.limiter.fail(ipKey)
 		return nil, newError(codeWrongCredentials, "Wrong username or password")
+	}
+	return u, nil
+}
+
+// demoAuthenticate signs a demo-mode request in as the demo account: the username must be
+// auth.DemoUsername and any password or token is accepted, so a Subsonic client can be
+// pointed at the demo. Every other account and API keys are refused.
+func (a *API) demoAuthenticate(q *request, username, apiKey string) (*model.User, *apiError) {
+	if apiKey != "" {
+		return nil, newError(codeInvalidAPIKey, "This demo has no API keys; sign in as %s", auth.DemoUsername)
+	}
+	if !strings.EqualFold(username, auth.DemoUsername) {
+		return nil, newError(codeWrongCredentials, "This demo only signs in as %s", auth.DemoUsername)
+	}
+	u, err := a.app.Auth.DemoUser(q.ctx, a.app.DemoUserID)
+	if err != nil {
+		slog.Error("subsonic: loading the demo user", "err", err)
+		return nil, newError(codeGeneric, "Internal server error")
 	}
 	return u, nil
 }

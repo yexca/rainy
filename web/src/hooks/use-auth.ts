@@ -25,6 +25,17 @@ export function canManage(user: User | null | undefined): boolean {
   return !!user && (user.isAdmin || user.canManage)
 }
 
+/**
+ * `common:` key of the account's role label. The demo account reads like an administrator,
+ * but is labelled as the read-only demo it is.
+ */
+export function roleKey(user: User, demo: boolean): string {
+  if (demo) return 'common:user.demo'
+  if (user.isAdmin) return 'common:user.admin'
+  if (user.canManage) return 'common:user.manager'
+  return 'common:user.listener'
+}
+
 export interface AuthState {
   status: AuthStatus | undefined
   user: User | null
@@ -41,6 +52,8 @@ export interface AuthState {
   isAuthenticated: boolean
   isManager: boolean
   isAdmin: boolean
+  /** The server is a read-only demo: no signing in or out, and every change is refused. */
+  isDemo: boolean
 }
 
 export function useAuth(): AuthState {
@@ -59,6 +72,7 @@ export function useAuth(): AuthState {
     isAuthenticated: user !== null,
     isManager: canManage(user),
     isAdmin: user?.isAdmin ?? false,
+    isDemo: status?.demo ?? false,
   }
 }
 
@@ -74,6 +88,7 @@ function useSetSignedIn() {
       initialized: true,
       version: old?.version ?? '',
       user,
+      demo: old?.demo ?? false,
     }))
   }
 }
@@ -111,6 +126,7 @@ export function useLogout() {
         initialized: old?.initialized ?? true,
         version: old?.version ?? '',
         user: null,
+        demo: old?.demo ?? false,
       }))
     },
   })

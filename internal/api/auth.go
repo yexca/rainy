@@ -48,6 +48,7 @@ type authStatusResponse struct {
 	Initialized bool        `json:"initialized"`
 	User        *model.User `json:"user"`
 	Version     string      `json:"version"`
+	Demo        bool        `json:"demo"` // RAINY_MODE=demo: read-only, no one signs in
 }
 
 func (a *API) authStatus(w http.ResponseWriter, r *http.Request) {
@@ -56,7 +57,7 @@ func (a *API) authStatus(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, r, err)
 		return
 	}
-	writeJSON(w, http.StatusOK, authStatusResponse{Initialized: n > 0, User: userFrom(r), Version: buildinfo.Version})
+	writeJSON(w, http.StatusOK, authStatusResponse{Initialized: n > 0, User: userFrom(r), Version: buildinfo.Version, Demo: a.demo()})
 }
 
 type loginBody struct {

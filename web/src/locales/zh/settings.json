@@ -42,6 +42,7 @@
     "revokeTitle": "撤销 API 密钥？",
     "invalidateWarning": "正在使用当前密钥的客户端将无法连接，需要重新填写新密钥。",
     "passwordNote": "不支持 API 密钥的客户端可以直接使用用户名和密码登录。",
+    "demoNote": "使用此用户名和任意密码登录。演示为只读，收藏、歌单和播放次数都不会保存。",
     "clients": "支持 OpenSubsonic 的软件",
     "clientsHint": "填写服务器地址，再输入用户名和密码（或 API 密钥）即可。可在 Navidrome 的应用目录中查看兼容软件。",
     "browseApps": "查看兼容软件"

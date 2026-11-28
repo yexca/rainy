@@ -88,7 +88,8 @@
     "menu": "Account menu",
     "admin": "Administrator",
     "manager": "Library manager",
-    "listener": "Listener"
+    "listener": "Listener",
+    "demo": "Read-only demo"
   },
   "quickActions": {
     "label": "Search",
@@ -166,6 +167,7 @@
     "internal": "The server ran into a problem. Please try again.",
     "unavailable": "The server is temporarily unavailable. Please try again shortly.",
     "not_implemented": "This isn't supported yet.",
+    "demo_read_only": "This is a read-only demo, so changes aren't saved.",
     "unknown": "An unexpected error occurred.",
     "serverUnreachableTitle": "Server unreachable",
     "renderTitle": "This page crashed",

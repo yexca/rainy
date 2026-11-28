@@ -144,6 +144,11 @@ func (a *API) adminListUsers(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, r, err)
 		return
 	}
+	if a.demo() {
+		for i := range users {
+			users[i].Email = ""
+		}
+	}
 	writeJSON(w, http.StatusOK, nonNil(users))
 }
 
@@ -320,6 +325,9 @@ func (a *API) libraryInfos(ctx context.Context) ([]LibraryInfo, error) {
 	out := make([]LibraryInfo, len(libs))
 	for i, l := range libs {
 		out[i] = libraryInfo(l, counts[l.ID])
+		if a.demo() {
+			out[i].Path = "" // a host path
+		}
 	}
 	return out, nil
 }
@@ -560,8 +568,18 @@ func (a *API) adminDeleteLibrary(w http.ResponseWriter, r *http.Request) {
 
 // ---- scan
 
+// scanStatus is the scanner status as the native API returns it. Demo mode leaves out
+// lastError: it is a raw error that can name a library's host path.
+func (a *API) scanStatus() scanner.Status {
+	st := a.app.Scanner.Status()
+	if a.demo() {
+		st.LastError = ""
+	}
+	return st
+}
+
 func (a *API) adminScanStatus(w http.ResponseWriter, r *http.Request) {
-	writeJSON(w, http.StatusOK, a.app.Scanner.Status())
+	writeJSON(w, http.StatusOK, a.scanStatus())
 }
 
 func (a *API) adminStartScan(w http.ResponseWriter, r *http.Request) {
@@ -587,7 +605,7 @@ func (a *API) adminStartScan(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, r, err)
 		return
 	}
-	writeJSON(w, http.StatusAccepted, a.app.Scanner.Status())
+	writeJSON(w, http.StatusAccepted, a.scanStatus())
 }
 
 // ---- settings
@@ -774,6 +792,9 @@ func (a *API) adminSystem(w http.ResponseWriter, r *http.Request) {
 		TrashSize: trash,
 		FFmpeg:    FFmpegInfo{Path: a.app.Transcoder.Path()},
 		Libraries: nonNil(libs),
+	}
+	if a.demo() {
+		info.DataDir, info.FFmpeg.Path = "", "" // host paths
 	}
 	if a.app.Transcoder.Available() {
 		info.FFmpeg.Available = true

@@ -125,6 +125,17 @@ out of every API response, log line, and error message.
 - `RAINY_MODE=development` removes authentication from the native API. It is
   for the loopback-only development stack; never enable it in the production
   Compose file, the image defaults, or any example meant for operators.
+- `RAINY_MODE=demo` ([Demo mode](../operations/configuration.md#demo-mode))
+  fails closed. `/api` refuses every method but `GET` and `HEAD` before
+  routing, except the read-only POSTs in `demoReadPosts`
+  (`internal/api/demo.go`); a new POST that only computes an answer goes
+  there. A new `GET` that contacts another server goes in
+  `demoOutboundReads`, and its setting goes in `app.DemoSettings`. Every
+  Subsonic method is registered as a read (`rd`) or a write (`wr`); a method
+  that changes anything, even only the caller's own state, is a write and is
+  added to `subsonicWrites` in `internal/subsonic/demo_test.go`. A new
+  response field holding a host path, an email address, or a credential is
+  left out in demo mode.
 - Keep the sign-in and Subsonic rate limits in place. Behind a proxy they
   depend on `RAINY_TRUST_PROXY`, which trusts only `X-Real-IP` or the last
   `X-Forwarded-For` hop.

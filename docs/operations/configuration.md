@@ -74,7 +74,7 @@ JSON logging; everything else uses the program defaults.
 | `RAINY_SESSION_TTL` | `720h` | same | Sliding web session lifetime (minimum `1m`) |
 | `RAINY_TRUST_PROXY` | `false` | same | Honour `X-Real-IP` or the last `X-Forwarded-For` hop; enable only behind your own proxy |
 | `RAINY_DEV_CORS` | empty | empty | One extra origin allowed to call `/api` with credentials, such as the Vite dev server at `http://localhost:5173`. It applies whenever it is set; leave it empty in production |
-| `RAINY_MODE` | `production` | same | `production` requires signing in. `development` signs every web-app request without a valid session in as `RAINY_DEV_USER`; for a local preview only (the development Compose stack), never on a reachable server. Subsonic clients still authenticate. |
+| `RAINY_MODE` | `production` | same | `production` requires signing in. `development` signs every web-app request without a valid session in as `RAINY_DEV_USER`; for a local preview only (the development Compose stack), never on a reachable server. Subsonic clients still authenticate. `demo` is a public read-only showcase; see [Demo mode](#demo-mode). |
 | `RAINY_DEV_USER` | `dev` | same | Account development mode signs requests in as; created as an administrator with a random password when it does not exist |
 | `HTTPS_PROXY` / `HTTP_PROXY` / `NO_PROXY` | empty | empty | Proxy for the server's outbound requests: online metadata lookup, yt-dlp installs and downloads, online music, and scrobbling |
 
@@ -122,6 +122,52 @@ and are stored in the `settings` table.
 Saving server settings stores every setting, so after the first save the
 stored scan interval takes precedence over `RAINY_SCAN_INTERVAL`. Settings
 that were never saved follow the defaults above.
+
+## Demo Mode
+
+`RAINY_MODE=demo` shows a library to anyone who opens the server, without
+letting them change anything:
+
+- Every web-app request is the built-in `demo` account. Nobody signs in or
+  out, and session cookies and API keys are ignored, so no other account can
+  be used, and the account's password and profile cannot be edited. Subsonic
+  apps sign in with the username `demo` and any password; other accounts and
+  API keys are refused.
+- The demo account opens every page, administration and library management
+  included, and reads every library. The server refuses every change before it
+  is made: native API requests other than reads answer `403 demo_read_only`,
+  and Subsonic methods that change something answer error 50. Stars, ratings,
+  playlists, plays, the play queue, and program positions are therefore not
+  saved, and the web app shows **Read-only demo** as the account's role.
+- Downloads, online metadata lookup, yt-dlp, online music and music sources,
+  and scrobbling are off whatever the stored settings say, so a visitor never
+  makes the server contact another service.
+- Administration pages leave out the data directory, library and FFmpeg paths,
+  email addresses, the Last.fm API key, the links music-source scripts were
+  imported from, and the text of scan errors, which can name a library path;
+  the scan panel still counts the errors.
+- The server scans its libraries once at startup and makes no scheduled scans;
+  restart it after changing the music. Daily and Weekly Mixes and the caches
+  for resized covers and transcodes are still written as usual.
+
+Run demo mode on a data directory made for showing: its libraries,
+playlists, radio stations, and the `demo` account's own favorites are what
+visitors see. The account is created as a listener with a random password
+when it does not exist, and its stored roles are never changed, so preparing
+it in `production` mode first (sign in as `demo` after an administrator sets
+its password, then star songs and make playlists) and switching the same data
+directory to `demo` afterwards works. The read-only view is granted only while
+the server runs in demo mode.
+
+The Compose file does not pass `RAINY_MODE`. To run it as a demo, add a
+`compose.override.yaml` beside it, which Compose reads automatically:
+
+```yaml
+services:
+  rainy:
+    environment:
+      RAINY_MODE: demo
+```
 
 ## Data Directory Layout
 

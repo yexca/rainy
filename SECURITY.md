@@ -89,6 +89,8 @@ test.
 - Enabling `RAINY_TRUST_PROXY` while clients can reach Rainy directly.
 - Running `RAINY_MODE=development` (which signs requests in without a
   password) or setting `RAINY_DEV_CORS` on a server others can reach.
+- What a `RAINY_MODE=demo` server shows: its libraries, account names, and
+  administration pages are public by design.
 - Behavior of lx-music source scripts or Subsonic apps that an operator chose
   to trust, beyond Rainy's own sandbox and address checks.
 - The limitations documented in

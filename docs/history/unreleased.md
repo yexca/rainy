@@ -53,3 +53,16 @@ Changes through v0.2.1 are summarized in [v0.2.1](v0.2.1.md).
   [Snapshots before upgrades](../operations/database.md#snapshots-before-upgrades).
 
 </details>
+
+<details>
+<summary><strong>Demo Mode</strong></summary>
+
+- `RAINY_MODE=demo` runs a public, read-only showcase. Every visitor is the
+  `demo` account and can browse, play, and open the administration and library
+  management pages, while every change is refused with a "read-only demo"
+  message. Subsonic apps sign in as `demo` with any password. Downloads and
+  every feature that contacts another service are off, and administration
+  pages leave out host paths, email addresses, and keys. See
+  [Demo mode](../operations/configuration.md#demo-mode).
+
+</details>

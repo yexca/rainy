@@ -58,6 +58,8 @@ type App struct {
 	// DevUserID is the account RAINY_MODE=development signs native API requests in as; "" in
 	// production.
 	DevUserID string
+	// DemoUserID is the account RAINY_MODE=demo serves every request as; "" otherwise.
+	DemoUserID string
 }
 
 // New creates the data directories, opens and migrates the database, loads (or creates)
@@ -154,6 +156,15 @@ func build(ctx context.Context, cfg *config.Config, d *db.DB) (*App, error) {
 		slog.Warn("development mode: requests without a session are signed in as this user; never expose this server",
 			"user", u.Username, "admin", u.IsAdmin)
 	}
+	if cfg.Demo() {
+		u, err := a.Auth.EnsureDemoUser(ctx)
+		if err != nil {
+			return nil, fmt.Errorf("demo account: %w", err)
+		}
+		a.DemoUserID = u.ID
+		slog.Info("demo mode: every request is the read-only demo account; signing in, writes and outbound requests are refused",
+			"user", u.Username)
+	}
 	return a, nil
 }
 
@@ -222,8 +233,21 @@ func (a *App) Settings(ctx context.Context) model.Settings {
 	s, err := a.Store.GetSettings(ctx, a.DefaultSettings())
 	if err != nil {
 		slog.Error("reading settings, using defaults", "err", err)
-		return a.DefaultSettings()
+		s = a.DefaultSettings()
 	}
+	if a.Cfg.Demo() {
+		s = DemoSettings(s)
+	}
+	return s
+}
+
+// DemoSettings returns s as demo mode applies it: every feature that makes outbound
+// requests and downloads are off, whatever the stored settings say.
+func DemoSettings(s model.Settings) model.Settings {
+	s.EnableDownloads = false
+	s.OnlineMetadata, s.OnlineMetadataChinaIP = false, false
+	s.YtdlpEnabled, s.LxSourcesEnabled = false, false
+	s.LastfmEnabled, s.ListenBrainzEnabled = false, false
 	return s
 }
 

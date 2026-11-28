@@ -18,7 +18,12 @@ TypeScript types are in
 - With `RAINY_MODE=development`, `/api` requests without valid credentials
   act as the development user (`RAINY_DEV_USER`); see
   [Configuration](../operations/configuration.md).
-- `GET /api/auth/status` reports whether the server is initialized.
+- With `RAINY_MODE=demo`, every `/api` request is the demo account whatever
+  credentials it carries, and requests that would change something answer
+  `403 demo_read_only` before a handler runs; see
+  [Demo mode](../operations/configuration.md#demo-mode).
+- `GET /api/auth/status` reports whether the server is initialized and
+  whether it is a demo (`demo`).
   `POST /api/auth/setup` creates the first administrator and is rejected once
   any user exists.
 - Failed sign-ins are rate limited in memory: 10 failures within 10 minutes

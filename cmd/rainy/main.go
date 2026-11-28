@@ -136,10 +136,14 @@ func serve() error {
 	// The schedulers stop (cancelling a running scan or snapshot) when ctx ends; wait for
 	// them before the deferred a.Close so no scan writes to a closed database and an
 	// interrupted snapshot removes its directory.
+	// Demo mode indexes its library once at startup instead of scheduling scans (restart
+	// to pick up changes).
 	scheduleDone := make(chan struct{})
 	go func() {
 		defer close(scheduleDone)
-		a.Scanner.Schedule(ctx)
+		if !cfg.Demo() {
+			a.Scanner.Schedule(ctx)
+		}
 	}()
 	backupDone := make(chan struct{})
 	go func() {
@@ -153,7 +157,7 @@ func serve() error {
 		<-scheduleDone
 		<-backupDone
 	}()
-	if cfg.ScanOnStart {
+	if cfg.ScanOnStart || cfg.Demo() {
 		if err := a.Scanner.Start(ctx, scanner.Options{}); err != nil {
 			slog.Error("starting initial scan", "err", err)
 		}

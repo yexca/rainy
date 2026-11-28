@@ -6,6 +6,7 @@
  * one stopped in its first seconds, has no bookmark. Other entries are ignored.
  */
 import { api } from '@/lib/api/endpoints'
+import { isDemo } from '@/lib/demo'
 import type { Bookmark } from '@/lib/api/types'
 import { queryClient } from '@/lib/query-client'
 import { queryKeys } from '@/lib/query-keys'
@@ -131,7 +132,7 @@ export class ProgramResume {
 
   private save(keepalive = false): void {
     const entry = this.entry
-    if (!entry || !this.ready || this.time === null) return
+    if (!entry || !this.ready || this.time === null || isDemo()) return
     this.lastSaveAt = Date.now()
     const action = bookmarkAction(this.time, entry.duration)
     if (sameAction(this.last, action)) return

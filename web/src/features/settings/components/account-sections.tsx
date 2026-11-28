@@ -9,7 +9,7 @@ import { PasswordInput } from '@/components/password-input'
 import { Spinner } from '@/components/spinner'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
-import { useLogout } from '@/hooks/use-auth'
+import { roleKey, useAuth, useLogout } from '@/hooks/use-auth'
 import { isApiError } from '@/lib/api/client'
 import { api, type UpdateMeInput } from '@/lib/api/endpoints'
 import type { AuthStatus, User } from '@/lib/api/types'
@@ -21,12 +21,6 @@ import { SettingsSection } from './settings-ui'
 
 const MIN_PASSWORD = 4
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/
-
-function roleKey(user: User): string {
-  if (user.isAdmin) return 'common:user.admin'
-  if (user.canManage) return 'common:user.manager'
-  return 'common:user.listener'
-}
 
 function Field({ id, label, error, hint, children }: { id: string; label: string; error?: string; hint?: string; children: ReactNode }) {
   return (
@@ -54,6 +48,7 @@ function Field({ id, label, error, hint, children }: { id: string; label: string
 
 export function ProfileSection({ user }: { user: User }) {
   const { t } = useTranslation('settings')
+  const { isDemo } = useAuth()
   const queryClient = useQueryClient()
   const [displayName, setDisplayName] = useState(user.displayName)
   const [email, setEmail] = useState(user.email)
@@ -104,48 +99,51 @@ export function ProfileSection({ user }: { user: User }) {
         <div className="min-w-0">
           <p className="truncate text-lg leading-tight font-semibold">{shownName}</p>
           <p className="truncate text-[13px] text-muted-foreground">
-            @{user.username} · {t(roleKey(user))}
+            @{user.username} · {t(roleKey(user, isDemo))}
           </p>
         </div>
       </div>
-      <form onSubmit={onSubmit} className="grid gap-4 px-4 py-4" noValidate>
-        <div className="grid gap-4 sm:grid-cols-2">
-          <Field id="settings-display-name" label={t('profile.displayName')}>
-            <Input
-              id="settings-display-name"
-              value={displayName}
-              maxLength={100}
-              autoComplete="name"
-              placeholder={user.username}
-              onChange={(e) => setDisplayName(e.target.value)}
-            />
-          </Field>
-          <Field id="settings-email" label={t('profile.email')} error={emailError}>
-            <Input
-              id="settings-email"
-              type="email"
-              inputMode="email"
-              autoComplete="email"
-              autoCapitalize="none"
-              spellCheck={false}
-              value={email}
-              maxLength={254}
-              aria-invalid={emailError ? true : undefined}
-              aria-describedby={emailError ? 'settings-email-error' : undefined}
-              onChange={(e) => {
-                setEmail(e.target.value)
-                setEmailError(undefined)
-              }}
-            />
-          </Field>
-        </div>
-        <div className="flex justify-end">
-          <Button type="submit" disabled={!dirty || save.isPending} className="min-w-24">
-            {save.isPending ? <Spinner size="sm" className="text-current" /> : null}
-            {t('common:actions.save')}
-          </Button>
-        </div>
-      </form>
+      {/* The demo account's profile cannot be changed. */}
+      {isDemo ? null : (
+        <form onSubmit={onSubmit} className="grid gap-4 px-4 py-4" noValidate>
+          <div className="grid gap-4 sm:grid-cols-2">
+            <Field id="settings-display-name" label={t('profile.displayName')}>
+              <Input
+                id="settings-display-name"
+                value={displayName}
+                maxLength={100}
+                autoComplete="name"
+                placeholder={user.username}
+                onChange={(e) => setDisplayName(e.target.value)}
+              />
+            </Field>
+            <Field id="settings-email" label={t('profile.email')} error={emailError}>
+              <Input
+                id="settings-email"
+                type="email"
+                inputMode="email"
+                autoComplete="email"
+                autoCapitalize="none"
+                spellCheck={false}
+                value={email}
+                maxLength={254}
+                aria-invalid={emailError ? true : undefined}
+                aria-describedby={emailError ? 'settings-email-error' : undefined}
+                onChange={(e) => {
+                  setEmail(e.target.value)
+                  setEmailError(undefined)
+                }}
+              />
+            </Field>
+          </div>
+          <div className="flex justify-end">
+            <Button type="submit" disabled={!dirty || save.isPending} className="min-w-24">
+              {save.isPending ? <Spinner size="sm" className="text-current" /> : null}
+              {t('common:actions.save')}
+            </Button>
+          </div>
+        </form>
+      )}
     </SettingsSection>
   )
 }

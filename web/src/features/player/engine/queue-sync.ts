@@ -4,6 +4,7 @@
  * sent while a radio station is the current entry.
  */
 import { api, type SaveQueueInput } from '@/lib/api/endpoints'
+import { isDemo } from '@/lib/demo'
 
 import { usePlayback, usePlayer } from '../store'
 
@@ -43,7 +44,7 @@ export class QueueSync {
   async flush(keepalive = false): Promise<void> {
     clearTimeout(this.timer)
     this.timer = undefined
-    if (!this.enabled || !this.dirty) return
+    if (!this.enabled || !this.dirty || isDemo()) return
     const body = this.payload()
     if (!body) return
     const serialized = this.serialize(body)

@@ -14,18 +14,12 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu'
-import { useAuth, useLogout } from '@/hooks/use-auth'
+import { roleKey, useAuth, useLogout } from '@/hooks/use-auth'
 import type { User } from '@/lib/api/types'
 import { cn, initials } from '@/lib/utils'
 
 function displayName(user: User): string {
   return user.displayName.trim() || user.username
-}
-
-function roleKey(user: User): string {
-  if (user.isAdmin) return 'user.admin'
-  if (user.canManage) return 'user.manager'
-  return 'user.listener'
 }
 
 export function UserAvatar({ user, className }: { user: User; className?: string }) {
@@ -41,6 +35,7 @@ export function UserAvatar({ user, className }: { user: User; className?: string
 /** `above`: the menu opens upwards from the sidebar's bottom-left corner instead of below the header. */
 function UserMenuContent({ user, above = false }: { user: User; above?: boolean }) {
   const { t } = useTranslation()
+  const { isDemo } = useAuth()
   const logout = useLogout()
   const navigate = useNavigate()
 
@@ -58,7 +53,7 @@ function UserMenuContent({ user, above = false }: { user: User; above?: boolean 
           <span className="truncate text-sm font-semibold">{displayName(user)}</span>
           <span className="truncate text-xs text-muted-foreground">@{user.username}</span>
           <Badge variant="outline" className="px-1.5 py-0 text-[11px] font-medium">
-            {t(roleKey(user))}
+            {t(roleKey(user, isDemo))}
           </Badge>
         </div>
       </DropdownMenuLabel>
@@ -77,11 +72,15 @@ function UserMenuContent({ user, above = false }: { user: User; above?: boolean 
           </Link>
         </DropdownMenuItem>
       </DropdownMenuGroup>
-      <DropdownMenuSeparator />
-      <DropdownMenuItem onSelect={onLogout} disabled={logout.isPending}>
-        <LogOut />
-        {t('actions.logout')}
-      </DropdownMenuItem>
+      {isDemo ? null : (
+        <>
+          <DropdownMenuSeparator />
+          <DropdownMenuItem onSelect={onLogout} disabled={logout.isPending}>
+            <LogOut />
+            {t('actions.logout')}
+          </DropdownMenuItem>
+        </>
+      )}
     </DropdownMenuContent>
   )
 }
@@ -100,7 +99,7 @@ export interface UserMenuProps {
 /** Account menu: profile, settings, about and logout. */
 export function UserMenu({ variant = 'avatar', className }: UserMenuProps) {
   const { t } = useTranslation()
-  const { user } = useAuth()
+  const { user, isDemo } = useAuth()
   if (!user) return null
 
   if (variant === 'sidebar') {
@@ -119,7 +118,7 @@ export function UserMenu({ variant = 'avatar', className }: UserMenuProps) {
             <UserAvatar user={user} />
             <span className="min-w-0 flex-1 group-data-[collapsible=icon]:hidden">
               <span className="block truncate text-xs leading-4 font-medium">{displayName(user)}</span>
-              <span className="block truncate text-[11px] leading-3.5 text-muted-foreground">{t(roleKey(user))}</span>
+              <span className="block truncate text-[11px] leading-3.5 text-muted-foreground">{t(roleKey(user, isDemo))}</span>
             </span>
             <ChevronsUpDown className="size-3.5 shrink-0 text-muted-foreground group-data-[collapsible=icon]:hidden" aria-hidden />
           </button>
@@ -144,7 +143,7 @@ export function UserMenu({ variant = 'avatar', className }: UserMenuProps) {
             <UserAvatar user={user} />
             <span className="hidden min-w-0 lg:block">
               <span className="block max-w-36 truncate text-xs leading-4 font-medium">{displayName(user)}</span>
-              <span className="block max-w-36 truncate text-[11px] leading-3.5 text-muted-foreground">{t(roleKey(user))}</span>
+              <span className="block max-w-36 truncate text-[11px] leading-3.5 text-muted-foreground">{t(roleKey(user, isDemo))}</span>
             </span>
             <ChevronDown className="hidden size-3.5 shrink-0 text-muted-foreground lg:block" aria-hidden />
           </button>

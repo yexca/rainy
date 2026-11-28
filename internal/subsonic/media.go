@@ -244,8 +244,12 @@ func (a *API) streamTranscoded(q *request, t *model.Track, abs string, o transco
 	return nil
 }
 
-// canDownload applies the download permission and the enableDownloads setting.
+// canDownload applies the download permission and the enableDownloads setting. Demo mode
+// never downloads, although its account reads like an administrator.
 func (q *request) canDownload() bool {
+	if q.api.app.Cfg.Demo() {
+		return false
+	}
 	return q.user.IsAdmin || (q.user.CanDownload && q.appSettings().EnableDownloads)
 }
 

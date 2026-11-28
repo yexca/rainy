@@ -32,9 +32,15 @@ func (a *API) Routes() http.Handler {
 	r.MethodNotAllowed(func(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusMethodNotAllowed, "method_not_allowed", "method "+r.Method+" not allowed for "+r.URL.Path)
 	})
-	r.Use(a.app.Auth.Middleware)
-	if a.app.DevUserID != "" {
-		r.Use(a.app.Auth.DevelopmentMiddleware(a.app.DevUserID))
+	switch {
+	case a.demo():
+		// Demo mode never reads a request's credentials: every request is the demo account,
+		// and writes are refused before routing reaches a handler.
+		r.Use(a.app.Auth.DemoMiddleware(a.app.DemoUserID), demoReadOnly)
+	case a.app.DevUserID != "":
+		r.Use(a.app.Auth.Middleware, a.app.Auth.DevelopmentMiddleware(a.app.DevUserID))
+	default:
+		r.Use(a.app.Auth.Middleware)
 	}
 
 	// Public.

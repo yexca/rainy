@@ -69,7 +69,7 @@ const SECTION_TABS = new Map<string, Tab>([
  */
 export default function SettingsPage() {
   const { t } = useTranslation('settings')
-  const { user } = useAuth()
+  const { user, isDemo } = useAuth()
   const { tab: param } = useParams()
   const { hash } = useLocation()
   const section = hashSection(hash)
@@ -99,8 +99,13 @@ export default function SettingsPage() {
           {tab === 'account' ? (
             <>
               <ProfileSection user={user} />
-              <PasswordSection username={user.username} />
-              <LogoutButton />
+              {/* The demo account has no password and cannot sign out. */}
+              {isDemo ? null : (
+                <>
+                  <PasswordSection username={user.username} />
+                  <LogoutButton />
+                </>
+              )}
             </>
           ) : tab === 'appearance' ? (
             <>
@@ -114,7 +119,7 @@ export default function SettingsPage() {
             </>
           ) : tab === 'apps' ? (
             <>
-              <SubsonicSection user={user} />
+              <SubsonicSection user={user} demo={isDemo} />
               <InstallSection />
             </>
           ) : (
