@@ -171,7 +171,7 @@ Runtime-editable settings live in the `settings` table (see `model.Settings`, §
 ## 5. Backend contracts
 
 ### 5.1 Database
-The schema is the numbered migrations `internal/db/migrations/0001_init.sql` … `0011_track_segments.sql`; read them,
+The schema is the numbered migrations `internal/db/migrations/0001_init.sql` … `0012_removed_libraries.sql`; read them,
 their column comments are part of this contract. Migrations are embedded, applied in lexical order, each in its own
 transaction, and tracked in `schema_migrations(version TEXT PK, applied_at INTEGER)`. Released migrations are immutable;
 a schema change adds the next number (see [Migrations](../development/migrations.md)).
@@ -182,7 +182,7 @@ with `/`, text columns `NOT NULL DEFAULT ''` unless NULL carries meaning.
 | Table | Key | Holds |
 |---|---|---|
 | `settings` | `key` | one row per `model.Settings` field (JSON value) plus server values outside it (§5.4 `GetValue`) |
-| `libraries` | `id` autoincrement | name, absolute root `path` (unique), `program` (a program library: every track is a program episode, §5.4), `last_scan_at` |
+| `libraries` | `id` autoincrement | name, absolute root `path` (unique, also among removed libraries), `program` (a program library: every track is a program episode, §5.4), `last_scan_at`, `removed_at` (0 = active; a removed library keeps its row, tracks and grants until it is restored or purged, §5.4) |
 | `users` | `id` | `username` (unique, NOCASE), `password_enc` (AES-256-GCM, reversible for Subsonic token auth), roles, `restrict_libraries`, `api_key_hash` (unique, NULL = none) |
 | `user_libraries` | `(user_id, library_id)` | the libraries a user with `restrict_libraries = 1` may read; both sides cascade on delete |
 | `user_folders` | `(user_id, library_id, path)` | the folders (library-relative, never the root) a user with `restrict_libraries = 1` may read besides `user_libraries`: tracks whose `dir` is the folder or lies below it; both sides cascade on delete |
@@ -205,7 +205,7 @@ with `/`, text columns `NOT NULL DEFAULT ''` unless NULL carries meaning.
 | `daily_mixes`, `weekly_mixes` | `(user_id, day)`; `(user_id, week)` | stored mixes as JSON track ids (§5.18) |
 
 Indexes cover the common lookups: tracks by album (`album_id, disc_number, track_number`), artist, album artist,
-`(library_id, dir)`, `created_at` and `missing`; albums by album artist, sort name, `created_at`, year; play history by
+`(library_id, dir)`, `created_at`, `missing` and `(missing, size)` (moved-file candidates, §5.8); albums by album artist, sort name, `created_at`, year; play history by
 `(user_id, played_at DESC)` and `(user_id, track_id, played_at)`; the scrobble queue by `(service, next_attempt_at)`
 and `(user_id, service, played_at)`.
 
@@ -422,11 +422,23 @@ TouchSession(ctx, tokenHash string, expiresAt int64) error; TouchSessionAt(ctx, 
 DeleteSession(ctx, tokenHash) error
 DeleteUserSessions(ctx, userID) error; PurgeExpiredSessions(ctx) error
 
-// Libraries
-ListLibraries(ctx) ([]model.Library, error); GetLibrary(ctx, id int64) (*model.Library, error)
-CreateLibrary(ctx, *model.Library) error; UpdateLibrary(ctx, *model.Library) error
-DeleteLibrary(ctx, id int64) error /* cascades tracks and program folders; then RefreshAll */; SetLibraryScanned(ctx, id int64, at int64) error
-LibraryTrackCounts(ctx) (map[int64]int, error)
+// Libraries. Active ones have removed_at = 0; ListLibraries and GetLibrary (scans, Subsonic folders, pickers, media)
+// see only them, the *WithRemoved variants (admin listing, restore, purge) see removed ones too.
+ListLibraries(ctx) ([]model.Library, error); GetLibrary(ctx, id int64) (*model.Library, error) // removed → ErrNotFound
+ListLibrariesWithRemoved(ctx) ([]model.Library, error); GetLibraryWithRemoved(ctx, id int64) (*model.Library, error)
+CreateLibrary(ctx, *model.Library) error // ErrConflict for the path of any library, removed ones included
+UpdateLibrary(ctx, *model.Library) error // active only (removed → ErrNotFound)
+RemoveLibrary(ctx, id int64) ([]string, error) // sets removed_at, marks its tracks missing and returns their ids; keeps track
+                                         // rows, annotations, bookmarks, playlist entries, play history, program folders and
+                                         // user grants; no refresh. Already removed → ErrConflict
+RestoreLibrary(ctx, *model.Library) error // removed → active with the given name and program flag, same id and path;
+                                         // tracks stay missing until a scan; active → ErrConflict
+PurgeLibrary(ctx, id int64) error        // removed only (active → ErrConflict): deletes the row, its tracks with their
+                                         // annotations and bookmarks, program folders and grants (cascade); then RefreshAll
+DeleteEmptyRemovedLibraries(ctx) ([]int64, error) // deletes removed libraries without track rows, returns their ids
+SetLibraryScanned(ctx, id int64, at int64) error
+LibraryTrackCounts(ctx) (map[int64]int, error) // non-missing tracks per library
+LibraryKeptCounts(ctx) (map[int64]int, error)  // track rows per removed library
 
 // Tracks
 type TrackQuery struct {
@@ -454,6 +466,25 @@ MarkTracksMissing(ctx, ids []string, missing bool) error
 DeleteTracks(ctx, ids []string) error               // purge rows + track annotations + bookmarks; playlist entries stay
 UpdateTrackPath(ctx, id string, path string) error  // sets path, dir, filename, suffix, search_text, updated_at; ErrConflict if taken
 AlbumIDsForTracks(ctx, ids []string) ([]string, error); ArtistIDsForTracks(ctx, ids []string) ([]string, error)
+type Adoption struct { Keep, From string }; type Adopted struct { Albums, Artists []string }
+AdoptFile(ctx, keepID, fromID string) error // the missing track keepID takes over the file of the live track fromID, so a
+                                         // song keeps the id that existed first. One tx: fromID's track annotations merge into
+                                         // keepID's per user (earliest star, keepID's rating unless 0, plays summed, latest play),
+                                         // bookmarks keep the later updated_at, play_history / playlist_tracks / scrobble_queue /
+                                         // edit_log / track_genres / track_segments and the JSON ids of play_queues, daily_mixes,
+                                         // weekly_mixes (deduplicated in mixes) move to keepID; fromID's row is deleted and keepID
+                                         // gets its file, tag and segment columns (created_at stays), missing = 0; then albums,
+                                         // artists and genres
+                                         // refresh. Unknown id → ErrNotFound; keepID live or in the trash, fromID missing, or
+                                         // keepID == fromID → ErrConflict
+AdoptFiles(ctx, []Adoption) (Adopted, error) // AdoptFile for many pairs, 200 per tx, without the refresh (returns what to refresh)
+TracksWithUserData(ctx, ids []string) (map[string]bool, error) // ids someone used: a track annotation with a star, rating or
+                                         // plays, a bookmark, a play or a playlist entry; reports that only, never whose
+type RelinkCandidate struct { Track model.Track; LibraryName string; SameAlbum bool } // json track libraryName sameAlbum
+RelinkCandidates(ctx, id, userID string) ([]RelinkCandidate, error) // live tracks readable in ctx with the same title
+                                         // (trimmed, case-insensitive) and a duration within 2 s, on the same album or else by
+                                         // the same artist or album artist; same album first, then the smallest duration
+                                         // difference, then path; at most 50. Unknown → ErrNotFound; live or trashed → ErrConflict
 type AlbumArtistChange struct { TrackID, AlbumArtist, AlbumArtistID, AlbumID string }
 SetAlbumArtists(ctx, changes []AlbumArtistChange) error // one tx (scanner album grouping, §5.8): sets album_artist,
                                                    // album_artist_id, album_id, search_text, bumps updated_at; the album
@@ -531,6 +562,9 @@ SaveDailyMix(ctx, userID string, mix DailyMixRow, pruneBefore int64) (*DailyMixR
 type WeeklyMixRow struct { Week string /*local date of the week's Monday*/; TrackIDs []string; CreatedAt int64 }
 GetWeeklyMix(ctx, userID, week string) (*WeeklyMixRow, error)   // ErrNotFound
 SaveWeeklyMix(ctx, userID string, mix WeeklyMixRow, pruneBefore int64) (*WeeklyMixRow, error) // same rules as SaveDailyMix, per week
+ReplaceDailyMix(ctx, userID string, mix DailyMixRow, prevCreatedAt int64) (*DailyMixRow, error) // replaces the day's mix only
+                                         // while it still has created_at = prevCreatedAt (the first replacement wins); returns the stored mix
+ReplaceWeeklyMix(ctx, userID string, mix WeeklyMixRow, prevCreatedAt int64) (*WeeklyMixRow, error) // the same per week
 
 // Scrobbling (§5.16)
 ListScrobbleAccounts(ctx, userID) ([]model.ScrobbleAccount, error); GetScrobbleAccount(ctx, userID, service) (*model.ScrobbleAccount, error)
@@ -788,6 +822,8 @@ func (s *Scanner) RescanFiles(ctx context.Context, libraryID int64, relPaths []s
     // sync; for each path: re-read (or mark missing / delete if file gone), upsert, refresh affected
     // albums/artists/genres (old and new ids), update album cover paths; returns current tracks for existing files
 func (s *Scanner) RescanDir(ctx context.Context, libraryID int64, relDir string) error // quick scan of one dir subtree
+func (s *Scanner) RemoveLibrary(ctx context.Context, id int64) error // store.RemoveLibrary, reconciliation of its tracks,
+    // deletion of empty removed libraries, RefreshAll and covers; the caller holds the library lock
 func (s *Scanner) Schedule(ctx context.Context) // loop: reads settings.ScanInterval each cycle; runs quick scans until ctx done
 func (s *Scanner) LockLibrary() func()          // exclusive lock around file mutations (manage) and scans; returns unlock (idempotent)
 func (s *Scanner) TryLockLibrary(ctx context.Context) (func(), error) // LockLibrary that gives up with ctx.Err() (HTTP handlers)
@@ -807,7 +843,23 @@ Unseen tracks → `missing=1` (deleted files are marked missing, never purged by
 after the walk: a new file matching a vanished track by size + duration (±1 s) + title reuses that track id (path
 updated); files keeping their name are matched first, and a track that vanished in this scan beats an older missing
 one. A live track moved onto the path of an old *missing* row keeps its own id and the stale row is purged (its
-annotations are lost). Fallbacks when building a `model.Track`: title ← filename without extension; album ←
+annotations are lost).
+
+Cross-library reconciliation runs after `scanAll` (once, after every selected library), `RescanDir`, `RescanFiles` and
+`RemoveLibrary`, so a song keeps its id when its file moves to another library or reappears after its library was
+removed, whichever library is scanned first:
+- every track added in the run is matched against the missing tracks of every library, removed ones included;
+- every track that went missing in the run and is still unmatched is matched against live tracks of *other*
+  libraries that nobody has used (`store.TracksWithUserData`: no star, rating, play, bookmark or playlist entry), which covers a file copied
+  to its new library before the old one was deleted or before its library was removed.
+
+Matching uses the moved-file criteria: files keeping their name first, then a track that vanished in the run before an
+older missing one, then the smallest `(library_id, path, id)`. On a match the missing track adopts the file
+(`store.AdoptFiles`): it keeps its id and user data and the other row goes. Two live files never merge, and trashed
+tracks never adopt. Reconciled tracks count as `moved` (not added or removed) in the scan status. Removed libraries
+left without tracks are deleted and a `library` event is published. Removed libraries are never scanned.
+
+Fallbacks when building a `model.Track`: title ← filename without extension; album ←
 `"[Unknown Album]"`; artist ← ARTIST, else ALBUMARTIST, else `"[Unknown Artist]"`; album artist ← ALBUMARTIST, else
 `"Various Artists"` if compilation, else artist (the raw tag is kept in `album_artist_tag`); genres split on
 `settings.genreSeparators`. `created_at` on first discovery = min(mtime, now).
@@ -949,6 +1001,11 @@ Rules: every file operation goes through `util.SafeJoin` and `util.EnsureWithinR
 `edit_log` row, and publishes a `library` event. Read-only mounts fail with `manage.ReadonlyError`, which the API
 answers as `409 readonly` with a helpful message.
 
+Relinking (`RelinkCandidates`, `Relink`) changes no file: under the library lock, `store.AdoptFile` lets a missing,
+untrashed track take over the file of a live one (it keeps its id and user data, merged with the other track's, whose
+row goes away), `RescanFiles` re-reads that file, an edit-log row `relink` is written and a `library` event published.
+The doctor's missing-file issues carry `hasUserData` (`store.TracksWithUserData`).
+
 ### 5.12 app & server
 ```go
 // app
@@ -960,9 +1017,10 @@ type App struct {
     StartedAt time.Time
     DevUserID string // the RAINY_MODE=development account; "" in production
     DemoUserID string // the RAINY_MODE=demo account (Auth.EnsureDemoUser); "" otherwise
+    BeforePurge func(ctx context.Context) (string, error) // backup.BeforePurge in the data dir (§5.19); replaceable in tests
 }
 func New(ctx context.Context, cfg *config.Config) (*App, error) // EnsureDirs, open DB, Migrate, key, tags.SetFFmpeg, services,
-                                                                 // default library from RAINY_MUSIC_DIR when none exists and the path passes library boundary checks
+                                                                 // default library from RAINY_MUSIC_DIR when no library exists (not even a removed one) and the path passes library boundary checks
 func Migrate(ctx context.Context, cfg *config.Config, d *db.DB) error // backup.BeforeMigrate when cfg.BackupOnUpgrade (§5.19), then d.Migrate
 func (a *App) DefaultSettings() model.Settings                  // model.DefaultSettings(cfg.ScanInterval)
 func (a *App) Settings(ctx context.Context) model.Settings       // store.GetSettings with defaults (errors logged → defaults);
@@ -1271,12 +1329,14 @@ Rules:
   Sources: tracks by the seeds' artists and album artists (1.0), by `SimilarArtistIDs` of them (0.8, 10 artists), with the
   seeds' genres (0.55), and a random fill (0.25); seeds and `Exclude` are never picked.
 - **Daily**: the local day of `loc`; the first request of a day makes the mix and stores it (`daily_mixes`), later requests
-  (any device) return the stored ids as live tracks without missing ones; mixes older than 30 days are pruned. Sources and
+  (any device) return the stored ids as live tracks without missing ones; when fewer than half of the stored ids are still
+  playable, the request makes the mix again and replaces it with `ReplaceDailyMix` (the first replacement wins, so every device
+  gets the same one, with a new `createdAt`); mixes older than 30 days are pruned. Sources and
   quotas: artists similar to the user's top artists of 30 days (all time without plays then) — 9; favorites (starred or
   ≥ 2 plays) not played for 30 days — 8; never played tracks of the top genres of 90 days — 7; the top artists' tracks
   and starred tracks — 6; then the best of everything (including a random fill) up to 30. The sources are interleaved.
 - **Weekly**: the local week of `loc`, Monday to Sunday, keyed by its Monday's date; made and stored on the first request
-  of the week (`weekly_mixes`), returned like the daily mix afterwards; mixes older than 12 weeks are pruned. Same sources
+  of the week (`weekly_mixes`), returned and made again like the daily mix afterwards; mixes older than 12 weeks are pruned. Same sources
   as the daily mix with samples scaled to the size, in this order and with these quotas: never played tracks of the top
   genres — 16; similar artists — 14; favorites not played for 30 days — 12; the top artists' and starred tracks — 8; then
   the best of everything up to 50.
@@ -1288,7 +1348,7 @@ Rules:
 ### 5.19 backup
 
 `internal/backup` serves the maintenance CLI, the server's snapshot scheduler,
-and the snapshot before migrations, and depends on `auth`, `db`, and `util`; it
+and the snapshots before migrations and library purges, and depends on `auth`, `db`, and `util`; it
 does not start the application services.
 
 ```go
@@ -1304,12 +1364,14 @@ func Schedule(ctx context.Context, opt ScheduleOptions)
 func RunDue(ctx context.Context, dataDir, version string, interval time.Duration, keep int, now time.Time) (name string, pruned int, err error)
 func Prune(dataDir string, keep int) (int, error)
 func BeforeMigrate(ctx context.Context, dataDir, version string, now time.Time) (name string, pruned int, err error)
+func BeforePurge(ctx context.Context, dataDir, version string, now time.Time) (name string, err error)
 ```
 
 Names match `[A-Za-z0-9][A-Za-z0-9._-]{0,63}`; Create rejects names that start
 with `auto-` in any case, which are reserved for automatic snapshots: scheduled
-ones named `auto-<UTC yyyymmdd-hhmmss>` and pre-migration ones named
-`auto-pre-<NNNN>-<UTC yyyymmdd-hhmmss>`. Every path stays inside the
+ones named `auto-<UTC yyyymmdd-hhmmss>`, pre-migration ones named
+`auto-pre-<NNNN>-<UTC yyyymmdd-hhmmss>`, and pre-purge ones named
+`auto-pre-purge-<UTC yyyymmdd-hhmmss>`. Every path stays inside the
 data directory through `SafeJoin` and `EnsureWithinRoot`; inputs are regular
 files. Create exclusively makes `backups/<name>/` (0700), snapshots an existing
 database using read-only-source `VACUUM INTO`, and copies its existing 32-byte
@@ -1346,6 +1408,13 @@ then reports that). Otherwise it creates `auto-pre-<number of the first pending
 migration>-<now>` through the same checks as Create. It then keeps the newest
 three complete pre-migration snapshots and removes the other pre-migration
 directories; a pruning failure is only logged.
+
+`POST /api/admin/libraries/{id}/purge` calls `App.BeforePurge`, which runs
+BeforePurge, before it deletes anything (§7.7). BeforePurge creates
+`auto-pre-purge-<now>` through the same checks as Create, keeps the newest three
+complete pre-purge snapshots and removes the other pre-purge directories (a
+pruning failure is only logged). A failed snapshot returns an error, and the
+library is not purged. The three automatic kinds never prune each other.
 
 ### 5.20 outbound
 
@@ -1587,7 +1656,9 @@ served. Downloads (single files and album zips) need download permission: admin,
 | GET | `/api/manage/trash` | | `TrashEntry[]` |
 | POST | `/api/manage/trash/restore` | `{ids}` | `BatchResult` |
 | POST | `/api/manage/trash/purge` | `{ids?}` (omit = empty trash) | `{purged:number}` |
-| POST | `/api/manage/missing/purge` | `{trackIds?}` (omit = all missing) | `{purged:number}` |
+| POST | `/api/manage/missing/purge` | `{trackIds?}` (omit = all missing) | `{purged:number}` (missing files only: never trashed tracks or the songs of a removed library, §7.7) |
+| GET | `/api/manage/tracks/{id}/relink-candidates` | | `RelinkCandidate[]` for a missing track (§5.4 `RelinkCandidates`): 404 unknown, 409 when the track is not missing or is in the trash |
+| POST | `/api/manage/tracks/{id}/relink` | `{fileTrackId}` | `Track`: the missing track `{id}` keeps its id, stars, ratings, plays, bookmarks, playlist entries and history (merged with those of `fileTrackId`) and takes over the file of the live track `fileTrackId`, whose row goes away (§5.11). 400 without `fileTrackId` or when both ids are the same, 404 for an unknown track, 409 when `{id}` is not missing or is in the trash or `fileTrackId`'s file is missing |
 | GET | `/api/manage/program-folders` | | `Programs` (`{libraries: number[], folders: ProgramFolder[]}`: program library ids and program folders) |
 | PUT, DELETE | `/api/manage/program-folders` | `{libraryId, path}` (library-relative folder, never the root) | `Programs` after marking (idempotent) or unmarking (404 when not marked); publishes `library` with reason `programs` |
 | GET | `/api/manage/folders` | `libraryId, dir` | `FolderListing` |
@@ -1625,7 +1696,7 @@ their track to the trash and back; a shared one stays with the file that remains
 `{from,to}`, `restore` `{trashId,from,to}`, `delete` `{trashId,trashPath}` (+ `replacedBy` for replaced folder images),
 `cover` `{op,embedded,folderImage?}`, `upload` `{name,size}`, `download` (below; `reviewed: true` when imported from
 the staging area), `purge` `{trashId}` or
-`{missing:true}`.
+`{missing:true}`, `relink` `{from,oldPath,oldLibraryId}` (on the kept track, with the adopted file's path).
 
 **Imports** (`/upload`, `/downloads`, `/online/downloads`) share one placement rule. `organize` is optional: when a
 request leaves it out, `settings.organizeByTags` (default on) decides, so every way of adding music files it the same
@@ -1701,10 +1772,12 @@ removed (never the library root).
 | POST | `/api/admin/users` | `{username,password,displayName?,email?,isAdmin?,canManage?,canDownload?,restrictLibraries?,libraryIds?,libraryFolders?}` | 201 `User` (400 for an unknown library or an invalid folder; `libraryFolders` are `{libraryId, path}` with library-relative paths, browsed with `GET /api/manage/folders`; admins and managers are never restricted) |
 | PUT | `/api/admin/users/{id}` | same fields optional + `password?` | `User` (403 when removing your own admin role; a new password for another user signs them out everywhere) |
 | DELETE | `/api/admin/users/{id}` | | 204 (403 for your own account) |
-| GET | `/api/admin/libraries` | | `LibraryInfo[]` |
-| POST | `/api/admin/libraries` | `{name, path, program?}` | 201 `LibraryInfo` (path must be an existing dir; 400 when it overlaps the data dir, 409 when it overlaps another library; `program` makes it a program library, §5.4) |
-| PUT | `/api/admin/libraries/{id}` | `{name?, path?, program?}` | `LibraryInfo` (same path rules; an omitted field keeps its value) |
-| DELETE | `/api/admin/libraries/{id}` | | 204 (DB rows only, never files) |
+| GET | `/api/admin/libraries` | | `LibraryInfo[]` (active and removed libraries, by id; `removedAt` tells them apart) |
+| POST | `/api/admin/libraries` | `{name, path, program?}` | 201 `LibraryInfo` (path must be an existing dir; 400 when it overlaps the data dir, 409 when it overlaps another active library; `program` makes it a program library, §5.4). The path of a removed library restores that library instead: 200 `LibraryInfo` with the same id, the submitted name and program flag, and a scan |
+| PUT | `/api/admin/libraries/{id}` | `{name?, path?, program?}` | `LibraryInfo` (same path rules; an omitted field keeps its value; 409 for a removed library) |
+| DELETE | `/api/admin/libraries/{id}` | | 204: removes the library (`Scanner.RemoveLibrary`, §5.8): its songs become missing tracks that keep their user data, program folders and grants, until the folder is added again, the files appear in another library, or a purge; never touches files. 409 for a removed library |
+| POST | `/api/admin/libraries/{id}/restore` | | `LibraryInfo`: a removed library becomes active again and is scanned (400 when its folder no longer exists, 409 when it overlaps an active library or the library is not removed) |
+| POST | `/api/admin/libraries/{id}/purge` | | `LibraryPurge` `{backup}`: permanently deletes a removed library's songs with their stars, ratings, play counts and bookmarks (`store.PurgeLibrary`) after a database snapshot (§5.19); 500 without deleting anything when the snapshot fails, 409 for an active library |
 | GET | `/api/admin/scan` | | `ScanStatus` |
 | POST | `/api/admin/scan` | `{full?:boolean, libraryId?:number}` | 202 `ScanStatus` (409 if running) |
 | GET | `/api/admin/settings` | | `Settings` |
@@ -1727,7 +1800,7 @@ removed (never the library root).
 | GET | `/api/admin/scrobbling` | | `ScrobblingAdmin` |
 | PUT | `/api/admin/scrobbling/lastfm` | `{apiKey?, secret?}` (omitted = unchanged, `""` = remove; 32 hex characters) | `ScrobblingAdmin` (the secret is stored encrypted and never returned) |
 
-Changing a library's path and deleting a library take the scanner's library lock: `409 conflict` while a scan runs or
+Changing a library's path and removing, restoring and purging a library take the scanner's library lock: `409 conflict` while a scan runs or
 when the lock is not free within 15 s.
 
 Automatic fallback or one fixed source is chosen with `PUT /api/admin/settings` (`lxSourceMode` `auto` | `fixed`,
@@ -1858,7 +1931,8 @@ export interface FileEntry { name: string; path: string; size: number; mtime: nu
 export interface FolderListing { libraryId: number; dir: string; parent: string | null; writable: boolean; folders: FolderEntry[]; files: FileEntry[] }
 export interface FolderTextPreview { name: string; path: string; size: number; mtime: number; content: string; truncated: boolean }
 export type IssueType = 'missing_tags' | 'no_cover' | 'duplicates' | 'missing_files' | 'encoding'
-export interface Issue { key: string; type: IssueType; message: string; tracks: Track[]; album?: Album }
+export interface Issue { key: string; type: IssueType; message: string; tracks: Track[]; album?: Album; hasUserData?: boolean } // hasUserData: missing files whose track someone used
+export interface RelinkCandidate { track: Track; libraryName: string; sameAlbum: boolean }
 export interface EncodingFix { trackId: string; path: string; encoding: string; changes: Record<string, { old: string[]; new: string[] }> }
 export interface EditLogEntry { id: number; userId: string; username: string; action: string; trackId: string; path: string; details: unknown; createdAt: number }
 export type MetadataProviderId = 'netease' | 'qq' | 'kugou' | 'kuwo' | 'itunes'
@@ -1908,12 +1982,13 @@ export interface TrashEntry { id: string; libraryId: number; originalPath: strin
 
 // ---- admin
 /** `program`: a program library, whose every track is a program episode. */
-export interface Library { id: number; name: string; path: string; program: boolean; createdAt: number; updatedAt: number; lastScanAt: number }
+export interface Library { id: number; name: string; path: string; program: boolean; createdAt: number; updatedAt: number; lastScanAt: number; removedAt: number }
 /** A folder whose tracks, in it and below it, are program episodes; `path` is library-relative (never the root). */
 export interface ProgramFolder { libraryId: number; path: string; createdAt: number }
 /** GET /api/manage/program-folders: program libraries (ids) and program folders. */
 export interface Programs { libraries: number[]; folders: ProgramFolder[] }
-export interface LibraryInfo extends Library { trackCount: number; exists: boolean; writable: boolean }
+export interface LibraryInfo extends Library { trackCount: number; exists: boolean; writable: boolean } // trackCount: playable songs; of a removed library, the songs it keeps
+export interface LibraryPurge { backup: string }
 export interface ScanStatus {
   scanning: boolean; full: boolean; libraryId: number
   phase: 'idle' | 'walking' | 'reading' | 'refreshing' | 'done' | 'error'

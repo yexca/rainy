@@ -15,6 +15,7 @@ const FALLBACK_LIBRARY: LibraryInfo = {
   createdAt: 0,
   updatedAt: 0,
   lastScanAt: 0,
+  removedAt: 0,
   trackCount: 0,
   exists: true,
   writable: true,

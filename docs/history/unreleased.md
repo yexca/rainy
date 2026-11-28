@@ -3,12 +3,13 @@
 Changes through v0.2.1 are summarized in [v0.2.1](v0.2.1.md).
 
 > [!IMPORTANT]
-> This release adds database migrations (`0010_album_artist_tag` and
-> `0011_track_segments`). Back up the application-state directory (`/config`)
-> before upgrading. The first library scan after the upgrade merges albums that
-> were split by artist and separates releases that share a name; favorites,
-> ratings, and play counts move to the albums the songs end up in. Songs in
-> existing cue sheets appear after the same scan.
+> This release adds database migrations (`0010_album_artist_tag`,
+> `0011_track_segments`, and `0012_removed_libraries`). Back up the
+> application-state directory (`/config`) before upgrading. The first library
+> scan after the upgrade merges albums that were split by artist and separates
+> releases that share a name; favorites, ratings, and play counts move to the
+> albums the songs end up in. Songs in existing cue sheets appear after the
+> same scan.
 
 <details>
 <summary><strong>Library Browsing And Search</strong></summary>
@@ -21,6 +22,32 @@ Changes through v0.2.1 are summarized in [v0.2.1](v0.2.1.md).
   they are, even when their album artist tags are missing or differ. Two
   releases with the same name, such as an original and a deluxe edition, are
   separate albums.
+
+</details>
+
+<details>
+<summary><strong>Library Management</strong></summary>
+
+- Removing a library under **Admin → Libraries** no longer deletes anything.
+  Its songs keep their favorites, ratings, play counts, bookmarks, playlist
+  entries, and play history, and come back with them when you add the folder
+  again or when the same files appear in another library. Removed libraries
+  are listed under **Removed libraries** with **Restore** and **Delete
+  permanently**, which backs up the database to `/config/backups/auto-pre-purge-*`
+  first.
+- A song moved to another library keeps its ID and everything attached to it,
+  whichever library is scanned first.
+- Manage → Missing files leaves out the songs of removed libraries, and purging
+  missing files never deletes them.
+- Manage → Doctor → Missing files marks songs with listening data and can
+  **Relink** a missing song to the file it now lives in: it keeps its ID,
+  favorites, plays, and playlist entries, merged with the chosen song's.
+- The tag editor has a **Songs** tab: paste a timeline such as
+  `03:21 Song / Original artist`, adjust each song's start and end against
+  playback, and save it as the file's `.cue` sheet; editing an existing sheet
+  keeps its album details. Existing cue sheets are read on the next scan, and
+  `.cue` files move, go to the trash, and come back with their audio files like
+  `.lrc` lyrics, follow a rename of their file, and come with album downloads.
 
 </details>
 
@@ -39,18 +66,8 @@ Changes through v0.2.1 are summarized in [v0.2.1](v0.2.1.md).
   a file with a cue sheet shows **N songs**, and **Play songs** plays them in
   order without the talk between them. The queue keeps the songs across
   reloads and devices.
-
-</details>
-
-<details>
-<summary><strong>Library Management</strong></summary>
-
-- The tag editor has a **Songs** tab: paste a timeline such as
-  `03:21 Song / Original artist`, adjust each song's start and end against
-  playback, and save it as the file's `.cue` sheet; editing an existing sheet
-  keeps its album details. Existing cue sheets are read on the next scan, and
-  `.cue` files move, go to the trash, and come back with their audio files like
-  `.lrc` lyrics, follow a rename of their file, and come with album downloads.
+- A daily or weekly mix whose songs are mostly gone, for example after a
+  library was removed, is made again the next time it opens.
 
 </details>
 

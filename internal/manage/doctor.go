@@ -36,6 +36,9 @@ type Issue struct {
 	Message string        `json:"message"`
 	Tracks  []model.Track `json:"tracks"`
 	Album   *model.Album  `json:"album,omitempty"`
+	// HasUserData marks a missing file whose track someone starred, rated, played, bookmarked or
+	// put in a playlist (store.TracksWithUserData); it never says who.
+	HasUserData bool `json:"hasUserData,omitempty"`
 }
 
 // EncodingFix is the mojibake repair proposed for one track.
@@ -65,7 +68,10 @@ const missingTagsWhere = `missing = 0 AND (album = '` + unknownAlbum + `' OR art
 
 const noCoverWhere = `cover_path = '' AND cover_track_id = ''`
 
-const missingFilesWhere = `missing = 1 AND id NOT IN (SELECT track_id FROM trash WHERE track_id != '')`
+// missingFilesWhere selects missing tracks that are not in the trash and not kept by a removed
+// library (those wait for their files or a purge of the library).
+const missingFilesWhere = `missing = 1 AND id NOT IN (SELECT track_id FROM trash WHERE track_id != '')
+	AND library_id NOT IN (SELECT id FROM libraries WHERE removed_at != 0)`
 
 // IssueSummary counts the issues of every type.
 func (s *Service) IssueSummary(ctx context.Context) (map[string]int, error) {
@@ -101,9 +107,7 @@ func (s *Service) Issues(ctx context.Context, userID, typ string, offset, limit 
 	case IssueMissingTags:
 		return s.trackIssues(ctx, userID, typ, missingTagsWhere, offset, limit, missingTagsMessage)
 	case IssueMissingFiles:
-		return s.trackIssues(ctx, userID, typ, missingFilesWhere, offset, limit, func(t *model.Track) string {
-			return "The file is missing: " + t.Path
-		})
+		return s.missingFileIssues(ctx, userID, offset, limit)
 	case IssueNoCover:
 		return s.noCoverIssues(ctx, userID, offset, limit)
 	case IssueDuplicates:
@@ -651,4 +655,26 @@ func (s *Service) EditLog(ctx context.Context, trackID string, offset, limit int
 		entries = []model.EditLogEntry{}
 	}
 	return entries, total, err
+}
+
+// missingFileIssues lists missing files, flagging those whose track carries user data.
+func (s *Service) missingFileIssues(ctx context.Context, userID string, offset, limit int) ([]Issue, int, error) {
+	issues, total, err := s.trackIssues(ctx, userID, IssueMissingFiles, missingFilesWhere, offset, limit, func(t *model.Track) string {
+		return "The file is missing: " + t.Path
+	})
+	if err != nil {
+		return nil, 0, err
+	}
+	ids := make([]string, 0, len(issues))
+	for _, is := range issues {
+		ids = append(ids, is.Tracks[0].ID)
+	}
+	used, err := s.st.TracksWithUserData(ctx, ids)
+	if err != nil {
+		return nil, 0, err
+	}
+	for i := range issues {
+		issues[i].HasUserData = used[issues[i].Tracks[0].ID]
+	}
+	return issues, total, nil
 }

@@ -63,7 +63,15 @@ function LibraryForm({ library, onClose }: { library: LibraryInfo | null; onClos
   const save = useMutation({
     mutationFn: (v: Values) => (library ? api.admin.libraries.update(library.id, v) : api.admin.libraries.create(v)),
     onSuccess: (saved) => {
-      toast.success(library ? t('libraries.saved', { name: saved.name }) : t('libraries.added', { name: saved.name }))
+      // Adding the folder of a removed library restores it (same id, songs and their data).
+      const restored = !library && !!queryClient.getQueryData<LibraryInfo[]>(adminKeys.libraries)?.some((l) => l.id === saved.id && l.removedAt)
+      toast.success(
+        library
+          ? t('libraries.saved', { name: saved.name })
+          : restored
+            ? t('libraries.restored', { name: saved.name })
+            : t('libraries.added', { name: saved.name }),
+      )
       void queryClient.invalidateQueries({ queryKey: adminKeys.all })
       onClose()
     },

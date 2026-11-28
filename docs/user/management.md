@@ -345,6 +345,14 @@ the first one opens below; checks that pass show as green chips:
   length.
 - **Missing files**: tracks whose files are gone outside Rainy; **Remove**
   deletes their entries, with their plays and favorites, once you are sure.
+  **Has listening data** marks a song someone favorited, rated, played,
+  bookmarked, or put in a playlist. When the song now lives in another file
+  that a rescan did not match, for example after re-encoding it, **Relink**
+  lists songs with the same title and length on the same album or by the
+  same artist; pick one, and the missing song takes over its file and keeps
+  its favorites, plays, and playlist entries, merged with the chosen song's.
+  The songs of a removed library are not listed: they wait for their folder
+  under **Admin → Libraries**.
 - **Encoding**: garbled GBK, Big5, or Shift-JIS tags that can be rewritten as
   UTF-8; see [Library](library.md#fixing-garbled-tags).
 

@@ -251,3 +251,36 @@ func (s *Store) saveMix(ctx context.Context, tb mixTable, userID, period string,
 	}
 	return nil
 }
+
+// ReplaceDailyMix replaces the user's stored mix of mix.Day with mix unless another request
+// replaced it first: only a stored mix still created at prevCreatedAt changes. It returns
+// the stored mix either way.
+func (s *Store) ReplaceDailyMix(ctx context.Context, userID string, mix DailyMixRow, prevCreatedAt int64) (*DailyMixRow, error) {
+	if err := s.replaceMix(ctx, dailyMixes, userID, mix.Day, mix.TrackIDs, mix.CreatedAt, prevCreatedAt); err != nil {
+		return nil, err
+	}
+	return s.GetDailyMix(ctx, userID, mix.Day)
+}
+
+// ReplaceWeeklyMix is ReplaceDailyMix for the mix of a week.
+func (s *Store) ReplaceWeeklyMix(ctx context.Context, userID string, mix WeeklyMixRow, prevCreatedAt int64) (*WeeklyMixRow, error) {
+	if err := s.replaceMix(ctx, weeklyMixes, userID, mix.Week, mix.TrackIDs, mix.CreatedAt, prevCreatedAt); err != nil {
+		return nil, err
+	}
+	return s.GetWeeklyMix(ctx, userID, mix.Week)
+}
+
+func (s *Store) replaceMix(ctx context.Context, tb mixTable, userID, period string, ids []string, createdAt, prevCreatedAt int64) error {
+	if ids == nil {
+		ids = []string{}
+	}
+	b, err := json.Marshal(ids)
+	if err != nil {
+		return err
+	}
+	if _, err := s.db.W.ExecContext(ctx, `UPDATE `+tb.name+` SET track_ids = ?, created_at = ?
+		WHERE user_id = ? AND `+tb.period+` = ? AND created_at = ?`, string(b), createdAt, userID, period, prevCreatedAt); err != nil {
+		return fmt.Errorf("replacing %s: %w", tb.label, err)
+	}
+	return nil
+}

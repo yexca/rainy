@@ -116,3 +116,36 @@ func TestFailedPreMigrationBackupStopsTheUpgrade(t *testing.T) {
 		t.Fatal("a replacement key was created before the upgrade stopped")
 	}
 }
+
+// A removed default library stays removed after a restart, and BeforePurge takes a snapshot.
+func TestRemovedDefaultLibraryIsNotRecreated(t *testing.T) {
+	ctx := context.Background()
+	cfg := testConfig(t, t.TempDir())
+	a, err := New(ctx, cfg)
+	if err != nil {
+		t.Fatal(err)
+	}
+	libs, _ := a.Store.ListLibraries(ctx)
+	if len(libs) != 1 {
+		t.Fatalf("libraries %+v", libs)
+	}
+	if _, err := a.Store.RemoveLibrary(ctx, libs[0].ID); err != nil {
+		t.Fatal(err)
+	}
+	name, err := a.BeforePurge(ctx)
+	if err != nil || !strings.HasPrefix(name, "auto-pre-purge-") {
+		t.Fatalf("snapshot %q, %v", name, err)
+	}
+	if err := a.Close(); err != nil {
+		t.Fatal(err)
+	}
+	a, err = New(ctx, cfg)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = a.Close() }()
+	all, _ := a.Store.ListLibrariesWithRemoved(ctx)
+	if len(all) != 1 || !all[0].Removed() {
+		t.Fatalf("libraries after restart %+v", all)
+	}
+}

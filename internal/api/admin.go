@@ -44,6 +44,8 @@ func (a *API) routesAdmin(r chi.Router) {
 	r.Post("/libraries", a.adminCreateLibrary)
 	r.Put("/libraries/{id}", a.adminUpdateLibrary)
 	r.Delete("/libraries/{id}", a.adminDeleteLibrary)
+	r.Post("/libraries/{id}/restore", a.adminRestoreLibrary)
+	r.Post("/libraries/{id}/purge", a.adminPurgeLibrary)
 	r.Get("/scan", a.adminScanStatus)
 	r.Post("/scan", a.adminStartScan)
 	r.Get("/settings", a.adminGetSettings)
@@ -305,7 +307,8 @@ func (a *API) adminDeleteUser(w http.ResponseWriter, r *http.Request) {
 
 // ---- libraries
 
-// LibraryInfo is a library with its status (GET /api/admin/libraries).
+// LibraryInfo is a library with its status (GET /api/admin/libraries). TrackCount counts
+// the playable tracks of an active library and the songs a removed library keeps.
 type LibraryInfo struct {
 	model.Library
 	TrackCount int  `json:"trackCount"`
@@ -314,7 +317,7 @@ type LibraryInfo struct {
 }
 
 func (a *API) libraryInfos(ctx context.Context) ([]LibraryInfo, error) {
-	libs, err := a.app.Store.ListLibraries(ctx)
+	libs, err := a.app.Store.ListLibrariesWithRemoved(ctx)
 	if err != nil {
 		return nil, err
 	}
@@ -322,9 +325,17 @@ func (a *API) libraryInfos(ctx context.Context) ([]LibraryInfo, error) {
 	if err != nil {
 		return nil, err
 	}
+	kept, err := a.app.Store.LibraryKeptCounts(ctx)
+	if err != nil {
+		return nil, err
+	}
 	out := make([]LibraryInfo, len(libs))
 	for i, l := range libs {
-		out[i] = libraryInfo(l, counts[l.ID])
+		n := counts[l.ID]
+		if l.Removed() {
+			n = kept[l.ID]
+		}
+		out[i] = libraryInfo(l, n)
 		if a.demo() {
 			out[i].Path = "" // a host path
 		}
@@ -357,7 +368,8 @@ type libraryBody struct {
 }
 
 // validateLibraryPath cleans p and checks that it is an existing directory that does not
-// overlap another library (excluding id) or the data directory.
+// overlap another active library (excluding id) or the data directory. Removed libraries
+// do not count: adding the folder of one restores it (adminCreateLibrary).
 func (a *API) validateLibraryPath(ctx context.Context, p string, id int64) (string, error) {
 	p = strings.TrimSpace(p)
 	if p == "" {
@@ -452,6 +464,17 @@ func (a *API) adminCreateLibrary(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	lib := &model.Library{Name: name, Path: path, Program: body.Program != nil && *body.Program}
+	removed, err := a.removedLibraryAt(ctx, path)
+	if err != nil {
+		writeErr(w, r, err)
+		return
+	}
+	if removed != nil {
+		// The folder of a removed library: bring it back with its songs and their user data.
+		removed.Name, removed.Program = lib.Name, lib.Program
+		a.restoreLibrary(w, r, removed)
+		return
+	}
 	if err := a.app.Store.CreateLibrary(ctx, lib); err != nil {
 		writeErr(w, r, err)
 		return
@@ -461,12 +484,30 @@ func (a *API) adminCreateLibrary(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusCreated, libraryInfo(*lib, 0))
 }
 
+// libraryParam returns the library {id}, active or removed.
 func (a *API) libraryParam(r *http.Request) (*model.Library, error) {
 	id, err := strconv.ParseInt(chi.URLParam(r, "id"), 10, 64)
 	if err != nil || id <= 0 {
 		return nil, notFound("library not found")
 	}
-	return a.app.Store.GetLibrary(r.Context(), id)
+	return a.app.Store.GetLibraryWithRemoved(r.Context(), id)
+}
+
+// errLibraryRemoved answers a change to a removed library other than restore and purge.
+var errLibraryRemoved = newError(http.StatusConflict, CodeConflict, "the library is removed; restore it first")
+
+// removedLibraryAt returns the removed library whose folder is path, or nil.
+func (a *API) removedLibraryAt(ctx context.Context, path string) (*model.Library, error) {
+	libs, err := a.app.Store.ListLibrariesWithRemoved(ctx)
+	if err != nil {
+		return nil, err
+	}
+	for i := range libs {
+		if libs[i].Removed() && canonicalPath(libs[i].Path) == canonicalPath(path) {
+			return &libs[i], nil
+		}
+	}
+	return nil, nil
 }
 
 func (a *API) adminUpdateLibrary(w http.ResponseWriter, r *http.Request) {
@@ -474,6 +515,10 @@ func (a *API) adminUpdateLibrary(w http.ResponseWriter, r *http.Request) {
 	lib, err := a.libraryParam(r)
 	if err != nil {
 		writeErr(w, r, err)
+		return
+	}
+	if lib.Removed() {
+		writeErr(w, r, errLibraryRemoved)
 		return
 	}
 	var body libraryBody
@@ -556,7 +601,9 @@ func (a *API) adminDeleteLibrary(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, r, err)
 		return
 	}
-	err = a.app.Store.DeleteLibrary(context.WithoutCancel(r.Context()), lib.ID)
+	// Nothing is deleted: the songs stay as missing tracks with their user data until the
+	// folder is added again, their files appear in another library, or a purge.
+	err = a.app.Scanner.RemoveLibrary(context.WithoutCancel(r.Context()), lib.ID)
 	unlock()
 	if err != nil {
 		writeErr(w, r, err)
@@ -564,6 +611,79 @@ func (a *API) adminDeleteLibrary(w http.ResponseWriter, r *http.Request) {
 	}
 	a.app.Bus.Publish(events.Library("libraries"))
 	writeNoContent(w)
+}
+
+// adminRestoreLibrary makes a removed library active again and scans it.
+func (a *API) adminRestoreLibrary(w http.ResponseWriter, r *http.Request) {
+	lib, err := a.libraryParam(r)
+	if err != nil {
+		writeErr(w, r, err)
+		return
+	}
+	if !lib.Removed() {
+		writeErr(w, r, newError(http.StatusConflict, CodeConflict, "the library is not removed"))
+		return
+	}
+	a.restoreLibrary(w, r, lib)
+}
+
+// restoreLibrary restores the removed library lib with its (possibly changed) name and
+// program flag, starts a scan that brings its songs back at their paths, and answers 200
+// with the library. Its folder must exist and not overlap an active library.
+func (a *API) restoreLibrary(w http.ResponseWriter, r *http.Request, lib *model.Library) {
+	if _, err := a.validateLibraryPath(r.Context(), lib.Path, lib.ID); err != nil {
+		writeErr(w, r, err)
+		return
+	}
+	unlock, err := a.lockLibraries(r)
+	if err != nil {
+		writeErr(w, r, err)
+		return
+	}
+	err = a.app.Store.RestoreLibrary(context.WithoutCancel(r.Context()), lib)
+	unlock()
+	if err != nil {
+		writeErr(w, r, err)
+		return
+	}
+	a.startLibraryScan(lib.ID)
+	a.app.Bus.Publish(events.Library("libraries"))
+	writeJSON(w, http.StatusOK, libraryInfo(*lib, 0))
+}
+
+// adminPurgeLibrary permanently deletes a removed library's songs and their user data,
+// after a database snapshot; without the snapshot nothing is deleted.
+func (a *API) adminPurgeLibrary(w http.ResponseWriter, r *http.Request) {
+	lib, err := a.libraryParam(r)
+	if err != nil {
+		writeErr(w, r, err)
+		return
+	}
+	if !lib.Removed() {
+		writeErr(w, r, newError(http.StatusConflict, CodeConflict, "only a removed library can be deleted permanently; remove it first"))
+		return
+	}
+	snapshot, err := a.app.BeforePurge(r.Context())
+	if err != nil {
+		slog.Error("admin: backing up the database before purging a library", "library", lib.ID, "err", err)
+		writeErr(w, r, newError(http.StatusInternalServerError, CodeInternal,
+			"the database could not be backed up, so nothing was deleted; check the free space of the data volume"))
+		return
+	}
+	slog.Info("database backed up before purging a library", "library", lib.ID, "backup", snapshot)
+	unlock, err := a.lockLibraries(r)
+	if err != nil {
+		writeErr(w, r, err)
+		return
+	}
+	err = a.app.Store.PurgeLibrary(context.WithoutCancel(r.Context()), lib.ID)
+	unlock()
+	if err != nil {
+		writeErr(w, r, err)
+		return
+	}
+	a.app.Bus.Publish(events.Library("libraries"))
+	writeJSON(w, http.StatusOK, map[string]string{"backup": snapshot})
 }
 
 // ---- scan

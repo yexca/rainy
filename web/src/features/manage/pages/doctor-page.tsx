@@ -5,6 +5,7 @@ import {
   FileQuestion,
   ImageOff,
   Languages,
+  Link2,
   RefreshCw,
   Tags,
   Trash2,
@@ -22,6 +23,7 @@ import { ErrorState } from '@/components/error-state'
 import { Page } from '@/components/page'
 import { PageHeader } from '@/components/page-header'
 import { PageLoader, Spinner } from '@/components/spinner'
+import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Skeleton } from '@/components/ui/skeleton'
 import { useMascotArt } from '@/hooks/use-mascot-art'
@@ -36,6 +38,7 @@ import { cn } from '@/lib/utils'
 import { useUI } from '@/stores/ui'
 
 import { BatchDialogs, type BatchDialogState } from '../components/batch-dialogs'
+import { RelinkDialog } from '../components/relink-dialog'
 import { invalidateLibrary, manageKeys } from '../queries'
 
 const ISSUE_TYPES: readonly IssueType[] = ['missing_tags', 'no_cover', 'duplicates', 'missing_files', 'encoding']
@@ -177,6 +180,7 @@ function IssueList({ type, count }: { type: IssueType; count: number }) {
   const [dialog, setDialog] = useState<BatchDialogState | null>(null)
   const [purgeAll, setPurgeAll] = useState(false)
   const [purgeIds, setPurgeIds] = useState<string[] | null>(null)
+  const [relinking, setRelinking] = useState<Track | null>(null)
 
   const issues = useInfiniteQuery({
     queryKey: manageKeys.issues(type),
@@ -262,6 +266,7 @@ function IssueList({ type, count }: { type: IssueType; count: number }) {
                 onEdit={(ids) => openTagEditor(ids)}
                 onDialog={setDialog}
                 onPurge={setPurgeIds}
+                onRelink={setRelinking}
                 purging={purge.isPending}
               />
             ))}
@@ -276,6 +281,7 @@ function IssueList({ type, count }: { type: IssueType; count: number }) {
       )}
 
       <BatchDialogs dialog={dialog} onClose={() => setDialog(null)} />
+      <RelinkDialog track={relinking} onOpenChange={(open) => (open ? undefined : setRelinking(null))} />
       <ConfirmDialog
         open={purgeAll}
         onOpenChange={setPurgeAll}
@@ -304,10 +310,11 @@ interface IssueCardProps {
   onEdit: (ids: string[]) => void
   onDialog: (dialog: BatchDialogState) => void
   onPurge: (ids: string[]) => void
+  onRelink: (track: Track) => void
   purging: boolean
 }
 
-function IssueCard({ issue, icon: Icon, onEdit, onDialog, onPurge, purging }: IssueCardProps) {
+function IssueCard({ issue, icon: Icon, onEdit, onDialog, onPurge, onRelink, purging }: IssueCardProps) {
   const { t } = useTranslation('manage')
   const ids = issue.tracks.map((tr) => tr.id)
   return (
@@ -331,10 +338,21 @@ function IssueCard({ issue, icon: Icon, onEdit, onDialog, onPurge, purging }: Is
             )}
           </p>
           <p className="text-xs text-muted-foreground">{issue.album ? issue.message : t('common:count.tracks', { count: issue.tracks.length })}</p>
+          {issue.hasUserData ? (
+            <Badge variant="secondary" className="mt-1.5">
+              {t('doctor.hasUserData')}
+            </Badge>
+          ) : null}
         </div>
         <div className="flex shrink-0 flex-wrap justify-end gap-1">
           {issue.type === 'missing_files' ? (
-            <Button variant="ghost" size="sm" className="text-destructive hover:text-destructive" disabled={purging} onClick={() => onPurge(ids)}>
+            <Button variant="ghost" size="sm" className="max-sm:size-11" onClick={() => onRelink(issue.tracks[0])}>
+              <Link2 />
+              <span className="max-sm:sr-only">{t('relink.action')}</span>
+            </Button>
+          ) : null}
+          {issue.type === 'missing_files' ? (
+            <Button variant="ghost" size="sm" className="max-sm:size-11 text-destructive hover:text-destructive" disabled={purging} onClick={() => onPurge(ids)}>
               <Trash2 />
               <span className="max-sm:sr-only">{t('doctor.purge')}</span>
             </Button>

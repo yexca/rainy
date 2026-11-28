@@ -28,6 +28,8 @@ func (a *API) routesManage(r chi.Router) {
 	r.Delete("/cover", a.manageRemoveCover)
 	r.Put("/tracks/{id}/lyrics", a.manageSetLyrics)
 	r.Put("/tracks/{id}/segments", a.manageSetSegments)
+	r.Get("/tracks/{id}/relink-candidates", a.manageRelinkCandidates)
+	r.Post("/tracks/{id}/relink", a.manageRelink)
 	r.Post("/rename/preview", a.manageRenamePreview)
 	r.Post("/rename", a.manageRename)
 	r.Get("/placement", a.managePlacement)
@@ -523,4 +525,31 @@ func (a *API) manageLog(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	writePage[model.EditLogEntry](w, entries, total)
+}
+
+// manageRelinkCandidates lists the live tracks whose file a missing track could take over.
+func (a *API) manageRelinkCandidates(w http.ResponseWriter, r *http.Request) {
+	out, err := a.app.Manage.RelinkCandidates(r.Context(), userFrom(r).ID, chi.URLParam(r, "id"))
+	if err != nil {
+		writeManageErr(w, r, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, nonNil(out))
+}
+
+// manageRelink lets a missing track take over the file of a live one, keeping its id.
+func (a *API) manageRelink(w http.ResponseWriter, r *http.Request) {
+	var body struct {
+		FileTrackID string `json:"fileTrackId"`
+	}
+	if err := decodeJSON(w, r, &body); err != nil {
+		writeErr(w, r, err)
+		return
+	}
+	t, err := a.app.Manage.Relink(r.Context(), userFrom(r), chi.URLParam(r, "id"), body.FileTrackID)
+	if err != nil {
+		writeManageErr(w, r, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, t)
 }

@@ -111,3 +111,42 @@ func TestBeforeMigrateFailsWithoutAUsableKey(t *testing.T) {
 		t.Fatalf("failed snapshot left %v", entries)
 	}
 }
+
+func TestBeforePurgeSnapshotsAndKeepsThree(t *testing.T) {
+	dir, _ := fixture(t)
+	start := time.Date(2030, 1, 1, 0, 0, 0, 0, time.UTC)
+	if name, _, err := RunDue(t.Context(), dir, "test", time.Hour, 1, start); err != nil || name == "" {
+		t.Fatalf("scheduled snapshot: %q %v", name, err)
+	}
+	var names []string
+	for i := range 4 {
+		name, err := BeforePurge(t.Context(), dir, "test", start.Add(time.Duration(i+1)*time.Minute))
+		if err != nil {
+			t.Fatal(err)
+		}
+		names = append(names, name)
+	}
+	if names[0] != "auto-pre-purge-20300101-000100" {
+		t.Fatalf("name %q", names[0])
+	}
+	if _, err := Verify(t.Context(), dir, names[3]); err != nil {
+		t.Fatal(err)
+	}
+	want := append([]string{"auto-20300101-000000"}, names[1:]...)
+	if got := snapshotNames(t, dir); !slices.Equal(got, want) {
+		t.Fatalf("after pruning: %v, want %v", got, want)
+	}
+}
+
+func TestBeforePurgeFailsWithoutASnapshot(t *testing.T) {
+	dir, _ := fixture(t)
+	if err := os.Remove(filepath.Join(dir, "secret.key")); err != nil {
+		t.Fatal(err)
+	}
+	if name, err := BeforePurge(t.Context(), dir, "test", time.Date(2030, 1, 1, 0, 0, 0, 0, time.UTC)); err == nil || name != "" {
+		t.Fatalf("snapshot without a key = %q, %v", name, err)
+	}
+	if entries, err := os.ReadDir(filepath.Join(dir, "backups")); err == nil && len(entries) != 0 {
+		t.Fatalf("left behind: %v", entries)
+	}
+}

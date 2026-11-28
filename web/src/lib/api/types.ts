@@ -114,7 +114,10 @@ export interface FileEntry { name: string; path: string; size: number; mtime: nu
 export interface FolderListing { libraryId: number; dir: string; parent: string | null; writable: boolean; folders: FolderEntry[]; files: FileEntry[] }
 export interface FolderTextPreview { name: string; path: string; size: number; mtime: number; content: string; truncated: boolean }
 export type IssueType = 'missing_tags' | 'no_cover' | 'duplicates' | 'missing_files' | 'encoding'
-export interface Issue { key: string; type: IssueType; message: string; tracks: Track[]; album?: Album }
+/** `hasUserData` (missing files): someone starred, rated, played, bookmarked or listed the missing track; never who. */
+export interface Issue { key: string; type: IssueType; message: string; tracks: Track[]; album?: Album; hasUserData?: boolean }
+/** A live track whose file a missing track can take over (`sameAlbum`: on its album, else by its artist). */
+export interface RelinkCandidate { track: Track; libraryName: string; sameAlbum: boolean }
 export interface EncodingFix { trackId: string; path: string; encoding: string; changes: Record<string, { old: string[]; new: string[] }> }
 export interface EditLogEntry { id: number; userId: string; username: string; action: string; trackId: string; path: string; details: unknown; createdAt: number }
 export type MetadataProviderId = 'netease' | 'qq' | 'kugou' | 'kuwo' | 'itunes'
@@ -209,13 +212,19 @@ export interface StagedImportResult {
 export interface TrashEntry { id: string; libraryId: number; originalPath: string; trashPath: string; size: number; title: string; artist: string; album: string; trackId: string; deletedBy: string; deletedAt: number }
 
 // ---- admin
-/** `program`: a program library, whose every track is a program episode. */
-export interface Library { id: number; name: string; path: string; program: boolean; createdAt: number; updatedAt: number; lastScanAt: number }
+/**
+ * `program`: a program library, whose every track is a program episode. `removedAt`: when an
+ * administrator removed it (0 = active); a removed library keeps its songs until it is restored or purged.
+ */
+export interface Library { id: number; name: string; path: string; program: boolean; createdAt: number; updatedAt: number; lastScanAt: number; removedAt: number }
 /** A folder whose tracks, in it and below it, are program episodes; `path` is library-relative (never the root). */
 export interface ProgramFolder { libraryId: number; path: string; createdAt: number }
 /** GET /api/manage/program-folders: program libraries (ids) and program folders. */
 export interface Programs { libraries: number[]; folders: ProgramFolder[] }
+/** `trackCount`: the playable songs of an active library, the songs a removed library keeps. */
 export interface LibraryInfo extends Library { trackCount: number; exists: boolean; writable: boolean }
+/** POST /api/admin/libraries/{id}/purge: the database snapshot taken first. */
+export interface LibraryPurge { backup: string }
 export interface ScanStatus {
   scanning: boolean; full: boolean; libraryId: number
   phase: 'idle' | 'walking' | 'reading' | 'refreshing' | 'done' | 'error'

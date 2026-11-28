@@ -376,3 +376,69 @@ func trackTitles(ts []model.Track) []string {
 	}
 	return out
 }
+
+// A stored mix whose songs are mostly gone is made again, once: a device that read the old
+// mix cannot replace the new one.
+func TestStoredMixesHeal(t *testing.T) {
+	big := map[string]struct {
+		genre string
+		songs int
+	}{}
+	for name, a := range library {
+		big[name] = struct {
+			genre string
+			songs int
+		}{a.genre, 12} // 72 songs
+	}
+	e := newEnv(t, big)
+	daily, err := e.svc.Daily(ctx, e.u.ID, time.UTC)
+	if err != nil {
+		t.Fatal(err)
+	}
+	weekly, err := e.svc.Weekly(ctx, e.u.ID, time.UTC)
+	if err != nil {
+		t.Fatal(err)
+	}
+	// Half the songs gone: the daily mix stays.
+	gone := trackIDs(daily.Tracks)[:DailySize/2]
+	if err := e.st.MarkTracksMissing(ctx, gone, true); err != nil {
+		t.Fatal(err)
+	}
+	e.now = e.now.Add(time.Hour)
+	if again, _ := e.svc.Daily(ctx, e.u.ID, time.UTC); again.CreatedAt != daily.CreatedAt {
+		t.Fatal("a daily mix with half its songs left was made again")
+	}
+	// More than half gone: both are made again from what is left.
+	gone = append(trackIDs(daily.Tracks)[:DailySize/2+1], trackIDs(weekly.Tracks)[:WeeklySize/2+1]...)
+	if err := e.st.MarkTracksMissing(ctx, gone, true); err != nil {
+		t.Fatal(err)
+	}
+	healed, err := e.svc.Daily(ctx, e.u.ID, time.UTC)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if healed.Date != daily.Date || healed.CreatedAt == daily.CreatedAt || len(healed.Tracks) != DailySize {
+		t.Fatalf("healed daily mix %s %d with %d songs", healed.Date, healed.CreatedAt, len(healed.Tracks))
+	}
+	for _, tr := range healed.Tracks {
+		if slices.Contains(gone, tr.ID) {
+			t.Fatalf("a gone song in the new mix: %s", tr.ID)
+		}
+	}
+	healedWeek, err := e.svc.Weekly(ctx, e.u.ID, time.UTC)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if healedWeek.Week != weekly.Week || healedWeek.CreatedAt == weekly.CreatedAt || len(healedWeek.Tracks) < WeeklySize/2 {
+		t.Fatalf("healed weekly mix %s %d with %d songs", healedWeek.Week, healedWeek.CreatedAt, len(healedWeek.Tracks))
+	}
+	// A replacement based on the old mix loses to the one already made.
+	row, err := e.st.ReplaceDailyMix(ctx, e.u.ID, store.DailyMixRow{Day: daily.Date, TrackIDs: []string{"stale"}, CreatedAt: e.now.UnixMilli() + 1},
+		daily.CreatedAt)
+	if err != nil || row.CreatedAt != healed.CreatedAt || !slices.Equal(row.TrackIDs, trackIDs(healed.Tracks)) {
+		t.Fatalf("stale replace = %+v, %v", row, err)
+	}
+	if again, _ := e.svc.Daily(ctx, e.u.ID, time.UTC); again.CreatedAt != healed.CreatedAt {
+		t.Fatal("the healed mix changed again")
+	}
+}

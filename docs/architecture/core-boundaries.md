@@ -15,13 +15,19 @@ Management changes files first and rescans the affected paths.
 ## Identity and User State
 
 A track has one random, stable ID. Moving, renaming, or editing the same file
-preserves that ID and its listening state. Album, artist, and genre IDs are
-deterministic hashes. A new location or edited title is not permission to
-create another identity for the same track.
+preserves that ID and its listening state, also when the file moves to another
+library or reappears after its library was removed: the ID that existed first
+wins, and the newer row adopts nothing but hands over its file
+(`store.AdoptFile`). Album, artist, and genre IDs are deterministic hashes. A
+new location or edited title is not permission to create another identity for
+the same track, and two files that both exist never share one.
 
-Favorites, playlists, queues, bookmarks, and listening history belong to users.
-Refreshes of indexed metadata must preserve them. Destructive cleanup of
-missing tracks is an explicit management operation.
+Favorites, ratings, playlists, queues, bookmarks, and listening history belong
+to users. Refreshes of indexed metadata must preserve them. Removing a library
+keeps its songs and their user state as missing tracks. Deleting user state is
+always an explicit operation: purging missing files in the library doctor, or
+an administrator permanently deleting a removed library, which snapshots the
+database first.
 
 ## Filesystem Effects
 

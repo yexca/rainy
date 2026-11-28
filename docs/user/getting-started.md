@@ -65,8 +65,11 @@ managers always see every library.
 
 A library is a music folder inside the container. To add another one, mount it
 in Compose (for example `/path/to/more-music:/music2`), recreate the container,
-then add `/music2` under **Admin → Libraries**. Removing a library deletes its
-database entries only, never files.
+then add `/music2` under **Admin → Libraries**. Removing a library never
+touches files and keeps its songs' favorites, ratings, play counts, and
+playlist entries: they come back when you add the folder again or when the
+same files appear in another library. **Delete permanently** on a removed
+library deletes that data for good, after Rainy backs up the database.
 
 ## 6. Install the App and Connect Clients
 

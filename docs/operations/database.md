@@ -86,7 +86,8 @@ Scheduled snapshots are named `auto-<UTC date>-<time>`, for example
 snapshots below, so `rainy backup verify auto-20300101-030000` verifies one.
 Pruning removes only older scheduled snapshots and scheduled directories that
 an interrupted run left without a manifest; snapshots taken before upgrades or
-created with the CLI are never removed by it, and do not count as recent. Each
+library purges, or created with the CLI, are never removed by it, and do not
+count as recent. Each
 snapshot is a full copy of the database, so leave room for `RAINY_BACKUP_KEEP`
 copies on the data volume. Successes and failures are written to the server
 log. Stopping the server cancels a running snapshot and removes its directory.
@@ -110,6 +111,16 @@ cause and start again. To upgrade without a snapshot, set
 release, restore the snapshot as described in [Restore](#restore) and run an
 image from before the migration it names; the
 [release notes](../history/index.md) name each release's migrations.
+
+### Snapshots Before Library Purges
+
+Removing a library keeps its songs' favorites, ratings, play counts, and
+bookmarks. Deleting a removed library permanently under **Admin → Libraries**
+deletes them, so Rainy first snapshots the database and `secret.key` as
+`auto-pre-purge-<UTC date>-<time>`, for example
+`auto-pre-purge-20300101-030000`, and keeps the newest three. When the
+snapshot fails, nothing is deleted and the server log names the cause. To get
+the data back, restore the snapshot as described in [Restore](#restore).
 
 ### Snapshots From the CLI
 

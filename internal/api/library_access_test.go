@@ -204,14 +204,17 @@ func TestAdminLibraryAccess(t *testing.T) {
 		t.Errorf("carol = %v %v", created.RestrictLibraries, created.LibraryIDs)
 	}
 
-	// Deleting a library removes it from every grant.
-	rec = e.do(http.MethodDelete, fmt.Sprintf("/admin/libraries/%d", e.other.ID), e.adminTok, nil)
-	if rec.Code != http.StatusNoContent && rec.Code != http.StatusAccepted && rec.Code != http.StatusOK {
-		t.Fatalf("delete library: %d %s", rec.Code, rec.Body.String())
-	}
+	// Removing a library keeps the grants for when it comes back; purging it removes it
+	// from every grant.
+	nativeExpect(t, e.do(http.MethodDelete, fmt.Sprintf("/admin/libraries/%d", e.other.ID), e.adminTok, nil), http.StatusNoContent)
 	carol, err := e.app.Store.GetUser(context.Background(), created.ID)
+	if err != nil || !carol.RestrictLibraries || !slices.Equal(carol.LibraryIDs, []int64{e.other.ID}) {
+		t.Errorf("carol after remove = %+v, %v", carol, err)
+	}
+	nativeExpect(t, e.do(http.MethodPost, fmt.Sprintf("/admin/libraries/%d/purge", e.other.ID), e.adminTok, nil), http.StatusOK)
+	carol, err = e.app.Store.GetUser(context.Background(), created.ID)
 	if err != nil || !carol.RestrictLibraries || len(carol.LibraryIDs) != 0 {
-		t.Errorf("carol after delete = %+v, %v", carol, err)
+		t.Errorf("carol after purge = %+v, %v", carol, err)
 	}
 }
 

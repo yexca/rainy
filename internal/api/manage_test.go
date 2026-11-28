@@ -156,6 +156,7 @@ func TestManageAndAdminAuthz(t *testing.T) {
 	manageRoutes := [][2]string{
 		{"GET", "/manage/tracks/x/tags"}, {"POST", "/manage/tags"}, {"POST", "/manage/tags/rebuild"}, {"GET", "/manage/tracks/x/picture"},
 		{"POST", "/manage/cover"}, {"DELETE", "/manage/cover"}, {"PUT", "/manage/tracks/x/lyrics"},
+		{"GET", "/manage/tracks/x/relink-candidates"}, {"POST", "/manage/tracks/x/relink"},
 		{"POST", "/manage/rename/preview"}, {"POST", "/manage/rename"}, {"POST", "/manage/upload"},
 		{"POST", "/manage/delete"}, {"GET", "/manage/trash"}, {"POST", "/manage/trash/restore"},
 		{"POST", "/manage/trash/purge"}, {"POST", "/manage/missing/purge"}, {"GET", "/manage/folders"},
@@ -179,7 +180,8 @@ func TestManageAndAdminAuthz(t *testing.T) {
 	adminRoutes := [][2]string{
 		{"GET", "/admin/users"}, {"POST", "/admin/users"}, {"PUT", "/admin/users/x"}, {"DELETE", "/admin/users/x"},
 		{"GET", "/admin/libraries"}, {"POST", "/admin/libraries"}, {"PUT", "/admin/libraries/1"},
-		{"DELETE", "/admin/libraries/1"}, {"GET", "/admin/scan"}, {"POST", "/admin/scan"},
+		{"DELETE", "/admin/libraries/1"}, {"POST", "/admin/libraries/1/restore"}, {"POST", "/admin/libraries/1/purge"},
+		{"GET", "/admin/scan"}, {"POST", "/admin/scan"},
 		{"GET", "/admin/settings"}, {"PUT", "/admin/settings"}, {"GET", "/admin/stats"},
 		{"GET", "/admin/system"}, {"POST", "/admin/cache/clear"}, {"GET", "/admin/ytdlp"},
 		{"POST", "/admin/ytdlp/check"}, {"POST", "/admin/ytdlp/install"}, {"PUT", "/admin/ytdlp/cookies/youtube"},

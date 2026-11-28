@@ -657,6 +657,7 @@
   },
   "doctor": {
     "title": "曲库体检",
+    "hasUserData": "有收听数据",
     "healthy": "一切正常。",
     "issueCount_one": "发现 {{count}} 个问题",
     "issueCount_other": "发现 {{count}} 个问题",
@@ -702,6 +703,18 @@
         "help": "以 GBK / Big5 / Shift-JIS 编码却被当作 Latin-1 读取的标签。"
       }
     }
+  },
+  "relink": {
+    "action": "重新关联",
+    "title": "重新关联「{{title}}」",
+    "description": "选择这首歌现在对应的文件。它会保留收藏、评分、播放次数、书签和歌单条目，并与所选歌曲的数据合并，所选歌曲的条目随之移除。文件不受影响。",
+    "candidates": "可关联的文件",
+    "sameAlbum": "同一专辑",
+    "sameArtist": "同一艺人",
+    "none": "没有匹配的文件",
+    "noneDescription": "同一专辑或同一艺人下没有标题和时长相同的可播放歌曲。",
+    "confirm": "重新关联",
+    "done": "已重新关联 {{title}}"
   },
   "trash": {
     "title": "回收站",

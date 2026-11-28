@@ -190,7 +190,39 @@ editor.
 
 The doctor finds tracks with missing tags, albums without covers, likely
 duplicates, missing files, and encoding problems, and links each issue to the
-tool that fixes it.
+tool that fixes it. Missing files leave out trashed tracks and the songs of
+removed libraries, which wait for their folder or another library to bring
+them back. A missing file whose track someone starred, rated, played,
+bookmarked, or put in a playlist is marked as having listening data (a flag,
+never whose data).
+
+**Relink** fixes a missing file the scanner could not match, for example a
+song re-encoded or retagged elsewhere: a manager picks a live track with the
+same title and a duration within two seconds, on the same album or else by the
+same artist. The missing track keeps its ID and takes over that track's file;
+the two tracks' stars, ratings, play counts, bookmarks, playlist entries, and
+history are merged, and the other track's row goes away
+([contract §7.6](contract.md#76-manage-requires-canmanage-or-admin)). No file
+changes; the change is logged as `relink`.
+
+## Removed Libraries
+
+Removing a library under **Admin → Libraries** never touches files and never
+deletes user data: the library row stays with `removed_at` set, and its tracks
+become missing tracks that keep their stars, ratings, play counts, bookmarks,
+playlist entries, play history, program folders, and the users' grants. Scans
+skip removed libraries.
+
+- Adding the folder of a removed library again, or **Restore**, makes it
+  active with the same ID and scans it; its songs come back at their paths.
+- A song whose file appears in another library takes its old ID back on the
+  next scan (cross-library reconciliation,
+  [contract §5.8](contract.md#58-scanner)). A removed library whose songs all
+  moved is deleted.
+- **Delete permanently** deletes a removed library and its songs' user data.
+  It first snapshots the database as `auto-pre-purge-<UTC time>` under
+  `<data>/backups` (the newest three are kept) and deletes nothing when the
+  snapshot fails.
 
 ## Related Docs
 

@@ -280,6 +280,7 @@ func (s *Scanner) scanAll(ctx context.Context, opt Options) error {
 	var errs []error
 	changed := false
 	var scanned []int64
+	var added, vanished []string
 	failed := map[int64]bool{}
 	for _, lib := range libs {
 		if err := ctx.Err(); err != nil {
@@ -299,9 +300,24 @@ func (s *Scanner) scanAll(ctx context.Context, opt Options) error {
 		}
 		changed = changed || res.changed()
 		scanned = append(scanned, lib.ID)
+		added = append(added, res.addedIDs...)
+		vanished = append(vanished, res.vanishedIDs...)
 	}
 
+	// Songs that moved to another library (or reappeared after their library was removed)
+	// keep their ids, whichever library was scanned first.
 	s.update(true, func(st *Status) { st.Phase = PhaseRefreshing })
+	rec, err := s.reconcile(ctx, added, vanished)
+	if err != nil {
+		if ctx.Err() != nil {
+			return ctx.Err()
+		}
+		errs = append(errs, fmt.Errorf("reconciling moved files: %w", err))
+	}
+	if rec.moved() > 0 {
+		changed = true
+		s.update(true, rec.count)
+	}
 	s.mu.Lock()
 	needRefresh := changed || opt.Full || !s.refreshed
 	s.mu.Unlock()

@@ -51,11 +51,9 @@ func TestUserLibraryAccess(t *testing.T) {
 	if err := s.UpdateUser(ctx, got); err != nil {
 		t.Fatal(err)
 	}
-	if err := s.DeleteLibrary(ctx, a.ID); err != nil {
-		t.Fatal(err)
-	}
+	purgeLibrary(t, s, a.ID)
 	if got, _ = s.GetUser(ctx, u.ID); !got.RestrictLibraries || !slices.Equal(got.LibraryIDs, []int64{b.ID}) {
-		t.Errorf("after deleting a library = %+v", got)
+		t.Errorf("after purging a library = %+v", got)
 	}
 }
 
@@ -163,11 +161,9 @@ func TestUserFolderAccess(t *testing.T) {
 	if err := s.UpdateUser(ctx, got); err != nil {
 		t.Fatal(err)
 	}
-	if err := s.DeleteLibrary(ctx, a.ID); err != nil {
-		t.Fatal(err)
-	}
+	purgeLibrary(t, s, a.ID)
 	if got, _ = s.GetUser(ctx, u.ID); !got.RestrictLibraries || len(got.LibraryFolders) != 0 {
-		t.Errorf("after deleting the library = %+v", got)
+		t.Errorf("after purging the library = %+v", got)
 	}
 }
 

@@ -123,7 +123,8 @@ type DailyMix struct {
 
 // Daily returns the user's mix of today in loc (nil = UTC), making and storing it on the first
 // request of the day so it stays the same all day and on every device. Songs removed since
-// are left out. Songs come from four sources: artists similar to the user's top artists of
+// are left out; when fewer than half are left, the mix is made again. Songs come from four
+// sources: artists similar to the user's top artists of
 // the last 30 days, favorites not played for 30 days ("rediscover"), never played songs of
 // the user's top genres of the last 90 days, and the top artists and starred songs
 // themselves; random songs fill the rest (a new user gets random songs).
@@ -149,6 +150,21 @@ func (s *Service) Daily(ctx context.Context, userID string, loc *time.Location) 
 	if err != nil {
 		return nil, err
 	}
+	if broken(row.TrackIDs, tracks) {
+		// Most songs are gone (a library was removed or purged): make a new mix. The first
+		// request to replace it wins, and every device then gets that one.
+		ids, err := s.makeStored(ctx, userID, now, dailyPlan)
+		if err != nil {
+			return nil, err
+		}
+		if row, err = s.st.ReplaceDailyMix(ctx, userID, store.DailyMixRow{Day: day, TrackIDs: ids, CreatedAt: now.UnixMilli()},
+			row.CreatedAt); err != nil {
+			return nil, err
+		}
+		if tracks, err = s.tracks(ctx, userID, row.TrackIDs); err != nil {
+			return nil, err
+		}
+	}
 	return &DailyMix{Date: row.Day, CreatedAt: row.CreatedAt, Tracks: tracks}, nil
 }
 
@@ -161,7 +177,8 @@ type WeeklyMix struct {
 
 // Weekly returns the user's mix of this week in loc (nil = UTC); weeks start on Monday. It is
 // made and stored on the first request of the week, so it stays the same until the next
-// Monday and on every device. Songs removed since are left out. It draws on the sources of
+// Monday and on every device. Songs removed since are left out, and the mix is made again
+// when fewer than half are left. It draws on the sources of
 // the daily mix but is longer and leans towards songs the user has not heard: never played
 // songs first, and nothing played in the last week when the library allows.
 func (s *Service) Weekly(ctx context.Context, userID string, loc *time.Location) (*WeeklyMix, error) {
@@ -186,7 +203,26 @@ func (s *Service) Weekly(ctx context.Context, userID string, loc *time.Location)
 	if err != nil {
 		return nil, err
 	}
+	if broken(row.TrackIDs, tracks) {
+		ids, err := s.makeStored(ctx, userID, now, weeklyPlan)
+		if err != nil {
+			return nil, err
+		}
+		if row, err = s.st.ReplaceWeeklyMix(ctx, userID, store.WeeklyMixRow{Week: week, TrackIDs: ids, CreatedAt: now.UnixMilli()},
+			row.CreatedAt); err != nil {
+			return nil, err
+		}
+		if tracks, err = s.tracks(ctx, userID, row.TrackIDs); err != nil {
+			return nil, err
+		}
+	}
 	return &WeeklyMix{Week: row.Week, CreatedAt: row.CreatedAt, Tracks: tracks}, nil
+}
+
+// broken reports whether fewer than half of a stored mix's songs are still playable; such a
+// mix is made again.
+func broken(stored []string, playable []model.Track) bool {
+	return len(stored) > 0 && 2*len(playable) < len(stored)
 }
 
 // weekStart returns the local date of the Monday of t's week in loc.

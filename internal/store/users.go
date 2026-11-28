@@ -75,10 +75,13 @@ func (s *Store) loadUserLibraries(ctx context.Context, users ...*model.User) err
 }
 
 // saveUserLibraries replaces the granted libraries and folders of u (after
-// NormalizeLibraries). An unknown library id or an invalid folder yields ErrInvalid.
+// NormalizeLibraries). Grants on removed libraries are kept even when u leaves them out,
+// so they apply again when the library is restored. An unknown library id or an invalid
+// folder yields ErrInvalid.
 func saveUserLibraries(ctx context.Context, tx *sqlx.Tx, u *model.User) error {
 	for _, table := range []string{"user_libraries", "user_folders"} {
-		if _, err := tx.ExecContext(ctx, `DELETE FROM `+table+` WHERE user_id = ?`, u.ID); err != nil {
+		if _, err := tx.ExecContext(ctx, `DELETE FROM `+table+` WHERE user_id = ?
+			AND library_id NOT IN (SELECT id FROM libraries WHERE removed_at != 0)`, u.ID); err != nil {
 			return err
 		}
 	}
@@ -96,7 +99,7 @@ func saveUserLibraries(ctx context.Context, tx *sqlx.Tx, u *model.User) error {
 		if err := known(id); err != nil {
 			return err
 		}
-		if _, err := tx.ExecContext(ctx, `INSERT INTO user_libraries (user_id, library_id) VALUES (?, ?)`, u.ID, id); err != nil {
+		if _, err := tx.ExecContext(ctx, `INSERT OR IGNORE INTO user_libraries (user_id, library_id) VALUES (?, ?)`, u.ID, id); err != nil {
 			return err
 		}
 	}
@@ -107,7 +110,7 @@ func saveUserLibraries(ctx context.Context, tx *sqlx.Tx, u *model.User) error {
 		if err := known(f.LibraryID); err != nil {
 			return err
 		}
-		if _, err := tx.ExecContext(ctx, `INSERT INTO user_folders (user_id, library_id, path) VALUES (?, ?, ?)`,
+		if _, err := tx.ExecContext(ctx, `INSERT OR IGNORE INTO user_folders (user_id, library_id, path) VALUES (?, ?, ?)`,
 			u.ID, f.LibraryID, f.Path); err != nil {
 			return err
 		}

@@ -175,3 +175,22 @@ func TestPurgeTrashAndMissing(t *testing.T) {
 		t.Fatal("missing track not purged")
 	}
 }
+
+// The songs a removed library keeps are not missing files: they wait for their files or a
+// purge of the library, and purging missing files leaves them alone.
+func TestPurgeMissingKeepsRemovedLibrarySongs(t *testing.T) {
+	e := newEnv(t)
+	if _, err := e.st.RemoveLibrary(e.ctx, e.lib.ID); err != nil {
+		t.Fatal(err)
+	}
+	if sum, _ := e.svc.IssueSummary(e.ctx); sum[IssueMissingFiles] != 0 {
+		t.Fatalf("summary %v", sum)
+	}
+	if n, err := e.svc.PurgeMissing(e.ctx, e.user, nil); err != nil || n != 0 {
+		t.Fatalf("purge missing %d %v", n, err)
+	}
+	var kept int
+	if err := e.st.DB().R.Get(&kept, `SELECT COUNT(*) FROM tracks WHERE library_id = ?`, e.lib.ID); err != nil || kept == 0 {
+		t.Fatalf("kept %d %v", kept, err)
+	}
+}

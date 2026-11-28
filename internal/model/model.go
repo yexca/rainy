@@ -28,7 +28,11 @@ type Library struct {
 	CreatedAt  int64  `db:"created_at" json:"createdAt"`
 	UpdatedAt  int64  `db:"updated_at" json:"updatedAt"`
 	LastScanAt int64  `db:"last_scan_at" json:"lastScanAt"`
+	RemovedAt  int64  `db:"removed_at" json:"removedAt"` // unix ms the library was removed, 0 = active
 }
+
+// Removed reports whether the library was removed (kept until an administrator purges it).
+func (l *Library) Removed() bool { return l.RemovedAt != 0 }
 
 // User is an account. PasswordEnc is the reversibly encrypted password (needed for
 // Subsonic token auth) and is never serialised.

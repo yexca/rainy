@@ -60,6 +60,9 @@ type App struct {
 	DevUserID string
 	// DemoUserID is the account RAINY_MODE=demo serves every request as; "" otherwise.
 	DemoUserID string
+	// BeforePurge snapshots the database before a removed library is purged and returns the
+	// snapshot name; an error means nothing may be purged. Tests may replace it.
+	BeforePurge func(ctx context.Context) (string, error)
 }
 
 // New creates the data directories, opens and migrates the database, loads (or creates)
@@ -139,6 +142,9 @@ func build(ctx context.Context, cfg *config.Config, d *db.DB) (*App, error) {
 	a.Scrobble = scrobble.New(scrobble.Options{
 		Store: st, Cipher: crypto, Settings: a.Settings, UserAgent: "Rainy/" + buildinfo.Version,
 	})
+	a.BeforePurge = func(ctx context.Context) (string, error) {
+		return backup.BeforePurge(ctx, cfg.DataDir, buildinfo.Version, time.Now())
+	}
 	a.Manage.SetDownloader(a.Ytdlp)
 	a.Manage.SetOnlineSource(a.Online)
 	if err := a.ensureDefaultLibrary(ctx); err != nil {
@@ -168,10 +174,10 @@ func build(ctx context.Context, cfg *config.Config, d *db.DB) (*App, error) {
 	return a, nil
 }
 
-// ensureDefaultLibrary creates library #1 from cfg.MusicDir when no library exists and the
-// directory exists without overlapping the data directory.
+// ensureDefaultLibrary creates library #1 from cfg.MusicDir when no library exists (not even a
+// removed one) and the directory exists without overlapping the data directory.
 func (a *App) ensureDefaultLibrary(ctx context.Context) error {
-	libs, err := a.Store.ListLibraries(ctx)
+	libs, err := a.Store.ListLibrariesWithRemoved(ctx) // a removed library was removed on purpose
 	if err != nil {
 		return fmt.Errorf("listing libraries: %w", err)
 	}

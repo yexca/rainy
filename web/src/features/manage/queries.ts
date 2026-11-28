@@ -20,6 +20,7 @@ export const manageKeys = {
   issuesSummary: ['manage', 'issues', 'summary'] as const,
   issues: (type: IssueType) => ['manage', 'issues', 'list', type] as const,
   log: (trackId: string) => ['manage', 'log', trackId] as const,
+  relinkCandidates: (trackId: string) => ['manage', 'relink-candidates', trackId] as const,
   downloads: ['manage', 'downloads'] as const,
   online: ['manage', 'online'] as const,
   placement: queryKeys.managePlacement,

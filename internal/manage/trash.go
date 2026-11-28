@@ -423,11 +423,11 @@ type idPath struct {
 	Path string `db:"path"`
 }
 
-// missingNotTrashed returns missing tracks (restricted to ids when given) that have no
-// trash entry.
+// missingNotTrashed returns the missing tracks of Manage → Missing files (missingFilesWhere,
+// restricted to ids when given): the songs of removed libraries are only purged with their
+// library.
 func (s *Service) missingNotTrashed(ctx context.Context, ids []string) ([]idPath, error) {
-	const q = `SELECT id, path FROM tracks WHERE missing = 1
-		AND id NOT IN (SELECT track_id FROM trash WHERE track_id != '')`
+	const q = `SELECT id, path FROM tracks WHERE ` + missingFilesWhere
 	var rows []idPath
 	if err := s.st.DB().R.SelectContext(ctx, &rows, q+` ORDER BY path`); err != nil {
 		return nil, err

@@ -63,7 +63,7 @@ func TestJSONMatchesTSContract(t *testing.T) {
 		{"EditLogEntry", EditLogEntry{}, `id userId username action trackId path details createdAt`, ""},
 		{"Play", Play{}, `id trackId playedAt client title artist album albumArtist artistId albumId duration track`, ""},
 		{"TrashEntry", TrashEntry{}, `id libraryId originalPath trashPath size title artist album trackId deletedBy deletedAt`, ""},
-		{"Library", Library{}, `id name path program createdAt updatedAt lastScanAt`, ""},
+		{"Library", Library{}, `id name path program createdAt updatedAt lastScanAt removedAt`, ""},
 		{"ProgramFolder", ProgramFolder{}, `libraryId path createdAt`, ""},
 		{"Bookmark", Bookmark{}, `trackId positionMs comment createdAt updatedAt`, ""},
 		{"Settings", Settings{}, `scanInterval genreSeparators ignoredArticles coverArtFiles transcodeFormat

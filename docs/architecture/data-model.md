@@ -29,15 +29,17 @@ rows are in [contract §5.2](contract.md#52-models-internalmodel).
 
 A track keeps its ID when the scanner detects that a file was moved (a new
 file matching a vanished track by size, duration within one second, and
-title), and when Rainy itself renames the file. Favorites, ratings, playlists, and play history
-therefore survive reorganizing a library.
+title), also into another library or back after its library was removed, and
+when Rainy itself renames the file. Favorites, ratings, playlists, and play history
+therefore survive reorganizing a library or moving music between libraries
+([contract §5.8](contract.md#58-scanner)).
 
 ## Tables
 
 | Area | Tables | Notes |
 | --- | --- | --- |
-| Library index | `libraries`, `tracks`, `track_segments`, `albums`, `artists`, `genres`, `track_genres` | `libraries` holds the roots an administrator configured; the other tables are rebuilt from files by the scanner. `track_segments` indexes the songs a track's sidecar `.cue` sheet marks inside its file; the sheet is the source of truth, and `tracks.segments_sig` tells the scanner which version it indexed |
-| Library settings | `program_folders`, `libraries.program` | Folders a manager marked as holding program episodes (library-relative paths, never the root), removed with their library, and libraries an administrator made program libraries; not rebuilt by scans. `Track.program` and `Album.program` are computed from them in queries, never stored |
+| Library index | `libraries`, `tracks`, `track_segments`, `albums`, `artists`, `genres`, `track_genres` | `libraries` holds the roots an administrator configured, including removed ones (`removed_at`) that keep their songs until restored or purged; the other tables are rebuilt from files by the scanner. `track_segments` indexes the songs a track's sidecar `.cue` sheet marks inside its file; the sheet is the source of truth, and `tracks.segments_sig` tells the scanner which version it indexed |
+| Library settings | `program_folders`, `libraries.program` | Folders a manager marked as holding program episodes (library-relative paths, never the root), deleted when their library is purged, and libraries an administrator made program libraries; not rebuilt by scans. `Track.program` and `Album.program` are computed from them in queries, never stored |
 | Accounts | `users`, `sessions` | Passwords are stored encrypted (see below); `users.api_key_hash` and `sessions.token_hash` store SHA-256 hashes of the API key and session token |
 | Per-user state | `annotations`, `play_history`, `playlists`, `playlist_tracks`, `play_queues` (with the segment each entry plays), `bookmarks`, `scrobble_accounts`, `scrobble_queue`, `daily_mixes`, `weekly_mixes` | Cascade-deleted with the user. `play_history` keeps a snapshot of each play's title, artist, album, ids, and duration so reports still show plays of purged tracks; `scrobble_accounts` holds the encrypted Last.fm session key or ListenBrainz token, `scrobble_queue` the plays waiting to be sent, and `daily_mixes` the track ids of each local day's mix (kept 30 days), and `weekly_mixes` those of each local week's mix, keyed by its Monday (kept 12 weeks) |
 | Server state | `settings`, `radio_stations`, `lx_sources` | Settings are key/value rows over `model.Settings` defaults, plus the Last.fm API key and encrypted shared secret (`lastfm.apiKey`, `lastfm.secretEnc`), which are not part of `model.Settings`; `lx_sources` holds imported lx-music source scripts, their priority, and what their last start reported |
@@ -71,7 +73,16 @@ deleted, so a temporarily unavailable disk or share does not destroy user
 state. Missing tracks are hidden from browsing and from playlists (playlist
 entries keep their position and reappear if the file returns). Entries of
 libraries or folders a listener may not read are hidden from that listener the same way. A manager can
-purge them from the library doctor.
+purge them from the library doctor, except the songs of removed libraries.
+
+Removing a library marks its tracks missing and keeps everything attached to
+them. They come back with their IDs when the folder is added again (which
+restores the library) or when the same files appear in another library; a
+removed library whose songs all moved elsewhere is deleted. Only an
+administrator's permanent delete of a removed library deletes its tracks and
+their stars, ratings, play counts, and bookmarks, after an automatic database
+snapshot. A stored daily or weekly mix with fewer than half of its songs still
+playable is made again on the next request.
 
 If a library root is missing, unreadable, or suddenly empty while the database
 still holds tracks for it, the scanner aborts that library instead of marking

@@ -67,6 +67,7 @@ type scanResult struct {
 	added, updated, removed, moved, errors int
 	albums, artists                        map[string]bool // old and new ids of changed tracks
 	dirs                                   map[string]bool // old and new folders of changed tracks
+	addedIDs, vanishedIDs                  []string        // new rows, and rows marked missing (reconcile)
 }
 
 func newScanResult() scanResult {
@@ -236,6 +237,7 @@ func (ls *libScan) scan(ctx context.Context, sub string) (*scanResult, error) {
 		return nil, fmt.Errorf("marking tracks missing: %w", err)
 	}
 	res.removed = len(missing)
+	res.vanishedIDs = missing
 	if ls.progress && len(missing) > 0 {
 		s.update(false, func(st *Status) { st.Removed += len(missing) })
 	}
@@ -470,6 +472,7 @@ func (ls *libScan) count(r readResult, moved bool) {
 		ls.res.moved++
 	case r.state == nil:
 		ls.res.added++
+		ls.res.addedIDs = append(ls.res.addedIDs, r.track.ID)
 	default:
 		ls.res.updated++
 		ls.res.touchState(r.state)
@@ -496,6 +499,9 @@ func (ls *libScan) read(ctx context.Context, j readJob) readResult {
 	}
 	t := buildTrack(ls.lib.ID, j.f, meta, ls.set)
 	r := readResult{track: t, state: j.state, path: j.f.rel}
+	if j.state == nil {
+		r.track.ID = util.NewID() // known before the upsert, for reconcile
+	}
 	if j.state != nil {
 		r.track.ID = j.state.ID
 		if ls.full && !j.state.Missing {

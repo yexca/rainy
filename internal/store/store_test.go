@@ -909,22 +909,20 @@ func TestLibraries(t *testing.T) {
 	if l, _ := s.GetLibrary(ctx, other.ID); l.Name != "Other" || l.LastScanAt != 42 {
 		t.Fatalf("%+v", l)
 	}
-	if err := s.DeleteLibrary(ctx, lib.ID); err != nil {
-		t.Fatal(err)
-	}
+	purgeLibrary(t, s, lib.ID)
 	if _, total := listTracks(t, s, store.TrackQuery{Missing: "include"}); total != 1 {
-		t.Fatalf("tracks after library delete: %d", total)
+		t.Fatalf("tracks after library purge: %d", total)
 	}
 	if _, total, _ := s.ListAlbums(ctx, store.AlbumQuery{}); total != 1 {
-		t.Fatalf("albums after library delete: %d", total)
+		t.Fatalf("albums after library purge: %d", total)
 	}
 	if _, total, _ := s.ListArtists(ctx, store.ArtistQuery{}); total != 1 {
-		t.Fatalf("artists after library delete: %d", total)
+		t.Fatalf("artists after library purge: %d", total)
 	}
-	if err := s.DeleteLibrary(ctx, lib.ID); !errors.Is(err, store.ErrNotFound) {
+	if err := s.PurgeLibrary(ctx, lib.ID); !errors.Is(err, store.ErrNotFound) {
 		t.Fatal(err)
 	}
-	if _, err := s.GetLibrary(ctx, lib.ID); !errors.Is(err, store.ErrNotFound) {
+	if _, err := s.GetLibraryWithRemoved(ctx, lib.ID); !errors.Is(err, store.ErrNotFound) {
 		t.Fatal(err)
 	}
 }

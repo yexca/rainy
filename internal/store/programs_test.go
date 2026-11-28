@@ -107,10 +107,8 @@ func TestProgramFolderCondition(t *testing.T) {
 		t.Errorf("removing an unmarked folder: %v", err)
 	}
 
-	// Removing the library removes its program folders.
-	if err := s.DeleteLibrary(ctx, lib.ID); err != nil {
-		t.Fatal(err)
-	}
+	// Purging the library deletes its program folders.
+	purgeLibrary(t, s, lib.ID)
 	if p, err := s.ListPrograms(ctx); err != nil || len(p.Folders) != 0 || len(p.Libraries) != 0 {
 		t.Errorf("after deleting the library = %+v, %v", p, err)
 	}

@@ -21,11 +21,12 @@ const (
 	firstCheck = 5 * time.Minute
 )
 
-// scheduledName and upgradeName capture the timestamp of the two automatic kinds; they
-// never match each other, so pruning one kind leaves the other alone.
+// scheduledName, upgradeName and purgeName capture the timestamp of the automatic kinds;
+// they never match each other, so pruning one kind leaves the others alone.
 var (
 	scheduledName = regexp.MustCompile(`^auto-([0-9]{8}-[0-9]{6})$`)
 	upgradeName   = regexp.MustCompile(`^auto-pre-[0-9]{4}-([0-9]{8}-[0-9]{6})$`)
+	purgeName     = regexp.MustCompile(`^auto-pre-purge-([0-9]{8}-[0-9]{6})$`)
 )
 
 func reservedName(name string) bool {

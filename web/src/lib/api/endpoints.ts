@@ -36,6 +36,7 @@ import type {
   IssueType,
   LibraryFolder,
   LibraryInfo,
+  LibraryPurge,
   LibraryStats,
   ListeningReport,
   LxSource,
@@ -61,6 +62,7 @@ import type {
   Programs,
   ProgramShow,
   RadioStation,
+  RelinkCandidate,
   RenamePlan,
   ScanStatus,
   ScrobbleAccount,
@@ -501,6 +503,12 @@ export const api = {
     /** Replace the songs of a track (writes its `.cue` sheet; none removes it). */
     setSegments: (trackId: string, segments: SegmentInput[]) =>
       request<Track>(`/manage/tracks/${seg(trackId)}/segments`, { method: 'PUT', body: { segments } }),
+    /** Live tracks whose file the missing track can take over, best first. */
+    relinkCandidates: (trackId: string, opts?: CallOptions) =>
+      request<RelinkCandidate[]>(`/manage/tracks/${seg(trackId)}/relink-candidates`, opts),
+    /** The missing track keeps its id and data and takes over the file of `fileTrackId`. */
+    relink: (trackId: string, fileTrackId: string) =>
+      request<Track>(`/manage/tracks/${seg(trackId)}/relink`, { method: 'POST', body: { fileTrackId } }),
     rename: {
       preview: (body: RenameInput, opts?: CallOptions) =>
         request<{ items: RenamePlan[] }>('/manage/rename/preview', { ...opts, method: 'POST', body }),
@@ -617,8 +625,12 @@ export const api = {
       create: (body: LibraryInput) => request<LibraryInfo>('/admin/libraries', { method: 'POST', body }),
       update: (id: number, body: Partial<LibraryInput>) =>
         request<LibraryInfo>(`/admin/libraries/${seg(id)}`, { method: 'PUT', body }),
-      /** Removes DB rows only, never files. */
+      /** Removes the library but keeps its songs and their user data; never touches files. */
       delete: (id: number) => request<void>(`/admin/libraries/${seg(id)}`, { method: 'DELETE' }),
+      /** Makes a removed library active again and scans it. */
+      restore: (id: number) => request<LibraryInfo>(`/admin/libraries/${seg(id)}/restore`, { method: 'POST' }),
+      /** Permanently deletes a removed library's songs and their user data, after a database snapshot. */
+      purge: (id: number) => request<LibraryPurge>(`/admin/libraries/${seg(id)}/purge`, { method: 'POST' }),
     },
     scan: {
       status: (opts?: CallOptions) => request<ScanStatus>('/admin/scan', opts),

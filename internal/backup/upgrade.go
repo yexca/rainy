@@ -76,3 +76,21 @@ func appliedMigrations(ctx context.Context, p string) ([]string, error) {
 	err = conn.SelectContext(ctx, &versions, "SELECT version FROM schema_migrations ORDER BY version")
 	return versions, err
 }
+
+// purgeKeep bounds the snapshots taken before library purges; each is a full copy.
+const purgeKeep = 3
+
+// BeforePurge snapshots the database before an administrator permanently deletes a removed
+// library, as backups/auto-pre-purge-<UTC yyyymmdd-hhmmss>, and keeps the newest three such
+// snapshots. A failed snapshot returns an error, and the caller must not purge.
+func BeforePurge(ctx context.Context, dataDir, version string, now time.Time) (string, error) {
+	name := "auto-pre-purge-" + now.UTC().Format(scheduledLayout)
+	if _, err := create(ctx, dataDir, name, version); err != nil {
+		return "", fmt.Errorf("creating %s: %w", name, err)
+	}
+	if _, err := prune(dataDir, purgeName, purgeKeep); err != nil {
+		// The snapshot exists; a leftover older one must not block the purge.
+		slog.Warn("pruning pre-purge backups", "err", err)
+	}
+	return name, nil
+}

@@ -158,6 +158,7 @@ func (s *Scanner) RescanFiles(ctx context.Context, libraryID int64, relPaths []s
 			}
 		}
 	}
+	var added []string // rows new in this rescan, for reconcile
 	var batch []model.Track
 	for _, it := range present {
 		if it.track == nil {
@@ -169,6 +170,7 @@ func (s *Scanner) RescanFiles(ctx context.Context, libraryID int64, relPaths []s
 		}
 		if it.track.ID == "" {
 			it.track.ID = util.NewID()
+			added = append(added, it.track.ID)
 		}
 		res.touchTrack(it.track)
 		batch = append(batch, *it.track)
@@ -202,6 +204,12 @@ func (s *Scanner) RescanFiles(ctx context.Context, libraryID int64, relPaths []s
 	if err := s.rescanSegments(ctx, segJobs); err != nil {
 		return nil, err
 	}
+	// After the segments: a reconciled row adopts the new row's file and its segments.
+	rec, err := s.reconcile(ctx, added, missing)
+	if err != nil {
+		return nil, fmt.Errorf("reconciling moved files: %w", err)
+	}
+	rec.apply(&res)
 	if err := s.inferAlbums(ctx, lib.ID, &res, false); err != nil {
 		return nil, err
 	}
@@ -236,7 +244,7 @@ func (s *Scanner) RescanFiles(ctx context.Context, libraryID int64, relPaths []s
 	var ids []string
 	for _, it := range present {
 		if it.track != nil {
-			ids = append(ids, it.track.ID)
+			ids = append(ids, keptID(rec, it.track.ID))
 		}
 	}
 	tracks, err := s.st.GetTracks(ctx, ids, "")
@@ -303,6 +311,11 @@ func (s *Scanner) RescanDir(ctx context.Context, libraryID int64, relDir string)
 	if err != nil {
 		return err
 	}
+	rec, err := s.reconcile(ctx, res.addedIDs, res.vanishedIDs)
+	if err != nil {
+		return fmt.Errorf("reconciling moved files: %w", err)
+	}
+	rec.apply(res)
 	// Covers may have changed without audio changes: include every album in the subtree.
 	q := `SELECT DISTINCT album_id FROM tracks WHERE library_id = ? AND missing = 0`
 	args := []any{lib.ID}

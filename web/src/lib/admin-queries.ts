@@ -21,7 +21,15 @@ export const adminKeys = {
   scrobbling: ['admin', 'scrobbling'] as const,
 }
 
+/** The active libraries: pickers, scans and folder browsing never offer a removed one. */
 export const librariesQuery = queryOptions({
+  queryKey: adminKeys.libraries,
+  queryFn: ({ signal }) => api.admin.libraries.list({ signal }),
+  select: (libraries) => libraries.filter((library) => !library.removedAt),
+})
+
+/** Every library, removed ones (`removedAt` set) included: the Libraries page. */
+export const librariesWithRemovedQuery = queryOptions({
   queryKey: adminKeys.libraries,
   queryFn: ({ signal }) => api.admin.libraries.list({ signal }),
 })

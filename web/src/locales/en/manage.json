@@ -666,6 +666,7 @@
   },
   "doctor": {
     "title": "Library doctor",
+    "hasUserData": "Has listening data",
     "healthy": "Everything looks healthy.",
     "issueCount_one": "{{count}} issue found",
     "issueCount_other": "{{count}} issues found",
@@ -711,6 +712,18 @@
         "help": "Tags that look like GBK / Big5 / Shift-JIS read as Latin-1 (mojibake)."
       }
     }
+  },
+  "relink": {
+    "action": "Relink",
+    "title": "Relink “{{title}}”",
+    "description": "Pick the file this song is now. It keeps its favorites, ratings, plays, bookmarks and playlist entries, merged with the chosen song’s, and the chosen song’s entry goes away. Files are not touched.",
+    "candidates": "Files to relink to",
+    "sameAlbum": "Same album",
+    "sameArtist": "Same artist",
+    "none": "No matching file",
+    "noneDescription": "No playable song has this title and length on the same album or by the same artist.",
+    "confirm": "Relink",
+    "done": "Relinked {{title}}"
   },
   "trash": {
     "title": "Trash",
