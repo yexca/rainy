@@ -220,22 +220,22 @@ function BarTitle({ track }: { track: PlayableTrack }) {
             type="button"
             onClick={() => setMode('window')}
             aria-label={t('dock.openWindow')}
-            className={cn(
-              'min-w-0 flex-1 rounded-md text-left leading-tight outline-none focus-visible:ring-2 focus-visible:ring-ring/60',
-              NP_FADE,
-            )}
+            className="min-w-0 flex-1 rounded-md text-left leading-tight outline-none focus-visible:ring-2 focus-visible:ring-ring/60"
           >
-            <Marquee className="text-[13px] font-medium">{track.title}</Marquee>
-            {track.isRadio ? (
-              <span className="flex min-w-0 items-center gap-1.5 text-xs font-medium text-muted-foreground">
-                <LiveBadge tone="bar" className="px-1.5 py-0 text-[9px]" />
-                <span className="truncate">{t('live.radio')}</span>
-              </span>
-            ) : (
-              <Marquee className="text-xs font-medium text-muted-foreground">
-                {track.album ? `${track.artist} — ${track.album}` : track.artist}
-              </Marquee>
-            )}
+            {/* The fade sits on an unrounded box: a mask clips to its element's rounded corners. */}
+            <span className={cn('block min-w-0', NP_FADE)}>
+              <Marquee className="text-[13px] font-medium">{track.title}</Marquee>
+              {track.isRadio ? (
+                <span className="flex min-w-0 items-center gap-1.5 text-xs font-medium text-muted-foreground">
+                  <LiveBadge tone="bar" className="px-1.5 py-0 text-[9px]" />
+                  <span className="truncate">{t('live.radio')}</span>
+                </span>
+              ) : (
+                <Marquee className="text-xs font-medium text-muted-foreground">
+                  {track.album ? `${track.artist} — ${track.album}` : track.artist}
+                </Marquee>
+              )}
+            </span>
           </button>
         </TooltipTrigger>
         <TooltipContent side="top">{t('dock.openWindow')}</TooltipContent>
