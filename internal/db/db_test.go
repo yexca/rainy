@@ -28,9 +28,9 @@ func TestOpenMigrate(t *testing.T) {
 		t.Fatalf("second migrate: %v", err)
 	}
 	v, err := d.Versions(ctx)
-	if err != nil || len(v) != 9 || v[0] != "0001_init" || v[1] != "0002_play_queue_index" || v[2] != "0003_lx_sources" ||
+	if err != nil || len(v) != 10 || v[0] != "0001_init" || v[1] != "0002_play_queue_index" || v[2] != "0003_lx_sources" ||
 		v[3] != "0004_listening" || v[4] != "0005_daily_mixes" || v[5] != "0006_weekly_mixes" ||
-		v[6] != "0007_user_libraries" || v[7] != "0008_user_folders" || v[8] != "0009_program_folders" {
+		v[6] != "0007_user_libraries" || v[7] != "0008_user_folders" || v[8] != "0009_program_folders" || v[9] != "0010_album_artist_tag" {
 		t.Fatalf("versions = %v, %v", v, err)
 	}
 	var mode string
@@ -131,14 +131,14 @@ func TestListeningMigrationBackfill(t *testing.T) {
 	d := dbtest.New(t)
 	// Turn the migrated database back into a 0003 one.
 	for _, stmt := range []string{
-		`DROP TABLE program_folders`, `ALTER TABLE libraries DROP COLUMN program`, `DROP TABLE user_folders`, `DROP TABLE user_libraries`, `ALTER TABLE users DROP COLUMN restrict_libraries`,
+		`ALTER TABLE tracks DROP COLUMN album_artist_tag`, `DROP TABLE program_folders`, `ALTER TABLE libraries DROP COLUMN program`, `DROP TABLE user_folders`, `DROP TABLE user_libraries`, `ALTER TABLE users DROP COLUMN restrict_libraries`,
 		`DROP TABLE weekly_mixes`, `DROP TABLE daily_mixes`,
 		`DROP TABLE scrobble_queue`, `DROP TABLE scrobble_accounts`, `DROP INDEX idx_play_history_user_track`,
 		`ALTER TABLE play_history DROP COLUMN title`, `ALTER TABLE play_history DROP COLUMN artist`,
 		`ALTER TABLE play_history DROP COLUMN album`, `ALTER TABLE play_history DROP COLUMN album_artist`,
 		`ALTER TABLE play_history DROP COLUMN artist_id`, `ALTER TABLE play_history DROP COLUMN album_id`,
 		`ALTER TABLE play_history DROP COLUMN duration`,
-		`DELETE FROM schema_migrations WHERE version IN ('0004_listening', '0005_daily_mixes', '0006_weekly_mixes', '0007_user_libraries', '0008_user_folders', '0009_program_folders')`,
+		`DELETE FROM schema_migrations WHERE version IN ('0004_listening', '0005_daily_mixes', '0006_weekly_mixes', '0007_user_libraries', '0008_user_folders', '0009_program_folders', '0010_album_artist_tag')`,
 		`INSERT INTO libraries (id, name, path, created_at, updated_at) VALUES (1, 'Music', '/path/to/music', 1, 1)`,
 		`INSERT INTO users (id, username, password_enc, created_at, updated_at) VALUES ('u', 'u', 'x', 1, 1)`,
 		`INSERT INTO tracks (id, library_id, path, dir, filename, suffix, size, mtime, title, album, artist, album_artist,
@@ -172,6 +172,46 @@ func TestListeningMigrationBackfill(t *testing.T) {
 	}
 	if rows[1].Title != "" || rows[1].Duration != 0 {
 		t.Fatalf("purged track got a snapshot: %+v", rows[1])
+	}
+}
+
+// Upgrading to 0010_album_artist_tag keeps the tag empty only where the effective album
+// artist is the fallback to the track artist, so album-artist inference may regroup those.
+func TestAlbumArtistTagMigrationBackfill(t *testing.T) {
+	ctx := context.Background()
+	d := dbtest.New(t)
+	insert := `INSERT INTO tracks (id, library_id, path, dir, filename, suffix, size, mtime, title, album, artist, album_artist,
+		album_id, artist_id, album_artist_id, compilation, created_at, updated_at) VALUES `
+	for _, stmt := range []string{
+		`ALTER TABLE tracks DROP COLUMN album_artist_tag`,
+		`DELETE FROM schema_migrations WHERE version = '0010_album_artist_tag'`,
+		`INSERT INTO libraries (id, name, path, created_at, updated_at) VALUES (1, 'Music', '/path/to/music', 1, 1)`,
+		insert + `('own', 1, 'a/1.flac', 'a', '1.flac', 'flac', 1, 1, 'One', 'X', 'Alpha', 'Alpha', 'al', 'ar', 'ar', 0, 1, 1),
+			('tag', 1, 'a/2.flac', 'a', '2.flac', 'flac', 1, 1, 'Two', 'X', 'Beta', 'Alpha', 'al', 'br', 'ar', 0, 1, 1),
+			('va', 1, 'c/1.flac', 'c', '1.flac', 'flac', 1, 1, 'Three', 'Y', 'Gamma', 'Various Artists', 'va', 'gr', 'vr', 1, 1, 1)`,
+	} {
+		if _, err := d.W.ExecContext(ctx, stmt); err != nil {
+			t.Fatalf("%s: %v", stmt, err)
+		}
+	}
+	if err := d.Migrate(ctx); err != nil {
+		t.Fatal(err)
+	}
+	got := map[string]string{}
+	rows, err := d.R.QueryxContext(ctx, `SELECT id, album_artist_tag FROM tracks`)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = rows.Close() }()
+	for rows.Next() {
+		var id, tag string
+		if err := rows.Scan(&id, &tag); err != nil {
+			t.Fatal(err)
+		}
+		got[id] = tag
+	}
+	if got["own"] != "" || got["tag"] != "Alpha" || got["va"] != "Various Artists" {
+		t.Fatalf("album_artist_tag = %v", got)
 	}
 }
 

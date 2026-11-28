@@ -29,10 +29,16 @@ produces this layout automatically; see
 
 ## Tags That Matter
 
-- **ALBUMARTIST** keeps an album together. Without it, the track artist is
-  used, so an album with guest artists splits into several albums. For
-  compilations, set `COMPILATION=1` (iTunes' compilation flag counts too); a
-  compilation without ALBUMARTIST is filed under `Various Artists`.
+- **ALBUMARTIST** keeps an album together. Without it, Rainy looks at the
+  other songs with the same album name in the folder (per-disc folders such as
+  `CD1` count as one): when they have different artists, the album is filed
+  under the artist every song starts with, such as the main artist of an album
+  with guests, else under `Various Artists`. Songs in one folder that share an
+  album name but also a disc and track number with different artists stay
+  separate albums. For compilations, set `COMPILATION=1` (iTunes' compilation
+  flag counts too); a compilation without ALBUMARTIST is filed under
+  `Various Artists`. Set ALBUMARTIST when you want to choose the album artist
+  yourself.
 - **DISCNUMBER** (for example `1/2`) and **TRACKNUMBER** (for example `3/12`)
   order multi-disc albums.
 - **DATE** or **YEAR** provide the year; **ORIGINALDATE** is also read.

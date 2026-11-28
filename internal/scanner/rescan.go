@@ -94,7 +94,7 @@ func (s *Scanner) RescanFiles(ctx context.Context, libraryID int64, relPaths []s
 	if err != nil {
 		return nil, err
 	}
-	res := scanResult{albums: map[string]bool{}, artists: map[string]bool{}}
+	res := newScanResult()
 	type item struct {
 		f     fileInfo
 		state *trackState
@@ -191,6 +191,9 @@ func (s *Scanner) RescanFiles(ctx context.Context, libraryID int64, relPaths []s
 	}
 	if err := s.st.MarkTracksMissing(ctx, missing, true); err != nil {
 		return nil, fmt.Errorf("marking tracks missing: %w", err)
+	}
+	if err := s.inferAlbums(ctx, lib.ID, &res, false); err != nil {
+		return nil, err
 	}
 
 	// Albums in directories whose images changed.

@@ -22,7 +22,7 @@ var trackColumns = []string{
 	"rg_track_gain", "rg_track_peak", "rg_album_gain", "rg_album_peak",
 	"mbz_track_id", "mbz_album_id", "mbz_artist_id", "mbz_album_artist_id",
 	"sort_title", "sort_album", "sort_artist", "sort_album_artist",
-	"search_text", "missing", "created_at", "updated_at",
+	"search_text", "missing", "created_at", "updated_at", "album_artist_tag",
 }
 
 var (

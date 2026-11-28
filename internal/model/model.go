@@ -226,6 +226,10 @@ type Track struct {
 	CreatedAt        int64  `db:"created_at" json:"createdAt"`
 	UpdatedAt        int64  `db:"updated_at" json:"updatedAt"`
 
+	// AlbumArtistTag is the raw ALBUMARTIST tag ("" when absent); AlbumArtist is the effective
+	// album artist after the fallbacks and album-artist inference.
+	AlbumArtistTag string `db:"album_artist_tag" json:"-"`
+
 	// Per-user annotation (zero values when queried without a user).
 	StarredAt *int64 `db:"starred_at" json:"starredAt"`
 	Rating    int    `db:"rating" json:"rating"`

@@ -65,6 +65,16 @@ func (s *Scanner) loadStates(ctx context.Context, libraryID int64, dir string) (
 type scanResult struct {
 	added, updated, removed, moved, errors int
 	albums, artists                        map[string]bool // old and new ids of changed tracks
+	dirs                                   map[string]bool // old and new folders of changed tracks
+}
+
+func newScanResult() scanResult {
+	return scanResult{albums: map[string]bool{}, artists: map[string]bool{}, dirs: map[string]bool{}}
+}
+
+func (r *scanResult) touchDir(p string) {
+	dir, _, _ := util.PathParts(p)
+	r.dirs[dir] = true
 }
 
 func (r *scanResult) changed() bool {
@@ -84,10 +94,12 @@ func (r *scanResult) touch(albumID string, artistIDs ...string) {
 
 func (r *scanResult) touchState(st *trackState) {
 	r.touch(st.AlbumID, st.ArtistID, st.AlbumArtistID)
+	r.touchDir(st.Path)
 }
 
 func (r *scanResult) touchTrack(t *model.Track) {
 	r.touch(t.AlbumID, t.ArtistID, t.AlbumArtistID)
+	r.touchDir(t.Path)
 }
 
 // libScan scans one library (or a subtree of it).
@@ -118,7 +130,7 @@ type readResult struct {
 // scan synchronises the tracks under sub ("" = whole library) with the file system.
 func (ls *libScan) scan(ctx context.Context, sub string) (*scanResult, error) {
 	s := ls.s
-	ls.res = scanResult{albums: map[string]bool{}, artists: map[string]bool{}}
+	ls.res = newScanResult()
 	res := &ls.res
 	sub = strings.Trim(sub, "/")
 	if err := checkRoot(ls.lib.Path); err != nil {
@@ -221,6 +233,12 @@ func (ls *libScan) scan(ctx context.Context, sub string) (*scanResult, error) {
 	res.removed = len(missing)
 	if ls.progress && len(missing) > 0 {
 		s.update(false, func(st *Status) { st.Removed += len(missing) })
+	}
+
+	// 6. Album artists of tracks without ALBUMARTIST, from the other tracks of their album
+	// folder (every folder on a library scan, so existing rows are settled too).
+	if err := s.inferAlbums(ctx, ls.lib.ID, res, sub == ""); err != nil {
+		return nil, err
 	}
 	return res, nil
 }

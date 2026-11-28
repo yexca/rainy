@@ -19,8 +19,9 @@ const (
 // buildTrack converts file info and metadata into a track row (without id), applying the
 // fallbacks: title ← file name without extension; album ← "[Unknown Album]"; artist ←
 // "[Unknown Artist]"; album artist ← ALBUMARTIST, else "Various Artists" for compilations,
-// else the artist. Genres are split on settings.GenreSeparators. created_at (only used on
-// first discovery) = min(mtime, now).
+// else the artist (inferAlbumArtists may replace that last fallback once the other tracks of
+// the album folder are known). Genres are split on settings.GenreSeparators. created_at (only
+// used on first discovery) = min(mtime, now).
 func buildTrack(libraryID int64, f fileInfo, m *tags.Metadata, set model.Settings) model.Track {
 	now := util.NowMs()
 	_, filename, _ := util.PathParts(f.rel)
@@ -64,6 +65,7 @@ func buildTrack(libraryID int64, f fileInfo, m *tags.Metadata, set model.Setting
 		AlbumID:          util.AlbumID(albumArtist, album),
 		ArtistID:         util.ArtistID(artist),
 		AlbumArtistID:    util.ArtistID(albumArtist),
+		AlbumArtistTag:   m.AlbumArtist,
 		TrackNumber:      m.TrackNumber,
 		TrackTotal:       m.TrackTotal,
 		DiscNumber:       m.DiscNumber,
@@ -104,8 +106,13 @@ func buildTrack(libraryID int64, f fileInfo, m *tags.Metadata, set model.Setting
 	}
 }
 
+// inferable reports whether a track's album artist comes from the last fallback (no
+// ALBUMARTIST tag, not a compilation), which album-artist inference may replace.
+func inferable(t *model.Track) bool { return t.AlbumArtistTag == "" && !t.Compilation }
+
 // sameContent reports whether a freshly built track equals the stored row in everything
-// the scanner derives from the file (used by full scans to avoid needless updates).
+// the scanner derives from the file (used by full scans to avoid needless updates). The
+// album artist of two inferable tracks is left to inferAlbumArtists.
 func sameContent(old *model.Track, n *model.Track) bool {
 	eqf := func(a, b *float64) bool {
 		if a == nil || b == nil {
@@ -113,10 +120,12 @@ func sameContent(old *model.Track, n *model.Track) bool {
 		}
 		return *a == *b
 	}
+	sameAlbumArtist := (inferable(old) && inferable(n)) ||
+		(old.AlbumArtist == n.AlbumArtist && old.AlbumID == n.AlbumID && old.AlbumArtistID == n.AlbumArtistID)
 	return !old.Missing && old.LibraryID == n.LibraryID && old.Path == n.Path && old.Size == n.Size &&
 		old.Mtime == n.Mtime && old.Title == n.Title && old.Album == n.Album && old.Artist == n.Artist &&
-		old.AlbumArtist == n.AlbumArtist && old.AlbumID == n.AlbumID && old.ArtistID == n.ArtistID &&
-		old.AlbumArtistID == n.AlbumArtistID && old.TrackNumber == n.TrackNumber && old.TrackTotal == n.TrackTotal &&
+		sameAlbumArtist && old.AlbumArtistTag == n.AlbumArtistTag && old.ArtistID == n.ArtistID &&
+		old.TrackNumber == n.TrackNumber && old.TrackTotal == n.TrackTotal &&
 		old.DiscNumber == n.DiscNumber && old.DiscTotal == n.DiscTotal && old.DiscSubtitle == n.DiscSubtitle &&
 		old.Year == n.Year && old.Date == n.Date && old.OriginalYear == n.OriginalYear && old.Genre == n.Genre &&
 		old.Composer == n.Composer && old.Comment == n.Comment && old.Lyrics == n.Lyrics && old.HasLrc == n.HasLrc &&

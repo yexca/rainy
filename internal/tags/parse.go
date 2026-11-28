@@ -8,8 +8,8 @@ import (
 	"strings"
 )
 
-// multiValueJoiner joins multi-valued ARTIST / ALBUMARTIST / COMPOSER tags.
-const multiValueJoiner = " / "
+// MultiValueJoiner joins multi-valued ARTIST / ALBUMARTIST / COMPOSER tags.
+const MultiValueJoiner = " / "
 
 // parse maps raw TagLib properties (upper-case keys) to Metadata (audio properties are
 // filled by the caller). Rules (docs/architecture/contract.md §5.7):
@@ -38,7 +38,7 @@ func parse(raw map[string][]string) *Metadata {
 				parts = append(parts, v)
 			}
 		}
-		return strings.Join(parts, multiValueJoiner)
+		return strings.Join(parts, MultiValueJoiner)
 	}
 
 	m := &Metadata{

@@ -87,7 +87,7 @@ rainy/
 ### General
 - IDs are opaque strings. Tracks, users, playlists, radio stations, trash entries: `util.NewID()`
   (22-char random base62). Albums, artists, genres: deterministic `util.HashID(kind, parts...)`
-  so they survive re-scans: `util.AlbumID(albumArtist, name)`, `util.ArtistID(name)`,
+  so they survive re-scans: `util.AlbumID(albumArtist, name)` (the effective album artist, §5.8), `util.ArtistID(name)`,
   `util.GenreID(name)`. `HashID` trims and lower-cases every part itself, so callers pass raw names.
 - Timestamps: `int64` unix **milliseconds** in DB, Go models and JSON. `0` = never/unknown.
   Subsonic responses convert to RFC3339 (`time.UnixMilli(ms).UTC().Format(time.RFC3339)`).
@@ -167,7 +167,7 @@ Runtime-editable settings live in the `settings` table (see `model.Settings`, §
 ## 5. Backend contracts
 
 ### 5.1 Database
-The schema is the numbered migrations `internal/db/migrations/0001_init.sql` … `0009_program_folders.sql`; read them,
+The schema is the numbered migrations `internal/db/migrations/0001_init.sql` … `0010_album_artist_tag.sql`; read them,
 their column comments are part of this contract. Migrations are embedded, applied in lexical order, each in its own
 transaction, and tracked in `schema_migrations(version TEXT PK, applied_at INTEGER)`. Released migrations are immutable;
 a schema change adds the next number (see [Migrations](../development/migrations.md)).
@@ -184,7 +184,7 @@ with `/`, text columns `NOT NULL DEFAULT ''` unless NULL carries meaning.
 | `user_folders` | `(user_id, library_id, path)` | the folders (library-relative, never the root) a user with `restrict_libraries = 1` may read besides `user_libraries`: tracks whose `dir` is the folder or lies below it; both sides cascade on delete |
 | `sessions` | `token_hash` | user, user agent, ip, `expires_at` (sliding) |
 | `artists`, `albums` | hash id | aggregates refreshed from tracks (§5.4); `albums.cover_path` / `cover_track_id`, `artists.image_path` |
-| `tracks` | random id | one audio file; `UNIQUE (library_id, path)`; tag, property and sort columns, `search_text`, `missing` |
+| `tracks` | random id | one audio file; `UNIQUE (library_id, path)`; tag, property and sort columns, the effective `album_artist` and the raw `album_artist_tag` (§5.8), `search_text`, `missing` |
 | `genres`, `track_genres` | hash id; `(track_id, genre_id)` | genre names (unique, NOCASE) and their tracks |
 | `annotations` | `(user_id, item_type, item_id)` | stars, ratings, play counts and last play per user for tracks, albums, artists |
 | `play_history` | autoincrement | one row per play with the client and a snapshot of title, artist, album, album artist, their ids and duration |
@@ -260,6 +260,7 @@ type Track struct {
     MbzTrackID, MbzAlbumID, MbzArtistID, MbzAlbumArtistID string
     SortTitle, SortAlbum, SortArtist, SortAlbumArtist string
     SearchText string /*json:"-"*/; Missing bool; CreatedAt, UpdatedAt int64
+    AlbumArtistTag string /*json:"-" — raw ALBUMARTIST; AlbumArtist is the effective album artist (§5.8)*/
     // per-user annotation (LEFT JOIN annotations, zero values when no user)
     StarredAt *int64; Rating, PlayCount int; PlayedAt int64
     // query helpers selected by the store, never serialised
@@ -444,6 +445,11 @@ MarkTracksMissing(ctx, ids []string, missing bool) error
 DeleteTracks(ctx, ids []string) error               // purge rows + track annotations + bookmarks; playlist entries stay
 UpdateTrackPath(ctx, id string, path string) error  // sets path, dir, filename, suffix, search_text, updated_at; ErrConflict if taken
 AlbumIDsForTracks(ctx, ids []string) ([]string, error); ArtistIDsForTracks(ctx, ids []string) ([]string, error)
+type AlbumArtistChange struct { TrackID, AlbumArtist, AlbumArtistID, AlbumID string }
+SetAlbumArtists(ctx, changes []AlbumArtistChange) error // one tx (scanner album-artist inference, §5.8): sets album_artist,
+                                                   // album_artist_id, album_id, search_text, bumps updated_at; the album
+                                                   // annotations of an album left without non-missing tracks move to the albums
+                                                   // its tracks went to (earliest star, highest rating, summed plays, latest play)
 
 // Aggregates (called by scanner/manage after track changes)
 RefreshAlbums(ctx, ids []string) error   // nil = all. Recompute from non-missing tracks (name/artist from most common,
@@ -723,7 +729,7 @@ Every call instantiates a fresh TagLib WASM module, so the functions are safe fo
 Parsing rules: `TRACKNUMBER "3/12"` → 3,12 (also `TRACKTOTAL`/`TOTALTRACKS`); same for discs;
 `DATE`/`YEAR` → first 4-digit year; `ORIGINALDATE`/`ORIGINALYEAR`; `COMPILATION` (or the iTunes `TCMP` / `CPIL`
 frames) "1"/"true"; ReplayGain `"-6.50 dB"`, with Opus `R128_*` gains as a fallback; lyrics from `LYRICS` then
-`UNSYNCEDLYRICS`; multi-valued `ARTIST` / `ALBUMARTIST` / `COMPOSER` are joined with `" / "`. `FixMojibake` never
+`UNSYNCEDLYRICS`; multi-valued `ARTIST` / `ALBUMARTIST` / `COMPOSER` are joined with `MultiValueJoiner` (`" / "`). `FixMojibake` never
 changes valid Western text (accented Latin, punctuation, symbols); every heuristic has adversarial tests.
 Fallback reader: when TagLib cannot parse a file, `ReadRaw`, `ReadProperties` and `ReadPicture` use ffprobe / ffmpeg
 (looked up next to the configured ffmpeg); duplicate keys prefer values that decoded cleanly (no U+FFFD). Writing
@@ -783,8 +789,20 @@ updated); files keeping their name are matched first, and a track that vanished 
 one. A live track moved onto the path of an old *missing* row keeps its own id and the stale row is purged (its
 annotations are lost). Fallbacks when building a `model.Track`: title ← filename without extension; album ←
 `"[Unknown Album]"`; artist ← ARTIST, else ALBUMARTIST, else `"[Unknown Artist]"`; album artist ← ALBUMARTIST, else
-`"Various Artists"` if compilation, else artist; genres split on `settings.genreSeparators`. `created_at` on first
-discovery = min(mtime, now). After a scan: `RefreshAll`, album cover paths via `artwork.FindFolderImage` in each
+`"Various Artists"` if compilation, else artist (the raw tag is kept in `album_artist_tag`); genres split on
+`settings.genreSeparators`. `created_at` on first discovery = min(mtime, now).
+
+Album-artist inference replaces the last fallback once the other tracks of an album are known. Non-missing tracks
+without ALBUMARTIST that are not compilations are grouped by album folder (the track's folder, or its parent for
+per-disc folders such as `CD1` or `Disc 2`) and album name (case-insensitive). A group keeps each track's own artist
+as album artist when it has one artist, when the album is `"[Unknown Album]"`, or when two different artists share a
+disc and track number (different albums with the same name in one folder). Otherwise every track of the group gets the
+first artist all of them share (the first value of a multi-valued ARTIST, spelled as on the first track by path), else
+`"Various Artists"`, and with it one album id (`store.SetAlbumArtists`). It runs over every folder of the library on a
+library scan, over the album folders of changed, moved and vanished tracks on `RescanDir` / `RescanFiles`, and a full
+scan does not rewrite a track whose only difference is its inferred album artist.
+
+After a scan: `RefreshAll`, album cover paths via `artwork.FindFolderImage` in each
 album's directories (settings.CoverArtFiles; one level up from per-disc folders such as `CD1` or `Disc 2`), artist
 images (`artist.*` in the parent dir of the album dir), publish `scan` events (throttled ≤ 2/s) and a final
 `library` event, `SetLibraryScanned`.
