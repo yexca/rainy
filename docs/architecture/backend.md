@@ -33,7 +33,7 @@ are documented in [Database](../operations/database.md#backups).
 | Package | Responsibility |
 | --- | --- |
 | `buildinfo` | Version, commit, and build date injected through `-ldflags` |
-| `backup` | Application-state snapshots and restore checks for the maintenance CLI |
+| `backup` | Application-state snapshots and restore checks for the maintenance CLI, plus the scheduled and pre-migration snapshots the server takes |
 | `config` | Loads `RAINY_*` environment variables and derives data-directory paths |
 | `db` | Opens SQLite, applies embedded migrations; `db/dbtest` gives tests a migrated temporary database |
 | `model` | Shared structs whose JSON form is the native API shape |
@@ -108,7 +108,10 @@ responses are gzip-encoded; audio, images, and event streams never are.
 `db.Open` returns two pools on the same SQLite file: a read-only reader pool and
 a single-connection writer that begins transactions immediately. Funnelling all
 writes through one connection avoids `SQLITE_BUSY` storms, and WAL mode lets
-reads continue during writes. See [Database](../operations/database.md) for the
+reads continue during writes. `app.Migrate` snapshots an existing database that
+has pending migrations before applying them; see
+[Snapshots before upgrades](../operations/database.md#snapshots-before-upgrades).
+See [Database](../operations/database.md) for the
 pragmas.
 
 ## Scanning and Background Work
@@ -126,13 +129,16 @@ observes a half-finished rename. Details are in
 
 Other background work stays in the process: link and online-music downloads
 run as in-memory jobs in `manage`, `scrobble` sends queued plays from a
-retrying background sender, and `lxmusic` stops source scripts that stay idle.
+retrying background sender, `lxmusic` stops source scripts that stay idle, and
+`backup.Schedule` snapshots the database and key on the interval from
+`RAINY_BACKUP_INTERVAL` (see [Scheduled snapshots](../operations/database.md#scheduled-snapshots)).
 
 ## Shutdown
 
 On `SIGINT` or `SIGTERM`, the server stops accepting connections, cancels
 request contexts shortly after shutdown begins (ending event streams), and
-stops the scan scheduler. It then cancels running download jobs, stops the
+stops the scan and snapshot schedulers, cancelling a running snapshot. It then
+cancels running download jobs, stops the
 scrobble sender, the source scripts, and any yt-dlp install in progress, and
 closes the database last so the WAL is checkpointed.
 

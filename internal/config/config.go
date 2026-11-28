@@ -32,6 +32,12 @@ type Config struct {
 	DevCORS      string        // extra allowed origin for /api in development (RAINY_DEV_CORS)
 	Mode         string        // ModeProduction or ModeDevelopment (RAINY_MODE)
 	DevUser      string        // account development mode signs requests in as (RAINY_DEV_USER)
+
+	// BackupInterval is the age after which the server snapshots the database again; 0
+	// disables scheduled snapshots (RAINY_BACKUP_INTERVAL).
+	BackupInterval  time.Duration
+	BackupKeep      int  // scheduled snapshots kept (RAINY_BACKUP_KEEP)
+	BackupOnUpgrade bool // snapshot before pending migrations run (RAINY_BACKUP_ON_UPGRADE)
 }
 
 // Runtime modes (RAINY_MODE).
@@ -62,6 +68,10 @@ func Default() *Config {
 		SessionTTL:   720 * time.Hour,
 		Mode:         ModeProduction,
 		DevUser:      "dev",
+
+		BackupInterval:  24 * time.Hour,
+		BackupKeep:      7,
+		BackupOnUpgrade: true,
 	}
 }
 
@@ -112,6 +122,30 @@ func LoadFrom(lookup func(string) (string, bool)) (*Config, error) {
 			errs = append(errs, fmt.Errorf("RAINY_SCAN_ON_START: %w", err))
 		} else {
 			c.ScanOnStart = b
+		}
+	}
+	if v, ok := get("RAINY_BACKUP_INTERVAL"); ok {
+		d, err := ParseDuration(v)
+		if err != nil || d < 0 || (d > 0 && d < time.Hour) {
+			errs = append(errs, fmt.Errorf("RAINY_BACKUP_INTERVAL: invalid duration %q (0 or at least 1h)", v))
+		} else {
+			c.BackupInterval = d
+		}
+	}
+	if v, ok := get("RAINY_BACKUP_KEEP"); ok {
+		n, err := strconv.Atoi(v)
+		if err != nil || n < 1 || n > 100 {
+			errs = append(errs, fmt.Errorf("RAINY_BACKUP_KEEP: invalid count %q (1 to 100)", v))
+		} else {
+			c.BackupKeep = n
+		}
+	}
+	if v, ok := get("RAINY_BACKUP_ON_UPGRADE"); ok {
+		b, err := ParseBool(v)
+		if err != nil {
+			errs = append(errs, fmt.Errorf("RAINY_BACKUP_ON_UPGRADE: %w", err))
+		} else {
+			c.BackupOnUpgrade = b
 		}
 	}
 	if v, ok := get("RAINY_FFMPEG_PATH"); ok {

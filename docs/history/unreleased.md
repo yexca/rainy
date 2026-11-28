@@ -26,3 +26,20 @@ Changes through v0.2.1 are summarized in [v0.2.1](v0.2.1.md).
 - The **Radio** page opens on **Programs**; **Stations** is the second tab.
 
 </details>
+
+<details>
+<summary><strong>Operations And Deployment</strong></summary>
+
+- The server snapshots the database and `secret.key` into
+  `/config/backups/auto-*` once a day and keeps the newest seven. Change this
+  with `RAINY_BACKUP_INTERVAL` and `RAINY_BACKUP_KEEP`, or set
+  `RAINY_BACKUP_INTERVAL=0` to turn it off. `rainy backup create` reserves
+  names starting with `auto-`. See
+  [Scheduled snapshots](../operations/database.md#scheduled-snapshots).
+- Before an upgrade applies database migrations, Rainy snapshots the
+  database and `secret.key` into `/config/backups/auto-pre-*` and keeps the
+  newest three. If that snapshot fails, startup stops without migrating. Set
+  `RAINY_BACKUP_ON_UPGRADE=false` to upgrade without it. See
+  [Snapshots before upgrades](../operations/database.md#snapshots-before-upgrades).
+
+</details>

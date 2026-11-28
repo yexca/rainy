@@ -1,5 +1,6 @@
 // Package backup creates and checks application-state snapshots under the data
-// directory. Music, trash files, caches, and yt-dlp files are backed up separately.
+// directory, on demand from the maintenance CLI and on a schedule while the server runs.
+// Music, trash files, caches, and yt-dlp files are backed up separately.
 package backup
 
 import (
@@ -44,8 +45,16 @@ type Manifest struct {
 
 // Create makes an exclusive backups/name directory. VACUUM INTO reads a consistent
 // live SQLite snapshot, including committed WAL data, without migrating the source.
-// A manifest is written only after the snapshot passes all restore checks.
+// A manifest is written only after the snapshot passes all restore checks. Names that
+// start with the scheduled prefix (any case) are reserved for Schedule.
 func Create(ctx context.Context, dataDir, name, version string) (*Manifest, error) {
+	if reservedName(name) {
+		return nil, fmt.Errorf("backup names starting with %q are reserved for scheduled backups", scheduledPrefix)
+	}
+	return create(ctx, dataDir, name, version)
+}
+
+func create(ctx context.Context, dataDir, name, version string) (*Manifest, error) {
 	target, err := location(dataDir, name)
 	if err != nil {
 		return nil, err

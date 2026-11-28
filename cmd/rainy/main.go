@@ -28,6 +28,7 @@ import (
 
 	"rainy/internal/app"
 	"rainy/internal/auth"
+	"rainy/internal/backup"
 	"rainy/internal/buildinfo"
 	"rainy/internal/config"
 	"rainy/internal/db"
@@ -132,16 +133,25 @@ func serve() error {
 		slog.Warn("ffmpeg not found; transcoding is disabled", "path", cfg.FFmpegPath)
 	}
 
-	// Schedule stops (and cancels a running scan) when ctx ends; wait for it before the
-	// deferred a.Close so no scan writes to a closed database.
+	// The schedulers stop (cancelling a running scan or snapshot) when ctx ends; wait for
+	// them before the deferred a.Close so no scan writes to a closed database and an
+	// interrupted snapshot removes its directory.
 	scheduleDone := make(chan struct{})
 	go func() {
 		defer close(scheduleDone)
 		a.Scanner.Schedule(ctx)
 	}()
+	backupDone := make(chan struct{})
+	go func() {
+		defer close(backupDone)
+		backup.Schedule(ctx, backup.ScheduleOptions{
+			DataDir: cfg.DataDir, Version: buildinfo.Version, Interval: cfg.BackupInterval, Keep: cfg.BackupKeep,
+		})
+	}()
 	defer func() {
 		stop() // cancels ctx on early-return paths too
 		<-scheduleDone
+		<-backupDone
 	}()
 	if cfg.ScanOnStart {
 		if err := a.Scanner.Start(ctx, scanner.Options{}); err != nil {
@@ -189,7 +199,7 @@ func openStore(ctx context.Context) (*store.Store, *auth.Service, func(), error)
 	if err != nil {
 		return nil, nil, nil, err
 	}
-	if err := d.Migrate(ctx); err != nil {
+	if err := app.Migrate(ctx, cfg, d); err != nil {
 		_ = d.Close()
 		return nil, nil, nil, err
 	}

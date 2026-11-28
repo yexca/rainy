@@ -137,6 +137,12 @@ cookies. Losing it means every user must have their password reset and those
 credentials entered again. Do not commit either directory: they contain account
 data, listening history, and your media.
 
+By default the server snapshots the database and `secret.key` into
+`/config/backups` once a day and keeps the newest seven, and takes another
+before an upgrade migrates the database. Those snapshots share
+a disk with the originals, so copy them elsewhere as well; see
+[Database backups](docs/operations/database.md#backups).
+
 An installation that keeps application state at `/data` and music at
 `/music` sets `RAINY_DATA_DIR` and `RAINY_MUSIC_DIR` to those paths, or moves
 to these mounts with

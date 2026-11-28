@@ -1,0 +1,78 @@
+package backup
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"log/slog"
+	"os"
+	"slices"
+	"strings"
+	"time"
+
+	"rainy/internal/db"
+)
+
+// upgradeKeep bounds the snapshots taken before schema upgrades; each is a full copy.
+const upgradeKeep = 3
+
+// BeforeMigrate snapshots an existing database whose migrations are pending, before they
+// run, as backups/auto-pre-<first pending migration number>-<UTC yyyymmdd-hhmmss>, and
+// keeps the newest three such snapshots. It takes no snapshot and returns "" for a new
+// database, an up-to-date one, or one whose schema this binary does not know, which
+// Migrate then rejects. A failed snapshot returns an error, and nothing is migrated.
+func BeforeMigrate(ctx context.Context, dataDir, version string, now time.Time) (name string, pruned int, err error) {
+	source, err := safePath(dataDir, "rainy.db")
+	if err != nil {
+		return "", 0, err
+	}
+	if _, err := os.Lstat(source); errors.Is(err, os.ErrNotExist) {
+		return "", 0, nil
+	}
+	applied, err := appliedMigrations(ctx, source)
+	if err != nil {
+		return "", 0, fmt.Errorf("reading applied migrations: %w", err)
+	}
+	known, err := db.MigrationVersions()
+	if err != nil {
+		return "", 0, err
+	}
+	if len(applied) == 0 || len(applied) >= len(known) || !slices.Equal(applied, known[:len(applied)]) {
+		return "", 0, nil
+	}
+	number, _, _ := strings.Cut(known[len(applied)], "_")
+	name = "auto-pre-" + number + "-" + now.UTC().Format(scheduledLayout)
+	if !upgradeName.MatchString(name) {
+		return "", 0, fmt.Errorf("unexpected migration name %q", known[len(applied)])
+	}
+	slog.Info("backing up the database before migrating", "name", name, "next", known[len(applied)])
+	if _, err := create(ctx, dataDir, name, version); err != nil {
+		return "", 0, fmt.Errorf("creating %s: %w", name, err)
+	}
+	pruned, err = prune(dataDir, upgradeName, upgradeKeep)
+	if err != nil {
+		// The snapshot exists; a leftover older one must not block the upgrade.
+		slog.Warn("pruning pre-migration backups", "err", err)
+	}
+	return name, pruned, nil
+}
+
+// appliedMigrations reads schema_migrations from the live database without changing it;
+// a database without that table has none.
+func appliedMigrations(ctx context.Context, p string) ([]string, error) {
+	conn, err := openReadOnly(ctx, p, false)
+	if err != nil {
+		return nil, err
+	}
+	defer func() { _ = conn.Close() }()
+	var tables int
+	if err := conn.GetContext(ctx, &tables, "SELECT count(*) FROM sqlite_master WHERE type = 'table' AND name = 'schema_migrations'"); err != nil {
+		return nil, err
+	}
+	if tables == 0 {
+		return nil, nil
+	}
+	var versions []string
+	err = conn.SelectContext(ctx, &versions, "SELECT version FROM schema_migrations ORDER BY version")
+	return versions, err
+}

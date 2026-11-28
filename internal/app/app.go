@@ -15,6 +15,7 @@ import (
 
 	"rainy/internal/artwork"
 	"rainy/internal/auth"
+	"rainy/internal/backup"
 	"rainy/internal/buildinfo"
 	"rainy/internal/config"
 	"rainy/internal/db"
@@ -78,9 +79,28 @@ func New(ctx context.Context, cfg *config.Config) (*App, error) {
 	return a, nil
 }
 
-func build(ctx context.Context, cfg *config.Config, d *db.DB) (*App, error) {
+// Migrate applies pending migrations to d, the database in cfg.DataDir, after snapshotting
+// it when cfg.BackupOnUpgrade is set. A failed snapshot stops the upgrade.
+func Migrate(ctx context.Context, cfg *config.Config, d *db.DB) error {
+	if cfg.BackupOnUpgrade {
+		name, pruned, err := backup.BeforeMigrate(ctx, cfg.DataDir, buildinfo.Version, time.Now())
+		if err != nil {
+			return fmt.Errorf("backing up the database before migrating (free space on the data volume and retry, "+
+				"or set RAINY_BACKUP_ON_UPGRADE=false to migrate without a backup): %w", err)
+		}
+		if name != "" {
+			slog.Info("database backed up before migrating", "name", name, "pruned", pruned)
+		}
+	}
 	if err := d.Migrate(ctx); err != nil {
-		return nil, fmt.Errorf("migrating database: %w", err)
+		return fmt.Errorf("migrating database: %w", err)
+	}
+	return nil
+}
+
+func build(ctx context.Context, cfg *config.Config, d *db.DB) (*App, error) {
+	if err := Migrate(ctx, cfg, d); err != nil {
+		return nil, err
 	}
 	key, err := auth.LoadOrCreateKey(cfg.SecretKeyPath())
 	if err != nil {

@@ -236,7 +236,8 @@ vulnerability.
 
 ## Backup and Removal
 
-The `rainy backup` CLI writes database-and-key snapshots under the data
+Rainy's automatic snapshots and the `rainy backup` CLI write
+database-and-key snapshots under the data
 directory. These contain account data, sessions, personal listening state,
 library paths and encrypted credentials; the accompanying key can decrypt
 those credentials. Verification runs locally and sends nothing elsewhere.

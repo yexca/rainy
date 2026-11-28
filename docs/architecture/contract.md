@@ -47,7 +47,7 @@ rainy/
 ├── cmd/rainy/                   entrypoint + maintenance CLI (see backend.md)
 ├── internal/
 │   ├── buildinfo/               Version, Commit, BuildDate (ldflags)
-│   ├── backup/                  database-and-key snapshots and restore checks (§5.19)
+│   ├── backup/                  scheduled and CLI database-and-key snapshots, restore checks (§5.19)
 │   ├── config/                  env config
 │   ├── deps/                    blank imports that keep pinned modules in go.mod
 │   ├── db/                      Open, Migrate, migrations/*.sql (embedded), dbtest helper
@@ -132,6 +132,9 @@ Environment variables (all optional):
 | `RAINY_MUSIC_DIR` | `./data` (docker: `/data`) | default library; created as library #1 on first start when the path exists and does not overlap the data directory |
 | `RAINY_SCAN_INTERVAL` | `1h` | periodic quick scan (Go duration, also `d` days such as `1d12h`); `0` disables. Default for the DB setting `scanInterval` |
 | `RAINY_SCAN_ON_START` | `true` | quick scan at startup |
+| `RAINY_BACKUP_INTERVAL` | `24h` | scheduled snapshot of the database and key under `<data>/backups/auto-*` (§5.19); `0` disables, otherwise at least `1h` |
+| `RAINY_BACKUP_KEEP` | `7` | scheduled snapshots kept, `1`–`100` |
+| `RAINY_BACKUP_ON_UPGRADE` | `true` | snapshot an existing database under `<data>/backups/auto-pre-*` before pending migrations run; a failed snapshot stops startup (§5.19) |
 | `RAINY_FFMPEG_PATH` | `ffmpeg` | ffmpeg binary |
 | `RAINY_YTDLP_PATH` | `` | a yt-dlp binary the operator manages; empty = Rainy installs and updates yt-dlp in `<data>/ytdlp` (§5.14) |
 | `RAINY_LOG_LEVEL` | `info` | debug/info/warn/error |
@@ -147,7 +150,7 @@ Values are trimmed; an empty value counts as unset. Booleans accept `1/0`, `true
 
 `config.Load() (*config.Config, error)` reads them (`LoadFrom(lookup)` for tests); `Config` fields:
 `Address string; Port int; DataDir, MusicDir string /*absolute after Load*/; ScanInterval time.Duration; ScanOnStart bool;
-FFmpegPath, YtdlpPath string; LogLevel, LogFormat string; SessionTTL time.Duration; TrustProxy bool; DevCORS string;
+BackupInterval time.Duration; BackupKeep int; BackupOnUpgrade bool; FFmpegPath, YtdlpPath string; LogLevel, LogFormat string; SessionTTL time.Duration; TrustProxy bool; DevCORS string;
 Mode, DevUser string` (`Development()` reports `Mode == ModeDevelopment`)
 plus helpers `ListenAddr()`, `DBPath()`, `CacheDir()`, `ArtworkCacheDir()`, `TrashDir()`, `TmpDir()`, `YtdlpDir()`,
 `SecretKeyPath()` and `EnsureDirs()` (creates the data, cache, artwork cache, trash and tmp directories).
@@ -903,8 +906,9 @@ type App struct {
     StartedAt time.Time
     DevUserID string // the RAINY_MODE=development account; "" in production
 }
-func New(ctx context.Context, cfg *config.Config) (*App, error) // EnsureDirs, open+migrate DB, key, tags.SetFFmpeg, services,
+func New(ctx context.Context, cfg *config.Config) (*App, error) // EnsureDirs, open DB, Migrate, key, tags.SetFFmpeg, services,
                                                                  // default library from RAINY_MUSIC_DIR when none exists and the path passes library boundary checks
+func Migrate(ctx context.Context, cfg *config.Config, d *db.DB) error // backup.BeforeMigrate when cfg.BackupOnUpgrade (§5.19), then d.Migrate
 func (a *App) DefaultSettings() model.Settings                  // model.DefaultSettings(cfg.ScanInterval)
 func (a *App) Settings(ctx context.Context) model.Settings       // store.GetSettings with defaults (errors logged → defaults)
 func (a *App) Close() error // stops downloads, the scrobble sender, source scripts and a running yt-dlp install, then closes the DB
@@ -1225,8 +1229,9 @@ Rules:
 
 ### 5.19 backup
 
-`internal/backup` serves the maintenance CLI and depends on `auth`, `db`,
-and `util`; it does not start the application services.
+`internal/backup` serves the maintenance CLI, the server's snapshot scheduler,
+and the snapshot before migrations, and depends on `auth`, `db`, and `util`; it
+does not start the application services.
 
 ```go
 type File struct { Size int64; SHA256 string } // json size, sha256
@@ -1235,9 +1240,18 @@ type Manifest struct {
 } // json format, createdAt, version, migrations, files
 func Create(ctx context.Context, dataDir, name, version string) (*Manifest, error)
 func Verify(ctx context.Context, dataDir, name string) (*Manifest, error)
+
+type ScheduleOptions struct { DataDir, Version string; Interval time.Duration; Keep int }
+func Schedule(ctx context.Context, opt ScheduleOptions)
+func RunDue(ctx context.Context, dataDir, version string, interval time.Duration, keep int, now time.Time) (name string, pruned int, err error)
+func Prune(dataDir string, keep int) (int, error)
+func BeforeMigrate(ctx context.Context, dataDir, version string, now time.Time) (name string, pruned int, err error)
 ```
 
-Names match `[A-Za-z0-9][A-Za-z0-9._-]{0,63}`. Every path stays inside the
+Names match `[A-Za-z0-9][A-Za-z0-9._-]{0,63}`; Create rejects names that start
+with `auto-` in any case, which are reserved for automatic snapshots: scheduled
+ones named `auto-<UTC yyyymmdd-hhmmss>` and pre-migration ones named
+`auto-pre-<NNNN>-<UTC yyyymmdd-hhmmss>`. Every path stays inside the
 data directory through `SafeJoin` and `EnsureWithinRoot`; inputs are regular
 files. Create exclusively makes `backups/<name>/` (0700), snapshots an existing
 database using read-only-source `VACUUM INTO`, and copies its existing 32-byte
@@ -1253,6 +1267,27 @@ It rejects snapshot journals and never applies migrations or restores files.
 Database files are capped at 16 GiB, manifests at 64 KiB, and CLI operations at
 ten minutes with signal cancellation. Music, trash, caches and yt-dlp files
 are outside the snapshot; see [backup and restore](../operations/database.md#backups).
+
+`serve` runs Schedule until shutdown and waits for it before closing the
+database. Interval 0 returns at once. The first check runs five minutes after
+startup, then every quarter interval clamped to one minute through one hour.
+RunDue snapshots when no complete scheduled snapshot (one with a manifest) lies
+within one interval of `now` in either direction, then calls Prune. Prune keeps
+the newest `max(keep, 1)` complete scheduled snapshots by timestamp and removes
+the other scheduled directories, including ones without a manifest; it never
+reads or removes other names, and it skips entries that are not plain
+directories. A failed check is logged and retried at the next one.
+
+`app.Migrate(ctx, cfg, d)` is the only production path to `db.Migrate`; both
+`app.New` and the `rainy user` commands call it. With `cfg.BackupOnUpgrade` it
+first calls BeforeMigrate, and a BeforeMigrate error stops it before any
+migration runs. BeforeMigrate reads `schema_migrations` read-only. It returns
+`""` without a snapshot when `rainy.db` or the table is missing, nothing is
+applied, nothing is pending, or the applied chain is not a known prefix (Migrate
+then reports that). Otherwise it creates `auto-pre-<number of the first pending
+migration>-<now>` through the same checks as Create. It then keeps the newest
+three complete pre-migration snapshots and removes the other pre-migration
+directories; a pruning failure is only logged.
 
 ### 5.20 outbound
 

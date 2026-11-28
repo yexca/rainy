@@ -4,10 +4,13 @@ import (
 	"context"
 	"os"
 	"path/filepath"
+	"slices"
+	"strings"
 	"testing"
 	"time"
 
 	"rainy/internal/config"
+	"rainy/internal/db"
 )
 
 func testConfig(t *testing.T, music string) *config.Config {
@@ -73,5 +76,43 @@ func TestNewWithoutMusicDir(t *testing.T) {
 	defer func() { _ = a.Close() }()
 	if libs, _ := a.Store.ListLibraries(ctx); len(libs) != 0 {
 		t.Fatal("no library expected")
+	}
+}
+
+func TestFailedPreMigrationBackupStopsTheUpgrade(t *testing.T) {
+	ctx := context.Background()
+	cfg := testConfig(t, t.TempDir())
+	a, err := New(ctx, cfg)
+	if err != nil {
+		t.Fatal(err)
+	}
+	known, err := db.MigrationVersions()
+	if err != nil {
+		t.Fatal(err)
+	}
+	last := known[len(known)-1]
+	if _, err := a.DB.W.ExecContext(ctx, "DELETE FROM schema_migrations WHERE version = ?", last); err != nil {
+		t.Fatal(err)
+	}
+	if err := a.Close(); err != nil {
+		t.Fatal(err)
+	}
+	// Without its key the database cannot be snapshotted, so it must not be migrated either.
+	if err := os.Remove(cfg.SecretKeyPath()); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := New(ctx, cfg); err == nil || !strings.Contains(err.Error(), "RAINY_BACKUP_ON_UPGRADE") {
+		t.Fatalf("upgrade without a backup: %v", err)
+	}
+	d, err := db.Open(cfg.DBPath())
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = d.Close() }()
+	if versions, err := d.Versions(ctx); err != nil || slices.Contains(versions, last) {
+		t.Fatalf("migration %s ran after the backup failed: %v %v", last, versions, err)
+	}
+	if _, err := os.Stat(cfg.SecretKeyPath()); !os.IsNotExist(err) {
+		t.Fatal("a replacement key was created before the upgrade stopped")
 	}
 }

@@ -28,6 +28,9 @@ precedence.
 | `TZ` | `Asia/Shanghai` | Time zone for logs |
 | `RAINY_SCAN_INTERVAL` | `1h` | Default periodic scan interval |
 | `RAINY_SCAN_ON_START` | `true` | Quick scan at startup |
+| `RAINY_BACKUP_INTERVAL` | `1d` | Scheduled database snapshot interval |
+| `RAINY_BACKUP_KEEP` | `7` | Scheduled snapshots kept |
+| `RAINY_BACKUP_ON_UPGRADE` | `true` | Snapshot the database before an upgrade migrates it |
 | `RAINY_LOG_LEVEL` | `info` | Log level |
 | `RAINY_TRUST_PROXY` | `false` | Trust the client IP headers from a reverse proxy |
 | `RAINY_SESSION_TTL` | `720h` | Web session lifetime |
@@ -61,6 +64,9 @@ JSON logging; everything else uses the program defaults.
 | `RAINY_MUSIC_DIR` | `./data` | `/data` | Default library, added automatically on first start when no library exists and the path does not overlap the data directory |
 | `RAINY_SCAN_INTERVAL` | `1h` | same | Default for the `scanInterval` setting; `0` disables periodic scans |
 | `RAINY_SCAN_ON_START` | `true` | same | Run a quick scan at startup |
+| `RAINY_BACKUP_INTERVAL` | `1d` | same | Snapshot the database and `secret.key` into `<data>/backups` once the newest scheduled snapshot is this old; `0` disables, otherwise at least `1h`. See [Scheduled snapshots](database.md#scheduled-snapshots) |
+| `RAINY_BACKUP_KEEP` | `7` | same | Scheduled snapshots kept, from 1 to 100; older ones are removed |
+| `RAINY_BACKUP_ON_UPGRADE` | `true` | same | Snapshot an existing database before pending migrations run, keeping the newest three; startup stops when that snapshot fails. See [Snapshots before upgrades](database.md#snapshots-before-upgrades) |
 | `RAINY_FFMPEG_PATH` | `ffmpeg` | same (bundled) | ffmpeg binary used for transcoding and tag fallbacks |
 | `RAINY_YTDLP_PATH` | empty | empty | A yt-dlp binary you manage yourself. Empty: Rainy installs and updates yt-dlp in `<data>/ytdlp` when an administrator asks (useful when the data folder is mounted `noexec`) |
 | `RAINY_LOG_LEVEL` | `info` | same | `debug`, `info`, `warn`, or `error` |
@@ -127,6 +133,7 @@ that were never saved follow the defaults above.
 /config/tmp/                      upload staging and running downloads (ytdlp-job-*, online-job-*)
 /config/staging/<id>/             downloads waiting in Tracks → Review (audio file and item.json)
 /config/ytdlp/                    yt-dlp installed by Rainy, its cache, and encrypted sign-in cookies
+/config/backups/<name>/           database and secret.key snapshots (automatic ones are auto-*)
 ```
 
 See [Database](database.md) for backups.

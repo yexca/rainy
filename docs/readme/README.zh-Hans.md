@@ -124,6 +124,8 @@ nginx、Caddy、群晖 DSM 反向代理和 Tailscale 的配置示例见[反向�
 
 所有状态都在数据目录里。**`rainy.db` 和 `secret.key` 必须一起备份**：`secret.key` 用于加密存储用户密码、播放记录同步的凭据和 yt-dlp 的 Cookie，丢了它所有用户都要重置密码，这些凭据也要重新填写；两者同时泄露则可还原出所有密码，请妥善保管备份。
 
+服务运行时默认每天把数据库和 `secret.key` 快照到 `/config/backups/auto-*`，保留最近 7 份；间隔用 `RAINY_BACKUP_INTERVAL` 调整（设为 `0` 关闭），份数用 `RAINY_BACKUP_KEEP`。升级需要迁移数据库时，还会先快照一份到 `auto-pre-*`（保留最近 3 份），快照失败则不迁移、停止启动。这些快照和原文件在同一块盘上，仍需复制到别处。
+
 ```sh
 docker compose stop rainy
 tar czf rainy-backup-$(date +%F).tar.gz --exclude='./config/cache' --exclude='./config/tmp' ./config
