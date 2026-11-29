@@ -317,3 +317,38 @@ func TestSetAndRemoveCover(t *testing.T) {
 		t.Fatalf("log %v", acts)
 	}
 }
+
+// A manager limited to some libraries sees, and counts, only the issues of those libraries.
+func TestIssuesFollowTheLibraryScope(t *testing.T) {
+	e := newEnv(t)
+	other := &model.Library{Name: "other", Path: t.TempDir()}
+	if err := e.st.CreateLibrary(e.ctx, other); err != nil {
+		t.Fatal(err)
+	}
+	trk := func(lib int64, path, album string) model.Track {
+		return model.Track{LibraryID: lib, Path: path, Title: "Twice", Artist: "Singer of " + path, Album: album,
+			AlbumArtist: "Singer", AlbumID: "scope-" + album, ArtistID: "s-" + album, AlbumArtistID: "s",
+			DiscNumber: 1, TrackNumber: 1, Duration: 200}
+	}
+	if err := e.st.UpsertTracks(e.ctx, []model.Track{
+		trk(e.lib.ID, "Mine/01 Twice.flac", "Mine"), trk(e.lib.ID, "Mine/01 Twice copy.flac", "Mine"),
+		trk(other.ID, "Theirs/01 Twice.flac", "Theirs"), trk(other.ID, "Theirs/01 Twice copy.flac", "Theirs"),
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if err := e.st.RefreshAll(e.ctx); err != nil {
+		t.Fatal(err)
+	}
+	if sum, err := e.svc.IssueSummary(e.ctx); err != nil || sum[IssueAlbumDupes] != 2 {
+		t.Fatalf("unscoped summary %v %v", sum, err)
+	}
+	scoped := store.WithLibraryScope(e.ctx, []int64{e.lib.ID})
+	sum, err := e.svc.IssueSummary(scoped)
+	if err != nil || sum[IssueAlbumDupes] != 1 {
+		t.Fatalf("scoped summary %v %v", sum, err)
+	}
+	items, total, err := e.svc.Issues(scoped, e.user.ID, IssueAlbumDupes, 0, 10)
+	if err != nil || total != 1 || len(items) != 1 || items[0].Album == nil || items[0].Album.ID != "scope-Mine" {
+		t.Fatalf("scoped album duplicates %+v %d %v", items, total, err)
+	}
+}

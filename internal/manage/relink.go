@@ -24,8 +24,8 @@ func (s *Service) RelinkCandidates(ctx context.Context, userID, trackID string) 
 // Relink makes the missing track trackID take over the file of the live track fileTrackID
 // (store.AdoptFile): the missing track keeps its id, its stars, ratings, plays, bookmarks,
 // playlist entries and history, merged with those of fileTrackID, whose row goes away. It
-// holds the library lock, rescans the file (covers), writes a "relink" edit log entry and
-// publishes a library event. Both tracks must be readable in ctx. The same id twice or no
+// holds the library lock, rescans the file (covers), deletes a removed library it left
+// without songs, writes a "relink" edit log entry and publishes a library event. Both tracks must be readable in ctx. The same id twice or no
 // fileTrackID yields ErrInvalid, an unknown track ErrNotFound, and a source that is not
 // missing or is in the trash, or a target whose file is missing, ErrConflict.
 func (s *Service) Relink(ctx context.Context, u *model.User, trackID, fileTrackID string) (*model.Track, error) {
@@ -52,6 +52,12 @@ func (s *Service) Relink(ctx context.Context, u *model.User, trackID, fileTrackI
 	ctx = context.WithoutCancel(ctx)
 	if err := s.st.AdoptFile(ctx, keep.ID, from.ID); err != nil {
 		return nil, err
+	}
+	// The kept song may have been the last one a removed library held.
+	if deleted, err := s.st.DeleteEmptyRemovedLibraries(ctx); err != nil {
+		slog.Warn("manage: deleting empty removed libraries after a relink", "err", err)
+	} else if len(deleted) > 0 {
+		s.publish("libraries")
 	}
 	// The kept id now owns the file: a rescan settles its album grouping and covers.
 	if _, err := s.sc.RescanFiles(ctx, from.LibraryID, []string{from.Path}); err != nil {

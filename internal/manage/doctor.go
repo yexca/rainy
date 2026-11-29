@@ -80,9 +80,9 @@ func (s *Service) IssueSummary(ctx context.Context) (map[string]int, error) {
 	out := make(map[string]int, len(IssueTypes))
 	r := s.st.DB().R
 	for typ, q := range map[string]string{
-		IssueMissingTags:  `SELECT COUNT(*) FROM tracks WHERE ` + missingTagsWhere,
-		IssueNoCover:      `SELECT COUNT(*) FROM albums WHERE ` + noCoverWhere,
-		IssueMissingFiles: `SELECT COUNT(*) FROM tracks WHERE ` + missingFilesWhere,
+		IssueMissingTags:  `SELECT COUNT(*) FROM ` + store.TracksFrom(ctx) + ` tracks WHERE ` + missingTagsWhere,
+		IssueNoCover:      `SELECT COUNT(*) FROM ` + store.AlbumsFrom(ctx) + ` albums WHERE ` + noCoverWhere,
+		IssueMissingFiles: `SELECT COUNT(*) FROM ` + store.TracksFrom(ctx) + ` tracks WHERE ` + missingFilesWhere,
 	} {
 		var n int
 		if err := r.GetContext(ctx, &n, q); err != nil {
@@ -130,11 +130,11 @@ func (s *Service) Issues(ctx context.Context, userID, typ string, offset, limit 
 func (s *Service) trackIssues(ctx context.Context, userID, typ, where string, offset, limit int, msg func(*model.Track) string) ([]Issue, int, error) {
 	r := s.st.DB().R
 	var total int
-	if err := r.GetContext(ctx, &total, `SELECT COUNT(*) FROM tracks WHERE `+where); err != nil {
+	if err := r.GetContext(ctx, &total, `SELECT COUNT(*) FROM `+store.TracksFrom(ctx)+` tracks WHERE `+where); err != nil {
 		return nil, 0, err
 	}
 	var ids []string
-	if err := r.SelectContext(ctx, &ids, `SELECT id FROM tracks WHERE `+where+` ORDER BY path, id LIMIT ? OFFSET ?`, limit, offset); err != nil {
+	if err := r.SelectContext(ctx, &ids, `SELECT id FROM `+store.TracksFrom(ctx)+` tracks WHERE `+where+` ORDER BY path, id LIMIT ? OFFSET ?`, limit, offset); err != nil {
 		return nil, 0, err
 	}
 	tracks, err := s.st.GetTracks(ctx, ids, userID)
@@ -172,11 +172,11 @@ func missingTagsMessage(t *model.Track) string {
 func (s *Service) noCoverIssues(ctx context.Context, userID string, offset, limit int) ([]Issue, int, error) {
 	r := s.st.DB().R
 	var total int
-	if err := r.GetContext(ctx, &total, `SELECT COUNT(*) FROM albums WHERE `+noCoverWhere); err != nil {
+	if err := r.GetContext(ctx, &total, `SELECT COUNT(*) FROM `+store.AlbumsFrom(ctx)+` albums WHERE `+noCoverWhere); err != nil {
 		return nil, 0, err
 	}
 	var ids []string
-	if err := r.SelectContext(ctx, &ids, `SELECT id FROM albums WHERE `+noCoverWhere+` ORDER BY sort_name, id LIMIT ? OFFSET ?`, limit, offset); err != nil {
+	if err := r.SelectContext(ctx, &ids, `SELECT id FROM `+store.AlbumsFrom(ctx)+` albums WHERE `+noCoverWhere+` ORDER BY sort_name, id LIMIT ? OFFSET ?`, limit, offset); err != nil {
 		return nil, 0, err
 	}
 	out := make([]Issue, 0, len(ids))
@@ -209,7 +209,7 @@ type dupRow struct {
 func (s *Service) duplicateGroups(ctx context.Context) ([][]string, error) {
 	var rows []dupRow
 	if err := s.st.DB().R.SelectContext(ctx, &rows,
-		`SELECT id, artist, title, duration FROM tracks WHERE missing = 0`); err != nil {
+		`SELECT id, artist, title, duration FROM `+store.TracksFrom(ctx)+` tracks WHERE missing = 0`); err != nil {
 		return nil, err
 	}
 	byKey := map[string][]dupRow{}
@@ -301,7 +301,7 @@ type albumDupGroup struct {
 func (s *Service) albumDuplicateGroups(ctx context.Context, dups [][]string) ([]albumDupGroup, error) {
 	var rows []albumDupRow
 	if err := s.st.DB().R.SelectContext(ctx, &rows, `SELECT t.id, t.album_id, t.title, t.duration,
-		t.disc_number, t.track_number FROM tracks t LEFT JOIN albums a ON a.id = t.album_id
+		t.disc_number, t.track_number FROM `+store.TracksFrom(ctx)+` t LEFT JOIN albums a ON a.id = t.album_id
 		WHERE t.missing = 0 AND t.album_id != ''
 		ORDER BY COALESCE(a.sort_name, ''), t.album_id, t.disc_number, t.track_number, t.path, t.id`); err != nil {
 		return nil, err
@@ -598,7 +598,7 @@ func (s *Service) forgetEncoding(abs string) {
 func (s *Service) encodingIssues(ctx context.Context) ([]EncodingFix, error) {
 	var rows []encRow
 	if err := s.st.DB().R.SelectContext(ctx, &rows, `SELECT id, library_id, path, suffix, title, artist, album,
-		album_artist, composer, genre FROM tracks WHERE missing = 0 ORDER BY path, id`); err != nil {
+		album_artist, composer, genre FROM `+store.TracksFrom(ctx)+` tracks WHERE missing = 0 ORDER BY path, id`); err != nil {
 		return nil, err
 	}
 	checkRaw := s.settings(ctx).FixEncodingOnScan

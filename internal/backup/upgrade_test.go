@@ -150,3 +150,23 @@ func TestBeforePurgeFailsWithoutASnapshot(t *testing.T) {
 		t.Fatalf("left behind: %v", entries)
 	}
 }
+
+// Two purges in the same second each get their own snapshot.
+func TestBeforePurgeInTheSameSecond(t *testing.T) {
+	dir, _ := fixture(t)
+	now := time.Date(2030, 1, 1, 0, 0, 0, 500, time.UTC)
+	first, err := BeforePurge(t.Context(), dir, "test", now)
+	if err != nil {
+		t.Fatal(err)
+	}
+	second, err := BeforePurge(t.Context(), dir, "test", now)
+	if err != nil {
+		t.Fatalf("second purge in the same second: %v", err)
+	}
+	if first != "auto-pre-purge-20300101-000000" || second != "auto-pre-purge-20300101-000001" {
+		t.Fatalf("names %q, %q", first, second)
+	}
+	if _, err := Verify(t.Context(), dir, second); err != nil {
+		t.Fatal(err)
+	}
+}

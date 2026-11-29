@@ -148,8 +148,10 @@ letting them change anything:
   imported from, and the text of scan errors, which can name a library path;
   the scan panel still counts the errors.
 - The server scans its libraries once at startup and makes no scheduled scans;
-  restart it after changing the music. Daily and Weekly Mixes and the caches
-  for resized covers and transcodes are still written as usual.
+  restart it after changing the music. Daily and Weekly Mixes are kept in
+  memory: they stay the same all day (week) and are made again after a
+  restart. The caches for resized covers and transcodes are still written as
+  usual.
 
 Run demo mode on a data directory made for showing: its libraries,
 playlists, radio stations, and the `demo` account's own favorites are what

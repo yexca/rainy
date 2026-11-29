@@ -172,6 +172,8 @@ func build(ctx context.Context, cfg *config.Config, d *db.DB) (*App, error) {
 			return nil, fmt.Errorf("demo account: %w", err)
 		}
 		a.DemoUserID = u.ID
+		// Daily and weekly mixes are made on a GET: keep them out of the database.
+		a.Recommend.KeepMixesInMemory()
 		slog.Info("demo mode: every request is the read-only demo account; signing in, writes and outbound requests are refused",
 			"user", u.Username)
 	}

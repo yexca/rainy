@@ -442,3 +442,46 @@ func TestStoredMixesHeal(t *testing.T) {
 		t.Fatal("the healed mix changed again")
 	}
 }
+
+// A read-only server (demo mode) keeps its mixes in memory: they stay the same during the
+// day and heal like stored ones, and nothing is written to the database.
+func TestMixesInMemory(t *testing.T) {
+	big := map[string]struct {
+		genre string
+		songs int
+	}{}
+	for name, a := range library {
+		big[name] = struct {
+			genre string
+			songs int
+		}{a.genre, 12}
+	}
+	e := newEnv(t, big)
+	e.svc.KeepMixesInMemory()
+	daily, err := e.svc.Daily(ctx, e.u.ID, time.UTC)
+	if err != nil || len(daily.Tracks) != DailySize {
+		t.Fatalf("daily mix %+v %v", daily, err)
+	}
+	weekly, err := e.svc.Weekly(ctx, e.u.ID, time.UTC)
+	if err != nil || len(weekly.Tracks) != WeeklySize {
+		t.Fatalf("weekly mix %+v %v", weekly, err)
+	}
+	e.now = e.now.Add(time.Hour)
+	if again, _ := e.svc.Daily(ctx, e.u.ID, time.UTC); again.CreatedAt != daily.CreatedAt ||
+		!slices.Equal(trackIDs(again.Tracks), trackIDs(daily.Tracks)) {
+		t.Fatal("the in-memory daily mix changed during the day")
+	}
+	if err := e.st.MarkTracksMissing(ctx, trackIDs(daily.Tracks)[:DailySize/2+1], true); err != nil {
+		t.Fatal(err)
+	}
+	healed, err := e.svc.Daily(ctx, e.u.ID, time.UTC)
+	if err != nil || healed.CreatedAt == daily.CreatedAt || len(healed.Tracks) != DailySize {
+		t.Fatalf("healed in-memory mix %+v %v", healed, err)
+	}
+	for _, table := range []string{"daily_mixes", "weekly_mixes"} {
+		var n int
+		if err := e.st.DB().R.GetContext(ctx, &n, `SELECT COUNT(*) FROM `+table); err != nil || n != 0 {
+			t.Fatalf("%s rows = %d, %v", table, n, err)
+		}
+	}
+}

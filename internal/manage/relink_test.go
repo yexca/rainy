@@ -94,3 +94,33 @@ func TestRelink(t *testing.T) {
 		t.Errorf("issues after relink = %+v", issues)
 	}
 }
+
+// Relinking the last song a removed library kept deletes that library.
+func TestRelinkDeletesAnEmptiedRemovedLibrary(t *testing.T) {
+	e := newEnvAt(t, t.TempDir(), false)
+	if err := os.WriteFile(e.abs("01 Song.flac"), []byte("synthetic"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	old := &model.Library{Name: "old", Path: t.TempDir()}
+	if err := e.st.CreateLibrary(e.ctx, old); err != nil {
+		t.Fatal(err)
+	}
+	song := model.Track{Title: "Song", Artist: "Alpha", AlbumArtist: "Alpha", Album: "First", Duration: 100,
+		AlbumID: "album-first", ArtistID: "artist-alpha", AlbumArtistID: "artist-alpha"}
+	kept, live := song, song
+	kept.LibraryID, kept.Path, kept.Size = old.ID, "01 Song.flac", 1
+	live.LibraryID, live.Path, live.Size = e.lib.ID, "01 Song.flac", 2
+	if err := e.st.UpsertTracks(e.ctx, []model.Track{kept, live}); err != nil {
+		t.Fatal(err)
+	}
+	marked, err := e.st.RemoveLibrary(e.ctx, old.ID)
+	if err != nil || len(marked) != 1 {
+		t.Fatalf("remove = %v, %v", marked, err)
+	}
+	if _, err := e.svc.Relink(e.ctx, e.user, marked[0], e.track("01 Song.flac").ID); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := e.st.GetLibraryWithRemoved(e.ctx, old.ID); !errors.Is(err, store.ErrNotFound) {
+		t.Fatalf("the emptied removed library = %v", err)
+	}
+}

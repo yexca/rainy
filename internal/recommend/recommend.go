@@ -39,10 +39,19 @@ type Service struct {
 	st   *store.Store
 	now  func() time.Time
 	rand func() float64 // in [0, 1)
+	// daily and weekly keep the daily and weekly mixes: the database unless KeepMixesInMemory.
+	daily, weekly mixRows
 }
 
 // New creates the service.
-func New(st *store.Store) *Service { return &Service{st: st, now: time.Now, rand: rand.Float64} }
+func New(st *store.Store) *Service {
+	return &Service{st: st, now: time.Now, rand: rand.Float64, daily: dailyRows{st}, weekly: weeklyRows{st}}
+}
+
+// KeepMixesInMemory keeps the daily and weekly mixes in memory instead of the database, for a
+// server that writes nothing for a request (demo mode); call it before serving. A mix still
+// stays the same all day (week), and is made again after a restart.
+func (s *Service) KeepMixesInMemory() { s.daily, s.weekly = newMemoryRows(), newMemoryRows() }
 
 // MixQuery asks for songs that follow the seed tracks (the songs just played, newest last).
 // Exclude lists tracks that must not be picked (the queue); the seeds are never picked.
@@ -136,39 +145,11 @@ func (s *Service) Daily(ctx context.Context, userID string, loc *time.Location) 
 		loc = time.UTC
 	}
 	now := s.now()
-	day := now.In(loc).Format(time.DateOnly)
-	row, err := s.st.GetDailyMix(ctx, userID, day)
-	if errors.Is(err, store.ErrNotFound) {
-		var ids []string
-		if ids, err = s.makeStored(ctx, userID, now, dailyPlan); err != nil {
-			return nil, err
-		}
-		row, err = s.st.SaveDailyMix(ctx, userID, store.DailyMixRow{Day: day, TrackIDs: ids, CreatedAt: now.UnixMilli()},
-			now.Add(-dailyKeep).UnixMilli())
-	}
+	m, tracks, err := s.kept(ctx, s.daily, userID, now.In(loc).Format(time.DateOnly), now, dailyPlan, dailyKeep)
 	if err != nil {
 		return nil, err
 	}
-	tracks, err := s.tracks(ctx, userID, row.TrackIDs)
-	if err != nil {
-		return nil, err
-	}
-	if broken(row.TrackIDs, tracks) {
-		// Most songs are gone (a library was removed or purged): make a new mix. The first
-		// request to replace it wins, and every device then gets that one.
-		ids, err := s.makeStored(ctx, userID, now, dailyPlan)
-		if err != nil {
-			return nil, err
-		}
-		if row, err = s.st.ReplaceDailyMix(ctx, userID, store.DailyMixRow{Day: day, TrackIDs: ids, CreatedAt: now.UnixMilli()},
-			row.CreatedAt); err != nil {
-			return nil, err
-		}
-		if tracks, err = s.tracks(ctx, userID, row.TrackIDs); err != nil {
-			return nil, err
-		}
-	}
-	return &DailyMix{Date: row.Day, CreatedAt: row.CreatedAt, Tracks: tracks}, nil
+	return &DailyMix{Date: m.period, CreatedAt: m.createdAt, Tracks: tracks}, nil
 }
 
 // WeeklyMix is the user's mix of one local week.
@@ -189,37 +170,47 @@ func (s *Service) Weekly(ctx context.Context, userID string, loc *time.Location)
 		loc = time.UTC
 	}
 	now := s.now()
-	week := weekStart(now, loc)
-	row, err := s.st.GetWeeklyMix(ctx, userID, week)
+	m, tracks, err := s.kept(ctx, s.weekly, userID, weekStart(now, loc), now, weeklyPlan, weeklyKeep)
+	if err != nil {
+		return nil, err
+	}
+	return &WeeklyMix{Week: m.period, CreatedAt: m.createdAt, Tracks: tracks}, nil
+}
+
+// kept returns the user's mix of period from rows with its playable tracks, making and keeping
+// it on the first request. A mix with fewer than half of its songs left (a library was removed
+// or purged) is made again; the first request to replace it wins, and every device then gets
+// that one. Mixes created more than keep ago are dropped.
+func (s *Service) kept(ctx context.Context, rows mixRows, userID, period string, now time.Time, plan mixPlan,
+	keep time.Duration) (storedMix, []model.Track, error) {
+	m, err := rows.get(ctx, userID, period)
 	if errors.Is(err, store.ErrNotFound) {
 		var ids []string
-		if ids, err = s.makeStored(ctx, userID, now, weeklyPlan); err != nil {
-			return nil, err
+		if ids, err = s.makeStored(ctx, userID, now, plan); err != nil {
+			return storedMix{}, nil, err
 		}
-		row, err = s.st.SaveWeeklyMix(ctx, userID, store.WeeklyMixRow{Week: week, TrackIDs: ids, CreatedAt: now.UnixMilli()},
-			now.Add(-weeklyKeep).UnixMilli())
+		m, err = rows.save(ctx, userID, storedMix{period: period, ids: ids, createdAt: now.UnixMilli()}, now.Add(-keep).UnixMilli())
 	}
 	if err != nil {
-		return nil, err
+		return storedMix{}, nil, err
 	}
-	tracks, err := s.tracks(ctx, userID, row.TrackIDs)
+	tracks, err := s.tracks(ctx, userID, m.ids)
 	if err != nil {
-		return nil, err
+		return storedMix{}, nil, err
 	}
-	if broken(row.TrackIDs, tracks) {
-		ids, err := s.makeStored(ctx, userID, now, weeklyPlan)
+	if broken(m.ids, tracks) {
+		ids, err := s.makeStored(ctx, userID, now, plan)
 		if err != nil {
-			return nil, err
+			return storedMix{}, nil, err
 		}
-		if row, err = s.st.ReplaceWeeklyMix(ctx, userID, store.WeeklyMixRow{Week: week, TrackIDs: ids, CreatedAt: now.UnixMilli()},
-			row.CreatedAt); err != nil {
-			return nil, err
+		if m, err = rows.replace(ctx, userID, storedMix{period: period, ids: ids, createdAt: now.UnixMilli()}, m.createdAt); err != nil {
+			return storedMix{}, nil, err
 		}
-		if tracks, err = s.tracks(ctx, userID, row.TrackIDs); err != nil {
-			return nil, err
+		if tracks, err = s.tracks(ctx, userID, m.ids); err != nil {
+			return storedMix{}, nil, err
 		}
 	}
-	return &WeeklyMix{Week: row.Week, CreatedAt: row.CreatedAt, Tracks: tracks}, nil
+	return m, tracks, nil
 }
 
 // broken reports whether fewer than half of a stored mix's songs are still playable; such a

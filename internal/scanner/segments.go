@@ -112,16 +112,18 @@ func ReadCue(p string) (string, error) {
 
 // SheetSegments turns a parsed sheet into the segments of a file of durationSec seconds: an
 // open end becomes the end of the file, ends past it are cut there, and segments left empty
-// are dropped. A sheet that does not describe exactly one file has no segments.
+// are dropped. A sheet that does not describe exactly one file has no segments, and neither
+// does a file of unknown length: its last song would have no end (segments_sig holds the
+// duration, so the sheet is read again once the length is known).
 func SheetSegments(sh cue.Sheet, durationSec float64) []model.Segment {
 	segs := []model.Segment{}
-	if sh.Files != 1 {
+	dur := int64(math.Round(durationSec * 1000))
+	if sh.Files != 1 || dur <= 0 {
 		return segs
 	}
-	dur := int64(math.Round(durationSec * 1000))
 	for _, s := range sh.Segments {
 		end := s.EndMs
-		if dur > 0 && (end < 0 || end > dur) {
+		if end < 0 || end > dur {
 			end = dur
 		}
 		if end <= s.StartMs {

@@ -974,7 +974,7 @@ func scanner.CuePath(audioAbs string) string
 Only a sheet with exactly one `FILE` describes segments (the file name in it is not compared). A track starts at its
 `INDEX 01` and ends at `REM RAINY END` inside it, else at the next track's `INDEX 00` (the gap before the next
 song), else at the next track's `INDEX 01`, else at the end of the file; ends past the file are cut there, empty
-segments dropped, at most 99 kept. `TITLE` and `PERFORMER` of a track become its title and artist (the sheet's
+segments dropped, at most 99 kept; a file of unknown duration gets no segments until its duration is known. `TITLE` and `PERFORMER` of a track become its title and artist (the sheet's
 `PERFORMER` when a track has none; an empty `PERFORMER ""` keeps it empty). `cue.Update` rewrites a sheet with new
 segments and keeps the rest of it: the lines outside tracks (album `TITLE` and `PERFORMER`, `REM DATE`, `CATALOG`, …),
 the `FILE` type, and the other lines (`ISRC`, `FLAGS`, `PREGAP`, `POSTGAP`, `REM` …) of every track whose `INDEX 01`
@@ -1063,7 +1063,9 @@ answers as `409 readonly` with a helpful message.
 
 Relinking (`RelinkCandidates`, `Relink`) changes no file: under the library lock, `store.AdoptFile` lets a missing,
 untrashed track take over the file of a live one (it keeps its id and user data, merged with the other track's, whose
-row goes away), `RescanFiles` re-reads that file, an edit-log row `relink` is written and a `library` event published.
+row goes away), `RescanFiles` re-reads that file, a removed library left without songs is deleted
+(`DeleteEmptyRemovedLibraries`), an edit-log row `relink` is written and a `library` event published.
+The doctor's checks, counts and lists cover only the tracks and albums readable in ctx (`TracksFrom`, `AlbumsFrom`).
 The doctor's missing-file issues carry `hasUserData` (`store.TracksWithUserData`). Its `duplicates` issues group live
 tracks with the same normalized artist and title within 2 s of each other; its `album_duplicates` issues group the
 live tracks of one album that share a normalized title within 2 s or a disc and track number (> 0), whatever their
@@ -1372,6 +1374,7 @@ Picks songs for a user from their own library, plays, stars and ratings; nothing
 `getSimilarSongs(2)` and `getArtistInfo(2)` keep their own rules but share `store.SimilarArtistIDs`.
 ```go
 func New(st *store.Store) *recommend.Service
+func (s *Service) KeepMixesInMemory()                                               // demo mode: daily/weekly mixes in memory, not the database
 const DefaultMixSize, MaxMixSize, MaxSeeds, MaxExclude, DailySize, WeeklySize, PicksSize = 10, 50, 10, 1000, 30, 50, 12
 type MixQuery struct { Seeds, Exclude []string; Limit int }
 func (s *Service) Mix(ctx, userID string, q MixQuery) ([]model.Track, error)       // ErrInvalid beyond the limits
@@ -1398,6 +1401,8 @@ Rules:
   quotas: artists similar to the user's top artists of 30 days (all time without plays then) — 9; favorites (starred or
   ≥ 2 plays) not played for 30 days — 8; never played tracks of the top genres of 90 days — 7; the top artists' tracks
   and starred tracks — 6; then the best of everything (including a random fill) up to 30. The sources are interleaved.
+  `Service.KeepMixesInMemory` (demo mode, called by `app.New`) keeps daily and weekly mixes in memory with the same rules
+  instead of `daily_mixes` and `weekly_mixes`; they are made again after a restart.
 - **Weekly**: the local week of `loc`, Monday to Sunday, keyed by its Monday's date; made and stored on the first request
   of the week (`weekly_mixes`), returned and made again like the daily mix afterwards; mixes older than 12 weeks are pruned. Same sources
   as the daily mix with samples scaled to the size, in this order and with these quotas: never played tracks of the top
@@ -1474,7 +1479,9 @@ directories; a pruning failure is only logged.
 
 `POST /api/admin/libraries/{id}/purge` calls `App.BeforePurge`, which runs
 BeforePurge, before it deletes anything (§7.7). BeforePurge creates
-`auto-pre-purge-<now>` through the same checks as Create, keeps the newest three
+`auto-pre-purge-<now>` through the same checks as Create (when that name is
+taken by a purge in the same second, the next free second, up to a minute
+ahead), keeps the newest three
 complete pre-purge snapshots and removes the other pre-purge directories (a
 pruning failure is only logged). A failed snapshot returns an error, and the
 library is not purged. The three automatic kinds never prune each other.

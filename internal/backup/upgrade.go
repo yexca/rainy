@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"io/fs"
 	"log/slog"
 	"os"
 	"slices"
@@ -80,13 +81,25 @@ func appliedMigrations(ctx context.Context, p string) ([]string, error) {
 // purgeKeep bounds the snapshots taken before library purges; each is a full copy.
 const purgeKeep = 3
 
+// purgeNameTries bounds the seconds BeforePurge tries for a snapshot name not taken yet.
+const purgeNameTries = 60
+
 // BeforePurge snapshots the database before an administrator permanently deletes a removed
 // library, as backups/auto-pre-purge-<UTC yyyymmdd-hhmmss>, and keeps the newest three such
-// snapshots. A failed snapshot returns an error, and the caller must not purge.
+// snapshots. A purge in the same second as an earlier one takes the next free second, so
+// purges in quick succession each get their own snapshot. A failed snapshot returns an error,
+// and the caller must not purge.
 func BeforePurge(ctx context.Context, dataDir, version string, now time.Time) (string, error) {
-	name := "auto-pre-purge-" + now.UTC().Format(scheduledLayout)
-	if _, err := create(ctx, dataDir, name, version); err != nil {
-		return "", fmt.Errorf("creating %s: %w", name, err)
+	var name string
+	for i := range purgeNameTries {
+		name = "auto-pre-purge-" + now.Add(time.Duration(i)*time.Second).UTC().Format(scheduledLayout)
+		_, err := create(ctx, dataDir, name, version)
+		if err == nil {
+			break
+		}
+		if !errors.Is(err, fs.ErrExist) || i == purgeNameTries-1 {
+			return "", fmt.Errorf("creating %s: %w", name, err)
+		}
 	}
 	if _, err := prune(dataDir, purgeName, purgeKeep); err != nil {
 		// The snapshot exists; a leftover older one must not block the purge.
