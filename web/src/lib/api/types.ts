@@ -138,6 +138,8 @@ export interface FileEntry { name: string; path: string; size: number; mtime: nu
 export interface FolderListing { libraryId: number; dir: string; parent: string | null; writable: boolean; folders: FolderEntry[]; files: FileEntry[] }
 export interface FolderTextPreview { name: string; path: string; size: number; mtime: number; content: string; truncated: boolean }
 export type IssueType = 'missing_tags' | 'no_cover' | 'duplicates' | 'album_duplicates' | 'missing_files' | 'encoding'
+/** The library doctor's last check in the caller's library scope (`checkedAt` unix ms; both `null` before the first check). */
+export interface IssueReport { checkedAt: number | null; counts: Record<IssueType, number> | null; running: boolean }
 /** `hasUserData` (missing files): someone starred, rated, played, bookmarked or listed the missing track; never who. */
 export interface Issue { key: string; type: IssueType; message: string; tracks: Track[]; album?: Album; hasUserData?: boolean }
 /** A live track whose file a missing track can take over (`sameAlbum`: on its album, else by its artist). */

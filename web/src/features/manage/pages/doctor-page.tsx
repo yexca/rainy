@@ -8,6 +8,7 @@ import {
   Languages,
   Link2,
   RefreshCw,
+  Stethoscope,
   Tags,
   Trash2,
   type LucideIcon,
@@ -32,9 +33,9 @@ import { useIsMobile } from '@/hooks/use-media-query'
 import { TOOLS_SECTION } from '@/layouts/nav'
 import { SectionTabs } from '@/layouts/section-tabs'
 import { api } from '@/lib/api/endpoints'
-import type { Issue, IssueType, Track } from '@/lib/api/types'
+import type { Issue, IssueReport, IssueType, Track } from '@/lib/api/types'
 import { toastError } from '@/lib/batch'
-import { formatBytes, formatDuration, formatNumber } from '@/lib/format'
+import { formatBytes, formatDuration, formatNumber, formatRelative } from '@/lib/format'
 import { cn } from '@/lib/utils'
 import { useUI } from '@/stores/ui'
 
@@ -60,10 +61,31 @@ export default function DoctorPage() {
   const typeParam = searchParams.get('type')
   const type = ISSUE_TYPES.includes(typeParam as IssueType) ? (typeParam as IssueType) : null
 
+  const queryClient = useQueryClient()
+  // The last check's report: reading it never checks, so it is cheap to refetch on library
+  // events. While a check runs (started here, in another tab, or before leaving the page) it
+  // is polled until the check ends.
   const summary = useQuery({
     queryKey: manageKeys.issuesSummary,
     queryFn: ({ signal }) => api.manage.issues.summary({ signal }),
+    refetchInterval: (query) => (query.state.data?.running ? 1500 : false),
   })
+  const check = useMutation({
+    mutationFn: () => api.manage.issues.check(),
+    onSuccess: (report) => {
+      queryClient.setQueryData(manageKeys.issuesSummary, report)
+      void queryClient.invalidateQueries({ queryKey: manageKeys.issueLists })
+    },
+    onError: (error) => {
+      toastError(error)
+      void summary.refetch()
+    },
+  })
+  const report = summary.data
+  const counts = report?.counts ?? null
+  const checking = check.isPending || report?.running === true
+  // A list of issues is only there after a check; before the first one the page offers it.
+  const awaitingFirst = report !== undefined && counts === null
 
   const select = (next: IssueType) =>
     setSearchParams(
@@ -75,26 +97,34 @@ export default function DoctorPage() {
       { replace: true },
     )
 
-  const totalIssues = summary.data ? ISSUE_TYPES.reduce((n, k) => n + (summary.data[k] ?? 0), 0) : 0
-  const countOf = (k: IssueType) => summary.data?.[k] ?? 0
+  const totalIssues = counts ? ISSUE_TYPES.reduce((n, k) => n + (counts[k] ?? 0), 0) : 0
+  const countOf = (k: IssueType) => counts?.[k] ?? 0
   // While loading every check is a card; afterwards only checks with issues stay cards and the
   // healthy ones shrink to a row of chips.
-  const flagged = summary.data ? ISSUE_TYPES.filter((k) => countOf(k) > 0) : ISSUE_TYPES
-  const healthy = summary.data ? ISSUE_TYPES.filter((k) => countOf(k) === 0) : []
+  const flagged = counts ? ISSUE_TYPES.filter((k) => countOf(k) > 0) : ISSUE_TYPES
+  const healthy = counts ? ISSUE_TYPES.filter((k) => countOf(k) === 0) : []
   // Without an explicit choice the first check with issues is open.
-  const active = type ?? (summary.data ? (flagged[0] ?? null) : null)
+  const active = counts ? (type ?? flagged[0] ?? null) : null
+
+  let subtitle: string | undefined
+  if (counts && report?.checkedAt) {
+    const found = totalIssues === 0 ? t('doctor.healthy') : t('doctor.issueCount', { count: totalIssues })
+    subtitle = `${found} · ${t('doctor.checkedAt', { time: formatRelative(report.checkedAt) })}`
+  }
 
   return (
     <Page centered>
       <PageHeader
         title={t('doctor.title')}
-        subtitle={summary.data ? (totalIssues === 0 ? t('doctor.healthy') : t('doctor.issueCount', { count: totalIssues })) : undefined}
+        subtitle={subtitle}
         back={isMobile ? '/manage' : undefined}
         actions={
-          <Button variant="outline" onClick={() => void summary.refetch()} disabled={summary.isFetching}>
-            <RefreshCw className={cn(summary.isFetching && 'animate-spin')} />
-            {t('common:actions.refresh')}
-          </Button>
+          awaitingFirst && !checking ? null : (
+            <Button variant="outline" onClick={() => check.mutate()} disabled={checking || summary.isPending}>
+              <RefreshCw className={cn(checking && 'animate-spin')} />
+              {t('common:actions.refresh')}
+            </Button>
+          )
         }
       >
         <SectionTabs section={TOOLS_SECTION} />
@@ -102,6 +132,21 @@ export default function DoctorPage() {
 
       {summary.isError ? (
         <ErrorState error={summary.error} onRetry={() => void summary.refetch()} />
+      ) : awaitingFirst ? (
+        checking ? (
+          <EmptyState art="scanning" icon={Stethoscope} title={t('doctor.checking')} action={<Spinner />} />
+        ) : (
+          <EmptyState
+            icon={Stethoscope}
+            title={t('doctor.notChecked')}
+            action={
+              <Button onClick={() => check.mutate()}>
+                <Stethoscope />
+                {t('doctor.check')}
+              </Button>
+            }
+          />
+        )
       ) : (
         <div className="grid gap-8">
           {flagged.length > 0 || healthy.length > 0 ? (
@@ -159,7 +204,7 @@ export default function DoctorPage() {
 
           {active ? (
             <IssueList key={active} type={active} count={countOf(active)} />
-          ) : summary.data && totalIssues === 0 ? (
+          ) : counts && totalIssues === 0 ? (
             <HealthyState />
           ) : null}
         </div>
@@ -186,7 +231,14 @@ function IssueList({ type, count }: { type: IssueType; count: number }) {
 
   const issues = useInfiniteQuery({
     queryKey: manageKeys.issues(type),
-    queryFn: ({ pageParam, signal }) => api.manage.issues.list({ type, offset: pageParam, limit: PAGE }, { signal }),
+    queryFn: async ({ pageParam, signal }) => {
+      const page = await api.manage.issues.list({ type, offset: pageParam, limit: PAGE }, { signal })
+      // Listing drops issues fixed since the check; keep this check's card count in step.
+      queryClient.setQueryData<IssueReport>(manageKeys.issuesSummary, (prev) =>
+        prev?.counts && prev.counts[type] !== page.total ? { ...prev, counts: { ...prev.counts, [type]: page.total } } : prev,
+      )
+      return page
+    },
     initialPageParam: 0,
     getNextPageParam: (last, pages) => {
       const loaded = pages.reduce((n, p) => n + p.items.length, 0)

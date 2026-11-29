@@ -47,6 +47,7 @@ func (a *API) routesManage(r chi.Router) {
 	r.Put("/program-folders", a.manageMarkProgramFolder)
 	r.Delete("/program-folders", a.manageMarkProgramFolder)
 	r.Get("/issues/summary", a.manageIssueSummary)
+	r.Post("/issues/check", a.manageCheckIssues)
 	r.Get("/issues", a.manageIssues)
 	r.Post("/encoding", a.manageEncoding)
 	r.Get("/log", a.manageLog)
@@ -482,12 +483,17 @@ func (a *API) manageRescanFolder(w http.ResponseWriter, r *http.Request) {
 }
 
 func (a *API) manageIssueSummary(w http.ResponseWriter, r *http.Request) {
-	sum, err := a.app.Manage.IssueSummary(r.Context())
+	writeJSON(w, http.StatusOK, a.app.Manage.IssueReport(r.Context()))
+}
+
+// manageCheckIssues runs the library doctor's checks and answers with the new report.
+func (a *API) manageCheckIssues(w http.ResponseWriter, r *http.Request) {
+	rep, err := a.app.Manage.CheckIssues(r.Context())
 	if err != nil {
 		writeErr(w, r, err)
 		return
 	}
-	writeJSON(w, http.StatusOK, sum)
+	writeJSON(w, http.StatusOK, rep)
 }
 
 func (a *API) manageIssues(w http.ResponseWriter, r *http.Request) {

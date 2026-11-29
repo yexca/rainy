@@ -336,8 +336,13 @@ stay in the trash until you delete them.
 ## Doctor
 
 **Library tools → Doctor** finds common problems and links each one to the
-tool that fixes it. Checks with problems show as cards with their count, and
-the first one opens below; checks that pass show as green chips:
+tool that fixes it. It checks the library only when you ask: the first time,
+choose **Check library**; afterwards the page opens on the last results, with
+when they were found, and **Refresh** checks again. A check goes on if you
+leave the page. Problems you fix drop out of the lists as you go; new ones
+show up at the next check. Results are kept until the server restarts.
+Checks with problems show as cards with their count, and the first one opens
+below; checks that pass show as green chips:
 
 - **Missing tags**: tracks without a title, artist, album, or track number.
 - **No cover**: albums without artwork.

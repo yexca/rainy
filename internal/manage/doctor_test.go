@@ -8,6 +8,7 @@ import (
 	"os"
 	"slices"
 	"strings"
+	"sync"
 	"testing"
 
 	"golang.org/x/text/encoding/simplifiedchinese"
@@ -33,7 +34,7 @@ func gbkMojibake(t *testing.T, s string) string {
 
 func TestIssues(t *testing.T) {
 	e := newEnv(t)
-	sum, err := e.svc.IssueSummary(e.ctx)
+	sum, err := e.issueCounts(e.ctx)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -73,12 +74,111 @@ func TestIssues(t *testing.T) {
 	if err := e.st.UpsertTracks(e.ctx, []model.Track{dup, far}); err != nil {
 		t.Fatal(err)
 	}
+	if _, err := e.issueCounts(e.ctx); err != nil { // the tracks came after the last check
+		t.Fatal(err)
+	}
 	items, total, err = e.svc.Issues(e.ctx, e.user.ID, IssueDuplicates, 0, 10)
 	if err != nil || total != 1 || len(items[0].Tracks) != 2 {
 		t.Fatalf("duplicates %+v %d %v", items, total, err)
 	}
 	if _, _, err := e.svc.Issues(e.ctx, e.user.ID, "bogus", 0, 10); !errors.Is(err, store.ErrInvalid) {
 		t.Fatalf("unknown type: %v", err)
+	}
+}
+
+// The doctor checks only when asked and serves its last report: a problem that appears
+// later waits for the next check, and a problem fixed since leaves the list and the counts
+// when its page is listed.
+func TestDoctorKeepsTheLastReport(t *testing.T) {
+	e := newEnv(t)
+	if rep := e.svc.IssueReport(e.ctx); rep.CheckedAt != nil || rep.Counts != nil || rep.Running {
+		t.Fatalf("report before a check %+v", rep)
+	}
+	if items, total, err := e.svc.Issues(e.ctx, e.user.ID, IssueMissingTags, 0, 10); err != nil || total != 0 || items == nil || len(items) != 0 {
+		t.Fatalf("issues before a check %+v %d %v", items, total, err)
+	}
+	if _, err := e.issueCounts(e.ctx); err != nil {
+		t.Fatal(err)
+	}
+	rep := e.svc.IssueReport(e.ctx)
+	if rep.CheckedAt == nil || *rep.CheckedAt == 0 || rep.Counts[IssueMissingTags] != 1 {
+		t.Fatalf("report %+v", rep)
+	}
+
+	// A new untagged track is not reported until the next check.
+	untagged := e.track("Unsorted/untagged demo.mp3")
+	extra := *untagged
+	extra.ID, extra.Path, extra.Filename = "", "Unsorted/another demo.mp3", "another demo.mp3"
+	extra.Title = "another demo"
+	if err := e.st.UpsertTracks(e.ctx, []model.Track{extra}); err != nil {
+		t.Fatal(err)
+	}
+	if items, total, _ := e.svc.Issues(e.ctx, e.user.ID, IssueMissingTags, 0, 10); total != 1 || len(items) != 1 {
+		t.Fatalf("listed before the next check: %d", total)
+	}
+	sum, err := e.issueCounts(e.ctx)
+	if err != nil || sum[IssueMissingTags] != 2 {
+		t.Fatalf("after the next check %v %v", sum, err)
+	}
+
+	// Tagging one fixes it: listing drops it, and the counts follow.
+	fixed := *untagged
+	fixed.Title, fixed.Artist, fixed.Album, fixed.TrackNumber = "Tagged", "Someone", "Something", 1
+	if err := e.st.UpsertTracks(e.ctx, []model.Track{fixed}); err != nil {
+		t.Fatal(err)
+	}
+	items, total, err := e.svc.Issues(e.ctx, e.user.ID, IssueMissingTags, 0, 10)
+	if err != nil || total != 1 || len(items) != 1 || items[0].Tracks[0].Path != "Unsorted/another demo.mp3" {
+		t.Fatalf("after a fix %+v %d %v", items, total, err)
+	}
+	if rep := e.svc.IssueReport(e.ctx); rep.Counts[IssueMissingTags] != 1 {
+		t.Fatalf("counts after a fix %v", rep.Counts)
+	}
+}
+
+// Checks asked for at the same time in one scope share a run, and all of them get its report.
+func TestConcurrentChecks(t *testing.T) {
+	e := newEnv(t)
+	reports := make([]*IssueReport, 4)
+	errs := make([]error, len(reports))
+	var wg sync.WaitGroup
+	for i := range reports {
+		wg.Go(func() { reports[i], errs[i] = e.svc.CheckIssues(e.ctx) })
+	}
+	wg.Wait()
+	for i, rep := range reports {
+		if errs[i] != nil || rep.CheckedAt == nil || rep.Running || rep.Counts[IssueMissingTags] != 1 {
+			t.Fatalf("check %d: %+v %v", i, rep, errs[i])
+		}
+	}
+	if rep := e.svc.IssueReport(e.ctx); rep.Running || rep.CheckedAt == nil {
+		t.Fatalf("after the checks %+v", rep)
+	}
+}
+
+// Entries fixed on a later page leave the list without shifting the pages already shown;
+// an entry that splits takes the place of the one it was.
+func TestPrunedPages(t *testing.T) {
+	list := []string{"a", "b", "c", "d", "e"}
+	verify := func(batch []string) ([][]string, error) {
+		out := make([][]string, len(batch))
+		for i, v := range batch {
+			switch v {
+			case "c": // fixed
+			case "d":
+				out[i] = []string{"d1", "d2"}
+			default:
+				out[i] = []string{v}
+			}
+		}
+		return out, nil
+	}
+	next, page, err := pruned(list, 1, 2, verify)
+	if err != nil || !slices.Equal(page, []string{"b", "d1"}) || !slices.Equal(next, []string{"a", "b", "d1", "d2", "e"}) {
+		t.Fatalf("page %v list %v %v", page, next, err)
+	}
+	if next, page, _ := pruned(next, 5, 2, verify); page != nil || len(next) != 5 {
+		t.Fatalf("past the end %v %v", page, next)
 	}
 }
 
@@ -114,7 +214,7 @@ func TestAlbumDuplicates(t *testing.T) {
 	if err := e.st.RefreshAll(e.ctx); err != nil {
 		t.Fatal(err)
 	}
-	sum, err := e.svc.IssueSummary(e.ctx)
+	sum, err := e.issueCounts(e.ctx)
 	if err != nil || sum[IssueAlbumDupes] != 2 || sum[IssueDuplicates] != 1 {
 		t.Fatalf("summary %v %v", sum, err)
 	}
@@ -150,6 +250,9 @@ func TestEncodingFromDBFields(t *testing.T) {
 	if err := e.st.UpsertTracks(e.ctx, []model.Track{*tr}); err != nil {
 		t.Fatal(err)
 	}
+	if _, err := e.issueCounts(e.ctx); err != nil {
+		t.Fatal(err)
+	}
 	items, total, err := e.svc.Issues(e.ctx, e.user.ID, IssueEncoding, 0, 10)
 	if err != nil || total != 1 || items[0].Tracks[0].ID != tr.ID || !strings.Contains(items[0].Message, "TITLE") {
 		t.Fatalf("encoding issues %+v %d %v", items, total, err)
@@ -168,7 +271,7 @@ func TestEncodingFixRawTags(t *testing.T) {
 	if raw, _ := tags.ReadRaw(e.abs(rel)); !slices.Equal(raw["TITLE"], []string{bad}) {
 		t.Skipf("tag round trip changed the mojibake: %q", raw["TITLE"])
 	}
-	sum, err := e.svc.IssueSummary(e.ctx)
+	sum, err := e.issueCounts(e.ctx)
 	if err != nil || sum[IssueEncoding] != 1 {
 		t.Fatalf("summary %v %v", sum, err)
 	}
@@ -192,7 +295,7 @@ func TestEncodingFixRawTags(t *testing.T) {
 	if acts := e.logActions(tr.ID); len(acts) != 1 || acts[0] != "encoding" {
 		t.Fatalf("log %v", acts)
 	}
-	if sum, _ := e.svc.IssueSummary(e.ctx); sum[IssueEncoding] != 0 {
+	if sum, _ := e.issueCounts(e.ctx); sum[IssueEncoding] != 0 {
 		t.Fatalf("still reported: %v", sum)
 	}
 }
@@ -339,11 +442,11 @@ func TestIssuesFollowTheLibraryScope(t *testing.T) {
 	if err := e.st.RefreshAll(e.ctx); err != nil {
 		t.Fatal(err)
 	}
-	if sum, err := e.svc.IssueSummary(e.ctx); err != nil || sum[IssueAlbumDupes] != 2 {
+	if sum, err := e.issueCounts(e.ctx); err != nil || sum[IssueAlbumDupes] != 2 {
 		t.Fatalf("unscoped summary %v %v", sum, err)
 	}
 	scoped := store.WithLibraryScope(e.ctx, []int64{e.lib.ID})
-	sum, err := e.svc.IssueSummary(scoped)
+	sum, err := e.issueCounts(scoped)
 	if err != nil || sum[IssueAlbumDupes] != 1 {
 		t.Fatalf("scoped summary %v %v", sum, err)
 	}

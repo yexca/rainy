@@ -296,3 +296,12 @@ func mustRead(t *testing.T, p string) []byte {
 	}
 	return b
 }
+
+// issueCounts runs the library doctor's checks in ctx's scope and returns the counts.
+func (e *env) issueCounts(ctx context.Context) (map[string]int, error) {
+	rep, err := e.svc.CheckIssues(ctx)
+	if err != nil {
+		return nil, err
+	}
+	return rep.Counts, nil
+}

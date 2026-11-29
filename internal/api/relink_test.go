@@ -47,6 +47,7 @@ func TestManageRelink(t *testing.T) {
 		t.Fatal(err)
 	}
 
+	mgDecode[manage.IssueReport](t, e.do("POST", "/manage/issues/check", e.mgrTok, nil), 200)
 	issues := mgDecode[struct{ Items []manage.Issue }](t, e.do("GET", "/manage/issues?type=missing_files", e.mgrTok, nil), 200)
 	if len(issues.Items) != 1 || issues.Items[0].Tracks[0].ID != old.ID || !issues.Items[0].HasUserData {
 		t.Fatalf("missing files = %+v", issues.Items)

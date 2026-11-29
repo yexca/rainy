@@ -34,6 +34,7 @@ import type {
   Genre,
   Home,
   Issue,
+  IssueReport,
   IssueType,
   LibraryFolder,
   LibraryInfo,
@@ -567,7 +568,10 @@ export const api = {
         request<FolderTextPreview>('/manage/folders/text', { ...opts, query: { ...params } }),
     },
     issues: {
-      summary: (opts?: CallOptions) => request<Record<IssueType, number>>('/manage/issues/summary', opts),
+      /** The last check's report; never checks. */
+      summary: (opts?: CallOptions) => request<IssueReport>('/manage/issues/summary', opts),
+      /** Run every check (joins one already running) and return the new report. */
+      check: () => request<IssueReport>('/manage/issues/check', { method: 'POST' }),
       list: (params: IssuesParams, opts?: CallOptions) =>
         request<Page<Issue>>('/manage/issues', { ...opts, query: { ...params } }),
     },

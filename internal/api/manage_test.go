@@ -161,7 +161,7 @@ func TestManageAndAdminAuthz(t *testing.T) {
 		{"POST", "/manage/delete"}, {"GET", "/manage/trash"}, {"POST", "/manage/trash/restore"},
 		{"POST", "/manage/trash/purge"}, {"POST", "/manage/missing/purge"}, {"GET", "/manage/folders"},
 		{"GET", "/manage/folders/file"}, {"GET", "/manage/folders/text"},
-		{"POST", "/manage/folders/rescan"}, {"GET", "/manage/issues/summary"}, {"GET", "/manage/issues"},
+		{"POST", "/manage/folders/rescan"}, {"GET", "/manage/issues/summary"}, {"POST", "/manage/issues/check"}, {"GET", "/manage/issues"},
 		{"POST", "/manage/encoding"}, {"GET", "/manage/log"}, {"GET", "/manage/unknown"},
 		{"GET", "/manage/metadata"}, {"GET", "/manage/metadata/search"}, {"GET", "/manage/metadata/lyrics"},
 		{"GET", "/manage/metadata/cover"}, {"GET", "/manage/downloads"}, {"POST", "/manage/downloads"},
@@ -240,9 +240,15 @@ func TestManageEndpoints(t *testing.T) {
 	if code := mgCode(t, e.do("PUT", "/manage/tracks/nope/lyrics", tok, map[string]string{"text": "", "target": "lrc"}), 404); code != CodeNotFound {
 		t.Fatal(code)
 	}
-	sum := mgDecode[map[string]int](t, e.do("GET", "/manage/issues/summary", tok, nil), 200)
-	if len(sum) != len(manage.IssueTypes) {
-		t.Fatalf("summary %v", sum)
+	// Before the first check the doctor has no report; a check fills it and the summary keeps it.
+	if sum := mgDecode[manage.IssueReport](t, e.do("GET", "/manage/issues/summary", tok, nil), 200); sum.CheckedAt != nil || sum.Counts != nil {
+		t.Fatalf("summary before a check %+v", sum)
+	}
+	if sum := mgDecode[manage.IssueReport](t, e.do("POST", "/manage/issues/check", tok, nil), 200); sum.CheckedAt == nil || len(sum.Counts) != len(manage.IssueTypes) || sum.Running {
+		t.Fatalf("check %+v", sum)
+	}
+	if sum := mgDecode[manage.IssueReport](t, e.do("GET", "/manage/issues/summary", tok, nil), 200); sum.CheckedAt == nil || len(sum.Counts) != len(manage.IssueTypes) {
+		t.Fatalf("summary after a check %+v", sum)
 	}
 	page := mgDecode[Page[manage.Issue]](t, e.do("GET", "/manage/issues?type=missing_tags", tok, nil), 200)
 	if page.Items == nil {

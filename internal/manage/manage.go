@@ -63,6 +63,8 @@ type Service struct {
 	encMu    sync.Mutex
 	encCache map[string]encCacheEntry // abs path → raw-tag mojibake analysis
 
+	doctor doctorState // the library doctor's last reports (doctor_report.go)
+
 	downloader Downloader   // yt-dlp; nil until SetDownloader
 	online     OnlineSource // lx-music sources; nil until SetOnlineSource
 	dls        *downloads

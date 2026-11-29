@@ -190,7 +190,13 @@ editor.
 
 The doctor finds tracks with missing tags, albums without covers, likely
 duplicates, songs repeated within an album, missing files, and encoding
-problems, and links each issue to the tool that fixes it. Likely duplicates
+problems, and links each issue to the tool that fixes it. It checks only when
+a manager asks and keeps the last result per library scope in memory until a
+restart; opening the doctor reads that result. Listing a page checks its
+issues again and drops the fixed ones, so lists and counts shrink as problems
+are fixed, while problems that appear later wait for the next check. The
+encoding check reads raw tags only of files whose size or modification time
+changed since it last read them. Likely duplicates
 share a normalized artist and title and a duration within two seconds,
 anywhere in the library. Repeated songs are tracks of one album that share a
 normalized title and a duration within two seconds, or a disc and track

@@ -44,7 +44,7 @@ func TestDeleteRestoreRoundTripKeepsID(t *testing.T) {
 		t.Fatalf("purge missing: %d %v", n, err)
 	}
 	// The doctor does not report trashed files as missing.
-	sum, err := e.svc.IssueSummary(e.ctx)
+	sum, err := e.issueCounts(e.ctx)
 	if err != nil || sum[IssueMissingFiles] != 0 {
 		t.Fatalf("summary %v %v", sum, err)
 	}
@@ -164,7 +164,7 @@ func TestPurgeTrashAndMissing(t *testing.T) {
 	if err := e.st.MarkTracksMissing(e.ctx, []string{c.ID}, true); err != nil {
 		t.Fatal(err)
 	}
-	sum, _ := e.svc.IssueSummary(e.ctx)
+	sum, _ := e.issueCounts(e.ctx)
 	if sum[IssueMissingFiles] != 1 {
 		t.Fatalf("summary %v", sum)
 	}
@@ -183,7 +183,7 @@ func TestPurgeMissingKeepsRemovedLibrarySongs(t *testing.T) {
 	if _, err := e.st.RemoveLibrary(e.ctx, e.lib.ID); err != nil {
 		t.Fatal(err)
 	}
-	if sum, _ := e.svc.IssueSummary(e.ctx); sum[IssueMissingFiles] != 0 {
+	if sum, _ := e.issueCounts(e.ctx); sum[IssueMissingFiles] != 0 {
 		t.Fatalf("summary %v", sum)
 	}
 	if n, err := e.svc.PurgeMissing(e.ctx, e.user, nil); err != nil || n != 0 {

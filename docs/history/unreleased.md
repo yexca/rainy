@@ -84,6 +84,10 @@ Changes through v0.2.1 are summarized in [v0.2.1](v0.2.1.md).
   once on one album, by title and length or by disc and track number, even
   when their artists are spelled differently, as after two copies of a
   release are merged into one album.
+- Manage → Doctor checks the library only when you choose **Check library**
+  or **Refresh**, and opens on the last results with when they were found.
+  Fixed problems drop out of the lists as you go. Checks are much faster,
+  above all the encoding check on large libraries of MP3 files.
 - The tag editor has a **Songs** tab: paste a timeline such as
   `03:21 Song / Original artist`, adjust each song's start and end against
   playback, and save it as the file's `.cue` sheet; editing an existing sheet

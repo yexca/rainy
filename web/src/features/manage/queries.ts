@@ -18,6 +18,7 @@ export const manageKeys = {
   /** `mtime` makes a changed file a new preview. */
   folderText: (libraryId: number, path: string, mtime: number) => ['manage', 'folder-text', libraryId, path, mtime] as const,
   issuesSummary: ['manage', 'issues', 'summary'] as const,
+  issueLists: ['manage', 'issues', 'list'] as const,
   issues: (type: IssueType) => ['manage', 'issues', 'list', type] as const,
   log: (trackId: string) => ['manage', 'log', trackId] as const,
   relinkCandidates: (trackId: string) => ['manage', 'relink-candidates', trackId] as const,

@@ -48,6 +48,9 @@ func TestRelink(t *testing.T) {
 	}
 
 	// The missing-files issue flags the track that carries user data.
+	if _, err := e.issueCounts(e.ctx); err != nil {
+		t.Fatal(err)
+	}
 	issues, _, err := e.svc.Issues(e.ctx, e.user.ID, IssueMissingFiles, 0, 10)
 	if err != nil || len(issues) != 1 || issues[0].Tracks[0].ID != gone.ID || !issues[0].HasUserData {
 		t.Fatalf("issues = %+v, %v", issues, err)
