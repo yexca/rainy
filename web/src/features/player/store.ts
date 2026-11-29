@@ -20,7 +20,8 @@ import type { Track } from '@/lib/api/types'
 import i18n from '@/lib/i18n'
 
 import { autoEntries, manualInsertAt } from './lib/infinite'
-import { isLongTrack, withoutLongTracks, type LongTrackFilter } from './lib/long-tracks'
+import { isInstrumental } from './lib/instrumentals'
+import { isLongTrack } from './lib/long-tracks'
 import {
   DEFAULT_NOW_PLAYING_LYRICS,
   LANDSCAPE_PHONE_QUERY,
@@ -30,7 +31,8 @@ import {
   type NowPlayingLyrics,
   type NowPlayingSurface,
 } from './lib/now-playing-lyrics'
-import { longTrackLimit, usePlaybackPrefs } from './prefs'
+import { withoutSkipped, type QueueFilter, type SkipRule } from './lib/queue-filter'
+import { longTrackLimit, usePlaybackPrefs, type PlaybackPrefs } from './prefs'
 import type { PlayableTrack, PlayerPanel, RepeatMode } from './types'
 
 export type { PlayableTrack, PlayerPanel, RepeatMode } from './types'
@@ -146,15 +148,29 @@ function clampIndex(index: number, length: number): number {
   return Math.min(Math.max(index, 0), length - 1)
 }
 
-/** Leaves long songs out per the playback prefs (`lib/long-tracks.ts`) and says how many. */
-function withoutLong(tracks: readonly PlayableTrack[], keep?: number): LongTrackFilter<PlayableTrack> {
+/** The songs the playback prefs leave out of the queue: long ones, then instrumental versions. */
+function skipRules(prefs: PlaybackPrefs): SkipRule<PlayableTrack>[] {
+  const rules: SkipRule<PlayableTrack>[] = []
+  const limit = longTrackLimit(prefs)
+  if (limit > 0) rules.push({ kind: 'long', matches: (t) => isLongTrack(t, limit) })
+  if (prefs.skipInstrumentals) rules.push({ kind: 'instrumental', matches: isInstrumental })
+  return rules
+}
+
+/** Leaves skipped songs out per the playback prefs (`lib/queue-filter.ts`) and says how many. */
+function withoutSkippedSongs(tracks: readonly PlayableTrack[], keep?: number): QueueFilter<PlayableTrack> {
   const prefs = usePlaybackPrefs.getState()
-  const result = withoutLongTracks(tracks, longTrackLimit(prefs), keep)
-  if (result.skipped > 0) {
-    toast(i18n.t('player:longTracks.skipped', { count: result.skipped, minutes: prefs.longTrackMinutes }), {
-      id: 'long-tracks',
-    })
-  }
+  const result = withoutSkipped(tracks, skipRules(prefs), keep)
+  const { long, instrumental } = result.skipped
+  const message =
+    long > 0 && instrumental > 0
+      ? i18n.t('player:skipped.both', { count: long + instrumental })
+      : long > 0
+        ? i18n.t('player:skipped.long', { count: long, minutes: prefs.longTrackMinutes })
+        : instrumental > 0
+          ? i18n.t('player:skipped.instrumental', { count: instrumental })
+          : null
+  if (message) toast(message, { id: 'queue-skipped' })
   return result
 }
 
@@ -179,7 +195,7 @@ export const usePlayer: UseBoundStore<StoreApi<PlayerState>> = create<PlayerStat
         if (tracks.length === 0) return
         // The song at an explicit start index was picked by the user: it always stays, and when
         // it is long the list's other long songs stay too.
-        const kept = withoutLong(tracks, startIndex === undefined ? undefined : clampIndex(startIndex, tracks.length))
+        const kept = withoutSkippedSongs(tracks, startIndex === undefined ? undefined : clampIndex(startIndex, tracks.length))
         const list = entries(kept.tracks)
         const picked = startIndex === undefined ? undefined : kept.index
         const doShuffle = opts?.shuffle ?? get().shuffle
@@ -207,7 +223,7 @@ export const usePlayer: UseBoundStore<StoreApi<PlayerState>> = create<PlayerStat
 
       playNext: (tracks) => {
         if (tracks.length === 0) return 0
-        const added = entries(withoutLong(tracks).tracks)
+        const added = entries(withoutSkippedSongs(tracks).tracks)
         const { queue, index, originalQueue } = get()
         if (index < 0 || queue.length === 0) {
           set({ queue: added, originalQueue: null, index: 0, isPlaying: true })
@@ -226,7 +242,7 @@ export const usePlayer: UseBoundStore<StoreApi<PlayerState>> = create<PlayerStat
       addToQueue: (tracks) => {
         if (tracks.length === 0) return 0
         const { queue, index, originalQueue } = get()
-        const added = entries(withoutLong(tracks).tracks)
+        const added = entries(withoutSkippedSongs(tracks).tracks)
         if (index < 0 || queue.length === 0) {
           set({ queue: added, originalQueue: null, index: 0, isPlaying: true })
           return added.length
@@ -249,9 +265,9 @@ export const usePlayer: UseBoundStore<StoreApi<PlayerState>> = create<PlayerStat
       appendAuto: (tracks) => {
         const { queue, index, originalQueue, awaitingMore, infinite, isPlaying } = get()
         if (!infinite || queue.length === 0) return
-        const limit = longTrackLimit(usePlaybackPrefs.getState())
+        const rules = skipRules(usePlaybackPrefs.getState())
         const added = autoEntries(
-          tracks.filter((t) => !isLongTrack(t, limit)),
+          tracks.filter((t) => !rules.some((rule) => rule.matches(t))),
           queue,
         )
         if (added.length === 0) {

@@ -1,6 +1,7 @@
 /**
  * Client-side playback preferences (persisted in localStorage, per browser): streaming quality,
- * transcode format, ReplayGain, next-track preloading, lyric translations and the long-song filter.
+ * transcode format, ReplayGain, next-track preloading, lyric translations and the queue filters
+ * (long songs, instrumental versions).
  * Edited on the settings page (translations also from the lyrics view), read by the audio engine,
  * lyrics and the player store.
  */
@@ -30,6 +31,8 @@ export interface PlaybackPrefs {
   skipLongTracks: boolean
   /** Whole minutes, 1–600. */
   longTrackMinutes: number
+  /** Leave instrumental versions out when songs are queued (`lib/instrumentals.ts`). */
+  skipInstrumentals: boolean
 }
 
 export interface PlaybackPrefsState extends PlaybackPrefs {
@@ -45,6 +48,7 @@ export const DEFAULT_PLAYBACK_PREFS: PlaybackPrefs = {
   lyricsTranslation: true,
   skipLongTracks: true,
   longTrackMinutes: DEFAULT_LONG_TRACK_MINUTES,
+  skipInstrumentals: true,
 }
 
 function sanitize(input: Partial<PlaybackPrefs> | undefined): PlaybackPrefs {
@@ -64,6 +68,8 @@ function sanitize(input: Partial<PlaybackPrefs> | undefined): PlaybackPrefs {
       typeof p.lyricsTranslation === 'boolean' ? p.lyricsTranslation : DEFAULT_PLAYBACK_PREFS.lyricsTranslation,
     skipLongTracks: typeof p.skipLongTracks === 'boolean' ? p.skipLongTracks : DEFAULT_PLAYBACK_PREFS.skipLongTracks,
     longTrackMinutes: clampLongTrackMinutes(p.longTrackMinutes),
+    skipInstrumentals:
+      typeof p.skipInstrumentals === 'boolean' ? p.skipInstrumentals : DEFAULT_PLAYBACK_PREFS.skipInstrumentals,
   }
 }
 
@@ -91,6 +97,7 @@ export const usePlaybackPrefs = create<PlaybackPrefsState>()(
         lyricsTranslation: s.lyricsTranslation,
         skipLongTracks: s.skipLongTracks,
         longTrackMinutes: s.longTrackMinutes,
+        skipInstrumentals: s.skipInstrumentals,
       }),
       merge: (persisted, current) => ({ ...current, ...sanitize(persisted as Partial<PlaybackPrefs>) }),
     },

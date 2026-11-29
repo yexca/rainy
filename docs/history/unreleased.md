@@ -110,6 +110,11 @@ Changes through v0.2.1 are summarized in [v0.2.1](v0.2.1.md).
   reloads and devices.
 - A daily or weekly mix whose songs are mostly gone, for example after a
   library was removed, is made again the next time it opens.
+- Instrumental versions are skipped like long songs: songs whose title marks
+  them as Instrumental, Off Vocal, Karaoke, 伴奏, and the like are left out
+  when you play a list or add songs to the queue, and out of infinite mode.
+  The song you tap always plays. This is on by default; turn it off under
+  **Settings → Playback → Skip instrumental versions**.
 
 </details>
 

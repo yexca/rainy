@@ -33,6 +33,7 @@ export function PlaybackSection() {
   const lyricsTranslation = usePlaybackPrefs((s) => s.lyricsTranslation)
   const skipLongTracks = usePlaybackPrefs((s) => s.skipLongTracks)
   const longTrackMinutes = usePlaybackPrefs((s) => s.longTrackMinutes)
+  const skipInstrumentals = usePlaybackPrefs((s) => s.skipInstrumentals)
   const setPrefs = usePlaybackPrefs((s) => s.setPrefs)
   const infinite = usePlayer((s) => s.infinite)
   const toggleInfinite = usePlayer((s) => s.toggleInfinite)
@@ -127,6 +128,17 @@ export function PlaybackSection() {
           />
         </SettingsRow>
       ) : null}
+      <SettingsRow
+        label={t('playback.skipInstrumentals')}
+        description={t('playback.skipInstrumentalsHint')}
+        htmlFor="settings-skip-instrumentals"
+      >
+        <Switch
+          id="settings-skip-instrumentals"
+          checked={skipInstrumentals}
+          onCheckedChange={(checked) => setPrefs({ skipInstrumentals: checked })}
+        />
+      </SettingsRow>
       <SettingsRow
         label={t('playback.lyricsTranslation')}
         description={t('playback.lyricsTranslationHint')}

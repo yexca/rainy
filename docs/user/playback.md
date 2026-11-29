@@ -63,6 +63,13 @@ the Media Session API.
   in the queue too, so an album of long pieces plays through from there. A
   list of only long songs is queued as it is. Turn this off or change the
   length under **Settings → Playback**.
+- Instrumental versions are left out the same way: songs whose title marks
+  them as an instrumental, off-vocal, or karaoke version, such as
+  `Song (Instrumental)`, `Song -off vocal-`, or `歌名 (伴奏)`. Instrumental
+  music itself is not skipped, and neither is a song called just
+  "Instrumental". When you tap an instrumental version, the list's other
+  instrumental versions stay, and a list of only instrumental versions is
+  queued as it is. Turn this off under **Settings → Playback**.
 - The queue is saved on the device immediately and on the server shortly
   after, so you can reload the page, or continue in a Subsonic app that
   supports play-queue sync, where you left off.
@@ -147,6 +154,7 @@ only.
 | Volume normalization | Off, Song, or Album, using ReplayGain tags. Not available on iPhone and iPad, where the system controls volume |
 | Preload next song | Buffers the next song for near-gapless playback. Not available on iPhone and iPad |
 | Skip long songs | On by default. Leaves songs of the chosen length (1–600 minutes, 10 by default) or longer out of the queue and out of infinite mode's suggestions |
+| Skip instrumental versions | On by default. Leaves songs marked Instrumental, Off Vocal, Karaoke, 伴奏, and the like in their title out of the queue and out of infinite mode's suggestions |
 
 Formats the browser cannot play, such as APE or DSD, are converted
 automatically even at **Original** quality (at 320 kbps). Conversion needs
@@ -189,7 +197,8 @@ you pause, seek, switch to another song, or close the page. Playing the episode
 again starts from there, unless that is within its first 5 seconds or its last
 30 seconds. Finishing an episode, or stopping in its last 30 seconds, forgets
 the position. The position is shared with Subsonic apps that use bookmarks.
-Long episodes are never skipped by **Skip long songs**.
+Episodes are never skipped by **Skip long songs** or **Skip instrumental
+versions**.
 
 ## Songs Inside a File
 

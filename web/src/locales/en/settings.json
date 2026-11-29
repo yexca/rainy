@@ -80,6 +80,8 @@
     "skipLongHint": "Leaves songs of {{minutes}} min or longer out when you play a list or add songs to the queue, and out of infinite mode. When you pick a long song yourself, the list keeps its other long songs, and a list of only long songs is queued as it is.",
     "longMinutes": "Long song length",
     "longMinutesHint": "Songs at least this long count as long ({{min}}–{{max}} minutes).",
+    "skipInstrumentals": "Skip instrumental versions",
+    "skipInstrumentalsHint": "Leaves songs whose title marks them as Instrumental, Off Vocal, Karaoke, or 伴奏 out when you play a list or add songs to the queue, and out of infinite mode. When you pick one yourself, the list keeps its other instrumental versions, and a list of only instrumental versions is queued as it is.",
     "minutesUnit": "min",
     "footer": "Playback settings are saved on this device only."
   },

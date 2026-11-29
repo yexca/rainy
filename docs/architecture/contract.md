@@ -2277,12 +2277,21 @@ features only through the player store, types and dock and the shell slots liste
   plus the user's own upcoming ones, radio and program episodes left out;
   exclude: the queue, ≤ 500; limit 10) and calls `appendAuto` (duplicates of queued songs dropped); a request that failed
   or added nothing is not repeated until the queue changes, and results for a replaced queue are dropped.
-  Long songs (`lib/long-tracks.ts`): while the playback pref `skipLongTracks` is on (default on; `longTrackMinutes`,
-  whole minutes 1–600, default 10; both in `usePlaybackPrefs`, persisted as `rainy.playback`), `playTracks`, `playNext`
-  and `addToQueue` leave out songs whose `duration` is at least the limit (never radio or program episodes) and toast how many
-  (`player:longTracks.skipped`). The song at an explicit `startIndex` always stays (callers playing a whole list pass
-  `undefined`); when it is long, or when every song in the list is long, the list is queued unchanged. `appendAuto` drops long suggestions silently.
-  `restoreQueue` never filters.
+  Queue filters (`lib/queue-filter.ts` `withoutSkipped`, rules in order): long songs (`lib/long-tracks.ts`, while the
+  playback pref `skipLongTracks` is on; default on; `longTrackMinutes`, whole minutes 1–600, default 10: `duration` at
+  least the limit), then instrumental versions (`lib/instrumentals.ts`, while `skipInstrumentals` is on; default on: the
+  title marks an instrumental, off-vocal or karaoke version, see below). All prefs live in `usePlaybackPrefs`, persisted as
+  `rainy.playback`; radio and program episodes never match. `playTracks`, `playNext` and `addToQueue` leave out what the
+  rules match and toast how many (`player:skipped.long`, `.instrumental`, or `.both`). The song at an explicit
+  `startIndex` always stays (callers playing a whole list pass `undefined`); a rule the picked song matches, or one that
+  would leave no song, leaves nothing out, so an album of long pieces or of instrumental versions plays through.
+  `appendAuto` drops matching suggestions silently. `restoreQueue` never filters.
+  `isInstrumentalTitle` (NFKC, case-insensitive) looks for a version marker in an annotation: inside `()`, `[]`, `{}`,
+  `【】`, `〔〕` or `〈〉`, between dashes or tildes (`-Instrumental-`, `~off vocal~`), or after a spaced `-`, `–`, `—`,
+  `~` or `/`. Markers: instrumental(s), inst(.), off vocal, vocal off, karaoke, backing track, minus one, no / without
+  vocal(s), 伴奏 / 纯伴奏 (never 无伴奏, a cappella), 无人声, 卡拉OK, カラオケ, オフボーカル, インスト, 반주, and `MR` as the
+  whole annotation. 伴奏, 无人声, the Japanese markers and `off vocal` / `instrumental ver.` also count at the end of the
+  title without brackets. A title with nothing besides its annotations never counts; genre and album are not read.
   Segment entries (`segmentEntry`): one song inside a track's file, built from a `TrackSegment`. The entry keeps the
   track's id and fields but carries the song's title (else the fallback "Song n"), its artist (else the track's), its
   length as `duration`, `program: false` (no bookmarks) and `segment: {position, start, end, track}` (seconds in the

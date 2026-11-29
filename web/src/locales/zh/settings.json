@@ -80,6 +80,8 @@
     "skipLongHint": "播放列表或添加到播放队列时，不加入 {{minutes}} 分钟及以上的歌曲，无限模式也不会推荐它们。你点播长音乐时，列表里的其他长音乐会一起加入；全是长音乐的列表也会照常加入。",
     "longMinutes": "长音乐时长",
     "longMinutesHint": "达到此时长的歌曲视为长音乐（{{min}}–{{max}} 分钟）。",
+    "skipInstrumentals": "跳过伴奏",
+    "skipInstrumentalsHint": "播放列表或添加到播放队列时，不加入标题标有伴奏、Instrumental、Off Vocal、Karaoke 等的歌曲，无限模式也不会推荐它们。你点播伴奏时，列表里的其他伴奏会一起加入；全是伴奏的列表也会照常加入。",
     "minutesUnit": "分钟",
     "footer": "播放设置仅保存在此设备上。"
   },

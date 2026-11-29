@@ -94,9 +94,13 @@
     "removeTrack": "Remove “{{title}}” from the queue",
     "reorder": "Reorder “{{title}}”"
   },
-  "longTracks": {
-    "skipped_one": "Left out {{count}} song of {{minutes}} min or longer",
-    "skipped_other": "Left out {{count}} songs of {{minutes}} min or longer"
+  "skipped": {
+    "long_one": "Left out {{count}} song of {{minutes}} min or longer",
+    "long_other": "Left out {{count}} songs of {{minutes}} min or longer",
+    "instrumental_one": "Left out {{count}} instrumental version",
+    "instrumental_other": "Left out {{count}} instrumental versions",
+    "both_one": "Left out {{count}} long song or instrumental version",
+    "both_other": "Left out {{count}} long songs and instrumental versions"
   },
   "errors": {
     "playback": "Can't play “{{title}}”",
