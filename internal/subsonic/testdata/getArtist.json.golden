@@ -45,6 +45,11 @@
           "displayArtist": "The Rainy Days",
           "sortName": "wet streets",
           "isCompilation": false,
+          "releaseDate": {
+            "year": 2020,
+            "month": 5,
+            "day": 1
+          },
           "discTitles": []
         }
       ]

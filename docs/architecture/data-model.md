@@ -38,7 +38,7 @@ therefore survive reorganizing a library or moving music between libraries
 
 | Area | Tables | Notes |
 | --- | --- | --- |
-| Library index | `libraries`, `tracks`, `track_segments`, `albums`, `artists`, `genres`, `track_genres` | `libraries` holds the roots an administrator configured, including removed ones (`removed_at`) that keep their songs until restored or purged; the other tables are rebuilt from files by the scanner. `track_segments` indexes the songs a track's sidecar `.cue` sheet marks inside its file; the sheet is the source of truth, and `tracks.segments_sig` tells the scanner which version it indexed |
+| Library index | `libraries`, `tracks`, `track_segments`, `track_artists`, `albums`, `artists`, `genres`, `track_genres` | `libraries` holds the roots an administrator configured, including removed ones (`removed_at`) that keep their songs until restored or purged; the other tables are rebuilt from files by the scanner. `track_segments` indexes the songs a track's sidecar `.cue` sheet marks inside its file; the sheet is the source of truth, and `tracks.segments_sig` tells the scanner which version it indexed |
 | Library settings | `program_folders`, `libraries.program` | Folders a manager marked as holding program episodes (library-relative paths, never the root), deleted when their library is purged, and libraries an administrator made program libraries; not rebuilt by scans. `Track.program` and `Album.program` are computed from them in queries, never stored |
 | Accounts | `users`, `sessions` | Passwords are stored encrypted (see below); `users.api_key_hash` and `sessions.token_hash` store SHA-256 hashes of the API key and session token |
 | Per-user state | `annotations`, `play_history`, `playlists`, `playlist_tracks`, `play_queues` (with the segment each entry plays), `bookmarks`, `scrobble_accounts`, `scrobble_queue`, `daily_mixes`, `weekly_mixes` | Cascade-deleted with the user. `play_history` keeps a snapshot of each play's title, artist, album, ids, and duration so reports still show plays of purged tracks; `scrobble_accounts` holds the encrypted Last.fm session key or ListenBrainz token, `scrobble_queue` the plays waiting to be sent, and `daily_mixes` the track ids of each local day's mix (kept 30 days), and `weekly_mixes` those of each local week's mix, keyed by its Monday (kept 12 weeks) |
@@ -54,8 +54,23 @@ durations, sizes, and cover references after every scan or file change, and
 delete aggregates that no longer have tracks. Do not write aggregate columns
 directly.
 
+`tracks.date` keeps the raw DATE tag. An album's `release_date` is the most
+common month- or day-precise date of its tracks after normalizing it to
+`YYYY-MM` or `YYYY-MM-DD` (the earliest on a tie), and stays empty when there
+is none or it falls outside the album's `year`. Album lists ordered by year
+order the albums of a year by `release_date`, undated ones last, then by sort
+name ([contract §5.4](contract.md#54-store-internalstore)).
+
 `UpsertTracks` owns the derived track columns (`dir`, `filename`, `suffix`, the
-joined `genre`, and `search_text`); callers set the source fields only.
+joined `genre`, and `search_text`) and the `track_genres` and `track_artists`
+links; callers set the source fields only.
+
+`track_artists` links a track to each artist of its ARTIST tag and of its
+effective album artist, in tag order, so every value of a multi-valued tag is
+its own artist. Artist aggregates, artist pages, artist filters, and
+recommendations go through these links. `tracks.artist` and
+`tracks.album_artist` keep the joined names for display, and `artist_id` and
+`album_artist_id` hold the first artist of each.
 
 A track's `album_artist` is the effective album artist and its `album_id` the
 album it belongs to. The scanner settles both from the other tracks of the

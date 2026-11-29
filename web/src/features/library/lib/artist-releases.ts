@@ -11,6 +11,8 @@ export interface ReleaseAlbum {
   id: string
   name: string
   year: number
+  /** `YYYY-MM` or `YYYY-MM-DD` in `year`, or `''`. */
+  releaseDate: string
   compilation: boolean
 }
 
@@ -21,7 +23,12 @@ export interface ArtistReleases<T extends ReleaseAlbum> {
   filters: ReleaseFilter[]
 }
 
-const newestFirst = (a: ReleaseAlbum, b: ReleaseAlbum) => b.year - a.year || a.name.localeCompare(b.name)
+/** Newest year first; within a year the latest release date first and undated releases last, then by name. */
+const newestFirst = (a: ReleaseAlbum, b: ReleaseAlbum) =>
+  b.year - a.year ||
+  Number(!a.releaseDate) - Number(!b.releaseDate) ||
+  (a.releaseDate === b.releaseDate ? 0 : a.releaseDate < b.releaseDate ? 1 : -1) ||
+  a.name.localeCompare(b.name)
 
 /**
  * Splits an artist's releases into their own albums, the albums of others they appear on, and

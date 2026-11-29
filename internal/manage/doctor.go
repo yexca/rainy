@@ -22,12 +22,13 @@ const (
 	IssueMissingTags  = "missing_tags"
 	IssueNoCover      = "no_cover"
 	IssueDuplicates   = "duplicates"
+	IssueAlbumDupes   = "album_duplicates"
 	IssueMissingFiles = "missing_files"
 	IssueEncoding     = "encoding"
 )
 
 // IssueTypes lists every issue type (summary order).
-var IssueTypes = []string{IssueMissingTags, IssueNoCover, IssueDuplicates, IssueMissingFiles, IssueEncoding}
+var IssueTypes = []string{IssueMissingTags, IssueNoCover, IssueDuplicates, IssueAlbumDupes, IssueMissingFiles, IssueEncoding}
 
 // Issue is one finding of the library doctor.
 type Issue struct {
@@ -93,6 +94,11 @@ func (s *Service) IssueSummary(ctx context.Context) (map[string]int, error) {
 		return nil, err
 	}
 	out[IssueDuplicates] = len(dups)
+	albumDups, err := s.albumDuplicateGroups(ctx, dups)
+	if err != nil {
+		return nil, err
+	}
+	out[IssueAlbumDupes] = len(albumDups)
 	enc, err := s.encodingIssues(ctx)
 	if err != nil {
 		return nil, err
@@ -112,6 +118,8 @@ func (s *Service) Issues(ctx context.Context, userID, typ string, offset, limit 
 		return s.noCoverIssues(ctx, userID, offset, limit)
 	case IssueDuplicates:
 		return s.duplicateIssues(ctx, userID, offset, limit)
+	case IssueAlbumDupes:
+		return s.albumDuplicateIssues(ctx, userID, offset, limit)
 	case IssueEncoding:
 		return s.encodingIssuePage(ctx, userID, offset, limit)
 	}
@@ -265,6 +273,188 @@ func (s *Service) duplicateIssues(ctx context.Context, userID string, offset, li
 		out = append(out, Issue{Key: IssueDuplicates + ":" + g[0], Type: IssueDuplicates, Message: msg, Tracks: tracks})
 	}
 	return out, total, nil
+}
+
+// ---- duplicates inside one album
+
+type albumDupRow struct {
+	ID       string  `db:"id"`
+	AlbumID  string  `db:"album_id"`
+	Title    string  `db:"title"`
+	Duration float64 `db:"duration"`
+	Disc     int     `db:"disc_number"`
+	Track    int     `db:"track_number"`
+}
+
+// albumDupGroup is a set of ≥ 2 tracks of one album that look like the same song.
+type albumDupGroup struct {
+	albumID string
+	ids     []string // in disc, track, path order
+}
+
+// albumDuplicateGroups returns, per album, the tracks that share a normalized title with a
+// duration within duplicateTolerance, or share a disc and track number (track number > 0),
+// whatever their artists. Overlapping matches form one group. A group whose tracks all belong
+// to one of dups (the duplicateGroups result) is left out: that check reports it already.
+// Groups are ordered by album sort name, then by their first track.
+func (s *Service) albumDuplicateGroups(ctx context.Context, dups [][]string) ([]albumDupGroup, error) {
+	var rows []albumDupRow
+	if err := s.st.DB().R.SelectContext(ctx, &rows, `SELECT t.id, t.album_id, t.title, t.duration,
+		t.disc_number, t.track_number FROM tracks t LEFT JOIN albums a ON a.id = t.album_id
+		WHERE t.missing = 0 AND t.album_id != ''
+		ORDER BY COALESCE(a.sort_name, ''), t.album_id, t.disc_number, t.track_number, t.path, t.id`); err != nil {
+		return nil, err
+	}
+	dupOf := map[string]int{}
+	for i, g := range dups {
+		for _, id := range g {
+			dupOf[id] = i
+		}
+	}
+	var out []albumDupGroup
+	for start := 0; start < len(rows); {
+		end := start + 1
+		for end < len(rows) && rows[end].AlbumID == rows[start].AlbumID {
+			end++
+		}
+		for _, ids := range albumGroups(rows[start:end]) {
+			if !coveredByOne(ids, dupOf) {
+				out = append(out, albumDupGroup{albumID: rows[start].AlbumID, ids: ids})
+			}
+		}
+		start = end
+	}
+	return out, nil
+}
+
+// albumGroups clusters the rows of one album (in track order) and returns the clusters of
+// ≥ 2 rows, ordered by their first row.
+func albumGroups(rows []albumDupRow) [][]string {
+	if len(rows) < 2 {
+		return nil
+	}
+	parent := make([]int, len(rows))
+	for i := range parent {
+		parent[i] = i
+	}
+	var find func(int) int
+	find = func(i int) int {
+		if parent[i] != i {
+			parent[i] = find(parent[i])
+		}
+		return parent[i]
+	}
+	union := func(a, b int) {
+		if ra, rb := find(a), find(b); ra != rb {
+			parent[max(ra, rb)] = min(ra, rb)
+		}
+	}
+	byTitle := map[string][]int{}
+	byNumber := map[[2]int]int{}
+	for i, r := range rows {
+		if title := util.NormalizeSearch(r.Title); title != "" {
+			byTitle[title] = append(byTitle[title], i)
+		}
+		if r.Track > 0 {
+			k := [2]int{r.Disc, r.Track}
+			if j, ok := byNumber[k]; ok {
+				union(j, i)
+			} else {
+				byNumber[k] = i
+			}
+		}
+	}
+	for _, idx := range byTitle {
+		if len(idx) < 2 {
+			continue
+		}
+		sort.SliceStable(idx, func(a, b int) bool { return rows[idx[a]].Duration < rows[idx[b]].Duration })
+		for k := 1; k < len(idx); k++ {
+			if rows[idx[k]].Duration-rows[idx[k-1]].Duration <= duplicateTolerance {
+				union(idx[k-1], idx[k])
+			}
+		}
+	}
+	members := map[int][]string{}
+	var roots []int
+	for i, r := range rows {
+		root := find(i)
+		if _, ok := members[root]; !ok {
+			roots = append(roots, root)
+		}
+		members[root] = append(members[root], r.ID)
+	}
+	var out [][]string
+	for _, root := range roots {
+		if len(members[root]) > 1 {
+			out = append(out, members[root])
+		}
+	}
+	return out
+}
+
+// coveredByOne reports whether every id belongs to the same duplicate group.
+func coveredByOne(ids []string, dupOf map[string]int) bool {
+	first, ok := dupOf[ids[0]]
+	if !ok {
+		return false
+	}
+	for _, id := range ids[1:] {
+		if g, ok := dupOf[id]; !ok || g != first {
+			return false
+		}
+	}
+	return true
+}
+
+func (s *Service) albumDuplicateIssues(ctx context.Context, userID string, offset, limit int) ([]Issue, int, error) {
+	dups, err := s.duplicateGroups(ctx)
+	if err != nil {
+		return nil, 0, err
+	}
+	groups, err := s.albumDuplicateGroups(ctx, dups)
+	if err != nil {
+		return nil, 0, err
+	}
+	total := len(groups)
+	groups = page(groups, offset, limit)
+	out := make([]Issue, 0, len(groups))
+	for _, g := range groups {
+		tracks, err := s.st.GetTracks(ctx, g.ids, userID)
+		if err != nil {
+			return nil, 0, err
+		}
+		if len(tracks) < 2 {
+			continue
+		}
+		al, err := s.st.GetAlbum(ctx, g.albumID, userID)
+		if err != nil {
+			al = nil // the card falls back to the message
+		}
+		out = append(out, Issue{Key: IssueAlbumDupes + ":" + g.ids[0], Type: IssueAlbumDupes,
+			Message: albumDuplicateMessage(tracks), Tracks: tracks, Album: al})
+	}
+	return out, total, nil
+}
+
+// albumDuplicateMessage says what the tracks of an album group share.
+func albumDuplicateMessage(tracks []model.Track) string {
+	sameTitle, sameNumber := true, true
+	title := util.NormalizeSearch(tracks[0].Title)
+	for _, t := range tracks[1:] {
+		sameTitle = sameTitle && util.NormalizeSearch(t.Title) == title
+		sameNumber = sameNumber && t.DiscNumber == tracks[0].DiscNumber && t.TrackNumber == tracks[0].TrackNumber
+	}
+	n := len(tracks)
+	switch {
+	case sameTitle:
+		return fmt.Sprintf("%d copies of \"%s\" on this album", n, tracks[0].Title)
+	case sameNumber && tracks[0].DiscNumber > 0:
+		return fmt.Sprintf("%d tracks numbered disc %d, track %d", n, tracks[0].DiscNumber, tracks[0].TrackNumber)
+	case sameNumber:
+		return fmt.Sprintf("%d tracks numbered track %d", n, tracks[0].TrackNumber)
+	}
+	return fmt.Sprintf("%d tracks share a title or a track number", n)
 }
 
 func page[T any](v []T, offset, limit int) []T {

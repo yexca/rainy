@@ -189,8 +189,14 @@ editor.
 ## Library Doctor
 
 The doctor finds tracks with missing tags, albums without covers, likely
-duplicates, missing files, and encoding problems, and links each issue to the
-tool that fixes it. Missing files leave out trashed tracks and the songs of
+duplicates, songs repeated within an album, missing files, and encoding
+problems, and links each issue to the tool that fixes it. Likely duplicates
+share a normalized artist and title and a duration within two seconds,
+anywhere in the library. Repeated songs are tracks of one album that share a
+normalized title and a duration within two seconds, or a disc and track
+number, whatever their artists; this catches two copies of a release merged
+into one album under different artist spellings. A set the duplicates check
+already reports in full is not listed again. Missing files leave out trashed tracks and the songs of
 removed libraries, which wait for their folder or another library to bring
 them back. A missing file whose track someone starred, rated, played,
 bookmarked, or put in a playlist is marked as having listening data (a flag,

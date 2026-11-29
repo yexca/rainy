@@ -19,6 +19,7 @@ import type { TrackActionsContext } from '../lib/track-action-items'
 import { createTrackRows, type TrackSection } from '../lib/track-rows'
 import { useElementGeometry } from '../lib/use-element-geometry'
 import { useTrackState } from '../lib/use-track-state'
+import { ArtistLinks } from './artist-links'
 import { Hairline } from './hairline'
 import { PlayingIndicator } from './playing-indicator'
 import { SegmentsButton } from './segments-button'
@@ -395,18 +396,13 @@ const DesktopTrackRow = memo(function DesktopTrackRow({
               </div>
               {showArtist ? (
                 <div className="truncate text-[13px] text-muted-foreground">
-                  {track.artistId ? (
-                    <Link
-                      to={`/artists/${track.artistId}`}
-                      className="hover:text-foreground hover:underline"
-                      onClick={(event) => event.stopPropagation()}
-                      onDoubleClick={(event) => event.stopPropagation()}
-                    >
-                      {track.artist}
-                    </Link>
-                  ) : (
-                    track.artist
-                  )}
+                  <ArtistLinks
+                    display={track.artist}
+                    artists={track.artists}
+                    fallbackId={track.artistId}
+                    className="hover:text-foreground hover:underline"
+                    stopPropagation
+                  />
                 </div>
               ) : null}
               {progress}

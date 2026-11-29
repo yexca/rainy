@@ -2,6 +2,7 @@ import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from '@tansta
 import {
   CircleCheck,
   Copy,
+  DiscAlbum,
   FileQuestion,
   ImageOff,
   Languages,
@@ -41,11 +42,12 @@ import { BatchDialogs, type BatchDialogState } from '../components/batch-dialogs
 import { RelinkDialog } from '../components/relink-dialog'
 import { invalidateLibrary, manageKeys } from '../queries'
 
-const ISSUE_TYPES: readonly IssueType[] = ['missing_tags', 'no_cover', 'duplicates', 'missing_files', 'encoding']
+const ISSUE_TYPES: readonly IssueType[] = ['missing_tags', 'no_cover', 'duplicates', 'album_duplicates', 'missing_files', 'encoding']
 const ICONS: Record<IssueType, LucideIcon> = {
   missing_tags: Tags,
   no_cover: ImageOff,
   duplicates: Copy,
+  album_duplicates: DiscAlbum,
   missing_files: FileQuestion,
   encoding: Languages,
 }
@@ -382,7 +384,8 @@ function IssueCard({ issue, icon: Icon, onEdit, onDialog, onPurge, onRelink, pur
           <IssueTrack
             key={track.id}
             track={track}
-            showDelete={issue.type === 'duplicates'}
+            showDelete={issue.type === 'duplicates' || issue.type === 'album_duplicates'}
+            showNumber={issue.type === 'album_duplicates'}
             onDelete={() => onDialog({ kind: 'delete', trackIds: [track.id] })}
             onEdit={() => onEdit([track.id])}
           />
@@ -395,10 +398,23 @@ function IssueCard({ issue, icon: Icon, onEdit, onDialog, onPurge, onRelink, pur
   )
 }
 
-function IssueTrack({ track, showDelete, onDelete, onEdit }: { track: Track; showDelete: boolean; onDelete: () => void; onEdit: () => void }) {
+interface IssueTrackProps {
+  track: Track
+  showDelete: boolean
+  showNumber?: boolean
+  onDelete: () => void
+  onEdit: () => void
+}
+
+function IssueTrack({ track, showDelete, showNumber, onDelete, onEdit }: IssueTrackProps) {
   const { t } = useTranslation('manage')
   return (
     <li className="flex items-center gap-3 border-b px-3 py-2 last:border-b-0 sm:px-4">
+      {showNumber ? (
+        <span className="tnum w-8 shrink-0 text-right text-xs text-muted-foreground">
+          {track.trackNumber > 0 ? (track.discNumber > 0 ? `${track.discNumber}-${track.trackNumber}` : track.trackNumber) : '–'}
+        </span>
+      ) : null}
       <button type="button" onClick={onEdit} className="grid min-w-0 flex-1 text-left" disabled={track.missing}>
         <span className="truncate text-[13px]">
           {track.title}

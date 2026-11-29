@@ -58,9 +58,10 @@ func TestProgramsLeaveLists(t *testing.T) {
 	if ids := songIDs(jpath(t, env, "similarSongs", "song")); has(ids, "track3") {
 		t.Errorf("similar songs (folder) = %v", ids)
 	}
+	// Northern Echo also sings on Puddles, which is not a program episode.
 	env = f.ok("getTopSongs", p, "artist", "Northern Echo")
-	if n := length(t, jpath(t, env, "topSongs", "song")); n != 0 {
-		t.Errorf("top songs of the show's artist = %d", n)
+	if ids := songIDs(jpath(t, env, "topSongs", "song")); len(ids) != 1 || ids[0] != "track2" {
+		t.Errorf("top songs of the show's artist = %v", ids)
 	}
 
 	f.ok("getSong", p, "id", "track3")

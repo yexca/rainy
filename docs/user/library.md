@@ -42,6 +42,16 @@ produces this layout automatically; see
   **Discography**, which opens on **Albums**; **Appears on** has other
   artists' albums with the artist's songs, and **Compilations** the
   compilations they are on.
+- **ARTIST** and **ALBUMARTIST** can hold several values, as taggers such as
+  MusicBrainz Picard or foobar2000 write them. Each value is its own artist:
+  a song tagged `Artist A` and `Artist B` is listed on both artists' pages,
+  and when the album artist is someone else, such as a circle, the album
+  appears under **Appears on** on each of them. The song shows the names
+  joined, as in `Artist A / Artist B`, each linking to its artist. One value
+  that names several artists, such as `Artist A、Artist B`, stays one artist
+  unless **Artist separators** in **Admin → Settings** lists the text
+  between them; this setting is empty by default so names such as `Up/Down`
+  stay whole, and a change applies from the next full scan.
 - **MUSICBRAINZ_ALBUMID**, written by taggers such as MusicBrainz Picard,
   keeps a release together wherever its songs are, even when their album
   artist tags are missing or differ; the album is filed under the album
@@ -50,7 +60,14 @@ produces this layout automatically; see
   from the files and does not contact MusicBrainz.
 - **DISCNUMBER** (for example `1/2`) and **TRACKNUMBER** (for example `3/12`)
   order multi-disc albums.
-- **DATE** or **YEAR** provide the year; **ORIGINALDATE** is also read.
+- **DATE** or **YEAR** provide the year; **ORIGINALDATE** is also read. A
+  full DATE such as `2023-05-04`, `2023.05.04`, `2023/5/4`, `20230504`, or
+  `2023年5月4日` (or a month, such as `2023-05`) is also the album's release
+  date: the date most of its songs carry, the earliest on a tie, as long as
+  it falls in the album's year. Albums of the same year are listed by release
+  date, with undated albums after the dated ones, so an artist's page shows
+  the releases of one year in order. The album page shows the release date
+  below the songs.
 - **GENRE** can hold several genres, such as `Pop; Rock`. The separators
   (default `;`, `/`, and `,`) are configurable in **Admin → Settings**.
 - **Sort tags** (`ARTISTSORT`, `ALBUMSORT`, `ALBUMARTISTSORT`, `TITLESORT`)
@@ -101,7 +118,8 @@ default), and when you start a scan manually.
 - A **quick scan** reads only new files and files whose size or modification
   time changed.
 - A **full scan** re-reads every file. Use it after changing settings that
-  affect how tags are read, such as genre separators or encoding repair.
+  affect how tags are read, such as genre or artist separators or encoding
+  repair.
 
 Start either one under **Admin → Libraries**, or rescan a single folder from
 **Library tools → Folders**.

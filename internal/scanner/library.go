@@ -8,6 +8,7 @@ import (
 	"log/slog"
 	"math"
 	"path"
+	"slices"
 	"sort"
 	"strings"
 
@@ -33,9 +34,11 @@ type trackState struct {
 	ArtistID      string  `db:"artist_id"`
 	AlbumArtistID string  `db:"album_artist_id"`
 	SegmentsSig   string  `db:"segments_sig"`
+	ArtistIDs     string  `db:"artist_ids"` // every linked artist id, comma separated
 }
 
-const trackStateCols = `id, path, size, mtime, missing, has_lrc, title, duration, album_id, artist_id, album_artist_id, segments_sig`
+const trackStateCols = `id, path, size, mtime, missing, has_lrc, title, duration, album_id, artist_id, album_artist_id, segments_sig,
+	COALESCE((SELECT group_concat(artist_id) FROM track_artists WHERE track_id = tracks.id), '') AS artist_ids`
 
 // loadStates returns the stored tracks of a library (optionally only those under dir),
 // keyed by path.
@@ -95,12 +98,15 @@ func (r *scanResult) touch(albumID string, artistIDs ...string) {
 }
 
 func (r *scanResult) touchState(st *trackState) {
-	r.touch(st.AlbumID, st.ArtistID, st.AlbumArtistID)
+	r.touch(st.AlbumID, append([]string{st.ArtistID, st.AlbumArtistID}, strings.Split(st.ArtistIDs, ",")...)...)
 	r.touchDir(st.Path)
 }
 
 func (r *scanResult) touchTrack(t *model.Track) {
 	r.touch(t.AlbumID, t.ArtistID, t.AlbumArtistID)
+	for _, a := range append(slices.Clone(t.Artists), t.AlbumArtists...) {
+		r.touch("", a.ID)
+	}
 	r.touchDir(t.Path)
 }
 
@@ -505,9 +511,8 @@ func (ls *libScan) read(ctx context.Context, j readJob) readResult {
 	if j.state != nil {
 		r.track.ID = j.state.ID
 		if ls.full && !j.state.Missing {
-			var old model.Track
-			err := ls.s.st.DB().R.GetContext(ctx, &old, `SELECT * FROM tracks WHERE id = ?`, j.state.ID)
-			r.unchanged = err == nil && sameContent(&old, &r.track)
+			old, err := ls.s.st.GetTrack(ctx, j.state.ID, "")
+			r.unchanged = err == nil && sameContent(old, &r.track)
 		}
 	}
 	return r

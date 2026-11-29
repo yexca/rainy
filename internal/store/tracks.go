@@ -59,7 +59,7 @@ func (s *Store) trackSelect(ctx context.Context, from string, withLyrics bool) s
 	if withLyrics {
 		cols += ", t.lyrics"
 	}
-	return `SELECT ` + cols + `, t.segment_count, (t.lyrics != '') AS has_embedded_lyrics,
+	return `SELECT ` + cols + `, t.segment_count, (t.lyrics != '') AS has_embedded_lyrics, ` + trackArtistLinks + `,
 		COALESCE(al.updated_at, t.updated_at) AS album_updated_at, (` + s.programCond(ctx, "t.") + `) AS program, ` + annotationCols + `
 		FROM ` + from + `
 		LEFT JOIN albums al ON al.id = t.album_id` + annotationJoin("track", "t.id")
@@ -71,7 +71,7 @@ type TrackQuery struct {
 	Q         string   // search tokens, all must match search_text
 	IDs       []string // restrict to these ids (non-nil empty slice matches nothing)
 	AlbumID   string
-	ArtistID  string // artist_id OR album_artist_id
+	ArtistID  string // linked to this artist as artist or album artist (track_artists)
 	Genre     string // genre name (case-insensitive)
 	LibraryID int64
 	Dir       string // exact library-relative directory
@@ -119,7 +119,7 @@ func (q *TrackQuery) where(ctx context.Context, s *Store) *where {
 		w.add("t.album_id = ?", q.AlbumID)
 	}
 	if q.ArtistID != "" {
-		w.add("(t.artist_id = ? OR t.album_artist_id = ?)", q.ArtistID, q.ArtistID)
+		w.add(LinkedToArtists("t.", "", 1), q.ArtistID)
 	}
 	if q.Genre != "" {
 		w.add(`t.id IN (SELECT tg.track_id FROM track_genres tg JOIN genres g ON g.id = tg.genre_id WHERE g.name = ?)`, q.Genre)
@@ -273,6 +273,14 @@ func normalizeTrack(t *model.Track, now int64) {
 		t.Genres = util.SplitMulti([]string{t.Genre}, ";")
 	}
 	t.Genre = strings.Join(t.Genres, model.GenreJoiner)
+	t.Artists = normalizeArtists(t.Artists, t.ArtistID, t.Artist)
+	t.AlbumArtists = normalizeArtists(t.AlbumArtists, t.AlbumArtistID, t.AlbumArtist)
+	if len(t.Artists) > 0 {
+		t.ArtistID = t.Artists[0].ID
+	}
+	if len(t.AlbumArtists) > 0 {
+		t.AlbumArtistID = t.AlbumArtists[0].ID
+	}
 	t.SearchText = util.NormalizeSearch(t.Title, t.Artist, t.Album, t.AlbumArtist, t.Composer, t.Filename)
 	if t.CreatedAt == 0 {
 		t.CreatedAt = now
@@ -323,6 +331,12 @@ func (s *Store) UpsertTracks(ctx context.Context, tracks []model.Track) error {
 			t := &tracks[i]
 			if _, err := upsert.ExecContext(ctx, t); err != nil {
 				return fmt.Errorf("upserting track %s (%s): %w", t.ID, t.Path, constraint(err, "track path"))
+			}
+			if err := writeTrackArtists(ctx, tx, t.ID, RoleArtist, t.Artists); err != nil {
+				return err
+			}
+			if err := writeTrackArtists(ctx, tx, t.ID, RoleAlbumArtist, t.AlbumArtists); err != nil {
+				return err
 			}
 			if _, err := delGenres.ExecContext(ctx, t.ID); err != nil {
 				return err
@@ -407,10 +421,10 @@ func (s *Store) AlbumIDsForTracks(ctx context.Context, ids []string) ([]string, 
 	return s.distinctForTracks(ctx, ids, `SELECT DISTINCT album_id FROM tracks WHERE id IN (%s)`)
 }
 
-// ArtistIDsForTracks returns the distinct artist and album-artist ids of the given tracks.
+// ArtistIDsForTracks returns the distinct ids of every artist and album artist of the given
+// tracks.
 func (s *Store) ArtistIDsForTracks(ctx context.Context, ids []string) ([]string, error) {
-	return s.distinctForTracks(ctx, ids,
-		`SELECT artist_id FROM tracks WHERE id IN (%[1]s) UNION SELECT album_artist_id FROM tracks WHERE id IN (%[1]s)`)
+	return trackArtistIDs(ctx, s.db.R, ids)
 }
 
 func (s *Store) distinctForTracks(ctx context.Context, ids []string, query string) ([]string, error) {

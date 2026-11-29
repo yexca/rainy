@@ -160,6 +160,7 @@
       "scanInterval": "自动扫描",
       "fixEncodingOnScan": "读取时修复乱码标签",
       "genreSeparators": "流派分隔符",
+      "artistSeparators": "艺人分隔符",
       "ignoredArticles": "忽略的冠词",
       "coverArtFiles": "封面图片文件",
       "onlineMetadata": "在线元数据搜索",
@@ -173,6 +174,7 @@
     },
     "help": {
       "fixEncodingOnScan": "正确显示 GBK / Big5 / Shift-JIS 编码的标签，不会修改文件。",
+      "artistSeparators": "把一个艺人标签拆成多位艺人的文本，以空格分隔，例如 、 & feat.。留空时只拆分含多个值的标签，Up/Down 这类名称保持完整。下次完整扫描后生效。",
       "ignoredArticles": "艺人排序时忽略的词（例如 “The Example Band” 排在 E）。",
       "coverArtFiles": "作为专辑封面的文件夹图片，按优先级排列。",
       "onlineMetadata": "允许管理者在标签编辑器中搜索网易云音乐、QQ 音乐、酷狗、酷我和 iTunes。服务器会把搜索词发送给这些服务；没有人搜索时不会发送任何内容。",

@@ -8,8 +8,8 @@ import (
 )
 
 const albumCols = `al.id, al.library_id, al.name, al.sort_name, al.album_artist, al.album_artist_id, al.year,
-	al.genre, al.compilation, al.song_count, al.disc_count, al.duration, al.size, al.cover_path, al.cover_track_id,
-	al.mbz_album_id, al.search_text, al.created_at, al.updated_at, ` + annotationCols
+	al.release_date, al.genre, al.compilation, al.song_count, al.disc_count, al.duration, al.size, al.cover_path, al.cover_track_id,
+	al.mbz_album_id, al.search_text, al.created_at, al.updated_at, ` + albumArtistLinks + `, ` + annotationCols
 
 // albumSelect is "SELECT <album columns>, <program> FROM <albums as seen by ctx> al".
 func (s *Store) albumSelect(ctx context.Context) string {
@@ -20,7 +20,7 @@ func (s *Store) albumSelect(ctx context.Context) string {
 type AlbumQuery struct {
 	UserID    string
 	Q         string
-	ArtistID  string // album artist
+	ArtistID  string // albums it is an album artist of (track_artists)
 	Genre     string // albums containing a readable non-missing track of this genre
 	LibraryID int64
 	FromYear  int // if FromYear > ToYear the bounds are swapped (Subsonic byYear)
@@ -34,10 +34,13 @@ type AlbumQuery struct {
 	Limit     int // 0 = unlimited
 }
 
+// albumDate orders albums within a year by release date, undated ones last ("NULLS LAST").
+const albumDate = "NULLIF(al.release_date, '')"
+
 var albumSorts = map[string]sortSpec{
 	"name":      {expr: "al.sort_name", then: []string{"al.name COLLATE NOCASE"}},
-	"artist":    {expr: "COALESCE((SELECT ar.sort_name FROM artists ar WHERE ar.id = al.album_artist_id), lower(al.album_artist))", then: []string{"al.year", "al.sort_name"}},
-	"year":      {expr: "al.year", then: []string{"al.sort_name"}},
+	"artist":    {expr: "COALESCE((SELECT ar.sort_name FROM artists ar WHERE ar.id = al.album_artist_id), lower(al.album_artist))", then: []string{"al.year", albumDate + " NULLS LAST", "al.sort_name"}},
+	"year":      {expr: "al.year", with: []string{albumDate}, then: []string{"al.sort_name"}},
 	"recent":    {expr: "al.created_at", desc: true},
 	"random":    {expr: "RANDOM()"},
 	"played":    {expr: "COALESCE(an.played_at, 0)", desc: true},
@@ -52,7 +55,7 @@ func (q *AlbumQuery) where(ctx context.Context, s *Store) *where {
 	w := &where{}
 	w.tokens("al.search_text", q.Q)
 	if q.ArtistID != "" {
-		w.add("al.album_artist_id = ?", q.ArtistID)
+		w.add("(al.album_artist_id = ? OR al.id IN ("+albumArtistAlbums("?")+"))", q.ArtistID, q.ArtistID)
 	}
 	if q.Genre != "" {
 		// Only readable tracks count, so a hidden track's genre never matches its album.
@@ -118,13 +121,16 @@ func (s *Store) GetAlbum(ctx context.Context, id, userID string) (*model.Album, 
 	return &a, nil
 }
 
-// AlbumsAppearsOn returns albums containing non-missing tracks by artistID whose album
-// artist is someone else (compilations, features), ordered by year and name.
+// AlbumsAppearsOn returns albums containing non-missing tracks linked to artistID as one of
+// their artists whose album artists do not include it (compilations, features, a circle's
+// albums), ordered by year, release date and name.
 func (s *Store) AlbumsAppearsOn(ctx context.Context, artistID, userID string) ([]model.Album, error) {
 	var albums []model.Album
 	err := s.db.R.SelectContext(ctx, &albums, s.albumSelect(ctx)+annotationJoin("album", "al.id")+`
-		WHERE al.album_artist_id != ? AND EXISTS (SELECT 1 FROM `+TracksFrom(ctx)+` t WHERE t.album_id = al.id AND t.missing = 0 AND t.artist_id = ?)
-		ORDER BY al.year, al.sort_name, al.id`, userID, artistID, artistID)
+		WHERE al.album_artist_id != ? AND al.id NOT IN (`+albumArtistAlbums("?")+`)
+			AND EXISTS (SELECT 1 FROM track_artists ta JOIN `+TracksFrom(ctx)+` t ON t.id = ta.track_id
+				WHERE ta.artist_id = ? AND ta.role = 'artist' AND t.album_id = al.id AND t.missing = 0)
+		ORDER BY al.year, `+albumDate+` NULLS LAST, al.sort_name, al.id`, userID, artistID, artistID, artistID)
 	if err != nil {
 		return nil, err
 	}
@@ -171,7 +177,7 @@ func (q *ArtistQuery) where(ctx context.Context, s *Store) *where {
 	w := &where{}
 	w.tokens("ar.search_text", q.Q)
 	if q.LibraryID > 0 {
-		w.add(`EXISTS (SELECT 1 FROM `+TracksFrom(ctx)+` t WHERE t.library_id = ? AND t.missing = 0 AND (t.artist_id = ar.id OR t.album_artist_id = ar.id))`, q.LibraryID)
+		w.add(artistHasTrack(ctx, "", "t.library_id = ?"), q.LibraryID)
 	}
 	if q.AlbumArtistsOnly {
 		w.add("ar.album_count > 0")
@@ -181,11 +187,11 @@ func (q *ArtistQuery) where(ctx context.Context, s *Store) *where {
 	}
 	if q.ExcludePrograms {
 		if c := s.programCond(ctx, "t."); c != "0" {
-			match := "(t.artist_id = ar.id OR t.album_artist_id = ar.id)"
+			role := ""
 			if q.AlbumArtistsOnly {
-				match = "t.album_artist_id = ar.id"
+				role = RoleAlbumArtist
 			}
-			w.add(`EXISTS (SELECT 1 FROM ` + TracksFrom(ctx) + ` t WHERE t.missing = 0 AND ` + match + ` AND NOT (` + c + `))`)
+			w.add(artistHasTrack(ctx, role, "NOT ("+c+")"))
 		}
 	}
 	return w
@@ -271,7 +277,7 @@ func (s *Store) Search(ctx context.Context, q SearchQuery) (*SearchResult, error
 		w.tokens("ar.search_text", q.Q)
 		w.add("(ar.album_count > 0 OR ar.song_count > 0)")
 		if q.LibraryID > 0 {
-			w.add(`EXISTS (SELECT 1 FROM `+TracksFrom(ctx)+` t WHERE t.library_id = ? AND t.missing = 0 AND (t.artist_id = ar.id OR t.album_artist_id = ar.id))`, q.LibraryID)
+			w.add(artistHasTrack(ctx, "", "t.library_id = ?"), q.LibraryID)
 		}
 		var artists []model.Artist
 		query := artistSelect(ctx) + annotationJoin("artist", "ar.id") + w.sql() + ` ORDER BY ar.sort_name, ar.id` + limitClause(q.ArtistOffset, q.ArtistLimit)

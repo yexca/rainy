@@ -2,7 +2,7 @@ import { useQuery } from '@tanstack/react-query'
 import { Disc3 } from 'lucide-react'
 import { useCallback, useMemo, useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import { Link, useParams } from 'react-router'
+import { useParams } from 'react-router'
 
 import { Page } from '@/components/page'
 import { usePlayer } from '@/features/player/store'
@@ -12,6 +12,7 @@ import { formatDurationLong } from '@/lib/format'
 import { currentLocale } from '@/lib/i18n'
 
 import { AlbumCard } from '../components/album-card'
+import { ArtistLinks } from '../components/artist-links'
 import { AlbumActionsMenu } from '../components/collection-actions'
 import { ArtworkBackdrop, CollectionHero, CollectionHeroSkeleton } from '../components/collection-hero'
 import { DetailNavBar } from '../components/detail-nav-bar'
@@ -21,7 +22,7 @@ import { EpisodeProgressMark, ProgramPlayButton } from '../components/program-ep
 import { QueryError } from '../components/query-error'
 import { StarButton } from '../components/star-button'
 import { TrackList, TrackListSkeleton, type TrackSection } from '../components/track-list'
-import { formatGenres, formatQuality, formatReleaseDate, releaseDate, totalDuration } from '../lib/format'
+import { formatGenres, formatQuality, formatReleaseDate, totalDuration } from '../lib/format'
 import { useEpisodePositions } from '../lib/programs'
 import { albumListQuery, albumQuery } from '../lib/queries'
 import { useCoverTheme } from '../lib/use-cover-theme'
@@ -123,15 +124,7 @@ function AlbumContent({
         kind={album.program ? t('programs.kind') : album.compilation ? t('album.compilation') : t('album.kind')}
         title={album.name}
         titleRef={titleRef}
-        byline={
-          album.artistId ? (
-            <Link to={`/artists/${album.artistId}`} className="hover:underline">
-              {album.artist}
-            </Link>
-          ) : (
-            album.artist
-          )
-        }
+        byline={<ArtistLinks display={album.artist} artists={album.artists} fallbackId={album.artistId} className="hover:underline" />}
         meta={<span className="uppercase md:normal-case">{meta}</span>}
         playButtons={(layout) =>
           album.program ? (
@@ -169,8 +162,11 @@ function AlbumContent({
 
 function AlbumFooter({ album, quality }: { album: AlbumDetail; quality: string }) {
   const { t } = useTranslation('library')
-  const date = releaseDate(album.tracks)
-  const released = date ? formatReleaseDate(date, currentLocale()) : album.year > 0 ? String(album.year) : ''
+  const released = album.releaseDate
+    ? formatReleaseDate(album.releaseDate, currentLocale())
+    : album.year > 0
+      ? String(album.year)
+      : ''
   const duration = album.duration || totalDuration(album.tracks)
   return (
     <footer className="mt-6 space-y-0.5 text-[13px] text-muted-foreground md:px-2">

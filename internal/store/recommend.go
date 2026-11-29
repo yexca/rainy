@@ -12,7 +12,7 @@ import (
 // with the user's own signals; package recommend scores and picks them. Only tracks in the
 // context's library scope are considered.
 
-// SimilarArtistIDs returns the album artists sharing the most genres with the given artists'
+// SimilarArtistIDs returns the album artists (track_artists) sharing the most genres with the given artists'
 // tracks (most shared genres first, then most matching tracks), never one of the given
 // artists. Missing tracks are ignored.
 func (s *Store) SimilarArtistIDs(ctx context.Context, artistIDs []string, limit int) ([]string, error) {
@@ -20,26 +20,27 @@ func (s *Store) SimilarArtistIDs(ctx context.Context, artistIDs []string, limit 
 	if limit <= 0 || len(artistIDs) == 0 {
 		return nil, nil
 	}
-	if len(artistIDs) > maxVars/3 {
-		artistIDs = artistIDs[:maxVars/3]
+	if len(artistIDs) > maxVars/2 {
+		artistIDs = artistIDs[:maxVars/2]
 	}
 	ph := placeholders(len(artistIDs))
-	args := make([]any, 0, 3*len(artistIDs)+1)
-	for range 3 {
+	args := make([]any, 0, 2*len(artistIDs)+1)
+	for range 2 {
 		args = append(args, anys(artistIDs)...)
 	}
 	var ids []string
 	err := s.db.R.SelectContext(ctx, &ids, `
 		WITH g AS (
 			SELECT DISTINCT tg.genre_id FROM track_genres tg JOIN `+TracksFrom(ctx)+` t ON t.id = tg.track_id
-			WHERE t.missing = 0 AND (t.artist_id IN (`+ph+`) OR t.album_artist_id IN (`+ph+`))
+			WHERE t.missing = 0 AND `+LinkedToArtists("t.", "", len(artistIDs))+`
 		)
-		SELECT t.album_artist_id FROM `+TracksFrom(ctx)+` t
+		SELECT ta.artist_id FROM `+TracksFrom(ctx)+` t
 		JOIN track_genres tg ON tg.track_id = t.id
-		JOIN artists ar ON ar.id = t.album_artist_id AND ar.album_count > 0
-		WHERE t.missing = 0 AND tg.genre_id IN (SELECT genre_id FROM g) AND t.album_artist_id NOT IN (`+ph+`)
-		GROUP BY t.album_artist_id
-		ORDER BY COUNT(DISTINCT tg.genre_id) DESC, COUNT(*) DESC, t.album_artist_id
+		JOIN track_artists ta ON ta.track_id = t.id AND ta.role = 'album_artist'
+		JOIN artists ar ON ar.id = ta.artist_id AND ar.album_count > 0
+		WHERE t.missing = 0 AND tg.genre_id IN (SELECT genre_id FROM g) AND ta.artist_id NOT IN (`+ph+`)
+		GROUP BY ta.artist_id
+		ORDER BY COUNT(DISTINCT tg.genre_id) DESC, COUNT(*) DESC, ta.artist_id
 		LIMIT ?`, append(args, limit)...)
 	if err != nil {
 		return nil, fmt.Errorf("similar artists: %w", err)
@@ -86,7 +87,7 @@ const (
 )
 
 // CandidateQuery selects a random sample of tracks that are not missing. ArtistIDs and
-// GenreIDs narrow the sample (a track matches when its artist or album artist is listed, or
+// GenreIDs narrow the sample (a track matches when one of its artists or album artists is listed, or
 // when it has one of the genres); both empty means the whole library. Favorites keeps the
 // tracks the user starred or played at least twice.
 type CandidateQuery struct {
@@ -119,9 +120,8 @@ func (s *Store) RecommendCandidates(ctx context.Context, userID string, q Candid
 	var match []string
 	var matchArgs []any
 	if len(artists) > 0 {
-		ph := placeholders(len(artists))
-		match = append(match, "t.artist_id IN ("+ph+") OR t.album_artist_id IN ("+ph+")")
-		matchArgs = append(append(matchArgs, anys(artists)...), anys(artists)...)
+		match = append(match, LinkedToArtists("t.", "", len(artists)))
+		matchArgs = append(matchArgs, anys(artists)...)
 	}
 	if len(genres) > 0 {
 		match = append(match, "t.id IN (SELECT track_id FROM track_genres WHERE genre_id IN ("+placeholders(len(genres))+"))")

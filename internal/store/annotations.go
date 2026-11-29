@@ -131,9 +131,14 @@ func (s *Store) RecordPlay(ctx context.Context, userID, trackID string, at int64
 			FROM `+TracksFrom(ctx)+` WHERE id = ?`, trackID); err != nil {
 			return notFound(err)
 		}
-		items := [][2]string{{"track", trackID}, {"album", t.AlbumID}, {"artist", t.ArtistID}}
-		if t.AlbumArtistID != "" && t.AlbumArtistID != t.ArtistID {
-			items = append(items, [2]string{"artist", t.AlbumArtistID})
+		// Every artist and album artist of the song counts the play once.
+		artists, err := trackArtistIDs(ctx, tx, []string{trackID})
+		if err != nil {
+			return err
+		}
+		items := [][2]string{{"track", trackID}, {"album", t.AlbumID}}
+		for _, id := range artists {
+			items = append(items, [2]string{"artist", id})
 		}
 		for _, it := range items {
 			if it[1] == "" {
@@ -146,7 +151,7 @@ func (s *Store) RecordPlay(ctx context.Context, userID, trackID string, at int64
 				return err
 			}
 		}
-		_, err := tx.ExecContext(ctx, `INSERT INTO play_history (user_id, track_id, played_at, client,
+		_, err = tx.ExecContext(ctx, `INSERT INTO play_history (user_id, track_id, played_at, client,
 				title, artist, album, album_artist, artist_id, album_id, duration)
 			VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
 			userID, trackID, at, client, t.Title, t.Artist, t.Album, t.AlbumArtist, t.ArtistID, t.AlbumID, t.Duration)

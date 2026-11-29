@@ -6,6 +6,7 @@ import (
 	"strconv"
 	"testing"
 
+	"rainy/internal/model"
 	"rainy/internal/store"
 	"rainy/internal/tags"
 	"rainy/internal/util"
@@ -265,5 +266,85 @@ func TestScanGroupsByMusicBrainzAlbum(t *testing.T) {
 	}
 	if tr := e.byPath("Romeo/Hits/01.ogg"); tr.AlbumID != util.AlbumID("Romeo", "Hits") {
 		t.Fatalf("remaining release %+v", tr)
+	}
+}
+
+// Each value of a multi-valued ARTIST tag becomes its own artist; one value is split on text
+// separators only when settings.artistSeparators asks for it, so names such as Up/Down stay
+// whole.
+func TestScanSplitsArtists(t *testing.T) {
+	src := filepath.Join("..", "..", "testdata", "music", "Synthetic Artist 4", "Synthetic Album 4", "01 Synthetic Track 13.ogg")
+	data, err := os.ReadFile(src)
+	if err != nil {
+		t.Skip("testdata/music missing (run: bash scripts/gen-testdata.sh)")
+	}
+	e := newEnvAt(t, filepath.Join(t.TempDir(), "music"))
+	files := []struct {
+		rel     string
+		artists []string
+		track   int
+	}{
+		{"Circle/Works/01.ogg", []string{"テスト歌手A", "テスト歌手B"}, 1},
+		{"Circle/Works/02.ogg", []string{"テスト歌手A、テスト歌手B"}, 2},
+		{"Band/Rock/01.ogg", []string{"Up/Down"}, 1},
+	}
+	for _, f := range files {
+		abs := e.abs(f.rel)
+		if err := os.MkdirAll(filepath.Dir(abs), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(abs, data, 0o644); err != nil {
+			t.Fatal(err)
+		}
+		aa := []string{"Circle"}
+		if f.rel[:4] == "Band" {
+			aa = nil
+		}
+		if err := tags.Write(abs, map[string][]string{"ARTIST": f.artists, "ALBUMARTIST": aa, "TITLE": {f.rel},
+			"ALBUM": {"Works"}, "TRACKNUMBER": {strconv.Itoa(f.track)}, "COMPILATION": {}}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	names := func(rel string) ([]string, string) {
+		tr := e.byPath(rel)
+		var out []string
+		for _, a := range tr.Artists {
+			out = append(out, a.Name)
+		}
+		return out, tr.Artist
+	}
+	songs := func(name string) int {
+		ar, err := e.st.GetArtist(e.ctx, util.ArtistID(name), "")
+		if err != nil {
+			return 0
+		}
+		return ar.SongCount
+	}
+
+	e.run(false)
+	if got, display := names("Circle/Works/01.ogg"); len(got) != 2 || got[0] != "テスト歌手A" || got[1] != "テスト歌手B" || display != "テスト歌手A / テスト歌手B" {
+		t.Fatalf("multi-valued artists %q (%q)", got, display)
+	}
+	if got, _ := names("Circle/Works/02.ogg"); len(got) != 1 || got[0] != "テスト歌手A、テスト歌手B" {
+		t.Fatalf("one value split without separators: %q", got)
+	}
+	if songs("テスト歌手A") != 1 || songs("テスト歌手B") != 1 || songs("Circle") != 2 || songs("テスト歌手A / テスト歌手B") != 0 {
+		t.Fatalf("song counts テスト歌手A %d, テスト歌手B %d, Circle %d", songs("テスト歌手A"), songs("テスト歌手B"), songs("Circle"))
+	}
+
+	set := model.DefaultSettings(0)
+	set.ArtistSeparators = "、"
+	if err := e.st.SaveSettings(e.ctx, set); err != nil {
+		t.Fatal(err)
+	}
+	e.run(true)
+	if got, display := names("Circle/Works/02.ogg"); len(got) != 2 || got[1] != "テスト歌手B" || display != "テスト歌手A、テスト歌手B" {
+		t.Fatalf("separated artists %q (%q)", got, display)
+	}
+	if got, _ := names("Band/Rock/01.ogg"); len(got) != 1 || got[0] != "Up/Down" {
+		t.Fatalf("Up/Down = %q", got)
+	}
+	if songs("テスト歌手A") != 2 || songs("テスト歌手B") != 2 || songs("テスト歌手A、テスト歌手B") != 0 {
+		t.Fatalf("song counts after splitting テスト歌手A %d, テスト歌手B %d", songs("テスト歌手A"), songs("テスト歌手B"))
 	}
 }

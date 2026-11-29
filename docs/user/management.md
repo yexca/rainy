@@ -343,6 +343,12 @@ the first one opens below; checks that pass show as green chips:
 - **No cover**: albums without artwork.
 - **Duplicates**: tracks with the same title and artist and nearly the same
   length.
+- **Repeated in album**: songs listed more than once on one album, with the
+  same title and nearly the same length or the same disc and track number,
+  even when their artists are spelled differently. This usually means two
+  copies of a release were merged into one album; delete the extra copy or
+  fix its tags. Songs already listed under **Duplicates** are not repeated
+  here.
 - **Missing files**: tracks whose files are gone outside Rainy; **Remove**
   deletes their entries, with their plays and favorites, once you are sure.
   **Has listening data** marks a song someone favorited, rated, played,

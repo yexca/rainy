@@ -115,7 +115,11 @@ func adopt(ctx context.Context, tx *sqlx.Tx, keepID, fromID string) ([]string, e
 	case from.Missing:
 		return nil, fmt.Errorf("%w: the adopted track's file is missing", ErrConflict)
 	}
-	touched := []string{keep.AlbumID, from.AlbumID, keep.ArtistID, keep.AlbumArtistID, from.ArtistID, from.AlbumArtistID}
+	artists, err := trackArtistIDs(ctx, tx, []string{keepID, fromID})
+	if err != nil {
+		return nil, err
+	}
+	touched := append([]string{keep.AlbumID, from.AlbumID}, artists...)
 
 	// Per-user state. Annotations: the earliest star, keep's rating unless it has none, the
 	// plays added up, the latest play.
@@ -148,8 +152,10 @@ func adopt(ctx context.Context, tx *sqlx.Tx, keepID, fromID string) ([]string, e
 		{`UPDATE scrobble_queue SET track_id = ? WHERE track_id = ?`, []any{keepID, fromID}},
 		{`UPDATE edit_log SET track_id = ? WHERE track_id = ?`, []any{keepID, fromID}},
 		{`UPDATE play_queues SET current_id = ? WHERE current_id = ?`, []any{keepID, fromID}},
-		// Genres follow the file's tags, segments its cue sheet (both before fromID's row goes,
-		// whose delete would cascade them).
+		// Genres and artists follow the file's tags, segments its cue sheet (all before fromID's
+		// row goes, whose delete would cascade them).
+		{`DELETE FROM track_artists WHERE track_id = ?`, []any{keepID}},
+		{`UPDATE track_artists SET track_id = ? WHERE track_id = ?`, []any{keepID, fromID}},
 		{`DELETE FROM track_genres WHERE track_id = ?`, []any{keepID}},
 		{`UPDATE track_genres SET track_id = ? WHERE track_id = ?`, []any{keepID, fromID}},
 		{`DELETE FROM track_segments WHERE track_id = ?`, []any{keepID}},

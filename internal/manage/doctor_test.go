@@ -42,7 +42,7 @@ func TestIssues(t *testing.T) {
 			t.Errorf("summary lacks %s", typ)
 		}
 	}
-	if sum[IssueMissingTags] != 1 || sum[IssueDuplicates] != 0 || sum[IssueMissingFiles] != 0 {
+	if sum[IssueMissingTags] != 1 || sum[IssueDuplicates] != 0 || sum[IssueAlbumDupes] != 0 || sum[IssueMissingFiles] != 0 {
 		t.Fatalf("summary %v", sum)
 	}
 	items, total, err := e.svc.Issues(e.ctx, e.user.ID, IssueMissingTags, 0, 10)
@@ -79,6 +79,67 @@ func TestIssues(t *testing.T) {
 	}
 	if _, _, err := e.svc.Issues(e.ctx, e.user.ID, "bogus", 0, 10); !errors.Is(err, store.ErrInvalid) {
 		t.Fatalf("unknown type: %v", err)
+	}
+}
+
+// An album that merged two copies of a release lists the same song twice, often under
+// different artist spellings; the album check reports each such set once.
+func TestAlbumDuplicates(t *testing.T) {
+	e := newEnv(t)
+	trk := func(path, title, artist, album string, disc, track int, dur float64) model.Track {
+		return model.Track{LibraryID: e.lib.ID, Path: path, Title: title, Artist: artist, Album: album,
+			AlbumArtist: "Merged Circle", AlbumID: "merged-" + album, ArtistID: "a", AlbumArtistID: "c",
+			DiscNumber: disc, TrackNumber: track, Duration: dur}
+	}
+	if err := e.st.UpsertTracks(e.ctx, []model.Track{
+		// Same title and length, artists differ, numbers match too: one group.
+		trk("Merged/A/01 Song.flac", "Synthetic Song", "Singer", "A", 1, 1, 200),
+		trk("Merged/A copy/01 Song.flac", "synthetic  SONG", "Singer / Guest", "A", 1, 1, 201),
+		// Same disc and track number, different titles: a group.
+		trk("Merged/A/02 Two.flac", "Track Two", "Singer", "A", 1, 2, 180),
+		trk("Merged/A copy/02 Second.flac", "Second Track", "Guest", "A", 1, 2, 240),
+		// Same title, far apart in length (a remix): not a duplicate.
+		trk("Merged/A/03 Song.flac", "Synthetic Song", "Singer", "A", 1, 3, 320),
+		// No track numbers and different titles: not a duplicate.
+		trk("Merged/A/Bonus one.flac", "Bonus One", "Singer", "A", 0, 0, 100),
+		trk("Merged/A/Bonus two.flac", "Bonus Two", "Singer", "A", 0, 0, 110),
+		// Same artist and title: the duplicates check reports it, the album check does not.
+		trk("Merged/A/05 Same.flac", "Same Everywhere", "Singer", "A", 1, 5, 150),
+		trk("Merged/A copy/05 Same.flac", "Same Everywhere", "Singer", "A", 1, 5, 150),
+		// The same song on another album is not an album duplicate.
+		trk("Merged/B/01 Song.flac", "Synthetic Song", "Other", "B", 1, 1, 200),
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if err := e.st.RefreshAll(e.ctx); err != nil {
+		t.Fatal(err)
+	}
+	sum, err := e.svc.IssueSummary(e.ctx)
+	if err != nil || sum[IssueAlbumDupes] != 2 || sum[IssueDuplicates] != 1 {
+		t.Fatalf("summary %v %v", sum, err)
+	}
+	items, total, err := e.svc.Issues(e.ctx, e.user.ID, IssueAlbumDupes, 0, 10)
+	if err != nil || total != 2 || len(items) != 2 {
+		t.Fatalf("album duplicates %+v %d %v", items, total, err)
+	}
+	paths := func(is Issue) []string {
+		var out []string
+		for _, tr := range is.Tracks {
+			out = append(out, tr.Path)
+		}
+		return out
+	}
+	// Tracks of a group are in disc, track, then path order.
+	if got := paths(items[0]); !slices.Equal(got, []string{"Merged/A copy/01 Song.flac", "Merged/A/01 Song.flac"}) ||
+		items[0].Message != `2 copies of "synthetic  SONG" on this album` || items[0].Album == nil || items[0].Album.ID != "merged-A" {
+		t.Fatalf("title group %v %q %+v", got, items[0].Message, items[0].Album)
+	}
+	if got := paths(items[1]); !slices.Equal(got, []string{"Merged/A copy/02 Second.flac", "Merged/A/02 Two.flac"}) ||
+		items[1].Message != "2 tracks numbered disc 1, track 2" {
+		t.Fatalf("number group %v %q", got, items[1].Message)
+	}
+	if next, total, err := e.svc.Issues(e.ctx, e.user.ID, IssueAlbumDupes, 1, 10); err != nil || total != 2 || len(next) != 1 || next[0].Key != items[1].Key {
+		t.Fatalf("second page %+v %d %v", next, total, err)
 	}
 }
 

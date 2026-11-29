@@ -703,6 +703,10 @@
         "title": "Duplicates",
         "help": "Tracks with the same title, artist and duration. Keep the best copy and move the rest to the trash."
       },
+      "album_duplicates": {
+        "title": "Repeated in album",
+        "help": "Songs listed more than once on one album, by title and duration or by disc and track number, whatever their artists. Delete the extra copy or fix its tags."
+      },
       "missing_files": {
         "title": "Missing files",
         "help": "The file was moved or deleted outside Rainy. Rescan to pick up moves, or remove the entries."

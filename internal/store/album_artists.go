@@ -7,17 +7,21 @@ import (
 
 	"github.com/jmoiron/sqlx"
 
+	"rainy/internal/model"
 	"rainy/internal/util"
 )
 
 // AlbumArtistChange sets the effective album artist of one track, and with it the album id
-// (docs/architecture/contract.md §5.8, album grouping).
+// (docs/architecture/contract.md §5.8, album grouping). AlbumArtists are its artists in order
+// (empty: AlbumArtist alone); AlbumArtistID is the id of the first.
 type AlbumArtistChange struct {
 	TrackID, AlbumArtist, AlbumArtistID, AlbumID string
+	AlbumArtists                                 []model.ArtistRef
 }
 
 // SetAlbumArtists applies album-artist changes in one transaction: album_artist,
-// album_artist_id, album_id and search_text are rewritten and updated_at is bumped. The album
+// album_artist_id, album_id, the album-artist links and search_text are rewritten and
+// updated_at is bumped. The album
 // annotations (favorite, rating, plays) of an album that no non-missing track belongs to any
 // more move to the albums its tracks went to: the earliest favorite, the highest rating, the
 // summed play counts and the latest play. Aggregates are NOT refreshed.
@@ -44,6 +48,9 @@ func (s *Store) SetAlbumArtists(ctx context.Context, changes []AlbumArtistChange
 			if _, err := tx.ExecContext(ctx, `UPDATE tracks SET album_artist = ?, album_artist_id = ?, album_id = ?, search_text = ?,
 				updated_at = `+bumpVersion+` WHERE id = ?`, c.AlbumArtist, c.AlbumArtistID, c.AlbumID, search, now, now, c.TrackID); err != nil {
 				return fmt.Errorf("setting album artist of %s: %w", c.TrackID, err)
+			}
+			if err := writeTrackArtists(ctx, tx, c.TrackID, RoleAlbumArtist, normalizeArtists(c.AlbumArtists, c.AlbumArtistID, c.AlbumArtist)); err != nil {
+				return err
 			}
 			if t.AlbumID != c.AlbumID {
 				if targets[t.AlbumID] == nil {

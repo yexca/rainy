@@ -62,6 +62,11 @@ func IsAudioFile(name string) bool {
 type Metadata struct {
 	Title, Album, Artist, AlbumArtist string
 
+	// Artists and AlbumArtists are the values of the multi-valued ARTIST and ALBUMARTIST tags
+	// (blank and repeated values dropped); Artist and AlbumArtist join them with
+	// MultiValueJoiner.
+	Artists, AlbumArtists []string
+
 	TrackNumber, TrackTotal, DiscNumber, DiscTotal int
 	DiscSubtitle                                   string
 

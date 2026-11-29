@@ -38,7 +38,7 @@ func TestParse(t *testing.T) {
 	}
 	m := parse(raw)
 	want := &Metadata{
-		Title: "Song", Artist: "A / B", Album: "Album",
+		Title: "Song", Artist: "A / B", Artists: []string{"A", "B"}, AlbumArtists: []string{}, Album: "Album",
 		TrackNumber: 3, TrackTotal: 12, DiscNumber: 2, DiscTotal: 3,
 		Year: 2021, Date: "2021-06-18", OriginalYear: 1999,
 		Genres: []string{"Pop; Rock", "Jazz"}, Compilation: true,

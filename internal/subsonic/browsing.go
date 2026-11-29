@@ -5,7 +5,6 @@ import (
 	"database/sql"
 	"errors"
 	"sort"
-	"strings"
 
 	"rainy/internal/model"
 	"rainy/internal/store"
@@ -398,17 +397,14 @@ func (a *API) similarSongs(q *request) ([]Child, error) {
 		return nil, err
 	}
 	artistIDs := append([]string{artistID}, similar...)
-	ph := strings.TrimSuffix(strings.Repeat("?, ", len(artistIDs)), ", ")
-	args := make([]any, 0, 2*len(artistIDs)+2)
-	for range 2 {
-		for _, v := range artistIDs {
-			args = append(args, v)
-		}
+	args := make([]any, 0, len(artistIDs)+2)
+	for _, v := range artistIDs {
+		args = append(args, v)
 	}
 	args = append(args, id, count)
 	var ids []string
 	err = a.app.Store.DB().R.SelectContext(q.ctx, &ids, `SELECT t.id FROM `+store.TracksFrom(q.ctx)+` t
-		WHERE t.missing = 0 AND (t.artist_id IN (`+ph+`) OR t.album_artist_id IN (`+ph+`)) AND t.id != ?`+a.app.Store.AndNotProgram(q.ctx, "t.")+`
+		WHERE t.missing = 0 AND `+store.LinkedToArtists("t.", "", len(artistIDs))+` AND t.id != ?`+a.app.Store.AndNotProgram(q.ctx, "t.")+`
 		ORDER BY RANDOM() LIMIT ?`, args...)
 	if err != nil {
 		return nil, err
@@ -458,9 +454,9 @@ func (a *API) getTopSongs(q *request) (*Response, error) {
 	err = a.app.Store.DB().R.SelectContext(q.ctx, &ids, `SELECT t.id FROM `+store.TracksFrom(q.ctx)+` t
 		LEFT JOIN (SELECT item_id, SUM(play_count) AS plays FROM annotations WHERE item_type = 'track' GROUP BY item_id) p
 			ON p.item_id = t.id
-		WHERE t.missing = 0 AND (t.artist_id = ? OR t.album_artist_id = ?)`+a.app.Store.AndNotProgram(q.ctx, "t.")+`
+		WHERE t.missing = 0 AND `+store.LinkedToArtists("t.", "", 1)+a.app.Store.AndNotProgram(q.ctx, "t.")+`
 		ORDER BY COALESCE(p.plays, 0) DESC, t.year, t.album_id, t.disc_number, t.track_number, t.id
-		LIMIT ?`, artistID, artistID, count)
+		LIMIT ?`, artistID, count)
 	if err != nil {
 		return nil, err
 	}

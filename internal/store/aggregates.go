@@ -78,6 +78,7 @@ type albumTrackRow struct {
 	AlbumArtistID string  `db:"album_artist_id"`
 	SortAlbum     string  `db:"sort_album"`
 	Year          int     `db:"year"`
+	Date          string  `db:"date"`
 	Genre         string  `db:"genre"`
 	Compilation   bool    `db:"compilation"`
 	DiscNumber    int     `db:"disc_number"`
@@ -89,7 +90,7 @@ type albumTrackRow struct {
 	UpdatedAt     int64   `db:"updated_at"`
 }
 
-const albumTrackRowSQL = `SELECT id, album_id, library_id, album, album_artist, album_artist_id, sort_album, year, genre,
+const albumTrackRowSQL = `SELECT id, album_id, library_id, album, album_artist, album_artist_id, sort_album, year, date, genre,
 	compilation, disc_number, has_cover, duration, size, mbz_album_id, created_at, updated_at
 	FROM tracks WHERE missing = 0`
 
@@ -97,6 +98,7 @@ const albumOrder = ` ORDER BY album_id, disc_number, track_number, path, id`
 
 type albumAgg struct {
 	names, artists, sorts, genres, mbz tally
+	dates                              map[string]int    // month- or day-precise track date → tracks
 	artistNames                        map[string]string // album_artist_id → first name seen
 	libs                               map[int64]int
 	discs                              map[int]bool
@@ -111,6 +113,7 @@ func (g *albumAgg) add(r *albumTrackRow) {
 		g.artistNames = map[string]string{}
 		g.libs = map[int64]int{}
 		g.discs = map[int]bool{}
+		g.dates = map[string]int{}
 	}
 	g.a.SongCount++
 	g.names.add(r.Album)
@@ -121,6 +124,9 @@ func (g *albumAgg) add(r *albumTrackRow) {
 	g.sorts.add(r.SortAlbum)
 	g.genres.add(r.Genre)
 	g.mbz.add(r.MbzAlbumID)
+	if d := util.NormalizeDate(r.Date); len(d) > len("YYYY") {
+		g.dates[d]++ // a year alone says no more than the album's year
+	}
 	g.libs[r.LibraryID]++
 	disc := r.DiscNumber
 	if disc < 1 {
@@ -152,6 +158,7 @@ func (g *albumAgg) album(id string, articles []string) model.Album {
 	}
 	a.Genre = g.genres.top()
 	a.MbzAlbumID = g.mbz.top()
+	a.ReleaseDate = g.releaseDate(a.Year)
 	bestLib, bestN := int64(0), 0
 	for lib, n := range g.libs {
 		if n > bestN || (n == bestN && lib < bestLib) {
@@ -164,32 +171,49 @@ func (g *albumAgg) album(id string, articles []string) model.Album {
 	return a
 }
 
+// releaseDate is the most common month- or day-precise date of the album's tracks (ties go
+// to the earliest), or "" when there is none or it is not in the album's year.
+func (g *albumAgg) releaseDate(year int) string {
+	best, bestN := "", 0
+	for d, n := range g.dates {
+		if n > bestN || (n == bestN && d < best) {
+			best, bestN = d, n
+		}
+	}
+	if y, _, _ := util.DateParts(best); y != year {
+		return ""
+	}
+	return best
+}
+
 func albumChanged(old, n *model.Album) bool {
 	return old.LibraryID != n.LibraryID || old.Name != n.Name || old.SortName != n.SortName ||
 		old.AlbumArtist != n.AlbumArtist || old.AlbumArtistID != n.AlbumArtistID || old.Year != n.Year ||
+		old.ReleaseDate != n.ReleaseDate ||
 		old.Genre != n.Genre || old.Compilation != n.Compilation || old.SongCount != n.SongCount ||
 		old.DiscCount != n.DiscCount || math.Abs(old.Duration-n.Duration) > 0.0005 || old.Size != n.Size ||
 		old.CoverTrackID != n.CoverTrackID || old.MbzAlbumID != n.MbzAlbumID || old.SearchText != n.SearchText ||
 		old.CreatedAt != n.CreatedAt
 }
 
-const albumStoredCols = `id, library_id, name, sort_name, album_artist, album_artist_id, year, genre, compilation,
-	song_count, disc_count, duration, size, cover_path, cover_track_id, mbz_album_id, search_text, created_at, updated_at`
+const albumStoredCols = `id, library_id, name, sort_name, album_artist, album_artist_id, year, release_date, genre,
+	compilation, song_count, disc_count, duration, size, cover_path, cover_track_id, mbz_album_id, search_text,
+	created_at, updated_at`
 
 const albumUpsertSQL = `INSERT INTO albums (` + albumStoredCols + `)
-	VALUES (:id, :library_id, :name, :sort_name, :album_artist, :album_artist_id, :year, :genre, :compilation,
+	VALUES (:id, :library_id, :name, :sort_name, :album_artist, :album_artist_id, :year, :release_date, :genre, :compilation,
 		:song_count, :disc_count, :duration, :size, :cover_path, :cover_track_id, :mbz_album_id, :search_text, :created_at, :updated_at)
 	ON CONFLICT (id) DO UPDATE SET library_id = excluded.library_id, name = excluded.name, sort_name = excluded.sort_name,
 		album_artist = excluded.album_artist, album_artist_id = excluded.album_artist_id, year = excluded.year,
-		genre = excluded.genre, compilation = excluded.compilation, song_count = excluded.song_count,
+		release_date = excluded.release_date, genre = excluded.genre, compilation = excluded.compilation, song_count = excluded.song_count,
 		disc_count = excluded.disc_count, duration = excluded.duration, size = excluded.size,
 		cover_track_id = excluded.cover_track_id, mbz_album_id = excluded.mbz_album_id,
 		search_text = excluded.search_text, created_at = excluded.created_at, updated_at = excluded.updated_at`
 
 // RefreshAlbums recomputes the given albums (nil = all) from their non-missing tracks:
-// name/artist = most common values, year = max, genre = most common, counts, duration,
-// size, created_at = min(tracks.created_at), cover_track_id = first track with an embedded
-// picture ordered by disc/track. updated_at = max(previous, tracks.updated_at), raised to
+// name/artist = most common values, year = max, release_date = releaseDate, genre = most
+// common, counts, duration, size, created_at = min(tracks.created_at), cover_track_id =
+// first track with an embedded picture ordered by disc/track. updated_at = max(previous, tracks.updated_at), raised to
 // now when anything changed. cover_path is preserved. Albums without tracks are deleted.
 func (s *Store) RefreshAlbums(ctx context.Context, ids []string) error {
 	all := ids == nil
@@ -312,23 +336,27 @@ func (s *Store) RefreshAlbums(ctx context.Context, ids []string) error {
 
 // ---- artists
 
+// artistTrackRow is one track_artists link of a present track. Sort is the track's sort tag
+// and Mbz its MusicBrainz artist id for that role; both only describe the link's artist when
+// the track has that one artist in the role (Whole: the joined display string is its name).
 type artistTrackRow struct {
-	ID               string `db:"id"`
-	AlbumID          string `db:"album_id"`
-	ArtistID         string `db:"artist_id"`
-	Artist           string `db:"artist"`
-	SortArtist       string `db:"sort_artist"`
-	MbzArtistID      string `db:"mbz_artist_id"`
-	AlbumArtistID    string `db:"album_artist_id"`
-	AlbumArtist      string `db:"album_artist"`
-	SortAlbumArtist  string `db:"sort_album_artist"`
-	MbzAlbumArtistID string `db:"mbz_album_artist_id"`
-	CreatedAt        int64  `db:"created_at"`
-	UpdatedAt        int64  `db:"updated_at"`
+	ArtistID  string `db:"artist_id"`
+	Role      string `db:"role"`
+	Name      string `db:"name"`
+	Whole     bool   `db:"whole"`
+	ID        string `db:"id"`
+	AlbumID   string `db:"album_id"`
+	Sort      string `db:"sort"`
+	Mbz       string `db:"mbz"`
+	CreatedAt int64  `db:"created_at"`
+	UpdatedAt int64  `db:"updated_at"`
 }
 
-const artistTrackRowSQL = `SELECT id, album_id, artist_id, artist, sort_artist, mbz_artist_id, album_artist_id,
-	album_artist, sort_album_artist, mbz_album_artist_id, created_at, updated_at FROM tracks WHERE missing = 0`
+const artistTrackRowSQL = `SELECT ta.artist_id, ta.role, ta.name, t.id, t.album_id, t.created_at, t.updated_at,
+	CASE ta.role WHEN 'artist' THEN t.artist = ta.name ELSE t.album_artist = ta.name END AS whole,
+	CASE ta.role WHEN 'artist' THEN t.sort_artist ELSE t.sort_album_artist END AS sort,
+	CASE ta.role WHEN 'artist' THEN t.mbz_artist_id ELSE t.mbz_album_artist_id END AS mbz
+	FROM track_artists ta JOIN tracks t ON t.id = ta.track_id WHERE t.missing = 0`
 
 type artistAgg struct {
 	names, sorts, mbz tally
@@ -365,11 +393,12 @@ const artistUpsertSQL = `INSERT INTO artists (` + artistStoredCols + `)
 		album_count = excluded.album_count, song_count = excluded.song_count, mbz_artist_id = excluded.mbz_artist_id,
 		search_text = excluded.search_text, created_at = excluded.created_at, updated_at = excluded.updated_at`
 
-// RefreshArtists recomputes the given artists (nil = all) from non-missing tracks where
-// they are the artist or the album artist: album_count = distinct albums as album artist,
-// song_count = distinct tracks in either role, name = most common spelling, sort name from
-// sort tags or the name, index key, created_at = min. image_path is preserved. Artists
-// without tracks are deleted.
+// RefreshArtists recomputes the given artists (nil = all) from the non-missing tracks
+// track_artists links to them as artist or album artist: album_count = distinct albums as
+// album artist, song_count = distinct tracks in either role, name = most common spelling,
+// sort name from the sort tags of tracks they are the only artist of (in that role) or the
+// name, index key, created_at = min. image_path is preserved. Artists without tracks are
+// deleted.
 func (s *Store) RefreshArtists(ctx context.Context, ids []string) error {
 	all := ids == nil
 	ids = dedupe(ids)
@@ -382,7 +411,7 @@ func (s *Store) RefreshArtists(ctx context.Context, ids []string) error {
 	return s.db.Tx(ctx, func(tx *sqlx.Tx) error {
 		aggs := map[string]*artistAgg{}
 		existing := map[string]model.Artist{}
-		collect := func(accept func(id string) bool, query string, args ...any) error {
+		collect := func(query string, args ...any) error {
 			rows, err := tx.QueryxContext(ctx, query, args...)
 			if err != nil {
 				return err
@@ -393,20 +422,19 @@ func (s *Store) RefreshArtists(ctx context.Context, ids []string) error {
 				if err := rows.StructScan(&r); err != nil {
 					return err
 				}
-				get := func(id string) *artistAgg {
-					g := aggs[id]
-					if g == nil {
-						g = &artistAgg{}
-						aggs[id] = g
-					}
-					return g
+				if r.ArtistID == "" {
+					continue
 				}
-				if r.ArtistID != "" && accept(r.ArtistID) {
-					get(r.ArtistID).add(r.ID, r.Artist, r.SortArtist, r.MbzArtistID, r.AlbumID, r.ArtistID == r.AlbumArtistID, r.CreatedAt, r.UpdatedAt)
+				g := aggs[r.ArtistID]
+				if g == nil {
+					g = &artistAgg{}
+					aggs[r.ArtistID] = g
 				}
-				if r.AlbumArtistID != "" && r.AlbumArtistID != r.ArtistID && accept(r.AlbumArtistID) {
-					get(r.AlbumArtistID).add(r.ID, r.AlbumArtist, r.SortAlbumArtist, r.MbzAlbumArtistID, r.AlbumID, true, r.CreatedAt, r.UpdatedAt)
+				sort, mbz := "", ""
+				if r.Whole {
+					sort, mbz = r.Sort, r.Mbz
 				}
+				g.add(r.ID, r.Name, sort, mbz, r.AlbumID, r.Role == RoleAlbumArtist, r.CreatedAt, r.UpdatedAt)
 			}
 			return rows.Err()
 		}
@@ -423,7 +451,7 @@ func (s *Store) RefreshArtists(ctx context.Context, ids []string) error {
 
 		targets := ids
 		if all {
-			if err := collect(func(string) bool { return true }, artistTrackRowSQL); err != nil {
+			if err := collect(artistTrackRowSQL); err != nil {
 				return fmt.Errorf("loading artist tracks: %w", err)
 			}
 			if err := loadExisting(`SELECT ` + artistStoredCols + ` FROM artists`); err != nil {
@@ -442,13 +470,8 @@ func (s *Store) RefreshArtists(ctx context.Context, ids []string) error {
 			}
 		} else {
 			for _, chunk := range chunks(ids) {
-				inChunk := make(map[string]bool, len(chunk))
-				for _, id := range chunk {
-					inChunk[id] = true
-				}
 				ph, args := placeholders(len(chunk)), anys(chunk)
-				q := artistTrackRowSQL + ` AND (artist_id IN (` + ph + `) OR album_artist_id IN (` + ph + `))`
-				if err := collect(func(id string) bool { return inChunk[id] }, q, append(args, args...)...); err != nil {
+				if err := collect(artistTrackRowSQL+` AND ta.artist_id IN (`+ph+`)`, args...); err != nil {
 					return fmt.Errorf("loading artist tracks: %w", err)
 				}
 				if err := loadExisting(`SELECT `+artistStoredCols+` FROM artists WHERE id IN (`+ph+`)`, args...); err != nil {

@@ -794,6 +794,10 @@ func validateSettings(s *model.Settings) error {
 	if utf8.RuneCountInString(s.GenreSeparators) > 16 {
 		return badRequest("genreSeparators is too long")
 	}
+	if utf8.RuneCountInString(s.ArtistSeparators) > 64 {
+		return badRequest("artistSeparators is too long")
+	}
+	s.ArtistSeparators = strings.Join(strings.Fields(s.ArtistSeparators), " ")
 	if len(s.IgnoredArticles) > 500 {
 		return badRequest("ignoredArticles is too long")
 	}

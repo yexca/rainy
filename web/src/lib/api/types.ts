@@ -38,7 +38,13 @@ export interface Track {
   program: boolean
   /** Songs the sidecar `.cue` sheet marks inside the file (`GET /api/tracks/{id}/segments`). */
   segmentCount: number
+  /** Every artist of the multi-valued ARTIST tag in order (`artist` joins them for display); `artistId` is the first. */
+  artists: ArtistRef[]
+  /** Every album artist in order (`albumArtist` joins them); `albumArtistId` is the first. */
+  albumArtists: ArtistRef[]
 }
+/** One artist of a track or album. */
+export interface ArtistRef { id: string; name: string }
 /** A song inside a track's file, in milliseconds from the start of the file (`position` is 1-based). */
 export interface TrackSegment { position: number; startMs: number; endMs: number; title: string; artist: string }
 export interface Album {
@@ -47,8 +53,12 @@ export interface Album {
   duration: number; size: number; mbzAlbumId: string; createdAt: number; updatedAt: number
   starred: boolean; starredAt: number | null; rating: number; playCount: number; playedAt: number
   coverArt: string
+  /** Most common month- or day-precise date of its tracks (`2023-05`, `2023-05-04`) in `year`, or `''`. */
+  releaseDate: string
   /** Every present track is a program episode: the album is a program show. */
   program: boolean
+  /** The album artists of its present tracks, `artistId` first (`artist` is the display string). */
+  artists: ArtistRef[]
 }
 export interface AlbumDetail extends Album { tracks: Track[]; discs: number[] }
 /** GET /api/programs: a program show with the user's progress; `played` excludes bookmarked episodes. */
@@ -113,7 +123,7 @@ export interface FolderEntry { name: string; path: string; trackCount: number; h
 export interface FileEntry { name: string; path: string; size: number; mtime: number; isAudio: boolean; isImage: boolean; trackId: string | null; track: Track | null }
 export interface FolderListing { libraryId: number; dir: string; parent: string | null; writable: boolean; folders: FolderEntry[]; files: FileEntry[] }
 export interface FolderTextPreview { name: string; path: string; size: number; mtime: number; content: string; truncated: boolean }
-export type IssueType = 'missing_tags' | 'no_cover' | 'duplicates' | 'missing_files' | 'encoding'
+export type IssueType = 'missing_tags' | 'no_cover' | 'duplicates' | 'album_duplicates' | 'missing_files' | 'encoding'
 /** `hasUserData` (missing files): someone starred, rated, played, bookmarked or listed the missing track; never who. */
 export interface Issue { key: string; type: IssueType; message: string; tracks: Track[]; album?: Album; hasUserData?: boolean }
 /** A live track whose file a missing track can take over (`sameAlbum`: on its album, else by its artist). */
@@ -233,6 +243,8 @@ export interface ScanStatus {
 }
 export interface Settings {
   scanInterval: string; genreSeparators: string; ignoredArticles: string; coverArtFiles: string
+  /** Space-separated texts that split one ARTIST / ALBUMARTIST value, such as `、 feat.`; empty: only multi-valued tags split. */
+  artistSeparators: string
   transcodeFormat: 'mp3' | 'opus' | 'aac'; transcodeBitrate: number; renamePattern: string
   organizeByTags: boolean           // place uploads and downloads by renamePattern (a request's `organize` overrides it)
   reviewDownloads: boolean          // hold link and online downloads for review (a request's `review` overrides it)

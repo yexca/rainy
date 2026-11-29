@@ -20,7 +20,9 @@ const (
 // fallbacks: title ← file name without extension; album ← "[Unknown Album]"; artist ←
 // "[Unknown Artist]"; album artist ← ALBUMARTIST, else "Various Artists" for compilations,
 // else the artist (groupAlbums settles the album once the other tracks of the album are
-// known). Genres are split on settings.GenreSeparators. created_at (only
+// known). Artists and AlbumArtists hold one artist per value of the multi-valued tags, each
+// value also split on settings.ArtistSeparators (none by default); Artist and AlbumArtist
+// keep the joined tags for display. Genres are split on settings.GenreSeparators. created_at (only
 // used on first discovery) = min(mtime, now).
 func buildTrack(libraryID int64, f fileInfo, m *tags.Metadata, set model.Settings) model.Track {
 	now := util.NowMs()
@@ -33,15 +35,26 @@ func buildTrack(libraryID int64, f fileInfo, m *tags.Metadata, set model.Setting
 		}
 	}
 	album := util.FirstNonEmpty(m.Album, UnknownAlbum)
+	seps := set.ArtistSeparatorList()
+	artistNames := util.SplitArtists(tagValues(m.Artists, m.Artist), seps)
+	albumArtistTags := util.SplitArtists(tagValues(m.AlbumArtists, m.AlbumArtist), seps)
 	artist := util.FirstNonEmpty(m.Artist, m.AlbumArtist, UnknownArtist)
-	albumArtist := m.AlbumArtist
-	if albumArtist == "" {
+	switch {
+	case len(artistNames) > 0:
+	case len(albumArtistTags) > 0:
+		artistNames = albumArtistTags
+	default:
+		artistNames = []string{UnknownArtist}
+	}
+	albumArtist, albumArtistNames := m.AlbumArtist, albumArtistTags
+	if albumArtist == "" || len(albumArtistNames) == 0 {
 		if m.Compilation {
-			albumArtist = VariousArtist
+			albumArtist, albumArtistNames = VariousArtist, []string{VariousArtist}
 		} else {
-			albumArtist = artist
+			albumArtist, albumArtistNames = artist, artistNames
 		}
 	}
+	artists, albumArtists := artistRefs(artistNames), artistRefs(albumArtistNames)
 	genres := util.SplitMulti(m.Genres, set.GenreSeparators)
 
 	bitrate := m.Bitrate
@@ -63,9 +76,11 @@ func buildTrack(libraryID int64, f fileInfo, m *tags.Metadata, set model.Setting
 		Artist:           artist,
 		AlbumArtist:      albumArtist,
 		AlbumID:          util.AlbumID(albumArtist, album),
-		ArtistID:         util.ArtistID(artist),
-		AlbumArtistID:    util.ArtistID(albumArtist),
+		ArtistID:         artists[0].ID,
+		AlbumArtistID:    albumArtists[0].ID,
 		AlbumArtistTag:   m.AlbumArtist,
+		Artists:          artists,
+		AlbumArtists:     albumArtists,
 		TrackNumber:      m.TrackNumber,
 		TrackTotal:       m.TrackTotal,
 		DiscNumber:       m.DiscNumber,
@@ -106,6 +121,37 @@ func buildTrack(libraryID int64, f fileInfo, m *tags.Metadata, set model.Setting
 	}
 }
 
+// tagValues returns the values of a multi-valued tag, or its joined string as one value
+// when the values are not known.
+func tagValues(values []string, joined string) []string {
+	if len(values) == 0 && joined != "" {
+		return []string{joined}
+	}
+	return values
+}
+
+// artistRefs links each artist name to its id.
+func artistRefs(names []string) []model.ArtistRef {
+	out := make([]model.ArtistRef, len(names))
+	for i, n := range names {
+		out[i] = model.ArtistRef{ID: util.ArtistID(n), Name: n}
+	}
+	return out
+}
+
+// sameNames reports whether two artist lists name the same artists, spelled the same way.
+func sameNames(a, b []model.ArtistRef) bool {
+	if len(a) != len(b) {
+		return false
+	}
+	for i := range a {
+		if a[i].Name != b[i].Name {
+			return false
+		}
+	}
+	return true
+}
+
 // grouped reports whether groupAlbums may change a track's album artist and album id: the
 // track has a MusicBrainz album id, or its album artist comes from the last fallback (no
 // ALBUMARTIST tag, not a compilation).
@@ -124,9 +170,11 @@ func sameContent(old *model.Track, n *model.Track) bool {
 		return *a == *b
 	}
 	sameAlbumArtist := (grouped(old) && grouped(n)) ||
-		(old.AlbumArtist == n.AlbumArtist && old.AlbumID == n.AlbumID && old.AlbumArtistID == n.AlbumArtistID)
+		(old.AlbumArtist == n.AlbumArtist && old.AlbumID == n.AlbumID && old.AlbumArtistID == n.AlbumArtistID &&
+			sameNames(old.AlbumArtists, n.AlbumArtists))
 	return !old.Missing && old.LibraryID == n.LibraryID && old.Path == n.Path && old.Size == n.Size &&
 		old.Mtime == n.Mtime && old.Title == n.Title && old.Album == n.Album && old.Artist == n.Artist &&
+		sameNames(old.Artists, n.Artists) &&
 		sameAlbumArtist && old.AlbumArtistTag == n.AlbumArtistTag && old.ArtistID == n.ArtistID &&
 		old.TrackNumber == n.TrackNumber && old.TrackTotal == n.TrackTotal &&
 		old.DiscNumber == n.DiscNumber && old.DiscTotal == n.DiscTotal && old.DiscSubtitle == n.DiscSubtitle &&

@@ -80,13 +80,6 @@ export function totalDuration(tracks: readonly Track[]): number {
   return tracks.reduce((sum, t) => sum + (Number.isFinite(t.duration) ? t.duration : 0), 0)
 }
 
-/** Earliest non-empty release date of the tracks (`2019-05-17`, or `''`). */
-export function releaseDate(tracks: readonly Track[]): string {
-  const dates = tracks.map((t) => t.date).filter((d) => /^\d{4}-\d{2}(-\d{2})?$/.test(d))
-  dates.sort()
-  return dates[0] ?? ''
-}
-
 /** `2019-05-17` → `May 17, 2019` / `2019年5月17日`; `2019-05` → `May 2019`. */
 export function formatReleaseDate(date: string, locale: string): string {
   const match = /^(\d{4})-(\d{2})(?:-(\d{2}))?$/.exec(date)

@@ -40,6 +40,8 @@ export function radioToTrack(station: RadioStation, liveLabel: string): Playable
     libraryId: 0,
     program: false,
     segmentCount: 0,
+    artists: [],
+    albumArtists: [],
     path: '',
     dir: '',
     filename: '',

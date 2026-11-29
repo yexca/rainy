@@ -184,7 +184,8 @@ type sortSpec struct {
 	expr      string   // primary expression
 	desc      bool     // natural direction is descending
 	nullsLast bool     // keep NULLs last regardless of direction
-	then      []string // secondary expressions (always ascending)
+	with      []string // secondary expressions in expr's direction, NULLs last
+	then      []string // further expressions (always ascending)
 }
 
 // orderBy renders "ORDER BY ..." for spec with order "asc"|"desc"|"" (natural) and a
@@ -207,6 +208,9 @@ func orderBy(spec sortSpec, order, tiebreak string) string {
 	parts := []string{spec.expr + dir}
 	if spec.nullsLast {
 		parts[0] += " NULLS LAST"
+	}
+	for _, e := range spec.with {
+		parts = append(parts, e+dir+" NULLS LAST")
 	}
 	parts = append(parts, spec.then...)
 	parts = append(parts, tiebreak)
@@ -233,6 +237,7 @@ func annotationJoin(itemType, idCol string) string {
 
 // fillTrack computes a track's derived fields.
 func fillTrack(t *model.Track) {
+	fillTrackArtists(t)
 	t.Fill()
 	t.ContentType = util.MimeType(t.Suffix)
 	if t.HasCover {
@@ -257,6 +262,7 @@ func fillTracks(ts []model.Track) []model.Track {
 }
 
 func fillAlbum(a *model.Album) {
+	fillAlbumArtists(a)
 	a.Fill()
 	a.CoverArt = util.CoverArtID(util.CoverKindAlbum, a.ID, a.UpdatedAt)
 }

@@ -62,6 +62,9 @@
           "displayArtist": "Static Noise",
           "sortName": "far",
           "isCompilation": false,
+          "releaseDate": {
+            "year": 2022
+          },
           "discTitles": []
         },
         {
@@ -95,6 +98,9 @@
           "displayArtist": "Northern Echo",
           "sortName": "skies",
           "isCompilation": false,
+          "releaseDate": {
+            "year": 2018
+          },
           "discTitles": []
         },
         {
@@ -129,6 +135,11 @@
           "displayArtist": "The Rainy Days",
           "sortName": "wet streets",
           "isCompilation": false,
+          "releaseDate": {
+            "year": 2020,
+            "month": 5,
+            "day": 1
+          },
           "discTitles": []
         }
       ],
@@ -252,7 +263,7 @@
           "isDir": false,
           "title": "Puddles",
           "album": "Wet Streets",
-          "artist": "The Rainy Days",
+          "artist": "The Rainy Days / Northern Echo",
           "track": 2,
           "year": 2020,
           "genre": "Rock",
@@ -288,9 +299,13 @@
             {
               "id": "86422198b5f6f2f7959989",
               "name": "The Rainy Days"
+            },
+            {
+              "id": "ed907e0cacfadb483ac4c3",
+              "name": "Northern Echo"
             }
           ],
-          "displayArtist": "The Rainy Days",
+          "displayArtist": "The Rainy Days / Northern Echo",
           "albumArtists": [
             {
               "id": "86422198b5f6f2f7959989",

@@ -171,7 +171,7 @@ Runtime-editable settings live in the `settings` table (see `model.Settings`, §
 ## 5. Backend contracts
 
 ### 5.1 Database
-The schema is the numbered migrations `internal/db/migrations/0001_init.sql` … `0012_removed_libraries.sql`; read them,
+The schema is the numbered migrations `internal/db/migrations/0001_init.sql` … `0014_album_release_date.sql`; read them,
 their column comments are part of this contract. Migrations are embedded, applied in lexical order, each in its own
 transaction, and tracked in `schema_migrations(version TEXT PK, applied_at INTEGER)`. Released migrations are immutable;
 a schema change adds the next number (see [Migrations](../development/migrations.md)).
@@ -187,10 +187,11 @@ with `/`, text columns `NOT NULL DEFAULT ''` unless NULL carries meaning.
 | `user_libraries` | `(user_id, library_id)` | the libraries a user with `restrict_libraries = 1` may read; both sides cascade on delete |
 | `user_folders` | `(user_id, library_id, path)` | the folders (library-relative, never the root) a user with `restrict_libraries = 1` may read besides `user_libraries`: tracks whose `dir` is the folder or lies below it; both sides cascade on delete |
 | `sessions` | `token_hash` | user, user agent, ip, `expires_at` (sliding) |
-| `artists`, `albums` | hash id | aggregates refreshed from tracks (§5.4); `albums.cover_path` / `cover_track_id`, `artists.image_path` |
+| `artists`, `albums` | hash id | aggregates refreshed from tracks (§5.4); `albums.release_date` (`YYYY-MM` or `YYYY-MM-DD` in `albums.year`, or `''`), `albums.cover_path` / `cover_track_id`, `artists.image_path` |
 | `tracks` | random id | one audio file; `UNIQUE (library_id, path)`; tag, property and sort columns, the effective `album_artist` and the raw `album_artist_tag` (§5.8), `search_text`, `missing`, `segment_count` and `segments_sig` (size and mtime of the indexed `.cue` and the file's duration) |
 | `track_segments` | `(track_id, position)` | the songs inside a track's file, indexed from its sidecar `.cue` (§5.8): 1-based `position`, `start_ms` < `end_ms` ≤ duration, `title`, `artist`; cascade on track delete |
 | `genres`, `track_genres` | hash id; `(track_id, genre_id)` | genre names (unique, NOCASE) and their tracks |
+| `track_artists` | `(track_id, role, position)` | every artist of a track (§5.8): one row per artist of its ARTIST tag (`role` `'artist'`) and of its effective album artist (`'album_artist'`), 0-based `position` in tag order, `artist_id` = `util.ArtistID` of the single name, `name` as spelled on the track; indexed by `(artist_id, role)`; cascade on track delete. `tracks.artist` / `album_artist` keep the joined display strings and `tracks.artist_id` / `album_artist_id` the first ids |
 | `annotations` | `(user_id, item_type, item_id)` | stars, ratings, play counts and last play per user for tracks, albums, artists |
 | `play_history` | autoincrement | one row per play with the client and a snapshot of title, artist, album, album artist, their ids and duration |
 | `playlists`, `playlist_tracks` | id; `(playlist_id, position)` | positions are 0-based and contiguous; entries have no FK so they survive missing or purged tracks |
@@ -266,6 +267,8 @@ type Track struct {
     SortTitle, SortAlbum, SortArtist, SortAlbumArtist string
     SearchText string /*json:"-"*/; Missing bool; CreatedAt, UpdatedAt int64
     AlbumArtistTag string /*json:"-" — raw ALBUMARTIST; AlbumArtist is the effective album artist (§5.8)*/
+    Artists, AlbumArtists []ArtistRef /*every artist and album artist in tag order (track_artists); Artist / AlbumArtist join
+        them for display, ArtistID / AlbumArtistID are the first; never nil in JSON*/; ArtistLinks string /*json:"-" — encoded form*/
     // per-user annotation (LEFT JOIN annotations, zero values when no user)
     StarredAt *int64; Rating, PlayCount int; PlayedAt int64
     // query helpers selected by the store, never serialised
@@ -283,16 +286,19 @@ type Segment struct { Position int; StartMs, EndMs int64; Title, Artist string }
 // compilation, duration, bitrate, sampleRate, bitDepth, channels, codec, hasCover, rgTrackGain,
 // rgTrackPeak, rgAlbumGain, rgAlbumPeak, mbzTrackId, mbzAlbumId, mbzArtistId, mbzAlbumArtistId,
 // sortTitle, sortAlbum, sortArtist, sortAlbumArtist, missing, createdAt, updatedAt, starredAt,
-// rating, playCount, playedAt, starred, coverArt, contentType, hasLyrics, program, segmentCount
+// rating, playCount, playedAt, starred, coverArt, contentType, hasLyrics, program, segmentCount, artists, albumArtists
+type ArtistRef struct { ID, Name string } // json: id, name — one artist of a track or album
 
 type Album struct {
     ID string; LibraryID int64; Name, SortName string
     AlbumArtist string /*json:"artist"*/; AlbumArtistID string /*json:"artistId"*/
-    Year int; Genre string; Compilation bool; SongCount, DiscCount int; Duration float64; Size int64
+    Year int; ReleaseDate string /*"YYYY-MM" or "YYYY-MM-DD" in Year, or ""*/; Genre string; Compilation bool
+    SongCount, DiscCount int; Duration float64; Size int64
     CoverPath, CoverTrackID string /*json:"-"*/; MbzAlbumID string; SearchText string /*json:"-"*/
     CreatedAt, UpdatedAt int64
     StarredAt *int64; Rating, PlayCount int; PlayedAt int64
     Program bool // selected by the store, never stored: the album has present tracks and all lie in program folders
+    Artists []ArtistRef // selected by the store: the album artists of its present tracks, AlbumArtistID first, then in tag order
     Starred bool; CoverArt string // computed
 }
 type Artist struct {
@@ -321,6 +327,7 @@ type Session struct { TokenHash, UserID, UserAgent, IP string; CreatedAt, LastSe
 type Settings struct {
     ScanInterval      string `json:"scanInterval"`      // Go duration, "0" = disabled; default from RAINY_SCAN_INTERVAL
     GenreSeparators   string `json:"genreSeparators"`   // default ";/,"
+    ArtistSeparators  string `json:"artistSeparators"`  // default "": space-separated texts that split one ARTIST / ALBUMARTIST value (§5.8)
     IgnoredArticles   string `json:"ignoredArticles"`   // default "The El La Los Las Le Les"
     CoverArtFiles     string `json:"coverArtFiles"`     // default "cover.*,folder.*,front.*,album.*,albumart*.*"
     TranscodeFormat   string `json:"transcodeFormat"`   // default "mp3" (mp3|opus|aac)
@@ -379,6 +386,10 @@ func NewID() string                              // 22 chars base62, crypto/rand
 func HashID(parts ...string) string              // trim + lower each part; lower-hex md5 of strings.Join(parts,"\x00"), first 22 chars
 func AlbumID(albumArtist, name string) string; func ArtistID(name string) string; func GenreID(name string) string
 func NowMs() int64; func FromMs(ms int64) time.Time; func RFC3339Ms(ms int64) string
+func NormalizeDate(s string) string              // tag date → "YYYY" | "YYYY-MM" | "YYYY-MM-DD", "" unless valid (years 1000–2999);
+                                                 // "-" "." "/" separators (one kind), unpadded parts, an ISO time after a day,
+                                                 // "20230504", "2023年5月4日"
+func DateParts(date string) (year, month, day int) // of a NormalizeDate result; missing parts are 0
 func NormalizeSearch(parts ...string) string     // lower, NFKD, strip marks, full-width→ASCII, drop apostrophes, other
                                                  // punctuation/symbols → space ("EX/AMPLE" → "ex ample"), collapse spaces; joined by " "
 func SearchTokens(q string) []string             // NormalizeSearch(q) split on spaces (empty → nil)
@@ -442,7 +453,7 @@ LibraryKeptCounts(ctx) (map[int64]int, error)  // track rows per removed library
 
 // Tracks
 type TrackQuery struct {
-    UserID string; Q string; IDs []string /*non-nil empty matches nothing*/; AlbumID, ArtistID /*artist_id OR album_artist_id*/ string
+    UserID string; Q string; IDs []string /*non-nil empty matches nothing*/; AlbumID, ArtistID /*linked as artist or album artist (track_artists)*/ string
     Genre string /*genre name*/; LibraryID int64; Dir string /*exact*/; DirPrefix string /*dir and its sub-directories*/
     FromYear, ToYear int /*swapped when From > To*/; Starred bool; Played bool /*play_count > 0*/
     Missing string /*"" exclude missing | "include" | "only"*/
@@ -461,17 +472,19 @@ TrackFileStates(ctx, libraryID int64) (map[string]TrackFileState, error) // key:
 UpsertTracks(ctx, tracks []model.Track) error      // one tx; INSERT ... ON CONFLICT(id) DO UPDATE; keeps existing created_at;
                                                    // recomputes dir, filename, suffix, genre (joined "; ") and search_text,
                                                    // fills empty ids / timestamps; rewrites track_genres from t.Genres
-                                                   // (or SplitMulti(Genre,";")); upserts genres
+                                                   // (or SplitMulti(Genre,";")); upserts genres; rewrites track_artists
+                                                   // from t.Artists / t.AlbumArtists (ids from the names; empty: one artist
+                                                   // from Artist / AlbumArtist) and sets ArtistID / AlbumArtistID to the first
 MarkTracksMissing(ctx, ids []string, missing bool) error
 DeleteTracks(ctx, ids []string) error               // purge rows + track annotations + bookmarks; playlist entries stay
 UpdateTrackPath(ctx, id string, path string) error  // sets path, dir, filename, suffix, search_text, updated_at; ErrConflict if taken
-AlbumIDsForTracks(ctx, ids []string) ([]string, error); ArtistIDsForTracks(ctx, ids []string) ([]string, error)
+AlbumIDsForTracks(ctx, ids []string) ([]string, error); ArtistIDsForTracks(ctx, ids []string) ([]string, error) // every linked artist
 type Adoption struct { Keep, From string }; type Adopted struct { Albums, Artists []string }
 AdoptFile(ctx, keepID, fromID string) error // the missing track keepID takes over the file of the live track fromID, so a
                                          // song keeps the id that existed first. One tx: fromID's track annotations merge into
                                          // keepID's per user (earliest star, keepID's rating unless 0, plays summed, latest play),
                                          // bookmarks keep the later updated_at, play_history / playlist_tracks / scrobble_queue /
-                                         // edit_log / track_genres / track_segments and the JSON ids of play_queues, daily_mixes,
+                                         // edit_log / track_genres / track_artists / track_segments and the JSON ids of play_queues, daily_mixes,
                                          // weekly_mixes (deduplicated in mixes) move to keepID; fromID's row is deleted and keepID
                                          // gets its file, tag and segment columns (created_at stays), missing = 0; then albums,
                                          // artists and genres
@@ -485,18 +498,22 @@ RelinkCandidates(ctx, id, userID string) ([]RelinkCandidate, error) // live trac
                                          // (trimmed, case-insensitive) and a duration within 2 s, on the same album or else by
                                          // the same artist or album artist; same album first, then the smallest duration
                                          // difference, then path; at most 50. Unknown → ErrNotFound; live or trashed → ErrConflict
-type AlbumArtistChange struct { TrackID, AlbumArtist, AlbumArtistID, AlbumID string }
+type AlbumArtistChange struct { TrackID, AlbumArtist, AlbumArtistID, AlbumID string; AlbumArtists []model.ArtistRef /*empty: AlbumArtist*/ }
 SetAlbumArtists(ctx, changes []AlbumArtistChange) error // one tx (scanner album grouping, §5.8): sets album_artist,
-                                                   // album_artist_id, album_id, search_text, bumps updated_at; the album
+                                                   // album_artist_id, album_id, the album-artist links, search_text, bumps
+                                                   // updated_at; the album
                                                    // annotations of an album left without non-missing tracks move to the albums
                                                    // its tracks went to (earliest star, highest rating, summed plays, latest play)
 
 // Aggregates (called by scanner/manage after track changes)
 RefreshAlbums(ctx, ids []string) error   // nil = all. Recompute from non-missing tracks (name/artist from most common,
-                                         // year=max, genre=most common, counts, duration, size, created_at=min, cover_track_id=first has_cover
-                                         // ordered by disc,track; updated_at = max(tracks.updated_at, now if changed)); delete albums with 0 tracks.
+                                         // year=max, release_date = most common month- or day-precise util.NormalizeDate of
+                                         // tracks.date (ties: earliest; "" unless in year), genre=most common, counts,
+                                         // duration, size, created_at=min, cover_track_id=first has_cover ordered by disc,track; updated_at = max(tracks.updated_at, now if changed)); delete albums with 0 tracks.
                                          // Preserves cover_path (scanner sets it).
-RefreshArtists(ctx, ids []string) error  // nil = all; album_count/song_count; delete artists with no tracks (as artist or album artist)
+RefreshArtists(ctx, ids []string) error  // nil = all; from the track_artists links of present tracks: album_count = albums as album
+                                         // artist, song_count = tracks in either role, name = most common spelling, sort name and
+                                         // MusicBrainz id from tracks it is the only artist of in that role; delete artists with no links
 RefreshGenres(ctx) error                 // delete orphan genres
 RefreshAll(ctx) error
 SetAlbumCoverPath(ctx, albumID, coverPath string) error // bumps updated_at when changed
@@ -505,14 +522,17 @@ TouchAlbums(ctx, ids []string) error     // bump updated_at (cover cache busting
 
 // Albums / artists / genres
 type AlbumQuery struct {
-    UserID, Q, ArtistID /*album artist*/, Genre string; LibraryID int64; FromYear, ToYear int /*swapped when From > To*/
+    UserID, Q, ArtistID /*an album artist of it (track_artists)*/, Genre string; LibraryID int64; FromYear, ToYear int /*swapped when From > To*/
     Starred bool; Played bool /*play_count > 0*/; Programs string /*ProgramsAll | ProgramsExclude | ProgramsOnly — program shows*/
     Sort string /*"name","artist","year","recent","random","played","frequent","starred","rating","songCount","duration"*/
     Order string; Offset, Limit int
 }
-// Played + sort "played" / "frequent" = "recently / most played".
+// Played + sort "played" / "frequent" = "recently / most played". Sort "year" orders by year, then release_date in the
+// same direction with undated albums last within their year, then sort name; "artist" uses year, release_date, sort name.
 ListAlbums(ctx, AlbumQuery) ([]model.Album, int, error); GetAlbum(ctx, id, userID) (*model.Album, error)
-AlbumsAppearsOn(ctx, artistID, userID string) ([]model.Album, error) // albums containing tracks by artist whose album artist differs
+AlbumsAppearsOn(ctx, artistID, userID string) ([]model.Album, error) // albums with present tracks linked to the artist as artist
+                                         // whose album artists do not include it (compilations, features, a circle's albums),
+                                         // ordered by year, release_date (undated last) and sort name
 type ArtistQuery struct {
     UserID, Q string; LibraryID int64; AlbumArtistsOnly bool /*album_count>0*/; Starred bool
     ExcludePrograms bool /*only artists with a readable present track outside program folders (of their own albums with AlbumArtistsOnly)*/
@@ -676,6 +696,9 @@ search, starred items, lookups by id) see episodes like any track; the API and S
 `ProgramsExclude` for their lists (§6, §7.2). Stored aggregates (artist and album song counts) count episodes too.
 `TracksFrom(ctx)`, `AlbumsFrom(ctx)` and `ArtistsFrom(ctx)` return the table as seen by ctx, for queries outside the
 store (Subsonic, artwork): use them in place of `tracks`, `albums` and `artists`.
+`LinkedToArtists(prefix, role string, n int)` is the condition "track `<prefix>id` is linked to one of n bound artist ids"
+(role `RoleArtist`, `RoleAlbumArtist`, or `""` for either); `ArtistLinksColumn(alias)` selects a track's links as
+`artist_links`, and `DecodeArtistLinks` splits them into the artist and album-artist lists.
 
 ### 5.5 auth
 ```go
@@ -754,6 +777,7 @@ var AudioExtensions = map[string]bool{"mp3","flac","m4a","m4b","aac","alac","ogg
 func IsAudioFile(name string) bool
 type Metadata struct {
     Title, Album, Artist, AlbumArtist string
+    Artists, AlbumArtists []string // the values of ARTIST / ALBUMARTIST; Artist / AlbumArtist join them
     TrackNumber, TrackTotal, DiscNumber, DiscTotal int; DiscSubtitle string
     Year int; Date string; OriginalYear int
     Genres []string; Composer, Comment, Lyrics string; BPM int; Compilation bool
@@ -781,9 +805,12 @@ var ErrUnsupported, ErrWriteFailed, ErrInvalidKey, ErrInvalidImage error
 ```
 Every call instantiates a fresh TagLib WASM module, so the functions are safe for concurrent use.
 Parsing rules: `TRACKNUMBER "3/12"` → 3,12 (also `TRACKTOTAL`/`TOTALTRACKS`); same for discs;
-`DATE`/`YEAR` → first 4-digit year; `ORIGINALDATE`/`ORIGINALYEAR`; `COMPILATION` (or the iTunes `TCMP` / `CPIL`
+`DATE`/`YEAR` → `Date` (the raw value, which albums normalize with `util.NormalizeDate` for their release date) and the
+first 4-digit year; `ORIGINALDATE`/`ORIGINALYEAR`; `COMPILATION` (or the iTunes `TCMP` / `CPIL`
 frames) "1"/"true"; ReplayGain `"-6.50 dB"`, with Opus `R128_*` gains as a fallback; lyrics from `LYRICS` then
-`UNSYNCEDLYRICS`; multi-valued `ARTIST` / `ALBUMARTIST` / `COMPOSER` are joined with `MultiValueJoiner` (`" / "`). `FixMojibake` never
+`UNSYNCEDLYRICS`; the values of `ARTIST` / `ALBUMARTIST` are kept in `Artists` / `AlbumArtists` (blank and case-insensitively repeated
+values dropped) and joined with `MultiValueJoiner` (`" / "`) into `Artist` / `AlbumArtist`; multi-valued `COMPOSER` is
+joined the same way. `FixMojibake` never
 changes valid Western text (accented Latin, punctuation, symbols); every heuristic has adversarial tests.
 Fallback reader: when TagLib cannot parse a file, `ReadRaw`, `ReadProperties` and `ReadPicture` use ffprobe / ffmpeg
 (looked up next to the configured ffmpeg); duplicate keys prefer values that decoded cleanly (no U+FFFD). Writing
@@ -862,11 +889,17 @@ left without tracks are deleted and a `library` event is published. Removed libr
 Fallbacks when building a `model.Track`: title ← filename without extension; album ←
 `"[Unknown Album]"`; artist ← ARTIST, else ALBUMARTIST, else `"[Unknown Artist]"`; album artist ← ALBUMARTIST, else
 `"Various Artists"` if compilation, else artist (the raw tag is kept in `album_artist_tag`); genres split on
-`settings.genreSeparators`. `created_at` on first discovery = min(mtime, now).
+`settings.genreSeparators`. Each value of a multi-valued ARTIST or ALBUMARTIST tag is its own artist (`Track.Artists` /
+`AlbumArtists`, stored in `track_artists`); `util.SplitArtists` also splits each value on the space-separated texts of
+`settings.artistSeparators`, empty by default so a name such as `Up/Down` stays whole. A separator with a letter or
+digit, such as `feat.`, matches only as a word, and a bracket the split leaves open is dropped (`A (feat. B)` → A, B).
+`Artist` / `AlbumArtist` keep the joined tags for display; `artist_id` / `album_artist_id` are the ids of the first
+artists, and the album id hashes the joined album artist. A changed `artistSeparators` applies from the next full scan. `created_at` on first discovery = min(mtime, now).
 
 Album grouping then settles what depends on the other tracks of an album, and saves it with `store.SetAlbumArtists`.
-The *shared artist* of a set of tracks is the first artist all of them start with (the first value of a multi-valued
-ARTIST, spelled as on the first track by path), else `"Various Artists"`.
+The *shared artist* of a set of tracks is the first artist all of them start with (the first of `Track.Artists`, up to
+any `" / "` in it, spelled as on the first track by path), else `"Various Artists"`. A track whose album artist is its
+artist gets its artists as album artists; a shared artist or `"Various Artists"` is a single album artist.
 - **MusicBrainz releases.** Non-missing tracks with the same `MUSICBRAINZ_ALBUMID` (case-insensitive, across folders
   and libraries) form one album. Its album artist is the most common explicit album artist of its tracks (ALBUMARTIST,
   else `"Various Artists"` for a compilation); without one, the artist of its tracks, or their shared artist when there
@@ -1004,7 +1037,10 @@ answers as `409 readonly` with a helpful message.
 Relinking (`RelinkCandidates`, `Relink`) changes no file: under the library lock, `store.AdoptFile` lets a missing,
 untrashed track take over the file of a live one (it keeps its id and user data, merged with the other track's, whose
 row goes away), `RescanFiles` re-reads that file, an edit-log row `relink` is written and a `library` event published.
-The doctor's missing-file issues carry `hasUserData` (`store.TracksWithUserData`).
+The doctor's missing-file issues carry `hasUserData` (`store.TracksWithUserData`). Its `duplicates` issues group live
+tracks with the same normalized artist and title within 2 s of each other; its `album_duplicates` issues group the
+live tracks of one album that share a normalized title within 2 s or a disc and track number (> 0), whatever their
+artists, carry that album, and leave out a set that one `duplicates` group already holds.
 
 ### 5.12 app & server
 ```go
@@ -1502,8 +1538,11 @@ production code.
   coverArt, size, contentType, suffix, transcodedContentType/transcodedSuffix when relevant, duration,
   bitRate, bitDepth, samplingRate, channelCount, path, playCount, played, discNumber, created, albumId,
   artistId, type="music", mediaType="song", starred, userRating, bpm, comment, sortName, musicBrainzId,
-  genres[{name}], artists[{id,name}], displayArtist, albumArtists[{id,name}], displayAlbumArtist,
+  genres[{name}], artists[{id,name}] (every artist, `Track.Artists`), displayArtist (the joined `artist`),
+  albumArtists[{id,name}] (`Track.AlbumArtists`), displayAlbumArtist,
   displayComposer, replayGain{trackGain,albumGain,trackPeak,albumPeak}.
+- Album (`AlbumID3`) `releaseDate{year,month,day}` holds the known parts of `Album.ReleaseDate`, or the year alone
+  when the album has no release date; it is left out when the year is unknown too.
 
 ## 7. Native API (`/api`) — JSON contract
 
@@ -1863,7 +1902,13 @@ export interface Track {
   program: boolean
   /** Songs the sidecar `.cue` sheet marks inside the file (`GET /api/tracks/{id}/segments`). */
   segmentCount: number
+  /** Every artist of the multi-valued ARTIST tag in order (`artist` joins them for display); `artistId` is the first. */
+  artists: ArtistRef[]
+  /** Every album artist in order (`albumArtist` joins them); `albumArtistId` is the first. */
+  albumArtists: ArtistRef[]
 }
+/** One artist of a track or album. */
+export interface ArtistRef { id: string; name: string }
 /** A song inside a track's file, in milliseconds from the start of the file (`position` is 1-based). */
 export interface TrackSegment { position: number; startMs: number; endMs: number; title: string; artist: string }
 export interface Album {
@@ -1872,8 +1917,12 @@ export interface Album {
   duration: number; size: number; mbzAlbumId: string; createdAt: number; updatedAt: number
   starred: boolean; starredAt: number | null; rating: number; playCount: number; playedAt: number
   coverArt: string
+  /** Most common month- or day-precise date of its tracks (`2023-05`, `2023-05-04`) in `year`, or `''`. */
+  releaseDate: string
   /** Every present track is a program episode: the album is a program show. */
   program: boolean
+  /** The album artists of its present tracks, `artistId` first (`artist` is the display string). */
+  artists: ArtistRef[]
 }
 export interface AlbumDetail extends Album { tracks: Track[]; discs: number[] }
 /** GET /api/programs: a program show with the user's progress; `played` excludes bookmarked episodes. */
@@ -1930,7 +1979,7 @@ export interface FolderEntry { name: string; path: string; trackCount: number; h
 export interface FileEntry { name: string; path: string; size: number; mtime: number; isAudio: boolean; isImage: boolean; trackId: string | null; track: Track | null }
 export interface FolderListing { libraryId: number; dir: string; parent: string | null; writable: boolean; folders: FolderEntry[]; files: FileEntry[] }
 export interface FolderTextPreview { name: string; path: string; size: number; mtime: number; content: string; truncated: boolean }
-export type IssueType = 'missing_tags' | 'no_cover' | 'duplicates' | 'missing_files' | 'encoding'
+export type IssueType = 'missing_tags' | 'no_cover' | 'duplicates' | 'album_duplicates' | 'missing_files' | 'encoding'
 export interface Issue { key: string; type: IssueType; message: string; tracks: Track[]; album?: Album; hasUserData?: boolean } // hasUserData: missing files whose track someone used
 export interface RelinkCandidate { track: Track; libraryName: string; sameAlbum: boolean }
 export interface EncodingFix { trackId: string; path: string; encoding: string; changes: Record<string, { old: string[]; new: string[] }> }
@@ -1997,6 +2046,7 @@ export interface ScanStatus {
 }
 export interface Settings {
   scanInterval: string; genreSeparators: string; ignoredArticles: string; coverArtFiles: string
+  artistSeparators: string
   transcodeFormat: 'mp3' | 'opus' | 'aac'; transcodeBitrate: number; renamePattern: string; organizeByTags: boolean
   reviewDownloads: boolean; fixEncodingOnScan: boolean; enableDownloads: boolean; onlineMetadata: boolean; onlineMetadataChinaIp: boolean
   ytdlpEnabled: boolean; lxSourcesEnabled: boolean; lxSourceMode: LxSourceMode; lxSourceId: string

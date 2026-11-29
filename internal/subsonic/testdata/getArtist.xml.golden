@@ -5,5 +5,6 @@
 <genres name="Rock"></genres>
 <genres name="Indie"></genres>
 <artists id="86422198b5f6f2f7959989" name="The Rainy Days"></artists>
+<releaseDate year="2020" month="5" day="1"></releaseDate>
 </album></artist>
 </subsonic-response>

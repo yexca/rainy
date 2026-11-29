@@ -80,6 +80,9 @@ func (s *Service) Mix(ctx context.Context, userID string, q MixQuery) ([]model.T
 		}
 		seedIDs = append(seedIDs, t.ID)
 		artists = append(artists, t.ArtistID, t.AlbumArtistID)
+		for _, a := range append(slices.Clone(t.Artists), t.AlbumArtists...) {
+			artists = append(artists, a.ID)
+		}
 	}
 	if len(artists) == 0 {
 		if artists, err = s.topIDs(ctx, userID, store.TopArtists, now.Add(-90*day), 5); err != nil {

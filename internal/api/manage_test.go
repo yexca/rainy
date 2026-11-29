@@ -241,7 +241,7 @@ func TestManageEndpoints(t *testing.T) {
 		t.Fatal(code)
 	}
 	sum := mgDecode[map[string]int](t, e.do("GET", "/manage/issues/summary", tok, nil), 200)
-	if len(sum) != 5 {
+	if len(sum) != len(manage.IssueTypes) {
 		t.Fatalf("summary %v", sum)
 	}
 	page := mgDecode[Page[manage.Issue]](t, e.do("GET", "/manage/issues?type=missing_tags", tok, nil), 200)

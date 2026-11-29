@@ -29,8 +29,8 @@ func parse(raw map[string][]string) *Metadata {
 		}
 		return ""
 	}
-	joined := func(key string) string {
-		var parts []string
+	values := func(key string) []string {
+		parts := []string{}
 		seen := map[string]bool{}
 		for _, v := range raw[key] {
 			if v = clean(v); v != "" && !seen[strings.ToLower(v)] {
@@ -38,14 +38,15 @@ func parse(raw map[string][]string) *Metadata {
 				parts = append(parts, v)
 			}
 		}
-		return strings.Join(parts, MultiValueJoiner)
+		return parts
 	}
+	joined := func(key string) string { return strings.Join(values(key), MultiValueJoiner) }
 
 	m := &Metadata{
 		Title:            get("TITLE"),
 		Album:            get("ALBUM"),
-		Artist:           joined("ARTIST"),
-		AlbumArtist:      joined("ALBUMARTIST"),
+		Artists:          values("ARTIST"),
+		AlbumArtists:     values("ALBUMARTIST"),
 		DiscSubtitle:     get("DISCSUBTITLE", "SETSUBTITLE"),
 		Composer:         joined("COMPOSER"),
 		Comment:          get("COMMENT", "DESCRIPTION"),
@@ -63,6 +64,7 @@ func parse(raw map[string][]string) *Metadata {
 	if m.Raw == nil {
 		m.Raw = map[string][]string{}
 	}
+	m.joinArtists()
 
 	m.TrackNumber, m.TrackTotal = parsePair(get("TRACKNUMBER"))
 	if m.TrackTotal == 0 {
@@ -114,6 +116,12 @@ func parse(raw map[string][]string) *Metadata {
 		m.RGAlbumGain = parseR128(get("R128_ALBUM_GAIN"))
 	}
 	return m
+}
+
+// joinArtists sets Artist and AlbumArtist from the Artists and AlbumArtists values.
+func (m *Metadata) joinArtists() {
+	m.Artist = strings.Join(m.Artists, MultiValueJoiner)
+	m.AlbumArtist = strings.Join(m.AlbumArtists, MultiValueJoiner)
 }
 
 // clean trims a single-line tag value and drops NUL bytes.
@@ -231,12 +239,30 @@ func parseR128(s string) *float64 {
 // fixEncoding repairs mojibake in the user-visible text fields (Raw is left untouched).
 func (m *Metadata) fixEncoding() {
 	for _, p := range []*string{
-		&m.Title, &m.Album, &m.Artist, &m.AlbumArtist, &m.DiscSubtitle, &m.Composer, &m.Comment,
+		&m.Title, &m.Album, &m.DiscSubtitle, &m.Composer, &m.Comment,
 		&m.Lyrics, &m.SortTitle, &m.SortAlbum, &m.SortArtist, &m.SortAlbumArtist,
 	} {
 		if fixed, _, ok := FixMojibake(*p); ok {
 			*p = fixed
 		}
+	}
+	// The values when known (parse), else the joined strings.
+	for _, f := range []struct {
+		values []string
+		joined *string
+	}{{m.Artists, &m.Artist}, {m.AlbumArtists, &m.AlbumArtist}} {
+		if len(f.values) == 0 {
+			if fixed, _, ok := FixMojibake(*f.joined); ok {
+				*f.joined = fixed
+			}
+			continue
+		}
+		for i, v := range f.values {
+			if fixed, _, ok := FixMojibake(v); ok {
+				f.values[i] = fixed
+			}
+		}
+		*f.joined = strings.Join(f.values, MultiValueJoiner)
 	}
 	for i, g := range m.Genres {
 		if fixed, _, ok := FixMojibake(g); ok {

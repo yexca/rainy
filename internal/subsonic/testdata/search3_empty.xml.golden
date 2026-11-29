@@ -7,16 +7,19 @@
 <album id="8a4598b16b581b9fb5e6ee" name="Far" artist="Static Noise" artistId="e28e553d820de296502d0f" coverArt="al-8a4598b16b581b9fb5e6ee_loyw6080" songCount="1" duration="100" playCount="0" created="2023-11-14T22:13:22Z" year="2022" genre="Electronic" displayArtist="Static Noise" sortName="far" isCompilation="false">
 <genres name="Electronic"></genres>
 <artists id="e28e553d820de296502d0f" name="Static Noise"></artists>
+<releaseDate year="2022"></releaseDate>
 </album>
 <album id="8171e3e4a01d1e3130f5c1" name="Skies" artist="Northern Echo" artistId="ed907e0cacfadb483ac4c3" coverArt="al-8171e3e4a01d1e3130f5c1_loyw6080" songCount="1" duration="301" playCount="0" created="2023-11-14T22:13:21Z" year="2018" genre="Ambient" userRating="4" displayArtist="Northern Echo" sortName="skies" isCompilation="false">
 <genres name="Ambient"></genres>
 <genres name="Indie"></genres>
 <artists id="ed907e0cacfadb483ac4c3" name="Northern Echo"></artists>
+<releaseDate year="2018"></releaseDate>
 </album>
 <album id="c0db094cc80c57d102eb1a" name="Wet Streets" artist="The Rainy Days" artistId="86422198b5f6f2f7959989" coverArt="al-c0db094cc80c57d102eb1a_loyw6080" songCount="2" duration="386" playCount="0" created="2023-11-14T22:13:20Z" starred="2023-11-14T22:16:40Z" year="2020" genre="Rock" displayArtist="The Rainy Days" sortName="wet streets" isCompilation="false">
 <genres name="Rock"></genres>
 <genres name="Indie"></genres>
 <artists id="86422198b5f6f2f7959989" name="The Rainy Days"></artists>
+<releaseDate year="2020" month="5" day="1"></releaseDate>
 </album>
 <song id="track3" parent="8171e3e4a01d1e3130f5c1" isDir="false" title="Clouds" album="Skies" artist="Northern Echo" track="1" year="2018" genre="Ambient" coverArt="al-8171e3e4a01d1e3130f5c1_loyw6080" size="30000" contentType="audio/flac" suffix="flac" duration="301" bitRate="1411" bitDepth="24" samplingRate="96000" channelCount="2" path="Northern Echo/Skies/01 Clouds.flac" isVideo="false" playCount="0" discNumber="1" created="2023-11-14T22:13:21Z" albumId="8171e3e4a01d1e3130f5c1" artistId="ed907e0cacfadb483ac4c3" type="music" mediaType="song" displayArtist="Northern Echo" displayAlbumArtist="Northern Echo">
 <genres name="Ambient"></genres>
@@ -31,9 +34,10 @@
 <albumArtists id="e28e553d820de296502d0f" name="Static Noise"></albumArtists>
 <replayGain></replayGain>
 </song>
-<song id="track2" parent="c0db094cc80c57d102eb1a" isDir="false" title="Puddles" album="Wet Streets" artist="The Rainy Days" track="2" year="2020" genre="Rock" coverArt="al-c0db094cc80c57d102eb1a_loyw6080" size="5000" contentType="audio/mpeg" suffix="mp3" duration="201" bitRate="256" samplingRate="44100" channelCount="2" path="The Rainy Days/Wet Streets/02 Puddles.mp3" isVideo="false" userRating="5" playCount="0" discNumber="1" created="2023-11-14T22:13:20Z" albumId="c0db094cc80c57d102eb1a" artistId="86422198b5f6f2f7959989" type="music" mediaType="song" displayArtist="The Rainy Days" displayAlbumArtist="The Rainy Days">
+<song id="track2" parent="c0db094cc80c57d102eb1a" isDir="false" title="Puddles" album="Wet Streets" artist="The Rainy Days / Northern Echo" track="2" year="2020" genre="Rock" coverArt="al-c0db094cc80c57d102eb1a_loyw6080" size="5000" contentType="audio/mpeg" suffix="mp3" duration="201" bitRate="256" samplingRate="44100" channelCount="2" path="The Rainy Days/Wet Streets/02 Puddles.mp3" isVideo="false" userRating="5" playCount="0" discNumber="1" created="2023-11-14T22:13:20Z" albumId="c0db094cc80c57d102eb1a" artistId="86422198b5f6f2f7959989" type="music" mediaType="song" displayArtist="The Rainy Days / Northern Echo" displayAlbumArtist="The Rainy Days">
 <genres name="Rock"></genres>
 <artists id="86422198b5f6f2f7959989" name="The Rainy Days"></artists>
+<artists id="ed907e0cacfadb483ac4c3" name="Northern Echo"></artists>
 <albumArtists id="86422198b5f6f2f7959989" name="The Rainy Days"></albumArtists>
 <replayGain></replayGain>
 </song>

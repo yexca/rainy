@@ -36,11 +36,16 @@ func itemGenres(genres []string) []ItemGenre {
 	return out
 }
 
-func artistRefs(id, name string) []ArtistRef {
-	if id == "" && name == "" {
-		return []ArtistRef{}
+// artistRefs converts an artist list; without one the row has the single artist (id, name).
+func artistRefs(refs []model.ArtistRef, id, name string) []ArtistRef {
+	if len(refs) == 0 {
+		refs = model.SingleArtist(id, name)
 	}
-	return []ArtistRef{{ID: id, Name: name}}
+	out := make([]ArtistRef, len(refs))
+	for i, r := range refs {
+		out[i] = ArtistRef{ID: r.ID, Name: r.Name}
+	}
+	return out
 }
 
 func firstGenre(genres []string) string {
@@ -110,9 +115,9 @@ func (q *request) child(t *model.Track) Child {
 		SortName:           t.SortTitle,
 		MusicBrainzID:      t.MbzTrackID,
 		Genres:             itemGenres(genres),
-		Artists:            artistRefs(t.ArtistID, t.Artist),
+		Artists:            artistRefs(t.Artists, t.ArtistID, t.Artist),
 		DisplayArtist:      t.Artist,
-		AlbumArtists:       artistRefs(t.AlbumArtistID, t.AlbumArtist),
+		AlbumArtists:       artistRefs(t.AlbumArtists, t.AlbumArtistID, t.AlbumArtist),
 		DisplayAlbumArtist: t.AlbumArtist,
 		DisplayComposer:    t.Composer,
 		Moods:              []string{},
@@ -164,9 +169,9 @@ func albumChild(al *model.Album) Child {
 		SortName:      al.SortName,
 		MusicBrainzID: al.MbzAlbumID,
 		Genres:        itemGenres(genres),
-		Artists:       artistRefs(al.AlbumArtistID, al.AlbumArtist),
+		Artists:       artistRefs(al.Artists, al.AlbumArtistID, al.AlbumArtist),
 		DisplayArtist: al.AlbumArtist,
-		AlbumArtists:  artistRefs(al.AlbumArtistID, al.AlbumArtist),
+		AlbumArtists:  artistRefs(al.Artists, al.AlbumArtistID, al.AlbumArtist),
 		Moods:         []string{},
 	}
 }
@@ -199,12 +204,25 @@ func albumID3(al *model.Album) AlbumID3 {
 		UserRating:    al.Rating,
 		MusicBrainzID: al.MbzAlbumID,
 		Genres:        itemGenres(genres),
-		Artists:       artistRefs(al.AlbumArtistID, al.AlbumArtist),
+		Artists:       artistRefs(al.Artists, al.AlbumArtistID, al.AlbumArtist),
 		DisplayArtist: al.AlbumArtist,
 		SortName:      al.SortName,
 		IsCompilation: al.Compilation,
+		ReleaseDate:   releaseDate(al),
 		DiscTitles:    []DiscTitle{},
 	}
+}
+
+// releaseDate is the album's release date, or its year alone (nil when neither is known).
+func releaseDate(al *model.Album) *ItemDate {
+	if al.ReleaseDate != "" {
+		y, m, d := util.DateParts(al.ReleaseDate)
+		return &ItemDate{Year: y, Month: m, Day: d}
+	}
+	if al.Year > 0 {
+		return &ItemDate{Year: al.Year}
+	}
+	return nil
 }
 
 func albumsID3(as []model.Album) []AlbumID3 {

@@ -28,6 +28,7 @@ const BITRATES = [96, 128, 160, 192, 256, 320] as const
 const schema = z.object({
   scanInterval: z.string().trim().regex(DURATION_RE, 'settings.validation.duration'),
   genreSeparators: z.string().max(16),
+  artistSeparators: z.string().max(64),
   ignoredArticles: z.string().max(500),
   coverArtFiles: z.string().trim().min(1, 'settings.validation.required'),
   transcodeFormat: z.enum(['mp3', 'opus', 'aac']),
@@ -117,6 +118,9 @@ export function SettingsForm({ initial }: { initial: Settings }) {
       <Section title={t('settings.sections.metadata')}>
         <Row label={t('settings.fields.genreSeparators')} error={err(errors.genreSeparators?.message)}>
           <Input className="font-mono sm:w-48" autoComplete="off" spellCheck={false} {...register('genreSeparators')} />
+        </Row>
+        <Row label={t('settings.fields.artistSeparators')} description={t('settings.help.artistSeparators')} error={err(errors.artistSeparators?.message)}>
+          <Input className="font-mono sm:w-48" autoComplete="off" spellCheck={false} {...register('artistSeparators')} />
         </Row>
         <Row label={t('settings.fields.ignoredArticles')} description={t('settings.help.ignoredArticles')} error={err(errors.ignoredArticles?.message)}>
           <Input autoComplete="off" spellCheck={false} {...register('ignoredArticles')} />

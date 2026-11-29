@@ -234,6 +234,15 @@ type Track struct {
 	// album artist after the fallbacks and album grouping.
 	AlbumArtistTag string `db:"album_artist_tag" json:"-"`
 
+	// Artists and AlbumArtists are every artist of the track and of its effective album
+	// artist, in tag order (the track_artists rows); Artist and AlbumArtist are their joined
+	// display strings and ArtistID / AlbumArtistID the ids of the first ones. The store fills
+	// them from ArtistLinks, its encoded form, and writes them on UpsertTracks (empty: one
+	// artist from Artist / AlbumArtist).
+	Artists      []ArtistRef `db:"-" json:"artists"`
+	AlbumArtists []ArtistRef `db:"-" json:"albumArtists"`
+	ArtistLinks  string      `db:"artist_links" json:"-"`
+
 	// Per-user annotation (zero values when queried without a user).
 	StarredAt *int64 `db:"starred_at" json:"starredAt"`
 	Rating    int    `db:"rating" json:"rating"`
@@ -282,7 +291,37 @@ func (t Track) MarshalJSON() ([]byte, error) {
 	if p.Genres == nil {
 		p.Genres = SplitGenre(p.Genre)
 	}
+	if p.Artists == nil {
+		p.Artists = SingleArtist(p.ArtistID, p.Artist)
+	}
+	if p.AlbumArtists == nil {
+		p.AlbumArtists = SingleArtist(p.AlbumArtistID, p.AlbumArtist)
+	}
 	return json.Marshal(p)
+}
+
+// ArtistRef names one artist of a track or album.
+type ArtistRef struct {
+	ID   string `json:"id"`
+	Name string `json:"name"`
+}
+
+// SingleArtist is the artist list of a row with one artist, empty when it has none. It never
+// returns nil.
+func SingleArtist(id, name string) []ArtistRef {
+	if id == "" && name == "" {
+		return []ArtistRef{}
+	}
+	return []ArtistRef{{ID: id, Name: name}}
+}
+
+// ArtistNames returns the names of refs.
+func ArtistNames(refs []ArtistRef) []string {
+	out := make([]string, len(refs))
+	for i, r := range refs {
+		out[i] = r.Name
+	}
+	return out
 }
 
 // GenreJoiner joins multiple genres in Track.Genre.
@@ -309,6 +348,7 @@ type Album struct {
 	AlbumArtist   string  `db:"album_artist" json:"artist"`
 	AlbumArtistID string  `db:"album_artist_id" json:"artistId"`
 	Year          int     `db:"year" json:"year"`
+	ReleaseDate   string  `db:"release_date" json:"releaseDate"` // "YYYY-MM" or "YYYY-MM-DD" in Year, or ""
 	Genre         string  `db:"genre" json:"genre"`
 	Compilation   bool    `db:"compilation" json:"compilation"`
 	SongCount     int     `db:"song_count" json:"songCount"`
@@ -331,14 +371,26 @@ type Album struct {
 	// every one of them lies in a program folder.
 	Program bool `db:"program" json:"program"`
 
+	// Artists are the album artists of its present tracks (AlbumArtistID first, then in tag
+	// order), filled by the store from ArtistLinks; AlbumArtist is the display string.
+	Artists     []ArtistRef `db:"-" json:"artists"`
+	ArtistLinks string      `db:"artist_links" json:"-"`
+
 	Starred  bool   `db:"-" json:"starred"`  // computed
 	CoverArt string `db:"-" json:"coverArt"` // computed
 }
 
-// Fill computes Starred (CoverArt is set by the store).
-func (a *Album) Fill() { a.Starred = a.StarredAt != nil }
+// Fill computes Starred and, when the store left it empty, Artists (CoverArt is set by the
+// store).
+func (a *Album) Fill() {
+	a.Starred = a.StarredAt != nil
+	if len(a.Artists) == 0 {
+		a.Artists = SingleArtist(a.AlbumArtistID, a.AlbumArtist)
+	}
+}
 
-// Artist is an aggregate over tracks by artist_id or album_artist_id.
+// Artist is an aggregate over the tracks linked to it as artist or album artist
+// (track_artists).
 type Artist struct {
 	ID          string `db:"id" json:"id"`
 	Name        string `db:"name" json:"name"`
@@ -515,6 +567,7 @@ type Session struct {
 type Settings struct {
 	ScanInterval          string `json:"scanInterval"`      // Go duration, "0" = disabled
 	GenreSeparators       string `json:"genreSeparators"`   // runes that split multi-genre tags
+	ArtistSeparators      string `json:"artistSeparators"`  // space separated texts that split one ARTIST / ALBUMARTIST value ("" = only real multi-value tags)
 	IgnoredArticles       string `json:"ignoredArticles"`   // space separated
 	CoverArtFiles         string `json:"coverArtFiles"`     // comma separated glob patterns, by priority
 	TranscodeFormat       string `json:"transcodeFormat"`   // mp3|opus|aac
@@ -634,6 +687,7 @@ func DefaultSettings(scanInterval time.Duration) Settings {
 	return Settings{
 		ScanInterval:          FormatDuration(scanInterval),
 		GenreSeparators:       ";/,",
+		ArtistSeparators:      "",
 		IgnoredArticles:       "The El La Los Las Le Les",
 		CoverArtFiles:         "cover.*,folder.*,front.*,album.*,albumart*.*",
 		TranscodeFormat:       "mp3",
@@ -668,6 +722,9 @@ func (s Settings) ScanIntervalDuration() time.Duration {
 
 // IgnoredArticleList splits IgnoredArticles on whitespace.
 func (s Settings) IgnoredArticleList() []string { return strings.Fields(s.IgnoredArticles) }
+
+// ArtistSeparatorList splits ArtistSeparators on whitespace.
+func (s Settings) ArtistSeparatorList() []string { return strings.Fields(s.ArtistSeparators) }
 
 // CoverArtPatterns splits CoverArtFiles on commas (trimmed, empty entries dropped).
 func (s Settings) CoverArtPatterns() []string {

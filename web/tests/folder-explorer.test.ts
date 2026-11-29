@@ -21,6 +21,8 @@ function fakeTrack(id: string, path: string, duration = 180): Track {
     libraryId: 1,
     program: false,
     segmentCount: 0,
+    artists: [],
+    albumArtists: [],
     path,
     dir,
     filename,

@@ -28,10 +28,11 @@ func TestOpenMigrate(t *testing.T) {
 		t.Fatalf("second migrate: %v", err)
 	}
 	v, err := d.Versions(ctx)
-	if err != nil || len(v) != 12 || v[0] != "0001_init" || v[1] != "0002_play_queue_index" || v[2] != "0003_lx_sources" ||
+	if err != nil || len(v) != 14 || v[0] != "0001_init" || v[1] != "0002_play_queue_index" || v[2] != "0003_lx_sources" ||
 		v[3] != "0004_listening" || v[4] != "0005_daily_mixes" || v[5] != "0006_weekly_mixes" ||
 		v[6] != "0007_user_libraries" || v[7] != "0008_user_folders" || v[8] != "0009_program_folders" || v[9] != "0010_album_artist_tag" ||
-		v[10] != "0011_track_segments" || v[11] != "0012_removed_libraries" {
+		v[10] != "0011_track_segments" || v[11] != "0012_removed_libraries" || v[12] != "0013_track_artists" ||
+		v[13] != "0014_album_release_date" {
 		t.Fatalf("versions = %v, %v", v, err)
 	}
 	var mode string
@@ -132,7 +133,7 @@ func TestListeningMigrationBackfill(t *testing.T) {
 	d := dbtest.New(t)
 	// Turn the migrated database back into a 0003 one.
 	for _, stmt := range []string{
-		`DROP INDEX idx_tracks_missing_size`, `ALTER TABLE libraries DROP COLUMN removed_at`,
+		`ALTER TABLE albums DROP COLUMN release_date`, `DROP TABLE track_artists`, `DROP INDEX idx_tracks_missing_size`, `ALTER TABLE libraries DROP COLUMN removed_at`,
 		`DROP TABLE track_segments`, `ALTER TABLE tracks DROP COLUMN segment_count`, `ALTER TABLE tracks DROP COLUMN segments_sig`,
 		`ALTER TABLE play_queues DROP COLUMN segments`,
 		`ALTER TABLE tracks DROP COLUMN album_artist_tag`, `DROP TABLE program_folders`, `ALTER TABLE libraries DROP COLUMN program`, `DROP TABLE user_folders`, `DROP TABLE user_libraries`, `ALTER TABLE users DROP COLUMN restrict_libraries`,
@@ -142,7 +143,7 @@ func TestListeningMigrationBackfill(t *testing.T) {
 		`ALTER TABLE play_history DROP COLUMN album`, `ALTER TABLE play_history DROP COLUMN album_artist`,
 		`ALTER TABLE play_history DROP COLUMN artist_id`, `ALTER TABLE play_history DROP COLUMN album_id`,
 		`ALTER TABLE play_history DROP COLUMN duration`,
-		`DELETE FROM schema_migrations WHERE version IN ('0004_listening', '0005_daily_mixes', '0006_weekly_mixes', '0007_user_libraries', '0008_user_folders', '0009_program_folders', '0010_album_artist_tag', '0011_track_segments', '0012_removed_libraries')`,
+		`DELETE FROM schema_migrations WHERE version IN ('0004_listening', '0005_daily_mixes', '0006_weekly_mixes', '0007_user_libraries', '0008_user_folders', '0009_program_folders', '0010_album_artist_tag', '0011_track_segments', '0012_removed_libraries', '0013_track_artists', '0014_album_release_date')`,
 		`INSERT INTO libraries (id, name, path, created_at, updated_at) VALUES (1, 'Music', '/path/to/music', 1, 1)`,
 		`INSERT INTO users (id, username, password_enc, created_at, updated_at) VALUES ('u', 'u', 'x', 1, 1)`,
 		`INSERT INTO tracks (id, library_id, path, dir, filename, suffix, size, mtime, title, album, artist, album_artist,
@@ -187,11 +188,11 @@ func TestAlbumArtistTagMigrationBackfill(t *testing.T) {
 	insert := `INSERT INTO tracks (id, library_id, path, dir, filename, suffix, size, mtime, title, album, artist, album_artist,
 		album_id, artist_id, album_artist_id, compilation, created_at, updated_at) VALUES `
 	for _, stmt := range []string{
-		`DROP INDEX idx_tracks_missing_size`, `ALTER TABLE libraries DROP COLUMN removed_at`,
+		`ALTER TABLE albums DROP COLUMN release_date`, `DROP TABLE track_artists`, `DROP INDEX idx_tracks_missing_size`, `ALTER TABLE libraries DROP COLUMN removed_at`,
 		`DROP TABLE track_segments`, `ALTER TABLE tracks DROP COLUMN segment_count`, `ALTER TABLE tracks DROP COLUMN segments_sig`,
 		`ALTER TABLE play_queues DROP COLUMN segments`,
 		`ALTER TABLE tracks DROP COLUMN album_artist_tag`,
-		`DELETE FROM schema_migrations WHERE version IN ('0010_album_artist_tag', '0011_track_segments', '0012_removed_libraries')`,
+		`DELETE FROM schema_migrations WHERE version IN ('0010_album_artist_tag', '0011_track_segments', '0012_removed_libraries', '0013_track_artists', '0014_album_release_date')`,
 		`INSERT INTO libraries (id, name, path, created_at, updated_at) VALUES (1, 'Music', '/path/to/music', 1, 1)`,
 		insert + `('own', 1, 'a/1.flac', 'a', '1.flac', 'flac', 1, 1, 'One', 'X', 'Alpha', 'Alpha', 'al', 'ar', 'ar', 0, 1, 1),
 			('tag', 1, 'a/2.flac', 'a', '2.flac', 'flac', 1, 1, 'Two', 'X', 'Beta', 'Alpha', 'al', 'br', 'ar', 0, 1, 1),
@@ -238,8 +239,8 @@ func TestRemovedLibrariesMigration(t *testing.T) {
 	ctx := context.Background()
 	d := dbtest.New(t)
 	for _, stmt := range []string{
-		`DROP INDEX idx_tracks_missing_size`, `ALTER TABLE libraries DROP COLUMN removed_at`,
-		`DELETE FROM schema_migrations WHERE version = '0012_removed_libraries'`,
+		`ALTER TABLE albums DROP COLUMN release_date`, `DROP TABLE track_artists`, `DROP INDEX idx_tracks_missing_size`, `ALTER TABLE libraries DROP COLUMN removed_at`,
+		`DELETE FROM schema_migrations WHERE version IN ('0012_removed_libraries', '0013_track_artists', '0014_album_release_date')`,
 		`INSERT INTO libraries (id, name, path, created_at, updated_at) VALUES (1, 'Music', '/path/to/music', 1, 1)`,
 	} {
 		if _, err := d.W.ExecContext(ctx, stmt); err != nil {
@@ -256,5 +257,41 @@ func TestRemovedLibrariesMigration(t *testing.T) {
 	var n int
 	if err := d.R.GetContext(ctx, &n, `SELECT COUNT(*) FROM sqlite_master WHERE type = 'index' AND name = 'idx_tracks_missing_size'`); err != nil || n != 1 {
 		t.Fatalf("index = %d, %v", n, err)
+	}
+}
+
+// Upgrading to 0013_track_artists links every track to its current artist and album artist,
+// so artist pages keep their songs until the next full scan splits multi-valued tags.
+func TestTrackArtistsMigrationBackfill(t *testing.T) {
+	ctx := context.Background()
+	d := dbtest.New(t)
+	for _, stmt := range []string{
+		`ALTER TABLE albums DROP COLUMN release_date`, `DROP TABLE track_artists`,
+		`DELETE FROM schema_migrations WHERE version IN ('0013_track_artists', '0014_album_release_date')`,
+		`INSERT INTO libraries (id, name, path, created_at, updated_at) VALUES (1, 'Music', '/path/to/music', 1, 1)`,
+		`INSERT INTO tracks (id, library_id, path, dir, filename, suffix, size, mtime, title, album, artist, album_artist,
+			album_id, artist_id, album_artist_id, created_at, updated_at) VALUES
+			('duet', 1, 'a/1.flac', 'a', '1.flac', 'flac', 1, 1, 'One', 'X', 'Alpha / Beta', 'Circle', 'al', 'ab', 'ci', 1, 1)`,
+	} {
+		if _, err := d.W.ExecContext(ctx, stmt); err != nil {
+			t.Fatalf("%s: %v", stmt, err)
+		}
+	}
+	if err := d.Migrate(ctx); err != nil {
+		t.Fatal(err)
+	}
+	var links []struct {
+		Role     string `db:"role"`
+		Position int    `db:"position"`
+		ArtistID string `db:"artist_id"`
+		Name     string `db:"name"`
+	}
+	if err := d.R.SelectContext(ctx, &links, `SELECT role, position, artist_id, name FROM track_artists
+		WHERE track_id = 'duet' ORDER BY role`); err != nil {
+		t.Fatal(err)
+	}
+	if len(links) != 2 || links[0].Role != "album_artist" || links[0].ArtistID != "ci" || links[0].Name != "Circle" ||
+		links[1].Role != "artist" || links[1].ArtistID != "ab" || links[1].Name != "Alpha / Beta" || links[1].Position != 0 {
+		t.Fatalf("links = %+v", links)
 	}
 }

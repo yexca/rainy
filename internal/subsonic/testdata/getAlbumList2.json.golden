@@ -35,6 +35,9 @@
           "displayArtist": "Static Noise",
           "sortName": "far",
           "isCompilation": false,
+          "releaseDate": {
+            "year": 2022
+          },
           "discTitles": []
         },
         {
@@ -68,6 +71,9 @@
           "displayArtist": "Northern Echo",
           "sortName": "skies",
           "isCompilation": false,
+          "releaseDate": {
+            "year": 2018
+          },
           "discTitles": []
         },
         {
@@ -102,6 +108,11 @@
           "displayArtist": "The Rainy Days",
           "sortName": "wet streets",
           "isCompilation": false,
+          "releaseDate": {
+            "year": 2020,
+            "month": 5,
+            "day": 1
+          },
           "discTitles": []
         }
       ]

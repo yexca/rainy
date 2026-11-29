@@ -4,12 +4,19 @@ Changes through v0.2.1 are summarized in [v0.2.1](v0.2.1.md).
 
 > [!IMPORTANT]
 > This release adds database migrations (`0010_album_artist_tag`,
-> `0011_track_segments`, and `0012_removed_libraries`). Back up the
-> application-state directory (`/config`) before upgrading. The first library
-> scan after the upgrade merges albums that were split by artist and separates
-> releases that share a name; favorites, ratings, and play counts move to the
-> albums the songs end up in. Songs in existing cue sheets appear after the
-> same scan.
+> `0011_track_segments`, `0012_removed_libraries`, `0013_track_artists`, and
+> `0014_album_release_date`).
+> Back up the application-state directory (`/config`) before upgrading. The
+> first library scan after the upgrade merges albums that were split by artist
+> and separates releases that share a name; favorites, ratings, and play counts
+> move to the albums the songs end up in. Songs in existing cue sheets appear
+> after the same scan. Run a **full scan** under **Admin → Libraries** once to
+> split songs with several ARTIST or ALBUMARTIST values into their artists;
+> until then they keep their combined artist. Favorites and ratings of a
+> combined artist such as `Artist A / Artist B` do not move to the separate
+> artists. Albums get their release dates from the dates already stored for
+> their songs at the first scan after the upgrade (the startup scan, unless
+> `RAINY_SCAN_ON_START=false`); no full scan is needed.
 
 <details>
 <summary><strong>Library Browsing And Search</strong></summary>
@@ -22,10 +29,23 @@ Changes through v0.2.1 are summarized in [v0.2.1](v0.2.1.md).
   longer split into one album per artist. It is filed under the artist every
   song starts with, else under **Various Artists**, and opening it from any of
   its artists shows every song.
+- Each value of a multi-valued ARTIST or ALBUMARTIST tag is its own artist.
+  A song by `Artist A` and `Artist B` is listed on both artists' pages, counts
+  for both, and its album appears under **Appears on** on each of them when
+  the album artist is a circle or someone else. The song still shows
+  `Artist A / Artist B`, with each name linking to its artist, and Subsonic
+  apps receive every artist in `artists` and `albumArtists`. **Admin →
+  Settings → Artist separators** (empty by default) also splits one value
+  such as `Artist A、Artist B` on the texts you list.
 - Songs tagged with the same MusicBrainz album ID form one album wherever
   they are, even when their album artist tags are missing or differ. Two
   releases with the same name, such as an original and a deluxe edition, are
   separate albums.
+- Albums of the same year are listed by their release date, taken from the
+  DATE tag most of their songs carry (such as `2023-05-04`, `2023.05.04`, or
+  `2023/5/4`), with undated albums last, on artist pages and wherever albums
+  are sorted by year. The album page shows that date, and Subsonic apps
+  receive it as `releaseDate`.
 
 </details>
 
@@ -46,6 +66,10 @@ Changes through v0.2.1 are summarized in [v0.2.1](v0.2.1.md).
 - Manage → Doctor → Missing files marks songs with listening data and can
   **Relink** a missing song to the file it now lives in: it keeps its ID,
   favorites, plays, and playlist entries, merged with the chosen song's.
+- Manage → Doctor → **Repeated in album** lists songs that appear more than
+  once on one album, by title and length or by disc and track number, even
+  when their artists are spelled differently, as after two copies of a
+  release are merged into one album.
 - The tag editor has a **Songs** tab: paste a timeline such as
   `03:21 Song / Original artist`, adjust each song's start and end against
   playback, and save it as the file's `.cue` sheet; editing an existing sheet

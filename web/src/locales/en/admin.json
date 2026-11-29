@@ -160,6 +160,7 @@
       "scanInterval": "Automatic scan",
       "fixEncodingOnScan": "Repair garbled tags when reading",
       "genreSeparators": "Genre separators",
+      "artistSeparators": "Artist separators",
       "ignoredArticles": "Ignored articles",
       "coverArtFiles": "Cover image files",
       "onlineMetadata": "Online metadata lookup",
@@ -173,6 +174,7 @@
     },
     "help": {
       "fixEncodingOnScan": "Show GBK / Big5 / Shift-JIS tags correctly. Files are not modified.",
+      "artistSeparators": "Texts, separated by spaces, that split one artist tag into several artists, such as 、 & feat. Empty: only tags with several values split, so names like Up/Down stay whole. Applies from the next full scan.",
       "ignoredArticles": "Words skipped when sorting artists (“The Example Band” under E).",
       "coverArtFiles": "Folder images used as album covers, in priority order.",
       "onlineMetadata": "Lets managers search NetEase Cloud Music, QQ Music, Kugou, Kuwo and iTunes from the tag editor. The server sends the search terms to these services; nothing is sent until someone searches.",

@@ -185,11 +185,11 @@ func (s *Store) ArtistMusicCounts(ctx context.Context, artistID string) (albums,
 		Albums int `db:"albums"`
 		Songs  int `db:"songs"`
 	}
-	err = s.db.R.GetContext(ctx, &n, `SELECT COUNT(DISTINCT CASE WHEN t.album_artist_id = ? THEN t.album_id END) AS albums,
-			COUNT(*) AS songs
-		FROM `+TracksFrom(ctx)+` t
-		WHERE t.missing = 0 AND (t.artist_id = ? OR t.album_artist_id = ?)`+s.andNotProgram(ctx, "t."),
-		artistID, artistID, artistID)
+	err = s.db.R.GetContext(ctx, &n, `SELECT COUNT(DISTINCT CASE WHEN ta.role = 'album_artist' THEN t.album_id END) AS albums,
+			COUNT(DISTINCT t.id) AS songs
+		FROM track_artists ta JOIN `+TracksFrom(ctx)+` t ON t.id = ta.track_id
+		WHERE ta.artist_id = ? AND t.missing = 0`+s.andNotProgram(ctx, "t."),
+		artistID)
 	if err != nil {
 		return 0, 0, fmt.Errorf("counting artist music: %w", err)
 	}

@@ -142,11 +142,12 @@ func newFixture(t *testing.T) *fixture {
 		},
 		{
 			ID: "track2", LibraryID: lib1.ID, Path: "The Rainy Days/Wet Streets/02 Puddles.mp3", Size: 5000, Mtime: tsCreated,
-			Title: "Puddles", Album: "Wet Streets", Artist: "The Rainy Days", AlbumArtist: "The Rainy Days",
+			Title: "Puddles", Album: "Wet Streets", Artist: "The Rainy Days / Northern Echo", AlbumArtist: "The Rainy Days",
 			AlbumID: albumWet, ArtistID: artistRainy, AlbumArtistID: artistRainy,
 			TrackNumber: 2, TrackTotal: 2, DiscNumber: 1, DiscTotal: 1, DiscSubtitle: "Morning",
 			Year: 2020, Genre: "Rock", Duration: 200.6, Bitrate: 256, SampleRate: 44100, Channels: 2, Codec: "mp3",
 			CreatedAt: tsCreated, UpdatedAt: tsUpdated,
+			Artists: []model.ArtistRef{{Name: "The Rainy Days"}, {Name: "Northern Echo"}},
 		},
 		{
 			ID: "track3", LibraryID: lib1.ID, Path: "Northern Echo/Skies/01 Clouds.flac", Size: 30000, Mtime: tsCreated,

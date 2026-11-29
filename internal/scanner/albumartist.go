@@ -7,6 +7,7 @@ import (
 	"sort"
 	"strings"
 
+	"rainy/internal/model"
 	"rainy/internal/store"
 	"rainy/internal/tags"
 	"rainy/internal/util"
@@ -36,14 +37,19 @@ type groupRow struct {
 	MbzAlbumID     string `db:"mbz_album_id"`
 	DiscNumber     int    `db:"disc_number"`
 	TrackNumber    int    `db:"track_number"`
+	ArtistLinks    string `db:"artist_links"`
+
+	// Artists and AlbumArtists are decoded from ArtistLinks (inferAlbums).
+	Artists, AlbumArtists []model.ArtistRef `db:"-"`
 }
 
-const groupRowSQL = `SELECT id, path, dir, album, artist, artist_id, album_artist, album_artist_id, album_id,
-	album_artist_tag, compilation, mbz_album_id, disc_number, track_number FROM tracks WHERE missing = 0`
+var groupRowSQL = `SELECT id, path, dir, album, artist, artist_id, album_artist, album_artist_id, album_id,
+	album_artist_tag, compilation, mbz_album_id, disc_number, track_number, ` + store.ArtistLinksColumn("tracks") + `
+	FROM tracks WHERE missing = 0`
 
 // Inferable tracks (grouped by folder) and tracks with a MusicBrainz album id (grouped by id,
 // across libraries: album ids are global).
-const (
+var (
 	inferableSQL = groupRowSQL + ` AND library_id = ? AND album_artist_tag = '' AND compilation = 0 AND mbz_album_id = ''`
 	mbzSQL       = groupRowSQL + ` AND mbz_album_id != ''`
 )
@@ -62,7 +68,10 @@ func albumDir(dir string) string {
 
 // groupTarget is the album a row belongs to: its effective album artist, the album name its
 // id hashes and the MusicBrainz album id ("" for folder groups).
-type groupTarget struct{ albumArtist, album, mbz string }
+type groupTarget struct {
+	albumArtist, album, mbz string
+	artists                 []model.ArtistRef // the album artists albumArtist names
+}
 
 // groupAlbums returns the changes that put rows into their albums. rows must hold every
 // non-missing track with a MusicBrainz album id, and the inferable tracks (no ALBUMARTIST, no
@@ -114,16 +123,23 @@ func groupAlbums(rows []groupRow) []store.AlbumArtistChange {
 			names.add(rows[i].Album)
 		}
 		albumArtist := explicit.top()
+		var artists []model.ArtistRef
 		switch {
 		case albumArtist != "":
+			for _, i := range g {
+				if strings.EqualFold(explicitAlbumArtist(&rows[i]), albumArtist) {
+					artists = explicitAlbumArtists(&rows[i])
+					break
+				}
+			}
 		case severalArtists(rows, g):
 			albumArtist = sharedAlbumArtist(rows, g)
 		default:
-			albumArtist = rows[g[0]].Artist
+			albumArtist, artists = rows[g[0]].Artist, artistsOf(&rows[g[0]])
 		}
 		album := names.top()
 		for _, i := range g {
-			targets[i] = groupTarget{albumArtist, album, mbz}
+			targets[i] = groupTarget{albumArtist, album, mbz, artists}
 		}
 	}
 
@@ -134,11 +150,11 @@ func groupAlbums(rows []groupRow) []store.AlbumArtistChange {
 			shared = sharedAlbumArtist(rows, g)
 		}
 		for _, i := range g {
-			name := shared
-			if name == "" {
-				name = rows[i].Artist
+			if shared != "" {
+				targets[i] = groupTarget{shared, rows[i].Album, "", nil}
+			} else {
+				targets[i] = groupTarget{rows[i].Artist, rows[i].Album, "", artistsOf(&rows[i])}
 			}
-			targets[i] = groupTarget{name, rows[i].Album, ""}
 		}
 	}
 
@@ -160,8 +176,14 @@ func groupAlbums(rows []groupRow) []store.AlbumArtistChange {
 		if t.mbz != "" && len(releases[albumID]) > 1 {
 			albumID = util.HashID("album", t.albumArtist, t.album, t.mbz)
 		}
-		c := store.AlbumArtistChange{TrackID: r.ID, AlbumArtist: t.albumArtist, AlbumArtistID: util.ArtistID(t.albumArtist), AlbumID: albumID}
-		if r.AlbumArtist != c.AlbumArtist || r.AlbumArtistID != c.AlbumArtistID || r.AlbumID != c.AlbumID {
+		artists := t.artists
+		if len(artists) == 0 {
+			artists = []model.ArtistRef{{ID: util.ArtistID(t.albumArtist), Name: t.albumArtist}}
+		}
+		c := store.AlbumArtistChange{TrackID: r.ID, AlbumArtist: t.albumArtist, AlbumArtistID: artists[0].ID, AlbumID: albumID,
+			AlbumArtists: artists}
+		if r.AlbumArtist != c.AlbumArtist || r.AlbumArtistID != c.AlbumArtistID || r.AlbumID != c.AlbumID ||
+			!sameNames(albumArtistsOf(r), artists) {
 			out = append(out, c)
 		}
 	}
@@ -180,10 +202,41 @@ func explicitAlbumArtist(r *groupRow) string {
 	return ""
 }
 
+// explicitAlbumArtists is the artist list of explicitAlbumArtist: the stored album artists
+// while they are the tag's, else the tag split at MultiValueJoiner.
+func explicitAlbumArtists(r *groupRow) []model.ArtistRef {
+	if r.AlbumArtistTag == "" {
+		return []model.ArtistRef{{ID: util.ArtistID(VariousArtist), Name: VariousArtist}}
+	}
+	if r.AlbumArtist == r.AlbumArtistTag && len(r.AlbumArtists) > 0 {
+		return r.AlbumArtists
+	}
+	return artistRefs(util.SplitArtists(strings.Split(r.AlbumArtistTag, tags.MultiValueJoiner), nil))
+}
+
+// artistsOf is a row's artist list (one artist from Artist when it was not loaded).
+func artistsOf(r *groupRow) []model.ArtistRef {
+	if len(r.Artists) > 0 {
+		return r.Artists
+	}
+	return []model.ArtistRef{{ID: r.ArtistID, Name: r.Artist}}
+}
+
+// albumArtistsOf is a row's album-artist list (one from AlbumArtist when it was not loaded).
+func albumArtistsOf(r *groupRow) []model.ArtistRef {
+	if len(r.AlbumArtists) > 0 {
+		return r.AlbumArtists
+	}
+	return []model.ArtistRef{{ID: r.AlbumArtistID, Name: r.AlbumArtist}}
+}
+
+// artistKey identifies the artists of a row: its whole (joined) artist, case-insensitive.
+func artistKey(r *groupRow) string { return util.ArtistID(r.Artist) }
+
 // severalArtists reports whether the rows g (indexes into rows) have more than one artist.
 func severalArtists(rows []groupRow, g []int) bool {
 	for _, i := range g[1:] {
-		if rows[i].ArtistID != rows[g[0]].ArtistID {
+		if artistKey(&rows[i]) != artistKey(&rows[g[0]]) {
 			return true
 		}
 	}
@@ -200,20 +253,25 @@ func slotClash(rows []groupRow, g []int) bool {
 			continue
 		}
 		sl := slot{max(r.DiscNumber, 1), r.TrackNumber}
-		if a, ok := slots[sl]; ok && a != r.ArtistID {
+		if a, ok := slots[sl]; ok && a != artistKey(r) {
 			return true
 		}
-		slots[sl] = r.ArtistID
+		slots[sl] = artistKey(r)
 	}
 	return false
 }
 
-// sharedAlbumArtist is the first artist every track of g starts with (the first value of a
-// multi-valued ARTIST, spelled as on the first track by path), else "Various Artists".
+// sharedAlbumArtist is the first artist every track of g starts with (its first artist up to
+// any MultiValueJoiner, so one value "A / B" also starts with A; spelled as on the first track
+// by path), else "Various Artists".
 func sharedAlbumArtist(rows []groupRow, g []int) string {
 	primary := ""
 	for n, i := range g {
-		first, _, _ := strings.Cut(rows[i].Artist, tags.MultiValueJoiner)
+		first := rows[i].Artist
+		if len(rows[i].Artists) > 0 {
+			first = rows[i].Artists[0].Name
+		}
+		first, _, _ = strings.Cut(first, tags.MultiValueJoiner)
 		first = strings.TrimSpace(first)
 		if n == 0 {
 			primary = first
@@ -301,8 +359,9 @@ func (s *Scanner) inferAlbums(ctx context.Context, libraryID int64, res *scanRes
 		}
 	}
 	stored := make(map[string]groupRow, len(rows))
-	for _, r := range rows {
-		stored[r.ID] = r
+	for i := range rows {
+		rows[i].Artists, rows[i].AlbumArtists = store.DecodeArtistLinks(rows[i].ArtistLinks)
+		stored[rows[i].ID] = rows[i]
 	}
 	changes := groupAlbums(rows)
 	if len(changes) == 0 {
@@ -314,8 +373,14 @@ func (s *Scanner) inferAlbums(ctx context.Context, libraryID int64, res *scanRes
 	for _, c := range changes {
 		if r, ok := stored[c.TrackID]; ok {
 			res.touch(r.AlbumID, r.AlbumArtistID)
+			for _, a := range r.AlbumArtists {
+				res.touch("", a.ID)
+			}
 		}
 		res.touch(c.AlbumID, c.AlbumArtistID)
+		for _, a := range c.AlbumArtists {
+			res.touch("", a.ID)
+		}
 	}
 	res.updated += len(changes)
 	return nil

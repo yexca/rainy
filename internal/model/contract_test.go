@@ -51,9 +51,9 @@ func TestJSONMatchesTSContract(t *testing.T) {
 			duration bitrate sampleRate bitDepth channels codec hasCover
 			rgTrackGain rgTrackPeak rgAlbumGain rgAlbumPeak mbzTrackId mbzAlbumId mbzArtistId mbzAlbumArtistId
 			sortTitle sortAlbum sortArtist sortAlbumArtist missing createdAt updatedAt
-			starred starredAt rating playCount playedAt coverArt contentType program segmentCount`, ""},
-		{"Album", Album{}, `id libraryId name sortName artist artistId year genre compilation songCount discCount
-			duration size mbzAlbumId createdAt updatedAt starred starredAt rating playCount playedAt coverArt program`, ""},
+			starred starredAt rating playCount playedAt coverArt contentType program segmentCount artists albumArtists`, ""},
+		{"Album", Album{}, `id libraryId name sortName artist artistId year releaseDate genre compilation songCount discCount
+			duration size mbzAlbumId createdAt updatedAt starred starredAt rating playCount playedAt coverArt program artists`, ""},
 		{"Artist", Artist{}, `id name sortName indexKey albumCount songCount mbzArtistId createdAt updatedAt
 			starred starredAt rating playCount playedAt coverArt`, ""},
 		{"Genre", Genre{}, `id name songCount albumCount`, ""},
@@ -66,7 +66,7 @@ func TestJSONMatchesTSContract(t *testing.T) {
 		{"Library", Library{}, `id name path program createdAt updatedAt lastScanAt removedAt`, ""},
 		{"ProgramFolder", ProgramFolder{}, `libraryId path createdAt`, ""},
 		{"Bookmark", Bookmark{}, `trackId positionMs comment createdAt updatedAt`, ""},
-		{"Settings", Settings{}, `scanInterval genreSeparators ignoredArticles coverArtFiles transcodeFormat
+		{"Settings", Settings{}, `scanInterval genreSeparators artistSeparators ignoredArticles coverArtFiles transcodeFormat
 			transcodeBitrate renamePattern organizeByTags reviewDownloads fixEncodingOnScan enableDownloads onlineMetadata onlineMetadataChinaIp ytdlpEnabled
 			lxSourcesEnabled lxSourceMode lxSourceId lastfmEnabled listenBrainzEnabled`, ""},
 	}

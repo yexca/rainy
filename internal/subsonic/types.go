@@ -158,6 +158,13 @@ type ItemGenre struct {
 	Name string `xml:"name,attr" json:"name"`
 }
 
+// ItemDate is an OpenSubsonic date with only its known parts.
+type ItemDate struct {
+	Year  int `xml:"year,attr,omitempty" json:"year,omitempty"`
+	Month int `xml:"month,attr,omitempty" json:"month,omitempty"`
+	Day   int `xml:"day,attr,omitempty" json:"day,omitempty"`
+}
+
 // ArtistRef is an OpenSubsonic artist reference inside songs/albums.
 type ArtistRef struct {
 	ID   string `xml:"id,attr" json:"id"`
@@ -281,6 +288,7 @@ type AlbumID3 struct {
 	DisplayArtist string      `xml:"displayArtist,attr,omitempty" json:"displayArtist"`
 	SortName      string      `xml:"sortName,attr,omitempty" json:"sortName"`
 	IsCompilation bool        `xml:"isCompilation,attr" json:"isCompilation"`
+	ReleaseDate   *ItemDate   `xml:"releaseDate,omitempty" json:"releaseDate,omitempty"`
 	DiscTitles    []DiscTitle `xml:"discTitles" json:"discTitles"`
 }
 

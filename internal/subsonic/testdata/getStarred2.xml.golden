@@ -6,6 +6,7 @@
 <genres name="Rock"></genres>
 <genres name="Indie"></genres>
 <artists id="86422198b5f6f2f7959989" name="The Rainy Days"></artists>
+<releaseDate year="2020" month="5" day="1"></releaseDate>
 </album>
 <song id="track1" parent="c0db094cc80c57d102eb1a" isDir="false" title="Rain Song" album="Wet Streets" artist="The Rainy Days" track="1" year="2020" genre="Rock" coverArt="al-c0db094cc80c57d102eb1a_loyw6080" size="4096" contentType="audio/mpeg" suffix="mp3" duration="185" bitRate="320" samplingRate="44100" channelCount="2" path="The Rainy Days/Wet Streets/01 Rain Song.mp3" isVideo="false" playCount="0" discNumber="1" created="2023-11-14T22:13:20Z" starred="2023-11-14T22:16:40Z" albumId="c0db094cc80c57d102eb1a" artistId="86422198b5f6f2f7959989" type="music" mediaType="song" bpm="120" comment="first" sortName="rain song" musicBrainzId="mbz-track-1" displayArtist="The Rainy Days" displayAlbumArtist="The Rainy Days" displayComposer="J. Doe">
 <genres name="Rock"></genres>

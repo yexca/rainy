@@ -205,14 +205,13 @@ func ArtistsFrom(ctx context.Context) string {
 		return "artists"
 	}
 	return `(SELECT a.id, a.name, a.sort_name, a.index_key,
-			(SELECT COUNT(DISTINCT st.album_id) FROM tracks st
-				WHERE st.album_artist_id = a.id AND st.missing = 0 AND ` + c + `) AS album_count,
-			(SELECT COUNT(*) FROM tracks st
-				WHERE (st.artist_id = a.id OR st.album_artist_id = a.id) AND st.missing = 0 AND ` + c + `) AS song_count,
+			(SELECT COUNT(DISTINCT st.album_id) FROM track_artists sa JOIN tracks st ON st.id = sa.track_id
+				WHERE sa.artist_id = a.id AND sa.role = 'album_artist' AND st.missing = 0 AND ` + c + `) AS album_count,
+			(SELECT COUNT(DISTINCT st.id) FROM track_artists sa JOIN tracks st ON st.id = sa.track_id
+				WHERE sa.artist_id = a.id AND st.missing = 0 AND ` + c + `) AS song_count,
 			a.mbz_artist_id, a.image_path, a.search_text, a.created_at, a.updated_at
 		FROM artists a
-		WHERE a.id IN (SELECT st.artist_id FROM tracks st WHERE ` + c + `)
-			OR a.id IN (SELECT st.album_artist_id FROM tracks st WHERE ` + c + `))`
+		WHERE a.id IN (SELECT sa.artist_id FROM track_artists sa JOIN tracks st ON st.id = sa.track_id WHERE ` + c + `))`
 }
 
 // libraryVisible returns a condition that holds for rows of libraries ctx reads at least in

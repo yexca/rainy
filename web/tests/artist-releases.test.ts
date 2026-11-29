@@ -4,7 +4,13 @@ import { describe, it } from 'node:test'
 
 import { artistReleases, matchesRelease, resolveReleaseFilter } from '../src/features/library/lib/artist-releases.ts'
 
-const album = (id: string, year: number, compilation = false) => ({ id, name: id, year, compilation })
+const album = (id: string, year: number, compilation = false, releaseDate = '') => ({
+  id,
+  name: id,
+  year,
+  releaseDate,
+  compilation,
+})
 
 describe('artistReleases', () => {
   const own = [album('debut', 2010), album('best-of', 2020, true)]
@@ -22,6 +28,17 @@ describe('artistReleases', () => {
     assert.deepEqual(ids('albums'), ['best-of', 'debut'])
     assert.deepEqual(ids('appearsOn'), ['guest'])
     assert.deepEqual(ids('compilations'), ['various'])
+  })
+
+  it('orders releases of one year by release date, latest first and undated last', () => {
+    const { all } = artistReleases(
+      [album('spring', 2023, false, '2023-05-04'), album('undated', 2023), album('autumn', 2023, false, '2023-10-29')],
+      [album('summer', 2023, false, '2023-08'), album('older', 2022, false, '2022-12-31')],
+    )
+    assert.deepEqual(
+      all.map((r) => r.album.id),
+      ['autumn', 'summer', 'spring', 'undated', 'older'],
+    )
   })
 
   it('offers no filters when the releases are all of one kind', () => {
