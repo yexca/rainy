@@ -12,7 +12,7 @@ var (
 	// 2023, 2023-05, 2023-05-04, 2023.5.4, 2023/05/04, with an optional ISO time after a day.
 	dateSepRe = regexp.MustCompile(`^(\d{4})(?:([-./])(\d{1,2})(?:([-./])(\d{1,2})` +
 		`(?:[T ]\d{1,2}:\d{2}(?::\d{2}(?:\.\d+)?)?(?:Z|[+-]\d{2}(?::?\d{2})?)?)?)?)?$`)
-	dateCompactRe = regexp.MustCompile(`^(\d{4})(\d{2})(\d{2})$`)               // 20230504
+	dateCompactRe = regexp.MustCompile(`^(\d{4})(\d{2})(\d{2})$`)                  // 20230504
 	dateKanjiRe   = regexp.MustCompile(`^(\d{4})年(?:(\d{1,2})月(?:(\d{1,2})日)?)?$`) // 2023年5月4日
 )
 
