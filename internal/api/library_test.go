@@ -1,14 +1,18 @@
 package api
 
 import (
+	"bytes"
 	"fmt"
 	"net/url"
+	"os"
+	"path/filepath"
 	"slices"
 	"strings"
 	"testing"
 
 	"rainy/internal/model"
 	"rainy/internal/store"
+	"rainy/internal/util"
 )
 
 func TestNativeLibraryRequiresAuth(t *testing.T) {
@@ -133,6 +137,35 @@ func TestNativeAlbumDetail(t *testing.T) {
 	if got := discNumbers(nil); got == nil || len(got) != 0 {
 		t.Fatal("discNumbers(nil)")
 	}
+	if rec := e.do("GET", "/albums/"+e.blueSkies, e.aliceTok, nil); !strings.Contains(rec.Body.String(), `"discArt":[],"coverIsDisc":false`) {
+		t.Fatalf("album without disc art: %s", rec.Body.String())
+	}
+}
+
+// An album's disc art is listed with cover-art ids that serve it; without a folder image or
+// embedded picture the album's cover is its disc.
+func TestNativeAlbumDiscArt(t *testing.T) {
+	e := newNativeEnv(t)
+	disc := filepath.Join(e.music, "Sine Wave", "Tones", "disc.png")
+	if err := os.WriteFile(disc, nativePNG, 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := e.app.Store.SetAlbumDiscArt(t.Context(), e.tones, map[int]string{1: disc}); err != nil {
+		t.Fatal(err)
+	}
+	d := nativeJSON[albumDetail](t, e.do("GET", "/albums/"+e.tones, e.aliceTok, nil), 200)
+	if len(d.DiscArt) != 1 || d.DiscArt[0].Disc != 1 || d.DiscArt[0].CoverArt != util.DiscCoverArtID(e.tones, 1, d.UpdatedAt) || !d.CoverIsDisc {
+		t.Fatalf("disc art %+v, cover is disc %v", d.DiscArt, d.CoverIsDisc)
+	}
+	for _, id := range []string{d.DiscArt[0].CoverArt, d.CoverArt} {
+		rec := e.do("GET", "/cover/"+id, e.aliceTok, nil)
+		nativeExpect(t, rec, 200)
+		if !bytes.Equal(rec.Body.Bytes(), nativePNG) {
+			t.Fatalf("cover %s is not the disc art", id)
+		}
+	}
+	nativeErrorCode(t, e.do("GET", "/cover/"+d.DiscArt[0].CoverArt, "", nil), 401)
+	nativeErrorCode(t, e.do("GET", "/cover/"+util.DiscCoverArtID(e.tones, 2, 1), e.aliceTok, nil), 404)
 }
 
 func TestNativeArtists(t *testing.T) {

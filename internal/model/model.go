@@ -380,6 +380,15 @@ type Album struct {
 	CoverArt string `db:"-" json:"coverArt"` // computed
 }
 
+// DiscArt is the picture of one disc's printed face (album_discs), found next to the album's
+// tracks by scans.
+type DiscArt struct {
+	Disc int    `db:"disc" json:"disc"` // tracks without a disc number are disc 1
+	Path string `db:"path" json:"-"`    // absolute path of the image
+	// CoverArt is its cover-art id (util.DiscCoverArtID), set by the API.
+	CoverArt string `db:"-" json:"coverArt"`
+}
+
 // Fill computes Starred and, when the store left it empty, Artists (CoverArt is set by the
 // store).
 func (a *Album) Fill() {

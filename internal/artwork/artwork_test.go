@@ -524,3 +524,59 @@ func TestPlaylistMosaicFollowsFallbackCovers(t *testing.T) {
 		t.Fatalf("playlist cover-art id did not change (%s) although a cover in its mosaic did", v1)
 	}
 }
+
+// Disc art is served by its own id, and an album without a folder image or embedded picture
+// shows its lowest disc's art; an album with a cover keeps it.
+func TestDiscArt(t *testing.T) {
+	f := setup(t)
+	ctx := f.ctx
+	writePNG := func(rel string, w int) []byte {
+		t.Helper()
+		var buf bytes.Buffer
+		if err := png.Encode(&buf, image.NewRGBA(image.Rect(0, 0, w, w))); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(filepath.Join(f.root, filepath.FromSlash(rel)), buf.Bytes(), 0o644); err != nil {
+			t.Fatal(err)
+		}
+		return buf.Bytes()
+	}
+	bare := f.album(t, "Synthetic Album 4") // no art at all
+	disc2 := writePNG("Synthetic Artist 4/Synthetic Album 4/disc2.png", 40)
+	disc3 := writePNG("Synthetic Artist 4/Synthetic Album 4/disc3.png", 30)
+	if err := f.st.SetAlbumDiscArt(ctx, bare.ID, map[int]string{
+		2: filepath.Join(f.root, "Synthetic Artist 4", "Synthetic Album 4", "disc2.png"),
+		3: filepath.Join(f.root, "Synthetic Artist 4", "Synthetic Album 4", "disc3.png"),
+	}); err != nil {
+		t.Fatal(err)
+	}
+	bare = f.album(t, "Synthetic Album 4")
+	for id, want := range map[string][]byte{
+		bare.CoverArt: disc2,
+		util.DiscCoverArtID(bare.ID, 2, bare.UpdatedAt): disc2,
+		util.DiscCoverArtID(bare.ID, 3, bare.UpdatedAt): disc3,
+	} {
+		img, err := f.art.Get(ctx, id, 0)
+		if err != nil || !bytes.Equal(img.Data, want) {
+			t.Fatalf("Get(%s) = %v", id, err)
+		}
+	}
+	for _, id := range []string{util.DiscCoverArtID(bare.ID, 1, 1), "dc-" + bare.ID, "dc-missing-1"} {
+		if _, err := f.art.Get(ctx, id, 64); !errors.Is(err, artwork.ErrNotFound) {
+			t.Fatalf("Get(%s) = %v, want ErrNotFound", id, err)
+		}
+	}
+
+	covered := f.album(t, "Synthetic Album 3") // folder.png
+	folder, err := os.ReadFile(covered.CoverPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := f.st.SetAlbumDiscArt(ctx, covered.ID, map[int]string{1: filepath.Join(f.root, "Synthetic Artist 4", "Synthetic Album 4", "disc2.png")}); err != nil {
+		t.Fatal(err)
+	}
+	covered = f.album(t, "Synthetic Album 3")
+	if img, err := f.art.Get(ctx, covered.CoverArt, 0); err != nil || !bytes.Equal(img.Data, folder) {
+		t.Fatalf("album with a cover: %v", err)
+	}
+}

@@ -8,6 +8,7 @@ import { Page } from '@/components/page'
 import { usePlayer } from '@/features/player/store'
 import { useIsMobile } from '@/hooks/use-media-query'
 import type { AlbumDetail, Track } from '@/lib/api/types'
+import { coverSrcSet, coverUrl } from '@/lib/cover'
 import { formatDurationLong } from '@/lib/format'
 import { currentLocale } from '@/lib/i18n'
 
@@ -97,21 +98,34 @@ function AlbumContent({
     [positions],
   )
 
+  const discArt = useMemo(() => new Map(album.discArt.map((d) => [d.disc, d.coverArt])), [album.discArt])
   const sectionOf = useCallback(
     (track: Track): TrackSection => {
       const disc = track.discNumber || 1
+      const art = discArt.get(disc)
       return {
         key: String(disc),
         label: (
           <span className="flex items-center gap-2">
-            <Disc3 className="size-4" strokeWidth={1.75} aria-hidden />
+            {art ? (
+              <img
+                src={coverUrl(art, 28)}
+                srcSet={coverSrcSet(art, 28)}
+                alt=""
+                aria-hidden
+                decoding="async"
+                className="-my-1 size-7 rounded-full object-cover ring-1 ring-black/5 dark:ring-white/10"
+              />
+            ) : (
+              <Disc3 className="size-4" strokeWidth={1.75} aria-hidden />
+            )}
             {t('album.disc', { number: disc })}
             {track.discSubtitle ? <span className="font-normal">· {track.discSubtitle}</span> : null}
           </span>
         ),
       }
     },
-    [t],
+    [t, discArt],
   )
 
   const meta = [formatGenres(album.genre), album.year > 0 ? String(album.year) : ''].filter(Boolean).join(' · ')
@@ -121,6 +135,9 @@ function AlbumContent({
     <>
       <CollectionHero
         coverArt={album.coverArt}
+        // Without a cover the album shows its disc; otherwise the disc slides out from behind it.
+        shape={album.coverIsDisc ? 'circle' : 'square'}
+        disc={album.coverIsDisc ? undefined : album.discArt[0]?.coverArt}
         kind={album.program ? t('programs.kind') : album.compilation ? t('album.compilation') : t('album.kind')}
         title={album.name}
         titleRef={titleRef}

@@ -168,6 +168,7 @@ func TestCoverArtID(t *testing.T) {
 		"ar-XyZ":                  {"ar", "XyZ", ""},
 		"tr-Abc_1":                {"tr", "Abc", "1"},
 		"pl-p1_0":                 {"pl", "p1", "0"},
+		"dc-abc123-2_z":           {"dc", "abc123-2", "z"},
 		"abc123":                  {"", "abc123", ""},
 		"abc123_9":                {"", "abc123", "9"},
 		"xx-abc":                  {"", "xx-abc", ""},
@@ -181,6 +182,25 @@ func TestCoverArtID(t *testing.T) {
 		}
 		if k2, i2 := ParseCoverArtID(in); k2 != k || i2 != i {
 			t.Errorf("ParseCoverArtID mismatch for %q", in)
+		}
+	}
+}
+
+func TestDiscCoverArtID(t *testing.T) {
+	id := DiscCoverArtID("abc123", 2, 35)
+	if id != "dc-abc123-2_z" {
+		t.Fatal(id)
+	}
+	if DiscCoverArtID("abc123", 0, 1) != "" || DiscCoverArtID("", 1, 1) != "" {
+		t.Fatal("empty id")
+	}
+	_, part, _ := SplitCoverArtID(id)
+	if album, disc, ok := ParseDiscID(part); !ok || album != "abc123" || disc != 2 {
+		t.Fatalf("ParseDiscID(%q) = %q, %d, %v", part, album, disc, ok)
+	}
+	for _, bad := range []string{"abc123", "abc123-", "-2", "abc123-0", "abc123-02", "abc123-x"} {
+		if _, _, ok := ParseDiscID(bad); ok {
+			t.Errorf("ParseDiscID(%q) accepted", bad)
 		}
 	}
 }

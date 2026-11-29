@@ -209,6 +209,14 @@ func TestNativeAlbumZip(t *testing.T) {
 	e := newNativeEnv(t)
 	nativeErrorCode(t, e.do("GET", "/download/album/"+e.blueSkies, e.bobTok, nil), 403)
 	nativeErrorCode(t, e.do("GET", "/download/album/nope", e.aliceTok, nil), 404)
+	// Disc art keeps its place next to the tracks.
+	disc := filepath.Join(e.music, "The Rainy Days", "Blue Skies", "CD2", "disc.png")
+	if err := os.WriteFile(disc, nativePNG, 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := e.app.Store.SetAlbumDiscArt(t.Context(), e.blueSkies, map[int]string{2: disc}); err != nil {
+		t.Fatal(err)
+	}
 
 	rec := e.do("GET", "/download/album/"+e.blueSkies, e.aliceTok, nil)
 	nativeExpect(t, rec, 200)
@@ -232,6 +240,7 @@ func TestNativeAlbumZip(t *testing.T) {
 		"The Rainy Days - Blue Skies/CD1/02 Umbrella.mp3",
 		"The Rainy Days - Blue Skies/CD2/01 Puddles.mp3",
 		"The Rainy Days - Blue Skies/cover.png",
+		"The Rainy Days - Blue Skies/CD2/disc.png",
 	}
 	if !slices.Equal(names, want) {
 		t.Fatalf("zip entries %q", names)

@@ -171,7 +171,7 @@ Runtime-editable settings live in the `settings` table (see `model.Settings`, §
 ## 5. Backend contracts
 
 ### 5.1 Database
-The schema is the numbered migrations `internal/db/migrations/0001_init.sql` … `0014_album_release_date.sql`; read them,
+The schema is the numbered migrations `internal/db/migrations/0001_init.sql` … `0015_album_discs.sql`; read them,
 their column comments are part of this contract. Migrations are embedded, applied in lexical order, each in its own
 transaction, and tracked in `schema_migrations(version TEXT PK, applied_at INTEGER)`. Released migrations are immutable;
 a schema change adds the next number (see [Migrations](../development/migrations.md)).
@@ -188,6 +188,7 @@ with `/`, text columns `NOT NULL DEFAULT ''` unless NULL carries meaning.
 | `user_folders` | `(user_id, library_id, path)` | the folders (library-relative, never the root) a user with `restrict_libraries = 1` may read besides `user_libraries`: tracks whose `dir` is the folder or lies below it; both sides cascade on delete |
 | `sessions` | `token_hash` | user, user agent, ip, `expires_at` (sliding) |
 | `artists`, `albums` | hash id | aggregates refreshed from tracks (§5.4); `albums.release_date` (`YYYY-MM` or `YYYY-MM-DD` in `albums.year`, or `''`), `albums.cover_path` / `cover_track_id`, `artists.image_path` |
+| `album_discs` | `(album_id, disc)` | disc art (§5.8): the absolute `path` of the picture of each disc's printed face, `disc` ≥ 1 (tracks without a disc number are disc 1); cascade on album delete |
 | `tracks` | random id | one audio file; `UNIQUE (library_id, path)`; tag, property and sort columns, the effective `album_artist` and the raw `album_artist_tag` (§5.8), `search_text`, `missing`, `segment_count` and `segments_sig` (size and mtime of the indexed `.cue` and the file's duration) |
 | `track_segments` | `(track_id, position)` | the songs inside a track's file, indexed from its sidecar `.cue` (§5.8): 1-based `position`, `start_ms` < `end_ms` ≤ duration, `title`, `artist`; cascade on track delete |
 | `genres`, `track_genres` | hash id; `(track_id, genre_id)` | genre names (unique, NOCASE) and their tracks |
@@ -301,6 +302,7 @@ type Album struct {
     Artists []ArtistRef // selected by the store: the album artists of its present tracks, AlbumArtistID first, then in tag order
     Starred bool; CoverArt string // computed
 }
+type DiscArt struct { Disc int; Path string /*json:"-"*/; CoverArt string /*set by the API: util.DiscCoverArtID*/ } // album_discs
 type Artist struct {
     ID, Name, SortName, IndexKey string; AlbumCount, SongCount int; MbzArtistID string
     ImagePath string /*json:"-"*/; SearchText string /*json:"-"*/; CreatedAt, UpdatedAt int64
@@ -398,10 +400,12 @@ func StripArticle(name string, ignoredArticles []string) string
 func SortName(name string, ignoredArticles []string) string // strip leading article + space, lowercase NormalizeSearch
 func IndexKey(name string, ignoredArticles []string) string  // "A".."Z" | "#"; Han → pinyin initial (go-pinyin)
 func FirstNonEmpty(values ...string) string
-const CoverKindAlbum, CoverKindArtist, CoverKindTrack, CoverKindPlaylist = "al", "ar", "tr", "pl"
+const CoverKindAlbum, CoverKindArtist, CoverKindTrack, CoverKindPlaylist, CoverKindDisc = "al", "ar", "tr", "pl", "dc"
 func CoverArtID(kind string, id string, version int64) string // → "al-<id>_<base36(version)>"; "" for an empty id
 func ParseCoverArtID(s string) (kind, id string)  // tolerant: missing prefix → kind "", strips "_<ver>"
 func SplitCoverArtID(s string) (kind, id, version string)
+func DiscCoverArtID(albumID string, disc int, version int64) string // → "dc-<albumID>-<disc>_<base36(version)>"; "" for disc < 1
+func ParseDiscID(id string) (albumID string, disc int, ok bool)     // "<albumID>-<disc>" (the id part of a "dc" id)
 func MimeType(suffix string) string               // audio + image types; default application/octet-stream
 func IsImageSuffix(suffix string) bool
 func SplitMulti(values []string, seps string) []string // split each value on any rune in seps, trim, dedupe (case-insensitive), drop empty
@@ -517,6 +521,10 @@ RefreshArtists(ctx, ids []string) error  // nil = all; from the track_artists li
 RefreshGenres(ctx) error                 // delete orphan genres
 RefreshAll(ctx) error
 SetAlbumCoverPath(ctx, albumID, coverPath string) error // bumps updated_at when changed
+SetAlbumDiscArt(ctx, albumID string, art map[int]string) error // replaces album_discs (disc → path); bumps updated_at
+                                         // of the album and its album artist when changed
+AlbumDiscArt(ctx, albumID string) ([]model.DiscArt, error) // by disc, never nil
+ListDiscArt(ctx) (map[string]map[int]string, error)        // album id → disc → path (scanner)
 SetArtistImagePath(ctx, artistID, path string) error
 TouchAlbums(ctx, ids []string) error     // bump updated_at (cover cache busting)
 
@@ -641,6 +649,7 @@ All returned tracks/albums/artists/playlists have computed fields filled:
 - `Track.CoverArt` = `CoverArtID("tr", id, updated_at)` if `HasCover`, else `CoverArtID("al", album_id, album.updated_at-or-track.updated_at)`.
 - `Album.CoverArt` = `CoverArtID("al", id, updated_at)`; `Artist.CoverArt` = `CoverArtID("ar", id, updated_at)`;
   `Playlist.CoverArt` = `CoverArtID("pl", id, max(updated_at, albums_updated_at))` (latest version of its albums).
+  A disc's art is `DiscCoverArtID(album_id, disc, album.updated_at)`, set by `GET /api/albums/{id}` (§7).
 - `ContentType` = `util.MimeType(suffix)`, `Starred` = `StarredAt != nil`, `HasLyrics` = `lyrics != '' || has_lrc`
   (list queries select `(lyrics != '') AS has_embedded_lyrics` instead of the full text).
 
@@ -917,9 +926,16 @@ library scan, or of the album folders of changed, moved and vanished tracks on `
 does not rewrite a track whose only difference is the album artist or album id the grouping gave it.
 
 After a scan: `RefreshAll`, album cover paths via `artwork.FindFolderImage` in each
-album's directories (settings.CoverArtFiles; one level up from per-disc folders such as `CD1` or `Disc 2`), artist
-images (`artist.*` in the parent dir of the album dir), publish `scan` events (throttled ≤ 2/s) and a final
-`library` event, `SetLibraryScanned`.
+album's directories (settings.CoverArtFiles; one level up from per-disc folders such as `CD1` or `Disc 2`), disc art
+in the same folders, artist images (`artist.*` in the parent dir of the album dir), publish `scan` events
+(throttled ≤ 2/s) and a final `library` event, `SetLibraryScanned`.
+
+Disc art is an image named `disc`, `disk` or `cd`, optionally followed by a disc number (`disc.jpg`, `cd2.png`,
+`Disc 1.webp`, `disk-03.jpeg`; case-insensitive, jpg/jpeg/png/webp). A numbered image names its disc wherever it
+is; a numberless one belongs to the lowest disc of the tracks in its folder (in the parent of per-disc folders, the
+album's lowest disc) and counts only when no numbered image claims that disc, one in a folder of the disc's tracks
+before one in the parent. Within a folder names are tried alphabetically; discs the album's tracks do not reach are
+ignored. Like cover paths, the stored art of an album with a folder that cannot be listed is kept.
 
 Offline protection: a library whose root is missing, unreadable or empty while the database has tracks for it is
 skipped with `ErrLibraryUnavailable`; unreadable sub-directories are excluded from missing-marking; a directory that
@@ -962,8 +978,9 @@ type Image struct { Data []byte; ContentType string; ModTime time.Time }
 type Service struct{...}
 func New(st *store.Store, cacheDir string) *Service
 func (s *Service) Get(ctx context.Context, coverArtID string, size int) (*Image, error)
-    // kinds: "al" (cover_path → embedded of cover_track_id), "tr" (embedded → its album), "ar" (image_path → latest album cover),
-    // "pl" (2x2 mosaic of first 4 distinct album covers, or single), "" (try track, album, artist, playlist ids).
+    // kinds: "al" (cover_path → embedded of cover_track_id → disc art of its lowest disc), "tr" (embedded → its album),
+    // "ar" (image_path → latest album cover), "pl" (2x2 mosaic of first 4 distinct album covers, or single),
+    // "dc" (one disc's art, no fallback), "" (try track, album, artist, playlist ids).
     // An unusable candidate (file gone, corrupt image) falls back to the next one.
     // size>0 → fit within size×size (clamped to MinSize..MaxSize, never upscaled), JPEG q85, cached on disk;
     // size=0 → original bytes (a playlist mosaic renders at 600px).
@@ -1586,7 +1603,7 @@ production code.
 |---|---|---|---|
 | GET | `/api/home` | | `Home` |
 | GET | `/api/albums` | `q, sort, order, offset, limit, artistId, genre, fromYear, toYear, starred, libraryId, programs(include|only)` | `Page<Album>` |
-| GET | `/api/albums/{id}` | | `AlbumDetail` (`Album & {tracks: Track[], discs: number[]}`) |
+| GET | `/api/albums/{id}` | | `AlbumDetail` (`Album & {tracks: Track[], discs: number[], discArt: DiscArt[], coverIsDisc: boolean}`): `discArt` by disc number (`{disc, coverArt}`, a `dc-` cover-art id), `coverIsDisc` when the album has no folder image or embedded picture, so its cover is its lowest disc's art |
 | GET | `/api/artists` | `q, sort, order, offset, limit, all (include non-album artists), starred, libraryId, programs(include)` | `Page<Artist>` |
 | GET | `/api/artists/{id}` | | `ArtistDetail` (`Artist & {albums: Album[], appearsOn: Album[], programs: Album[], topTracks: Track[]}`; albums, appears-on and top tracks leave program shows and episodes out, `programs` lists the artist's shows, most recent first, then the shows it appears in; `albumCount` and `songCount` count music only, `ArtistMusicCounts`) |
 | GET | `/api/tracks` | `q, sort, order, offset, limit, albumId, artistId, genre, starred, fromYear, toYear, libraryId, dir, dirPrefix, missing(include|only), ids(comma), programs(include|only)` | `Page<Track>` |
@@ -1666,7 +1683,7 @@ download permission. Paths that cannot be represented safely in M3U cause an err
 |---|---|---|---|
 | GET, HEAD | `/api/stream/{trackId}` | `format=raw|mp3|opus|aac, bitrate, offset` (seconds) | audio. raw → `http.ServeContent` (Range); transcode → chunked with `X-Content-Duration` |
 | GET, HEAD | `/api/download/{trackId}` | | file (attachment) |
-| GET | `/api/download/album/{albumId}` | | streamed, uncompressed zip: an `Artist - Album/` folder with the tracks, their `.lrc` sidecars, the `.cue` sheets of tracks with segments and the folder image |
+| GET | `/api/download/album/{albumId}` | | streamed, uncompressed zip: an `Artist - Album/` folder with the tracks, their `.lrc` sidecars, the `.cue` sheets of tracks with segments, the folder image and the disc art (at its place among the tracks) |
 | GET | `/api/cover/{coverArtId}` | `size` (snapped up to 64/128/256/512/1024/2048; 0 = original) | image. `Cache-Control: public, max-age=31536000, immutable` when id has `_<version>`, else `private, no-cache`; ETag; `nosniff` and a sandbox CSP; `404` when none |
 | GET | `/api/lyrics/{trackId}` | | `Lyrics` |
 | GET | `/api/events` | | `text/event-stream`: `retry: 5000`, then `event: scan|library|nowPlaying` + `data: <json>` blocks, starting with the current now-playing list; `: ping` every 25 s; `X-Accel-Buffering: no` |
@@ -1924,7 +1941,15 @@ export interface Album {
   /** The album artists of its present tracks, `artistId` first (`artist` is the display string). */
   artists: ArtistRef[]
 }
-export interface AlbumDetail extends Album { tracks: Track[]; discs: number[] }
+/** A picture of one disc's printed face, found next to the album's tracks (`disc.jpg`, `cd2.png`). */
+export interface DiscArt { disc: number; coverArt: string }
+export interface AlbumDetail extends Album {
+  tracks: Track[]; discs: number[]
+  /** By disc number; discs without a picture are left out. */
+  discArt: DiscArt[]
+  /** No folder image or embedded picture: `coverArt` shows the lowest disc's art. */
+  coverIsDisc: boolean
+}
 /** GET /api/programs: a program show with the user's progress; `played` excludes bookmarked episodes. */
 export interface ProgramShow extends Album {
   episodes: number; played: number; inProgress: number; latestEpisodeAt: number; activityAt: number

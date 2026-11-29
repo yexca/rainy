@@ -3,7 +3,7 @@ import { useState, type ReactNode, type Ref } from 'react'
 
 import { CoverArt } from '@/components/cover-art'
 import { Skeleton } from '@/components/ui/skeleton'
-import { coverUrlForPixels } from '@/lib/cover'
+import { coverSrcSet, coverUrlForPixels } from '@/lib/cover'
 import { cn } from '@/lib/utils'
 
 import { useImmersive } from '../lib/use-cover-theme'
@@ -11,6 +11,8 @@ import { useImmersive } from '../lib/use-cover-theme'
 export interface CollectionHeroProps {
   coverArt: string
   shape?: 'square' | 'circle'
+  /** Disc art that peeks out from behind the (square) artwork, like a record from its sleeve. */
+  disc?: string
   icon?: LucideIcon
   /** Small label above the title on desktop ("Album", "Playlist", …). */
   kind?: ReactNode
@@ -67,6 +69,7 @@ export function ArtworkBackdrop({ coverArt, className }: { coverArt: string; cla
 export function CollectionHero({
   coverArt,
   shape = 'square',
+  disc,
   icon,
   kind,
   title,
@@ -79,9 +82,33 @@ export function CollectionHero({
   className,
 }: CollectionHeroProps) {
   const circle = shape === 'circle'
+  const [discFailed, setDiscFailed] = useState('')
+  const peek = !!disc && !circle && discFailed !== disc
   return (
     <div className={cn('flex flex-col items-center gap-5 pt-2 pb-6 md:flex-row md:items-end md:gap-8 md:pt-4 md:pb-8', className)}>
-      <div className={cn('w-[min(68vw,300px)] shrink-0 md:w-56 lg:w-60', circle && 'w-[min(52vw,220px)] md:w-52 lg:w-56')}>
+      <div
+        className={cn(
+          'group relative w-[min(68vw,300px)] shrink-0 md:w-56 lg:w-60',
+          circle && 'w-[min(52vw,220px)] md:w-52 lg:w-56',
+          // The disc sticks out on the right: the pair is centred on phones and keeps clear of the text.
+          peek && '-translate-x-[7%] md:mr-9 md:translate-x-0 lg:mr-10',
+        )}
+      >
+        {peek ? (
+          // An explicit height keeps the disc inside the cover's top and bottom edges (an <img> with
+          // only top and bottom insets takes its height from its width instead).
+          <img
+            src={coverUrlForPixels(disc, 300)}
+            srcSet={coverSrcSet(disc, 300)}
+            alt=""
+            aria-hidden
+            decoding="async"
+            onError={() => setDiscFailed(disc)}
+            className="absolute top-[4%] left-[22%] aspect-square h-[92%] w-auto rounded-full object-cover shadow-lg ring-1 shadow-black/15 ring-black/5 transition-transform duration-500 ease-out group-hover:translate-x-[8%] motion-reduce:transition-none dark:ring-white/10"
+          />
+        ) : null}
+        {/* The loading placeholder is see-through in immersive mode: keep the disc behind it hidden. */}
+        {peek ? <div aria-hidden className="absolute inset-0 rounded-lg bg-background" /> : null}
         <CoverArt
           coverArt={coverArt}
           size={300}

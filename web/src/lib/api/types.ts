@@ -60,7 +60,15 @@ export interface Album {
   /** The album artists of its present tracks, `artistId` first (`artist` is the display string). */
   artists: ArtistRef[]
 }
-export interface AlbumDetail extends Album { tracks: Track[]; discs: number[] }
+/** A picture of one disc's printed face, found next to the album's tracks (`disc.jpg`, `cd2.png`). */
+export interface DiscArt { disc: number; coverArt: string }
+export interface AlbumDetail extends Album {
+  tracks: Track[]; discs: number[]
+  /** By disc number; discs without a picture are left out. */
+  discArt: DiscArt[]
+  /** No folder image or embedded picture: `coverArt` shows the lowest disc's art. */
+  coverIsDisc: boolean
+}
 /** GET /api/programs: a program show with the user's progress; `played` excludes bookmarked episodes. */
 export interface ProgramShow extends Album {
   episodes: number; played: number; inProgress: number; latestEpisodeAt: number; activityAt: number

@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"maps"
 	"path"
 	"regexp"
 	"sort"
@@ -26,12 +27,15 @@ type albumDirRow struct {
 	LibraryID     int64  `db:"library_id"`
 	Dir           string `db:"dir"`
 	N             int    `db:"n"`
+	DiscLo        int    `db:"disc_lo"` // lowest and highest disc number of the tracks (0 → 1)
+	DiscHi        int    `db:"disc_hi"`
 }
 
 // albumDirs returns the directories holding non-missing tracks of the given albums (nil =
 // all albums), most populated first.
 func (s *Scanner) albumDirs(ctx context.Context, albumIDs []string, byArtist bool) ([]albumDirRow, error) {
-	q := `SELECT album_id, album_artist_id, library_id, dir, COUNT(*) AS n FROM tracks WHERE missing = 0`
+	q := `SELECT album_id, album_artist_id, library_id, dir, COUNT(*) AS n,
+		MIN(MAX(disc_number, 1)) AS disc_lo, MAX(MAX(disc_number, 1)) AS disc_hi FROM tracks WHERE missing = 0`
 	var rows []albumDirRow
 	if albumIDs == nil {
 		if err := s.st.DB().R.SelectContext(ctx, &rows, q+` GROUP BY album_id, album_artist_id, library_id, dir`); err != nil {
@@ -65,7 +69,8 @@ func (s *Scanner) albumDirs(ctx context.Context, albumIDs []string, byArtist boo
 }
 
 // updateCovers sets albums.cover_path (folder image in the album's directories, or in the
-// parent of per-disc folders) and artists.image_path (artist.* in the parent directory of
+// parent of per-disc folders), the album's disc art (findDiscArt, same folders) and
+// artists.image_path (artist.* in the parent directory of
 // the album folders, else in the album folder) for the given albums (nil = all) and their
 // album artists. Libraries in skipLibs (whose scan failed) and libraries whose root is
 // unavailable are left untouched.
@@ -106,6 +111,10 @@ func (s *Scanner) updateCovers(ctx context.Context, albumIDs []string, set model
 	if err != nil {
 		return err
 	}
+	curDiscs, err := s.st.ListDiscArt(ctx)
+	if err != nil {
+		return err
+	}
 
 	rows, err := s.albumDirs(ctx, albumIDs, false)
 	if err != nil {
@@ -114,8 +123,11 @@ func (s *Scanner) updateCovers(ctx context.Context, albumIDs []string, set model
 	type albumInfo struct {
 		artist string
 		cands  []string // absolute directories in priority order
-		seen   map[string]bool
-		skip   bool // some tracks live in an unavailable library
+		seen   map[string]int
+		discs  []discDir // cands with the disc of their numberless disc art
+		// lowest and highest disc number of the album's tracks
+		loDisc, hiDisc int
+		skip           bool // some tracks live in an unavailable library
 	}
 	albums := map[string]*albumInfo{}
 	var order []string
@@ -123,25 +135,36 @@ func (s *Scanner) updateCovers(ctx context.Context, albumIDs []string, set model
 	for _, r := range rows {
 		a := albums[r.AlbumID]
 		if a == nil {
-			a = &albumInfo{artist: r.AlbumArtistID, seen: map[string]bool{}}
+			a = &albumInfo{artist: r.AlbumArtistID, seen: map[string]int{}, loDisc: r.DiscLo}
 			albums[r.AlbumID] = a
 			order = append(order, r.AlbumID)
 		}
 		artistSet[r.AlbumArtistID] = true
+		a.loDisc, a.hiDisc = min(a.loDisc, r.DiscLo), max(a.hiDisc, r.DiscHi)
 		if unavailable(r.LibraryID) {
 			a.skip = true
 			continue
 		}
-		add := func(rel string) {
-			if p := abs(r.LibraryID, rel); p != "" && !a.seen[p] {
-				a.seen[p] = true
-				a.cands = append(a.cands, p)
+		add := func(rel string, disc int) {
+			p := abs(r.LibraryID, rel)
+			if p == "" {
+				return
 			}
+			if i, ok := a.seen[p]; ok {
+				// A parent folder that also holds tracks takes their disc.
+				if a.discs[i].disc == 0 {
+					a.discs[i].disc = disc
+				}
+				return
+			}
+			a.seen[p] = len(a.cands)
+			a.cands = append(a.cands, p)
+			a.discs = append(a.discs, discDir{abs: p, disc: disc})
 		}
-		add(r.Dir)
+		add(r.Dir, r.DiscLo)
 		if r.Dir != "" && discDirRe.MatchString(path.Base(r.Dir)) {
 			if parent := path.Dir(r.Dir); parent != "." {
-				add(parent)
+				add(parent, 0)
 			}
 		}
 	}
@@ -153,15 +176,19 @@ func (s *Scanner) updateCovers(ctx context.Context, albumIDs []string, set model
 			return err
 		}
 		a := albums[id]
-		if a.skip {
+		cur, exists := curCovers[id]
+		if a.skip || !exists {
 			continue
 		}
-		cover, known := findFirst(cache, a.cands, patterns)
-		if cur, ok := curCovers[id]; !ok || cur == cover || !known {
-			continue
+		if cover, known := findFirst(cache, a.cands, patterns); known && cur != cover {
+			if err := s.st.SetAlbumCoverPath(ctx, id, cover); err != nil && !errors.Is(err, store.ErrNotFound) {
+				errs = append(errs, err)
+			}
 		}
-		if err := s.st.SetAlbumCoverPath(ctx, id, cover); err != nil && !errors.Is(err, store.ErrNotFound) {
-			errs = append(errs, err)
+		if art, known := findDiscArt(cache, a.discs, a.loDisc, a.hiDisc); known && !maps.Equal(curDiscs[id], art) {
+			if err := s.st.SetAlbumDiscArt(ctx, id, art); err != nil && !errors.Is(err, store.ErrNotFound) {
+				errs = append(errs, err)
+			}
 		}
 	}
 

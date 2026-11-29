@@ -9,6 +9,7 @@ import (
 
 	"rainy/internal/model"
 	"rainy/internal/store"
+	"rainy/internal/util"
 )
 
 // List limits (docs/architecture/contract.md §7).
@@ -72,11 +73,15 @@ func (a *API) libAlbums(w http.ResponseWriter, r *http.Request) {
 	writePage(w, albums, total)
 }
 
-// albumDetail is `Album & {tracks, discs}`.
+// albumDetail is `Album & {tracks, discs, discArt, coverIsDisc}`.
 type albumDetail struct {
 	model.Album
-	Tracks []model.Track `json:"tracks"`
-	Discs  []int         `json:"discs"`
+	Tracks  []model.Track   `json:"tracks"`
+	Discs   []int           `json:"discs"`
+	DiscArt []model.DiscArt `json:"discArt"`
+	// CoverIsDisc: the album has no folder image or embedded picture, so its cover is the
+	// disc art of its lowest disc.
+	CoverIsDisc bool `json:"coverIsDisc"`
 }
 
 func (a *API) libAlbum(w http.ResponseWriter, r *http.Request) {
@@ -91,7 +96,18 @@ func (a *API) libAlbum(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, r, err)
 		return
 	}
-	writeJSON(w, http.StatusOK, albumDetail{Album: *album, Tracks: nonNil(tracks), Discs: discNumbers(tracks)})
+	art, err := a.app.Store.AlbumDiscArt(ctx, album.ID)
+	if err != nil {
+		writeErr(w, r, err)
+		return
+	}
+	for i := range art {
+		art[i].CoverArt = util.DiscCoverArtID(album.ID, art[i].Disc, album.UpdatedAt)
+	}
+	writeJSON(w, http.StatusOK, albumDetail{
+		Album: *album, Tracks: nonNil(tracks), Discs: discNumbers(tracks), DiscArt: art,
+		CoverIsDisc: len(art) > 0 && album.CoverPath == "" && album.CoverTrackID == "",
+	})
 }
 
 // discNumbers returns the distinct disc numbers of tracks in ascending order (never nil).

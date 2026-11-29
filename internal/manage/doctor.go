@@ -67,7 +67,8 @@ const (
 const missingTagsWhere = `missing = 0 AND (album = '` + unknownAlbum + `' OR artist = '` + unknownArtist + `'
 	OR track_number = 0 OR title = substr(filename, 1, length(filename) - length(suffix) - 1))`
 
-const noCoverWhere = `cover_path = '' AND cover_track_id = ''`
+// noCoverWhere selects albums with no folder image, embedded picture or disc art.
+const noCoverWhere = `cover_path = '' AND cover_track_id = '' AND id NOT IN (SELECT album_id FROM album_discs)`
 
 // missingFilesWhere selects missing tracks that are not in the trash and not kept by a removed
 // library (those wait for their files or a purge of the library).

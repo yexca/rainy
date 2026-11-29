@@ -69,6 +69,20 @@ func (c *dirCache) set(absDir string, images []string) {
 // keep what it knows instead of concluding that there is no image.
 func (c *dirCache) find(absDir string, patterns []string) (match string, ok bool) {
 	absDir = filepath.Clean(absDir)
+	names, ok := c.list(absDir)
+	if !ok {
+		return "", false
+	}
+	if n := artwork.MatchFolderImage(names, patterns); n != "" {
+		return filepath.Join(absDir, n), true
+	}
+	return "", true
+}
+
+// list returns the image names of absDir (listing it when it is not cached yet); ok is false
+// when it cannot be listed. The slice is shared: callers must not modify it.
+func (c *dirCache) list(absDir string) (names []string, ok bool) {
+	absDir = filepath.Clean(absDir)
 	names, cached := c.images[absDir]
 	if !cached {
 		var err error
@@ -79,13 +93,7 @@ func (c *dirCache) find(absDir string, patterns []string) (match string, ok bool
 		}
 		c.images[absDir] = names
 	}
-	if names == nil {
-		return "", false
-	}
-	if n := artwork.MatchFolderImage(names, patterns); n != "" {
-		return filepath.Join(absDir, n), true
-	}
-	return "", true
+	return names, names != nil
 }
 
 // listImages returns the names of the image files (regular or symlinked) in dir.

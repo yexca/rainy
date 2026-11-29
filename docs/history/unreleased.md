@@ -4,8 +4,8 @@ Changes through v0.2.1 are summarized in [v0.2.1](v0.2.1.md).
 
 > [!IMPORTANT]
 > This release adds database migrations (`0010_album_artist_tag`,
-> `0011_track_segments`, `0012_removed_libraries`, `0013_track_artists`, and
-> `0014_album_release_date`).
+> `0011_track_segments`, `0012_removed_libraries`, `0013_track_artists`,
+> `0014_album_release_date`, and `0015_album_discs`).
 > Back up the application-state directory (`/config`) before upgrading. The
 > first library scan after the upgrade merges albums that were split by artist
 > and separates releases that share a name; favorites, ratings, and play counts
@@ -16,7 +16,8 @@ Changes through v0.2.1 are summarized in [v0.2.1](v0.2.1.md).
 > combined artist such as `Artist A / Artist B` do not move to the separate
 > artists. Albums get their release dates from the dates already stored for
 > their songs at the first scan after the upgrade (the startup scan, unless
-> `RAINY_SCAN_ON_START=false`); no full scan is needed.
+> `RAINY_SCAN_ON_START=false`); no full scan is needed. Disc art already in
+> album folders appears after the same scan.
 
 <details>
 <summary><strong>Library Browsing And Search</strong></summary>
@@ -46,6 +47,12 @@ Changes through v0.2.1 are summarized in [v0.2.1](v0.2.1.md).
   `2023/5/4`), with undated albums last, on artist pages and wherever albums
   are sorted by year. The album page shows that date, and Subsonic apps
   receive it as `releaseDate`.
+- Albums show **disc art**: an image named `disc`, `disk`, or `cd` next to
+  the songs, such as `disc.jpg`, `cd2.png`, or `CD2/disc.jpg`. The first disc
+  slides out from behind the cover on the album page, multi-disc albums show
+  each disc next to its songs, and an album without any other cover uses its
+  disc as its cover (round on the album page). Album downloads include disc
+  art.
 
 </details>
 

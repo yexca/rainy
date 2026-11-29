@@ -107,8 +107,8 @@ func zipRelName(base, rel string) string {
 }
 
 // albumZipEntries resolves the files of an album zip: the tracks (in album order), their
-// sidecar .lrc files and the album's folder image, below a top-level folder named top.
-// Files that are not on disk are skipped.
+// sidecar .lrc files, the album's folder image and its disc art, below a top-level folder
+// named top. Files that are not on disk are skipped.
 func (a *API) albumZipEntries(ctx context.Context, album *model.Album, tracks []model.Track, top string) ([]zipEntry, error) {
 	libs := map[int64]*model.Library{}
 	dirs := make([]string, 0, len(tracks))
@@ -174,6 +174,18 @@ func (a *API) albumZipEntries(ctx context.Context, album *model.Album, tracks []
 	}
 	if e, ok := folderImageEntry(album, libs[album.LibraryID], names, top); ok {
 		entries = append(entries, e)
+	}
+	// Disc art keeps its place next to the tracks (CD2/disc.jpg).
+	if lib := libs[album.LibraryID]; lib != nil {
+		art, err := a.app.Store.AlbumDiscArt(ctx, album.ID)
+		if err != nil {
+			return nil, err
+		}
+		for _, d := range art {
+			if rel, err := util.ToRel(lib.Path, d.Path); err == nil {
+				add(lib.Path, d.Path, rel)
+			}
+		}
 	}
 	return entries, nil
 }

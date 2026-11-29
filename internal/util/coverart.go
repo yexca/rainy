@@ -11,6 +11,7 @@ const (
 	CoverKindArtist   = "ar"
 	CoverKindTrack    = "tr"
 	CoverKindPlaylist = "pl"
+	CoverKindDisc     = "dc" // id "<album id>-<disc number>" (DiscCoverArtID)
 )
 
 // CoverArtID builds "<kind>-<id>_<base36(version)>", e.g. CoverArtID("al", "abc", 1700000000000).
@@ -38,7 +39,7 @@ func SplitCoverArtID(s string) (kind, id, version string) {
 	s = strings.TrimSpace(s)
 	if len(s) > 3 && s[2] == '-' {
 		switch k := s[:2]; k {
-		case CoverKindAlbum, CoverKindArtist, CoverKindTrack, CoverKindPlaylist:
+		case CoverKindAlbum, CoverKindArtist, CoverKindTrack, CoverKindPlaylist, CoverKindDisc:
 			kind, s = k, s[3:]
 		}
 	}
@@ -46,4 +47,27 @@ func SplitCoverArtID(s string) (kind, id, version string) {
 		s, version = s[:i], s[i+1:]
 	}
 	return kind, s, version
+}
+
+// DiscCoverArtID is the cover-art id of an album's disc art: "dc-<albumID>-<disc>_<version>",
+// versioned like the album's own cover.
+func DiscCoverArtID(albumID string, disc int, version int64) string {
+	if albumID == "" || disc < 1 {
+		return ""
+	}
+	return CoverArtID(CoverKindDisc, albumID+"-"+strconv.Itoa(disc), version)
+}
+
+// ParseDiscID splits the id part of a disc cover-art id ("<albumID>-<disc>") into the album
+// id and the disc number; ok is false when it is malformed.
+func ParseDiscID(id string) (albumID string, disc int, ok bool) {
+	i := strings.LastIndexByte(id, '-')
+	if i <= 0 {
+		return "", 0, false
+	}
+	n, err := strconv.Atoi(id[i+1:])
+	if err != nil || n < 1 || strconv.Itoa(n) != id[i+1:] {
+		return "", 0, false
+	}
+	return id[:i], n, true
 }

@@ -14,6 +14,7 @@ Use one folder per album artist and one folder per album:
 │   ├── artist.jpg                  artist image, one level above album folders
 │   └── 2003 - Example Album/
 │       ├── cover.jpg               album cover
+│       ├── disc.jpg                picture of the disc (optional)
 │       ├── 01 First Song.flac
 │       ├── 01 First Song.lrc       synced lyrics with the same name
 │       └── 02 Second Song.flac
@@ -88,7 +89,15 @@ articles such as "The" and "La" are ignored when sorting; the list is
   `front.*`, `album.*`, `albumart*.*` in JPEG, PNG, or WebP), then from the
   embedded picture. For multi-disc albums, a cover one level above disc
   folders such as `CD1`, `Disc 2`, or `Vinyl 1` is found too. The file-name
-  patterns are **Cover image files** in **Admin → Settings**.
+  patterns are **Cover image files** in **Admin → Settings**. An album
+  without either uses its disc art as the cover, round on the album page.
+- **Disc art**, a photo or scan of a disc's printed face, is an image named
+  `disc`, `disk`, or `cd` in the album folder or a disc folder. A number
+  picks the disc (`disc2.jpg`, `CD 2.png`); without one, the image belongs to
+  the disc in its folder (`CD2/disc.jpg`), or to the first disc when it sits
+  in the album folder. On the album page the first disc slides out from
+  behind the cover, and multi-disc albums show each disc next to its songs.
+  Album downloads include disc art.
 - **Artist images** are `artist.*` files in the folder above the album folder,
   else in the album folder itself; otherwise the cover of the artist's most
   recent album is used.

@@ -13,9 +13,9 @@ rows are in [contract §5.2](contract.md#52-models-internalmodel).
 - Paths are library-relative and use forward slashes. The exceptions are
   absolute OS paths the server resolved itself: the library root
   (`libraries.path`) and the scanner-found folder images (`albums.cover_path`,
-  `artists.image_path`). Trash paths (`trash.trash_path`) are relative to
-  `<data>/trash`. Absolute paths for files are built at runtime with
-  `util.SafeJoin`.
+  `album_discs.path`, `artists.image_path`). Trash paths (`trash.trash_path`)
+  are relative to `<data>/trash`. Absolute paths for files are built at
+  runtime with `util.SafeJoin`.
 - Text columns are `NOT NULL DEFAULT ''` unless `NULL` carries meaning (for
   example, `starred_at` is `NULL` when an item is not starred).
 
@@ -38,7 +38,7 @@ therefore survive reorganizing a library or moving music between libraries
 
 | Area | Tables | Notes |
 | --- | --- | --- |
-| Library index | `libraries`, `tracks`, `track_segments`, `track_artists`, `albums`, `artists`, `genres`, `track_genres` | `libraries` holds the roots an administrator configured, including removed ones (`removed_at`) that keep their songs until restored or purged; the other tables are rebuilt from files by the scanner. `track_segments` indexes the songs a track's sidecar `.cue` sheet marks inside its file; the sheet is the source of truth, and `tracks.segments_sig` tells the scanner which version it indexed |
+| Library index | `libraries`, `tracks`, `track_segments`, `track_artists`, `albums`, `album_discs`, `artists`, `genres`, `track_genres` | `libraries` holds the roots an administrator configured, including removed ones (`removed_at`) that keep their songs until restored or purged; the other tables are rebuilt from files by the scanner. `track_segments` indexes the songs a track's sidecar `.cue` sheet marks inside its file; the sheet is the source of truth, and `tracks.segments_sig` tells the scanner which version it indexed |
 | Library settings | `program_folders`, `libraries.program` | Folders a manager marked as holding program episodes (library-relative paths, never the root), deleted when their library is purged, and libraries an administrator made program libraries; not rebuilt by scans. `Track.program` and `Album.program` are computed from them in queries, never stored |
 | Accounts | `users`, `sessions` | Passwords are stored encrypted (see below); `users.api_key_hash` and `sessions.token_hash` store SHA-256 hashes of the API key and session token |
 | Per-user state | `annotations`, `play_history`, `playlists`, `playlist_tracks`, `play_queues` (with the segment each entry plays), `bookmarks`, `scrobble_accounts`, `scrobble_queue`, `daily_mixes`, `weekly_mixes` | Cascade-deleted with the user. `play_history` keeps a snapshot of each play's title, artist, album, ids, and duration so reports still show plays of purged tracks; `scrobble_accounts` holds the encrypted Last.fm session key or ListenBrainz token, `scrobble_queue` the plays waiting to be sent, and `daily_mixes` the track ids of each local day's mix (kept 30 days), and `weekly_mixes` those of each local week's mix, keyed by its Monday (kept 12 weeks) |
