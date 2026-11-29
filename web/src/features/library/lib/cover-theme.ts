@@ -341,6 +341,20 @@ export function coverTheme(seeds: CoverSeeds, siteDark: boolean): CoverTheme {
   return { dark, vars, themeColor: toHex(bg), backdrop: fields.map(toHex) }
 }
 
+/** Lightness and chroma cap of the now-playing tint. */
+const TINT_LIGHTNESS = 0.55
+const TINT_MAX_CHROMA = 0.16
+
+/**
+ * The playing cover's colour for the phone mini player (`--now-playing-tint`): the dominant
+ * colour's hue (the accent's when the cover is mostly grey but has one) at a middle lightness,
+ * so a share of it mixed into either a light or a dark page keeps the page's text readable.
+ */
+export function nowPlayingTint(seeds: CoverSeeds): string {
+  const base = seeds.background.c < MIN_ACCENT_CHROMA && seeds.accent ? seeds.accent : seeds.background
+  return toHex({ l: TINT_LIGHTNESS, c: Math.min(base.c, TINT_MAX_CHROMA), h: base.h })
+}
+
 /** The cover's highlight tokens: left out when the user's accent preset keeps the highlight. */
 const ACCENT_VARS = ['--primary', '--primary-foreground', '--ring']
 

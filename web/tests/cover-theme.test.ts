@@ -7,6 +7,7 @@ import {
   contrast,
   coverTheme,
   extractCoverSeeds,
+  nowPlayingTint,
   rgbToOklch,
   withoutAccent,
   type CoverSeeds,
@@ -156,5 +157,46 @@ describe('coverTheme', () => {
     assert.equal(plain.vars['--muted-foreground'], theme.vars['--muted-foreground'])
     assert.equal(plain.dark, theme.dark)
     assert.equal(plain.themeColor, theme.themeColor)
+  })
+})
+
+describe('nowPlayingTint', () => {
+  const seeds = (background: Oklch, accent: Oklch | null = null): CoverSeeds => ({ background, accent })
+
+  /** `a` mixed into `b` in OKLab, `share` of `a` (CSS `color-mix(in oklab, a share, b)`). */
+  function mix(a: Oklch, b: Oklch, share: number): Oklch {
+    const lab = (c: Oklch) => [c.l, c.c * Math.cos((c.h * Math.PI) / 180), c.c * Math.sin((c.h * Math.PI) / 180)]
+    const [la, aa, ba] = lab(a)
+    const [lb, ab, bb] = lab(b)
+    const A = aa * share + ab * (1 - share)
+    const B = ba * share + bb * (1 - share)
+    return { l: la * share + lb * (1 - share), c: Math.hypot(A, B), h: (Math.atan2(B, A) * 180) / Math.PI }
+  }
+
+  it("takes the cover's hue, or its accent's when the cover is grey", () => {
+    assert.ok(hueDistance(fromHex(nowPlayingTint(seeds({ l: 0.3, c: 0.12, h: BLUE_HUE }))).h, BLUE_HUE) < 8)
+    const grey = seeds({ l: 0.5, c: 0.01, h: 0 }, { l: 0.6, c: 0.2, h: RED_HUE })
+    assert.ok(hueDistance(fromHex(nowPlayingTint(grey)).h, RED_HUE) < 8)
+  })
+
+  it('keeps the page text readable once mixed into a light or a dark page (the mini player)', () => {
+    const covers = [
+      seeds({ l: 0.3, c: 0.12, h: 260 }),
+      seeds({ l: 0.85, c: 0.15, h: 95 }),
+      seeds({ l: 0.6, c: 0.3, h: 145 }),
+      seeds({ l: 0.5, c: 0, h: 0 }),
+    ]
+    for (const cover of covers) {
+      const tint = fromHex(nowPlayingTint(cover))
+      for (const siteDark of [false, true]) {
+        const theme = coverTheme(cover, siteDark)
+        const pill = mix(tint, fromHex(theme.vars['--background']), 0.4)
+        const fg = fromHex(theme.vars['--foreground'])
+        const label = `${nowPlayingTint(cover)}, dark ${siteDark}`
+        assert.ok(contrast(fg, pill) >= TEXT_CONTRAST, `title on ${label}`)
+        // The artist line is the foreground at 75%.
+        assert.ok(contrast(mix(fg, pill, 0.75), pill) >= TEXT_CONTRAST, `artist on ${label}`)
+      }
+    }
   })
 })

@@ -115,6 +115,11 @@ Changes through v0.2.1 are summarized in [v0.2.1](v0.2.1.md).
   when you play a list or add songs to the queue, and out of infinite mode.
   The song you tap always plays. This is on by default; turn it off under
   **Settings → Playback → Skip instrumental versions**.
+- On phones the top bar and the tab bar no longer sit on solid strips: they
+  show the page background, or the cover's colours in immersive mode, and
+  content fades out as it scrolls under them. The mini player is a capsule in
+  the colour of the playing song's cover, and the part of the song already
+  played fills it from the left.
 
 </details>
 

@@ -5,7 +5,7 @@ import { Outlet } from 'react-router'
 import { AppToaster } from '@/components/app-toaster'
 import { SidebarInset, SidebarProvider } from '@/components/ui/sidebar'
 import { AddToPlaylistHost } from '@/features/library/components/add-to-playlist-host'
-import { ImmersiveTheme } from '@/features/library/components/immersive-theme'
+import { ImmersiveTheme, NowPlayingTint } from '@/features/library/components/immersive-theme'
 import { TagEditorHost } from '@/features/manage/tag-editor-host'
 import { AudioEngine } from '@/features/player/components/audio-engine'
 import { MascotCompanion } from '@/features/player/components/mascot-companion'
@@ -22,6 +22,7 @@ import { AppHeader } from './app-header'
 import { AppSidebar } from './app-sidebar'
 import { MobileTabBar } from './mobile-tab-bar'
 import { NavigationProgress } from './navigation-progress'
+import { PhoneChromeSky } from './phone-chrome-sky'
 import { QuickActionsHost } from './quick-actions'
 
 const SIDEBAR_STYLE = { '--sidebar-width': '13rem', '--sidebar-width-icon': '3.25rem' } as CSSProperties
@@ -44,8 +45,10 @@ const LABEL_RAIL_STYLE = { ...SIDEBAR_STYLE, '--sidebar-width-icon': '5rem' } as
  *   each icon.
  * - ≥ 1024px: expandable sidebar (state persisted) + content + bottom player bar.
  * - 768–1023px: icon sidebar (expandable for the session) + player bar.
- * - < 768px: no sidebar (the header drops its toggle); bottom glass tab bar with a floating mini
- *   player above it.
+ * - < 768px: no sidebar (the header drops its toggle); bottom tab bar with a floating mini
+ *   player above it. The header and tab bar draw no surface of their own: `<PhoneChromeSky/>`
+ *   paints the page background (the cover's colour fields in immersive mode) behind them and the
+ *   mini player, and `<NowPlayingTint/>` gives the mini player the playing cover's colour.
  *
  * The document is the scroll container (native iOS behaviour; use `useWindowVirtualizer`).
  * Player chrome:
@@ -113,6 +116,8 @@ export function AppShell() {
 
       {isMobile ? (
         <>
+          <PhoneChromeSky />
+          <NowPlayingTint />
           <div data-slot="mini-player" className="fixed inset-x-2 bottom-[calc(var(--tabbar-h)+var(--safe-bottom)+8px)] z-40">
             <MiniPlayer />
           </div>

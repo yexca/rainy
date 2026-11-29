@@ -53,7 +53,8 @@ export function Brand({ className }: { className?: string }) {
  * App header: a full-width bar across the top of every layout. Tablets and desktops paint it in
  * the sidebar's colours so the two read as one frame (`.chrome-bar`: glass over the backdrop in
  * immersive mode), with the sidebar toggle before the logo;
- * phones (no sidebar) get a glass bar matching the tab bar, with just the logo. The quick-control
+ * phones (no sidebar) get a bar with no surface of its own, with just the logo: like the tab bar
+ * it sits on `<PhoneChromeSky/>`, which content fades into as it scrolls under. The quick-control
  * tray and the account menu sit on the right. Its height is `--app-header-h` (safe area
  * included); page top bars stick right below it. A page without one (`PageHeader bar={false}`)
  * has its title after the logo once its large title has scrolled away (`useUI.headerTitle`).
@@ -83,7 +84,8 @@ export function AppHeader({
       aria-hidden={hidden || undefined}
       className={cn(
         'ui-chrome fixed inset-x-0 top-0 z-40 h-[calc(3rem+var(--safe-top))] pt-safe transition-transform duration-300 ease-out',
-        isMobile ? 'glass hairline-b' : 'chrome-bar border-b border-sidebar-border text-sidebar-foreground',
+        // Phones: no surface; `<PhoneChromeSky/>` paints behind the header.
+        isMobile ? null : 'chrome-bar border-b border-sidebar-border text-sidebar-foreground',
         hidden && '-translate-y-12',
         className,
       )}

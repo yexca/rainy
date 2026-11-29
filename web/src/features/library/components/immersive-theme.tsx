@@ -4,7 +4,7 @@ import { useCurrentTrack, usePlayer } from '@/features/player/store'
 import { useTheme } from '@/hooks/use-theme'
 import { cn } from '@/lib/utils'
 
-import { coverTheme, withoutAccent } from '../lib/cover-theme'
+import { coverTheme, nowPlayingTint, withoutAccent } from '../lib/cover-theme'
 import { useCoverSeeds, useImmersive, usePageCover } from '../lib/use-cover-theme'
 
 /** Where each colour field sits: the cover's own colour behind the sidebar and header, the others across the page. */
@@ -76,4 +76,27 @@ export function ImmersiveTheme() {
   useEffect(() => () => setOverride(null), [setOverride])
 
   return theme ? <Backdrop count={theme.backdrop.length} /> : null
+}
+
+/**
+ * The playing track's cover colour for the phone mini player, as `--now-playing-tint` on
+ * `<html>` (`nowPlayingTint`), with immersive mode on or off. The previous cover's colour stays
+ * while the next one is sampled; with no cover the property is unset and the mini player falls
+ * back to the accent. Mounted by the shell on phones.
+ */
+export function NowPlayingTint() {
+  const coverArt = useCurrentTrack()?.coverArt
+  const seeds = useCoverSeeds(coverArt, true, true)
+  const tint = seeds ? nowPlayingTint(seeds) : null
+
+  useEffect(() => {
+    if (!tint) return
+    const root = document.documentElement
+    root.style.setProperty('--now-playing-tint', tint)
+    return () => {
+      root.style.removeProperty('--now-playing-tint')
+    }
+  }, [tint])
+
+  return null
 }

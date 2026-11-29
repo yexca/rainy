@@ -129,20 +129,24 @@ explains the rules every UI change must keep.
 | --- | --- | --- |
 | 1024 px and wider | App header, left sidebar (208 px) below it, collapsible to icons | Floating 56 px player bar over the content |
 | 768 to 1023 px | App header, collapsed icon sidebar | Bottom player bar |
-| Below 768 px | Glass app header, 49 px bottom tab bar plus the safe area | Floating 56 px mini player above the tab bar |
+| Below 768 px | App header, 49 px bottom tab bar plus the safe area, both on the page background | Floating 56 px mini player above the tab bar |
 
 A full-width app header runs across the top at every width. From tablets up
 it uses the sidebar's colours: the sidebar toggle and the logo on the left; on
 the right, a round tray of quick controls (Search; appearance with theme,
 style, accent and language), a divider, and the account menu (avatar, plus the
 name and role on desktops). Settings and About sit in the sidebar footer. Phones
-get a glass bar matching the tab bar: the logo on the left, and Search,
-the appearance button and the account avatar on the right (44 px targets).
+get a header with no strip of its own, like the tab bar: the logo on the left,
+and Search, the appearance button and the account avatar on the right (44 px
+targets). One layer behind the phone header, mini player, and tab bar paints
+the page background (the cover's colour fields in immersive mode) and fades
+out towards the content, so pages dissolve under the chrome without a
+backdrop blur.
 The mobile bottom tab bar holds **Home**, **Playlists**, **Library**, and
 **Manage** (for managers). Page top bars stick right below the header.
 
 That is the `anthropic` layout. From tablets up each style arranges the same
-controls its own way; phones always get the glass header above.
+controls its own way; phones always get the header above.
 
 | Style | Chrome | Search & quick actions | Collapsed sidebar |
 | --- | --- | --- | --- |
@@ -233,7 +237,7 @@ two-column reading layout inside the centered column.
 
 ## Surfaces, Motion, and Icons
 
-- Glass surfaces (tab bar, mini player) use a translucent background with a
+- Glass surfaces (player bar, side panel) use a translucent background with a
   strong backdrop blur and a subtle border on larger screens. Phones,
   including landscape phones up to 540 px high, use opaque surfaces to keep
   native scrolling smooth. Backdrop filters never animate.
@@ -300,9 +304,11 @@ rain-blue tile.
 
 The player is Rainy's signature surface. Changes must keep this behavior:
 
-- **Mini player (mobile).** A floating opaque pill above the tab bar with 40 px
-  artwork, one-line title and artist, play/pause and next, and a thin progress
-  line. Tapping or swiping up opens Now Playing.
+- **Mini player (mobile).** A floating capsule above the tab bar in the
+  playing cover's colour (blended into the page, readable on light and dark
+  themes), with round 40 px artwork, one-line title and artist, play/pause and
+  next; the played part of the song is a lighter fill from the left. Tapping
+  or swiping up opens Now Playing.
 - **Now Playing.** A full-screen sheet on phones (a large overlay on desktop)
   that slides up with a spring and closes by dragging down from the grabber.
   The background uses static gradients from the artwork colors on phones;

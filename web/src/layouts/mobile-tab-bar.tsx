@@ -6,7 +6,11 @@ import { cn } from '@/lib/utils'
 
 import { TABS, isTabActive } from './nav'
 
-/** iOS-style bottom tab bar (phones): glass, hairline on top, safe-area aware. */
+/**
+ * iOS-style bottom tab bar (phones), safe-area aware. It draws no surface or hairline:
+ * `<PhoneChromeSky/>` paints the page background (the cover's colour fields in immersive mode)
+ * behind it.
+ */
 export function MobileTabBar() {
   const { t } = useTranslation()
   const { pathname } = useLocation()
@@ -16,7 +20,7 @@ export function MobileTabBar() {
   return (
     <nav
       aria-label={t('nav.main')}
-      className="ui-chrome glass hairline-t fixed inset-x-0 bottom-0 z-40 pb-safe pl-safe pr-safe"
+      className="ui-chrome fixed inset-x-0 bottom-0 z-40 pb-safe pl-safe pr-safe"
     >
       <ul className="mx-auto flex h-(--tabbar-h) max-w-lg items-stretch">
         {tabs.map((tab) => {
