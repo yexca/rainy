@@ -14,6 +14,10 @@ Changes through v0.2.1 are summarized in [v0.2.1](v0.2.1.md).
 <details>
 <summary><strong>Library Browsing And Search</strong></summary>
 
+- An artist's albums and the albums they appear on share one **Discography**
+  grid, newest first, with **All**, **Albums**, **Appears on**, and
+  **Compilations** filters. It opens on the artist's own albums, and going
+  back to the page keeps the filter you chose.
 - An album whose songs have no album artist tag and different artists is no
   longer split into one album per artist. It is filed under the artist every
   song starts with, else under **Various Artists**, and opening it from any of

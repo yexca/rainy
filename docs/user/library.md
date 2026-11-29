@@ -38,7 +38,10 @@ produces this layout automatically; see
   separate albums. For compilations, set `COMPILATION=1` (iTunes' compilation
   flag counts too); a compilation without ALBUMARTIST is filed under
   `Various Artists`. Set ALBUMARTIST when you want to choose the album artist
-  yourself.
+  yourself. An artist's page shows the albums filed under the artist in
+  **Discography**, which opens on **Albums**; **Appears on** has other
+  artists' albums with the artist's songs, and **Compilations** the
+  compilations they are on.
 - **MUSICBRAINZ_ALBUMID**, written by taggers such as MusicBrainz Picard,
   keeps a release together wherever its songs are, even when their album
   artist tags are missing or differ; the album is filed under the album

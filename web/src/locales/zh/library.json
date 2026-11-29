@@ -124,8 +124,13 @@
   "artist": {
     "kind": "艺人",
     "topSongs": "热门歌曲",
-    "albums": "专辑",
-    "appearsOn": "参与作品",
+    "releases": {
+      "title": "作品",
+      "all": "全部",
+      "albums": "本人",
+      "appearsOn": "参与",
+      "compilations": "合辑"
+    },
     "programs": "节目",
     "notFound": "找不到这位艺人",
     "backToArtists": "前往艺人"

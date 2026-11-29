@@ -1,0 +1,46 @@
+// Run with `pnpm test` (node --test).
+import assert from 'node:assert/strict'
+import { describe, it } from 'node:test'
+
+import { artistReleases, matchesRelease, resolveReleaseFilter } from '../src/features/library/lib/artist-releases.ts'
+
+const album = (id: string, year: number, compilation = false) => ({ id, name: id, year, compilation })
+
+describe('artistReleases', () => {
+  const own = [album('debut', 2010), album('best-of', 2020, true)]
+  const appearsOn = [album('guest', 2015), album('various', 2018, true)]
+
+  it('lists every release newest first and files each under one filter', () => {
+    const { all, filters } = artistReleases(own, appearsOn)
+    assert.deepEqual(
+      all.map((r) => r.album.id),
+      ['best-of', 'various', 'guest', 'debut'],
+    )
+    assert.deepEqual(filters, ['all', 'albums', 'appearsOn', 'compilations'])
+    const ids = (filter: (typeof filters)[number]) => all.filter((r) => matchesRelease(filter, r)).map((r) => r.album.id)
+    // The artist's own best-of stays with their albums; a various-artists compilation does not.
+    assert.deepEqual(ids('albums'), ['best-of', 'debut'])
+    assert.deepEqual(ids('appearsOn'), ['guest'])
+    assert.deepEqual(ids('compilations'), ['various'])
+  })
+
+  it('offers no filters when the releases are all of one kind', () => {
+    assert.deepEqual(artistReleases(own, []).filters, ['albums'])
+    assert.deepEqual(artistReleases([], [album('guest', 2015)]).filters, ['appearsOn'])
+    assert.deepEqual(artistReleases([], []).filters, [])
+  })
+})
+
+describe('resolveReleaseFilter', () => {
+  it('opens on the artist’s own albums, else the first kind they have', () => {
+    assert.equal(resolveReleaseFilter(null, ['all', 'albums', 'appearsOn']), 'albums')
+    assert.equal(resolveReleaseFilter(null, ['all', 'appearsOn', 'compilations']), 'appearsOn')
+    assert.equal(resolveReleaseFilter(null, []), null)
+  })
+
+  it('keeps a chosen filter while it has releases and ignores unknown ones', () => {
+    assert.equal(resolveReleaseFilter('all', ['all', 'albums', 'appearsOn']), 'all')
+    assert.equal(resolveReleaseFilter('compilations', ['all', 'albums', 'appearsOn']), 'albums')
+    assert.equal(resolveReleaseFilter('bogus', ['albums']), 'albums')
+  })
+})

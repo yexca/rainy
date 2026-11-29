@@ -126,8 +126,13 @@
   "artist": {
     "kind": "Artist",
     "topSongs": "Top songs",
-    "albums": "Albums",
-    "appearsOn": "Appears on",
+    "releases": {
+      "title": "Discography",
+      "all": "All",
+      "albums": "Albums",
+      "appearsOn": "Appears on",
+      "compilations": "Compilations"
+    },
     "programs": "Programs",
     "notFound": "Artist not found",
     "backToArtists": "Go to artists"

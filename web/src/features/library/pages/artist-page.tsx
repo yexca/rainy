@@ -2,7 +2,7 @@ import { useQuery } from '@tanstack/react-query'
 import { MicVocal } from 'lucide-react'
 import { useCallback, useMemo, useState, type CSSProperties } from 'react'
 import { useTranslation } from 'react-i18next'
-import { useParams } from 'react-router'
+import { useParams, useSearchParams } from 'react-router'
 
 import { Page } from '@/components/page'
 import { Button } from '@/components/ui/button'
@@ -17,13 +17,14 @@ import { CardGrid } from '../components/card-grid'
 import { ArtistActionsMenu } from '../components/collection-actions'
 import { ArtworkBackdrop, CollectionHero, CollectionHeroSkeleton } from '../components/collection-hero'
 import { DetailNavBar } from '../components/detail-nav-bar'
-import { HorizontalShelf } from '../components/horizontal-shelf'
 import { PlayShuffleButtons } from '../components/play-shuffle-buttons'
 import { QueryError } from '../components/query-error'
 import { SectionHeader } from '../components/section-header'
+import { SectionPills } from '../components/section-pills'
 import { SongRow } from '../components/song-shelf'
 import { StarButton } from '../components/star-button'
 import { TrackList, TrackListSkeleton } from '../components/track-list'
+import { artistReleases, matchesRelease, resolveReleaseFilter, type ReleaseFilter } from '../lib/artist-releases'
 import { usePlayCollection } from '../lib/play'
 import { artistQuery } from '../lib/queries'
 import { useCoverTheme } from '../lib/use-cover-theme'
@@ -98,10 +99,7 @@ function ArtistContent({
   const [expanded, setExpanded] = useState(false)
   const top = artist.topTracks
   const shownTop = expanded ? top : top.slice(0, TOP_COLLAPSED)
-  const albums = useMemo(
-    () => [...artist.albums].sort((a, b) => b.year - a.year || a.name.localeCompare(b.name)),
-    [artist.albums],
-  )
+  const releases = artist.albums.length > 0 || artist.appearsOn.length > 0
   // The counts cover music only; an artist known only from programs counts its shows instead.
   const meta = [
     artist.albumCount > 0 ? t('common:count.albums', { count: artist.albumCount }) : '',
@@ -168,19 +166,10 @@ function ArtistContent({
         </section>
       ) : null}
 
-      {albums.length > 0 ? (
-        <section className="mt-10">
-          <SectionHeader title={t('artist.albums')} />
-          <CardGrid>
-            {albums.map((album) => (
-              <AlbumCard key={album.id} album={album} subtitle="year" />
-            ))}
-          </CardGrid>
-        </section>
-      ) : null}
+      <Releases artist={artist} />
 
       {artist.programs.length > 0 ? (
-        <section className={albums.length > 0 || top.length > 0 ? 'mt-10' : 'mt-2'}>
+        <section className={releases || top.length > 0 ? 'mt-10' : 'mt-2'}>
           <SectionHeader title={t('artist.programs')} />
           <CardGrid>
             {artist.programs.map((show) => (
@@ -189,15 +178,60 @@ function ArtistContent({
           </CardGrid>
         </section>
       ) : null}
-
-      {artist.appearsOn.length > 0 ? (
-        <HorizontalShelf title={t('artist.appearsOn')} className="mt-12">
-          {artist.appearsOn.map((album) => (
-            <AlbumCard key={album.id} album={album} subtitle="artistYear" />
-          ))}
-        </HorizontalShelf>
-      ) : null}
     </>
+  )
+}
+
+const RELEASE_LABEL_KEYS: Record<ReleaseFilter, string> = {
+  all: 'artist.releases.all',
+  albums: 'artist.releases.albums',
+  appearsOn: 'artist.releases.appearsOn',
+  compilations: 'artist.releases.compilations',
+}
+
+/**
+ * The artist's albums and the ones they appear on in one grid, newest first, filtered by pills
+ * (own albums by default). The filter is kept in `?releases=` so going back restores it.
+ */
+function Releases({ artist }: { artist: ArtistDetail }) {
+  const { t } = useTranslation('library')
+  const [searchParams, setSearchParams] = useSearchParams()
+  const { all, filters } = useMemo(() => artistReleases(artist.albums, artist.appearsOn), [artist.albums, artist.appearsOn])
+  const active = resolveReleaseFilter(searchParams.get('releases'), filters)
+  if (!active) return null
+
+  const select = (filter: ReleaseFilter) =>
+    setSearchParams(
+      (params) => {
+        const next = new URLSearchParams(params)
+        next.set('releases', filter)
+        return next
+      },
+      { replace: true, preventScrollReset: true },
+    )
+  const shown = all.filter((release) => matchesRelease(active, release))
+
+  return (
+    <section className="mt-10">
+      <SectionHeader
+        title={filters.length > 1 ? t('artist.releases.title') : t(RELEASE_LABEL_KEYS[active])}
+        tabs={
+          filters.length > 1 ? (
+            <SectionPills
+              value={active}
+              options={filters.map((filter) => ({ value: filter, label: t(RELEASE_LABEL_KEYS[filter]) }))}
+              onChange={select}
+              label={t('artist.releases.title')}
+            />
+          ) : undefined
+        }
+      />
+      <CardGrid>
+        {shown.map(({ album, own }) => (
+          <AlbumCard key={album.id} album={album} subtitle={own ? 'year' : 'artistYear'} />
+        ))}
+      </CardGrid>
+    </section>
   )
 }
 

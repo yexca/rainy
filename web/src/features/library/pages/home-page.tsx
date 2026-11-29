@@ -21,6 +21,7 @@ import { cn } from '@/lib/utils'
 import { AlbumCard, AlbumCardSkeleton, type AlbumCardSubtitle } from '../components/album-card'
 import { ForYou } from '../components/for-you'
 import { HorizontalShelf } from '../components/horizontal-shelf'
+import { SectionPills } from '../components/section-pills'
 import { SongShelf, SongShelfSkeleton } from '../components/song-shelf'
 import { availablePickModes, recentAlbums, resolvePickMode, type PickMode } from '../lib/home'
 import { usePlayCollection } from '../lib/play'
@@ -129,34 +130,12 @@ function PickedSongs({
       tracks={tracks}
       tabs={
         showTabs ? (
-          <div
-            role="tablist"
-            aria-label={t('home.pickedSongs')}
-            className="inline-flex items-center gap-0.5 rounded-full bg-muted/70 p-0.5"
-          >
-            {modes.map((mode) => {
-              const isSelected = mode === active
-              return (
-                <button
-                  key={mode}
-                  type="button"
-                  role="tab"
-                  aria-selected={isSelected}
-                  onClick={() => setSelected(mode)}
-                  className={cn(
-                    'relative rounded-full px-3 py-1 text-xs font-medium transition-colors outline-none focus-visible:ring-2 focus-visible:ring-ring/50',
-                    // Expand touch hit area to >= 44px height on mobile while keeping a slim capsule visually.
-                    'after:absolute after:-inset-y-2 after:inset-x-0 md:after:hidden',
-                    isSelected
-                      ? 'bg-background text-foreground shadow-2xs immersive:bg-foreground/15'
-                      : 'text-muted-foreground hover:text-foreground',
-                  )}
-                >
-                  {t(PICK_LABEL_KEYS[mode])}
-                </button>
-              )
-            })}
-          </div>
+          <SectionPills
+            value={active}
+            options={modes.map((mode) => ({ value: mode, label: t(PICK_LABEL_KEYS[mode]) }))}
+            onChange={setSelected}
+            label={t('home.pickedSongs')}
+          />
         ) : undefined
       }
       actions={
