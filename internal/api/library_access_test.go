@@ -254,11 +254,13 @@ func TestLibraryAccessNowPlayingEvents(t *testing.T) {
 	a := New(e.app)
 
 	scoped := store.WithLibraryScope(context.Background(), []int64{e.lib.ID})
-	got, _ := a.visibleEvent(scoped, ev).Data.([]nowplaying.Entry)
+	evScoped, _ := a.visibleEvent(scoped, e.bob, ev)
+	got, _ := evScoped.Data.([]nowplaying.Entry)
 	if len(got) != 1 || got[0].TrackID != e.id("one") {
 		t.Errorf("limited user sees %+v", got)
 	}
-	if all, _ := a.visibleEvent(context.Background(), ev).Data.([]nowplaying.Entry); len(all) != 2 {
+	evAll, _ := a.visibleEvent(context.Background(), e.admin, ev)
+	if all, _ := evAll.Data.([]nowplaying.Entry); len(all) != 2 {
 		t.Errorf("unrestricted user sees %+v", all)
 	}
 }

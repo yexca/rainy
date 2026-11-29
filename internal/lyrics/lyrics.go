@@ -112,6 +112,13 @@ func cleanText(s string) string {
 
 // Parse parses LRC or plain text. The result's Source is "none" when there are no lines,
 // otherwise "embedded" (Load sets "lrc" for sidecar files).
+const (
+	// maxStampsPerLine and maxParsedLines bound Parse against quadratic memory/CPU
+	// amplification (e.g. thousands of leading time tags repeated across thousands of lines).
+	maxStampsPerLine = 64
+	maxParsedLines   = 10000
+)
+
 func Parse(text string) *Lyrics {
 	text = strings.TrimPrefix(text, string(rune(0xFEFF)))
 	l := &Lyrics{Lines: []Line{}, Raw: text, Source: SourceNone}
@@ -121,6 +128,9 @@ func Parse(text string) *Lyrics {
 	// (a translation or a wrapped line) is shown together with it instead of being lost.
 	var prevStamps []int64
 	for _, raw := range splitLines(text) {
+		if len(timed) >= maxParsedLines && len(plain) >= maxParsedLines {
+			break
+		}
 		line := strings.TrimSpace(raw)
 		var stamps []int64
 		tagged := false
@@ -130,7 +140,7 @@ func Parse(text string) *Lyrics {
 				break
 			}
 			tagged = true
-			if ms, ok := parseTime(m[1], m[2], m[3]); ok {
+			if ms, ok := parseTime(m[1], m[2], m[3]); ok && len(stamps) < maxStampsPerLine {
 				stamps = append(stamps, ms)
 			}
 			line = line[len(m[0]):]
@@ -141,6 +151,9 @@ func Parse(text string) *Lyrics {
 		if len(stamps) > 0 {
 			t := cleanText(line)
 			for _, ms := range stamps {
+				if len(timed) >= maxParsedLines {
+					break
+				}
 				timed = append(timed, Line{Start: ms, Text: t})
 			}
 			prevStamps = stamps
@@ -162,9 +175,14 @@ func Parse(text string) *Lyrics {
 			continue
 		}
 		t := cleanText(line)
-		plain = append(plain, Line{Start: -1, Text: t})
+		if len(plain) < maxParsedLines {
+			plain = append(plain, Line{Start: -1, Text: t})
+		}
 		if t != "" {
 			for _, ms := range prevStamps {
+				if len(timed) >= maxParsedLines {
+					break
+				}
 				timed = append(timed, Line{Start: ms, Text: t})
 			}
 		}
@@ -242,8 +260,16 @@ func Load(t *model.Track, audioAbsPath string) (*Lyrics, error) {
 // errTooLarge is returned by readSidecar for oversized files.
 var errTooLarge = errors.New("lyrics: sidecar file too large")
 
-// readSidecar reads and decodes a text file (at most maxSidecarSize bytes).
+// readSidecar reads and decodes a regular text file (never following symlinks, at most
+// maxSidecarSize bytes).
 func readSidecar(path string) (string, error) {
+	lfi, err := os.Lstat(path)
+	if err != nil {
+		return "", err
+	}
+	if !lfi.Mode().IsRegular() {
+		return "", fs.ErrNotExist
+	}
 	f, err := os.Open(path)
 	if err != nil {
 		return "", err
@@ -253,7 +279,7 @@ func readSidecar(path string) (string, error) {
 	if err != nil {
 		return "", err
 	}
-	if !fi.Mode().IsRegular() {
+	if !fi.Mode().IsRegular() || !os.SameFile(lfi, fi) {
 		return "", fs.ErrNotExist
 	}
 	b, err := io.ReadAll(io.LimitReader(f, maxSidecarSize+1))

@@ -198,8 +198,12 @@ func (a *API) streamTranscoded(w http.ResponseWriter, r *http.Request, t *model.
 		for _, k := range []string{"Content-Type", "Accept-Ranges", "X-Content-Duration"} {
 			h.Del(k)
 		}
-		if errors.Is(err, transcode.ErrUnavailable) {
+		switch {
+		case errors.Is(err, transcode.ErrUnavailable):
 			err = newError(http.StatusServiceUnavailable, CodeUnavailable, "transcoding is unavailable (ffmpeg not found)")
+		case errors.Is(err, transcode.ErrBusy):
+			w.Header().Set("Retry-After", "5")
+			err = newError(http.StatusServiceUnavailable, CodeUnavailable, "too many streams are being transcoded; try again shortly")
 		}
 		writeErr(w, r, err)
 	case r.Context().Err() == nil:
@@ -275,7 +279,7 @@ func (a *API) mediaCover(w http.ResponseWriter, r *http.Request) {
 	h := w.Header()
 	h.Set("Content-Type", img.ContentType)
 	if _, _, version := util.SplitCoverArtID(id); version != "" {
-		h.Set("Cache-Control", "public, max-age=31536000, immutable")
+		h.Set("Cache-Control", "private, max-age=31536000, immutable")
 	} else {
 		h.Set("Cache-Control", "private, no-cache")
 	}

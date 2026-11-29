@@ -4,10 +4,9 @@
  */
 import { queryOptions, useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 
-import { usePlayer } from '@/features/player/store'
 import { api, type Credentials } from '@/lib/api/endpoints'
 import type { AuthStatus, User } from '@/lib/api/types'
-import { authQueryKey } from '@/lib/query-client'
+import { authQueryKey, clearUserSessionState } from '@/lib/query-client'
 
 export const authStatusQuery = queryOptions({
   queryKey: authQueryKey,
@@ -84,6 +83,10 @@ export function useCurrentUser(): User | null {
 function useSetSignedIn() {
   const queryClient = useQueryClient()
   return (user: User) => {
+    const prev = queryClient.getQueryData<AuthStatus>(authQueryKey)?.user
+    if (!prev || prev.id !== user.id) {
+      clearUserSessionState(queryClient)
+    }
     queryClient.setQueryData<AuthStatus>(authQueryKey, (old) => ({
       initialized: true,
       version: old?.version ?? '',
@@ -119,9 +122,7 @@ export function useLogout() {
     mutationFn: () => api.auth.logout(),
     // Even if the request fails (offline), forget everything locally.
     onSettled: () => {
-      usePlayer.getState().clearQueue()
-      usePlayer.getState().setNowPlayingOpen(false)
-      queryClient.removeQueries({ predicate: (q) => q.queryKey[0] !== authQueryKey[0] })
+      clearUserSessionState(queryClient)
       queryClient.setQueryData<AuthStatus>(authQueryKey, (old) => ({
         initialized: old?.initialized ?? true,
         version: old?.version ?? '',

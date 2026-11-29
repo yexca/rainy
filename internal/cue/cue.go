@@ -85,7 +85,11 @@ func Parse(text string) Sheet {
 			if !ok {
 				continue
 			}
-			switch n, _ := strconv.Atoi(num); n {
+			n, err := strconv.Atoi(num)
+			if err != nil {
+				continue
+			}
+			switch n {
 			case 0:
 				cur.index0 = ms
 			case 1:
@@ -230,7 +234,7 @@ func Update(old, filename string, segs []Segment, durationMs int64) string {
 		for _, line := range before {
 			b.WriteString("    " + line + "\n")
 		}
-		if i > 0 && FormatTime(prevEnd) != start && prevEnd < s.StartMs {
+		if i > 0 && prevEnd >= 0 && FormatTime(prevEnd) != start && prevEnd < s.StartMs {
 			fmt.Fprintf(&b, "    INDEX 00 %s\n", FormatTime(prevEnd))
 		}
 		fmt.Fprintf(&b, "    INDEX 01 %s\n", start)

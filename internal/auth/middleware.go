@@ -7,6 +7,7 @@ import (
 	"log/slog"
 	"net"
 	"net/http"
+	"net/netip"
 	"strings"
 	"time"
 
@@ -15,6 +16,18 @@ import (
 )
 
 type ctxKey struct{}
+type trustedProxyKey struct{}
+
+// WithTrustedProxy marks ctx as having passed through a trusted reverse proxy
+// (RAINY_TRUST_PROXY=true), allowing isSecure to honour X-Forwarded-Proto.
+func WithTrustedProxy(ctx context.Context) context.Context {
+	return context.WithValue(ctx, trustedProxyKey{}, true)
+}
+
+func isTrustedProxy(ctx context.Context) bool {
+	v, _ := ctx.Value(trustedProxyKey{}).(bool)
+	return v
+}
 
 // WithUser returns a context carrying u and, for a user limited to some libraries or
 // folders, the store's library scope, so every library read made for the request only
@@ -114,9 +127,12 @@ func RequireAdmin(next http.Handler) http.Handler {
 	})
 }
 
-// isSecure reports whether the client connection is HTTPS (directly or via a proxy).
+// isSecure reports whether the client connection is HTTPS (directly or via a trusted proxy).
 func isSecure(r *http.Request) bool {
-	return r.TLS != nil || strings.EqualFold(r.Header.Get("X-Forwarded-Proto"), "https")
+	if r.TLS != nil {
+		return true
+	}
+	return isTrustedProxy(r.Context()) && strings.EqualFold(r.Header.Get("X-Forwarded-Proto"), "https")
 }
 
 // SetSessionCookie sets the session cookie: HttpOnly, SameSite=Lax, Path=/, Secure when
@@ -148,13 +164,17 @@ func ClearSessionCookie(w http.ResponseWriter, r *http.Request) {
 	})
 }
 
-// ClientIP returns the client IP of r (r.RemoteAddr without port; the server's RealIP
-// middleware rewrites RemoteAddr from proxy headers when RAINY_TRUST_PROXY is enabled).
+// ClientIP returns the canonical client IP of r (r.RemoteAddr without port; the server's
+// RealIP middleware rewrites RemoteAddr from proxy headers when RAINY_TRUST_PROXY is enabled).
 func ClientIP(r *http.Request) string {
-	if host, _, err := net.SplitHostPort(r.RemoteAddr); err == nil {
-		return host
+	host := r.RemoteAddr
+	if h, _, err := net.SplitHostPort(r.RemoteAddr); err == nil {
+		host = h
 	}
-	return r.RemoteAddr
+	if a, err := netip.ParseAddr(strings.TrimSpace(host)); err == nil {
+		return a.Unmap().WithZone("").String()
+	}
+	return host
 }
 
 // WriteError writes the native API error envelope {"error":{"code":code,"message":msg}} with

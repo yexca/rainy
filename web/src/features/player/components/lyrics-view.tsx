@@ -47,7 +47,7 @@ export function LyricsView({ track, tone, className }: LyricsViewProps) {
   } else if (query.data.lines.length === 0) {
     content = <LyricsMessage icon={MicVocal} title={t('lyrics.none')} description={t('lyrics.noneHint')} onArt={onArt} />
   } else {
-    content = <Lyrics key={track.id} lines={query.data.lines} synced={query.data.synced} tone={tone} />
+    content = <Lyrics key={`${track.id}:${track.segment?.position ?? ''}`} lines={query.data.lines} synced={query.data.synced} tone={tone} />
   }
 
   return <div className={cn('relative h-full min-h-0', className)}>{content}</div>

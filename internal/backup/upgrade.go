@@ -9,10 +9,15 @@ import (
 	"os"
 	"slices"
 	"strings"
+	"sync"
 	"time"
 
 	"rainy/internal/db"
 )
+
+// purgeMu serialises BeforePurge so a concurrent purge cannot prune an in-progress
+// pre-purge snapshot before its manifest.json is written.
+var purgeMu sync.Mutex
 
 // upgradeKeep bounds the snapshots taken before schema upgrades; each is a full copy.
 const upgradeKeep = 3
@@ -90,6 +95,8 @@ const purgeNameTries = 60
 // purges in quick succession each get their own snapshot. A failed snapshot returns an error,
 // and the caller must not purge.
 func BeforePurge(ctx context.Context, dataDir, version string, now time.Time) (string, error) {
+	purgeMu.Lock()
+	defer purgeMu.Unlock()
 	var name string
 	for i := range purgeNameTries {
 		name = "auto-pre-purge-" + now.Add(time.Duration(i)*time.Second).UTC().Format(scheduledLayout)

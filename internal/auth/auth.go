@@ -152,12 +152,23 @@ func (s *Service) ChangePassword(ctx context.Context, userID, password string) e
 // or username is locked out and ErrInvalidCredentials for bad credentials.
 func (s *Service) Login(ctx context.Context, username, password, userAgent, ip string) (string, *model.User, error) {
 	username = strings.TrimSpace(username)
-	userKey, ipKey := "user:"+strings.ToLower(username), "ip:"+ip
-	if s.limiter.locked(ipKey) || s.limiter.locked(userKey) {
+	ipKey := "ip:" + ip
+	// Reject oversized usernames without allocating unbounded user:* keys in the limiter.
+	userKey := ""
+	if len(username) <= 128 {
+		userKey = "user:" + strings.ToLower(username)
+	}
+	if !s.limiter.acquire(ipKey, userKey) {
 		return "", nil, ErrRateLimited
+	}
+	if userKey == "" {
+		s.CheckPassword(&model.User{PasswordEnc: s.dummyEnc}, password)
+		s.limiter.finish(true, ipKey)
+		return "", nil, ErrInvalidCredentials
 	}
 	u, err := s.st.GetUserByUsername(ctx, username)
 	if err != nil && !errors.Is(err, store.ErrNotFound) {
+		s.limiter.finish(false, ipKey, userKey)
 		return "", nil, err
 	}
 	if u == nil {
@@ -165,12 +176,13 @@ func (s *Service) Login(ctx context.Context, username, password, userAgent, ip s
 		s.CheckPassword(&model.User{PasswordEnc: s.dummyEnc}, password)
 	}
 	if u == nil || !s.CheckPassword(u, password) {
-		s.limiter.fail(ipKey)
-		s.limiter.fail(userKey)
+		s.limiter.finish(true, ipKey, userKey)
 		return "", nil, ErrInvalidCredentials
 	}
+	s.limiter.finish(false, ipKey, userKey)
+	// Reset only the user key, never ipKey: an attacker with a low-privilege account must
+	// not be able to clear their IP's failed-login count between password-spraying attempts.
 	s.limiter.reset(userKey)
-	s.limiter.reset(ipKey)
 
 	token, err := s.CreateSession(ctx, u.ID, userAgent, ip)
 	if err != nil {

@@ -69,6 +69,31 @@ func CanReadLibrary(ctx context.Context, id int64) bool {
 	return !restricted || slices.Contains(ids, id)
 }
 
+// CanReadPath reports whether ctx may read a library-relative path (file or directory,
+// forward-slash separated, e.g. "Artist/Album/cover.jpg") inside libraryID.
+func CanReadPath(ctx context.Context, libraryID int64, relPath string) bool {
+	sc, restricted := ctx.Value(libraryScopeKey{}).(libraryScope)
+	if !restricted {
+		return true
+	}
+	if slices.Contains(sc.libraries, libraryID) {
+		return true
+	}
+	relPath = strings.Trim(strings.ReplaceAll(relPath, "\\", "/"), "/")
+	if relPath == "" {
+		return false
+	}
+	for _, f := range sc.folders {
+		if f.LibraryID != libraryID {
+			continue
+		}
+		if relPath == f.Path || strings.HasPrefix(relPath, f.Path+"/") {
+			return true
+		}
+	}
+	return false
+}
+
 // inList returns "col IN (1, 2)", or "0" for no id. The ids are integers, so they are
 // inlined and the condition adds no bind parameters.
 func inList(col string, ids []int64) string {
@@ -187,16 +212,16 @@ func TracksFrom(ctx context.Context) string {
 }
 
 // AlbumsFrom returns the albums table as seen by ctx: albums with at least one readable
-// track. Their stored aggregates (song count, duration) cover every track of the album.
+// live track. Their stored aggregates (song count, duration) cover every track of the album.
 func AlbumsFrom(ctx context.Context) string {
 	c := trackCond(ctx, "st.")
 	if c == "" {
 		return "albums"
 	}
-	return "(SELECT * FROM albums WHERE id IN (SELECT st.album_id FROM tracks st WHERE " + c + "))"
+	return "(SELECT * FROM albums WHERE id IN (SELECT st.album_id FROM tracks st WHERE st.missing = 0 AND " + c + "))"
 }
 
-// ArtistsFrom returns the artists table as seen by ctx: artists with a readable track,
+// ArtistsFrom returns the artists table as seen by ctx: artists with a readable live track,
 // with album_count and song_count computed from the readable present tracks (the same
 // definitions RefreshArtists stores).
 func ArtistsFrom(ctx context.Context) string {
@@ -211,7 +236,7 @@ func ArtistsFrom(ctx context.Context) string {
 				WHERE sa.artist_id = a.id AND st.missing = 0 AND ` + c + `) AS song_count,
 			a.mbz_artist_id, a.image_path, a.search_text, a.created_at, a.updated_at
 		FROM artists a
-		WHERE a.id IN (SELECT sa.artist_id FROM track_artists sa JOIN tracks st ON st.id = sa.track_id WHERE ` + c + `))`
+		WHERE a.id IN (SELECT sa.artist_id FROM track_artists sa JOIN tracks st ON st.id = sa.track_id WHERE st.missing = 0 AND ` + c + `))`
 }
 
 // libraryVisible returns a condition that holds for rows of libraries ctx reads at least in

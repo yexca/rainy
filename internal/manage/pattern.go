@@ -306,8 +306,14 @@ func sanitizeComponent(c string, limit int) string {
 	if util.IsHiddenOrSystem(c) {
 		c = "_" + c
 	}
-	if windowsReserved[strings.ToLower(strings.SplitN(c, ".", 2)[0])] {
-		c += "_"
+	stem, rest, hasDot := strings.Cut(c, ".")
+	if windowsReserved[strings.ToLower(strings.TrimRight(stem, " "))] {
+		stem = strings.TrimRight(stem, " ") + "_"
+		if hasDot {
+			c = stem + "." + rest
+		} else {
+			c = stem
+		}
 	}
 	c = truncateBytes(c, limit)
 	return strings.TrimRight(c, ". ")

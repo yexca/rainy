@@ -73,7 +73,7 @@ func checkImage(data []byte) error {
 	if err != nil {
 		return fmt.Errorf("%w: %v", errBadImage, err)
 	}
-	if cfg.Width <= 0 || cfg.Height <= 0 || cfg.Width*cfg.Height > maxDecodePixels {
+	if cfg.Width <= 0 || cfg.Height <= 0 || int64(cfg.Width)*int64(cfg.Height) > maxDecodePixels {
 		return fmt.Errorf("%w: unsupported dimensions %dx%d", errBadImage, cfg.Width, cfg.Height)
 	}
 	return nil

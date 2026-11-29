@@ -355,13 +355,20 @@ func checkDatabase(ctx context.Context, p string, key []byte) ([]string, error) 
 	if len(versions) == 0 || len(versions) > len(known) || !slices.Equal(versions, known[:len(versions)]) {
 		return nil, errors.New("backup schema is incomplete or newer than this binary; use a compatible Rainy version")
 	}
-	queries := []string{"SELECT password_enc FROM users", "SELECT value FROM settings WHERE key = 'lastfm.secretEnc'"}
+	type credQuery struct {
+		sql         string
+		jsonEncoded bool
+	}
+	queries := []credQuery{
+		{sql: "SELECT password_enc FROM users"},
+		{sql: "SELECT value FROM settings WHERE key = 'lastfm.secretEnc'", jsonEncoded: true},
+	}
 	if slices.Contains(versions, "0004_listening") {
-		queries = append(queries, "SELECT credential_enc FROM scrobble_accounts WHERE credential_enc != ''")
+		queries = append(queries, credQuery{sql: "SELECT credential_enc FROM scrobble_accounts WHERE credential_enc != ''"})
 	}
 	cipher := auth.NewCrypto(key)
 	for _, query := range queries {
-		rows, err := conn.QueryContext(ctx, query)
+		rows, err := conn.QueryContext(ctx, query.sql)
 		if err != nil {
 			return nil, err
 		}
@@ -370,6 +377,13 @@ func checkDatabase(ctx context.Context, p string, key []byte) ([]string, error) 
 			if err := rows.Scan(&encrypted); err != nil {
 				_ = rows.Close()
 				return nil, err
+			}
+			if query.jsonEncoded && encrypted != "" {
+				// store.SetValue stores strings as JSON literals ("<base64>").
+				var decoded string
+				if err := json.Unmarshal([]byte(encrypted), &decoded); err == nil {
+					encrypted = decoded
+				}
 			}
 			if encrypted != "" {
 				if _, err := cipher.Decrypt(encrypted); err != nil {

@@ -35,10 +35,12 @@ type trackState struct {
 	AlbumArtistID string  `db:"album_artist_id"`
 	SegmentsSig   string  `db:"segments_sig"`
 	ArtistIDs     string  `db:"artist_ids"` // every linked artist id, comma separated
+	Trashed       bool    `db:"trashed"`    // referenced by a restorable trash entry
 }
 
 const trackStateCols = `id, path, size, mtime, missing, has_lrc, title, duration, album_id, artist_id, album_artist_id, segments_sig,
-	COALESCE((SELECT group_concat(artist_id) FROM track_artists WHERE track_id = tracks.id), '') AS artist_ids`
+	COALESCE((SELECT group_concat(artist_id) FROM track_artists WHERE track_id = tracks.id), '') AS artist_ids,
+	EXISTS(SELECT 1 FROM trash WHERE track_id = tracks.id) AS trashed`
 
 // loadStates returns the stored tracks of a library (optionally only those under dir),
 // keyed by path.
@@ -204,7 +206,11 @@ func (ls *libScan) scan(ctx context.Context, sub string) (*scanResult, error) {
 		if seen[p] || walked.underFailed(p) {
 			continue
 		}
-		candidates[st.Size] = append(candidates[st.Size], st)
+		// Trashed tracks belong to a restorable trash entry and must never have their ID
+		// stolen by a new file appearing elsewhere in the library.
+		if !st.Trashed {
+			candidates[st.Size] = append(candidates[st.Size], st)
+		}
 		if !st.Missing {
 			vanished = append(vanished, st)
 		}
@@ -358,9 +364,10 @@ func (ls *libScan) readAndWrite(ctx context.Context, jobs []readJob, candidates 
 			if r.unchanged {
 				continue
 			}
-			// A new file, or one at the path of an already-missing row (which a live track
-			// moved onto that path must not revive), may be a moved track.
-			if (r.state == nil || r.state.Missing) && len(candidates[r.track.Size]) > 0 {
+			// A new file, or one at the path of a non-trashed missing row (which a live track
+			// moved onto that path must not revive), may be a moved track. Never replace and
+			// delete a trashed row — its annotations and bookmarks belong to a restorable entry.
+			if (r.state == nil || (r.state.Missing && !r.state.Trashed)) && len(candidates[r.track.Size]) > 0 {
 				pending = append(pending, r)
 				continue
 			}

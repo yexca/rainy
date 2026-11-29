@@ -79,10 +79,11 @@ func (s *Store) SetAlbumArtists(ctx context.Context, changes []AlbumArtistChange
 			olds := sources[n]
 			sort.Strings(olds)
 			gone = append(gone, olds...)
-			args := append([]any{n}, anys(olds)...)
-			if _, err := tx.ExecContext(ctx, `INSERT INTO annotations (user_id, item_type, item_id, starred_at, rating, play_count, played_at)
+			for _, chunk := range chunks(olds) {
+				args := append([]any{n}, anys(chunk)...)
+				if _, err := tx.ExecContext(ctx, `INSERT INTO annotations (user_id, item_type, item_id, starred_at, rating, play_count, played_at)
 				SELECT user_id, 'album', ?, MIN(starred_at), MAX(rating), SUM(play_count), MAX(played_at)
-				FROM annotations WHERE item_type = 'album' AND item_id IN (`+placeholders(len(olds))+`) GROUP BY user_id
+				FROM annotations WHERE item_type = 'album' AND item_id IN (`+placeholders(len(chunk))+`) GROUP BY user_id
 				ON CONFLICT (user_id, item_type, item_id) DO UPDATE SET
 					starred_at = CASE WHEN annotations.starred_at IS NULL THEN excluded.starred_at
 						WHEN excluded.starred_at IS NULL THEN annotations.starred_at
@@ -90,7 +91,8 @@ func (s *Store) SetAlbumArtists(ctx context.Context, changes []AlbumArtistChange
 					rating = MAX(annotations.rating, excluded.rating),
 					play_count = annotations.play_count + excluded.play_count,
 					played_at = MAX(annotations.played_at, excluded.played_at)`, args...); err != nil {
-				return fmt.Errorf("carrying album annotations: %w", err)
+					return fmt.Errorf("carrying album annotations: %w", err)
+				}
 			}
 		}
 		for _, chunk := range chunks(dedupe(gone)) {

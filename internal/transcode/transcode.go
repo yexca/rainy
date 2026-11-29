@@ -11,6 +11,7 @@ import (
 	"io"
 	"os/exec"
 	"path/filepath"
+	"runtime"
 	"strconv"
 	"strings"
 	"sync"
@@ -42,6 +43,9 @@ var maxBitRate = map[string]int{FormatMP3: 320, FormatOpus: 256, FormatAAC: 320}
 // ErrUnavailable is returned by Stream when the ffmpeg binary cannot be found.
 var ErrUnavailable = errors.New("transcode: ffmpeg is not available")
 
+// ErrBusy is returned by Stream when every transcoding slot stays taken for slotWait.
+var ErrBusy = errors.New("transcode: too many streams are being transcoded")
+
 // ErrUnsupportedFormat is returned by Stream for an unknown output format.
 var ErrUnsupportedFormat = errors.New("transcode: unsupported format")
 
@@ -51,6 +55,7 @@ const stderrLimit = 4 << 10
 // Service runs ffmpeg. It is safe for concurrent use.
 type Service struct {
 	path string
+	sem  chan struct{}
 
 	mu        sync.Mutex
 	checkedAt time.Time
@@ -68,8 +73,16 @@ func New(ffmpegPath string) *Service {
 	if strings.TrimSpace(ffmpegPath) == "" {
 		ffmpegPath = "ffmpeg"
 	}
-	return &Service{path: ffmpegPath}
+	return &Service{path: ffmpegPath, sem: make(chan struct{}, maxStreams())}
 }
+
+// maxStreams bounds concurrent ffmpeg processes. A stream holds its slot for as long as the
+// client reads (ffmpeg mostly idles on the pipe meanwhile), so the bound is generous: it
+// stops a flood of requests, not a household of listeners with prefetching players.
+func maxStreams() int { return min(max(runtime.NumCPU()*4, 16), 64) }
+
+// slotWait is how long Stream waits for a free slot before returning ErrBusy.
+var slotWait = 5 * time.Second
 
 // Path returns the configured ffmpeg path.
 func (s *Service) Path() string { return s.path }
@@ -195,6 +208,19 @@ func (s *Service) Stream(ctx context.Context, w io.Writer, inputPath string, o O
 	bin, _ := s.probe()
 	if bin == "" {
 		return ErrUnavailable
+	}
+	if s.sem != nil {
+		wait := time.NewTimer(slotWait)
+		select {
+		case s.sem <- struct{}{}:
+			wait.Stop()
+			defer func() { <-s.sem }()
+		case <-wait.C:
+			return ErrBusy
+		case <-ctx.Done():
+			wait.Stop()
+			return ctx.Err()
+		}
 	}
 	ctx, cancel := context.WithCancel(ctx)
 	defer cancel()

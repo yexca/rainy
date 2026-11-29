@@ -2,10 +2,13 @@ package backup
 
 import (
 	"context"
+	"encoding/json"
 	"os"
 	"path/filepath"
 	"strings"
+	"sync"
 	"testing"
+	"time"
 
 	"rainy/internal/auth"
 	"rainy/internal/db"
@@ -136,5 +139,53 @@ func TestBackupSymlinkCannotEscapeDataDirectory(t *testing.T) {
 	}
 	if entries, err := os.ReadDir(outside); err != nil || len(entries) != 0 {
 		t.Fatal("wrote outside data directory")
+	}
+}
+
+func TestSnapshotVerifiesJSONEncodedLastfmSecret(t *testing.T) {
+	dir, d := fixture(t)
+	key, err := auth.LoadOrCreateKey(filepath.Join(dir, "secret.key"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	enc, err := auth.NewCrypto(key).Encrypt("0123456789abcdef0123456789abcdef")
+	if err != nil {
+		t.Fatal(err)
+	}
+	// store.SetValue stores strings JSON-encoded in settings.value.
+	jsonVal, err := json.Marshal(enc)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := d.W.ExecContext(t.Context(),
+		"INSERT INTO settings (key, value) VALUES ('lastfm.secretEnc', ?)", string(jsonVal)); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := Create(t.Context(), dir, "with-lastfm", "test"); err != nil {
+		t.Fatalf("Create with JSON-encoded lastfm.secretEnc failed: %v", err)
+	}
+	if _, err := Verify(t.Context(), dir, "with-lastfm"); err != nil {
+		t.Fatalf("Verify with JSON-encoded lastfm.secretEnc failed: %v", err)
+	}
+}
+
+func TestBeforePurgeConcurrentDoesNotRacePrune(t *testing.T) {
+	dir, _ := fixture(t)
+	now := time.Date(2026, 6, 1, 12, 0, 0, 0, time.UTC)
+	var wg sync.WaitGroup
+	errs := make(chan error, 3)
+	for range 3 {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			if _, err := BeforePurge(t.Context(), dir, "test", now); err != nil {
+				errs <- err
+			}
+		}()
+	}
+	wg.Wait()
+	close(errs)
+	for err := range errs {
+		t.Fatalf("concurrent BeforePurge failed: %v", err)
 	}
 }

@@ -46,6 +46,11 @@ if [ "$(id -u)" = "0" ]; then
 	is_uint "$PGID" || die "PGID must be a numeric group id (got '$PGID')"
 
 	if [ "$PUID" = "0" ]; then
+		mkdir -p "$DATA_DIR" || die "cannot create data directory $DATA_DIR"
+		if [ "$PGID" != "0" ]; then
+			log "running Rainy as 0:$PGID"
+			exec su-exec "0:$PGID" "$@"
+		fi
 		log "running Rainy as root (PUID=0)"
 		exec "$@"
 	fi

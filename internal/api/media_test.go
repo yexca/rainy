@@ -293,7 +293,7 @@ func TestNativeCover(t *testing.T) {
 	rec := e.do("GET", "/cover/"+al.CoverArt, e.aliceTok, nil)
 	nativeExpect(t, rec, 200)
 	h := rec.Header()
-	if !strings.HasPrefix(h.Get("Content-Type"), "image/") || h.Get("Cache-Control") != "public, max-age=31536000, immutable" || h.Get("ETag") == "" {
+	if !strings.HasPrefix(h.Get("Content-Type"), "image/") || h.Get("Cache-Control") != "private, max-age=31536000, immutable" || h.Get("ETag") == "" {
 		t.Fatalf("cover headers %v", h)
 	}
 	req := nativeRequest(t, "GET", "/cover/"+al.CoverArt, e.aliceTok, nil)

@@ -10,6 +10,7 @@ import { api } from '@/lib/api/endpoints'
 import { errorMessage } from '@/lib/errors'
 import i18n from '@/lib/i18n'
 import { queryClient } from '@/lib/query-client'
+import { registerSessionReset } from '@/lib/session-reset'
 
 import { invalidateLibrary } from '../queries'
 import { promptUntagged } from './untagged'
@@ -180,3 +181,9 @@ export const useUploadQueue = create<UploadQueueState>()((set, get) => ({
   clearFinished: () =>
     set((s) => ({ entries: s.entries.filter((e) => e.status === 'queued' || e.status === 'uploading') })),
 }))
+
+registerSessionReset(() => {
+  for (const c of controllers.values()) c.abort()
+  controllers.clear()
+  useUploadQueue.setState({ entries: [] })
+})

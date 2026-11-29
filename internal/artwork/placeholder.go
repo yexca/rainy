@@ -16,14 +16,28 @@ var (
 	placeholderGlyph = color.NRGBA{0xFF, 0xFF, 0xFF, 0xE6}
 )
 
+// placeholderSizes are the discrete sizes cached in s.placeholders so arbitrary size
+// requests cannot pin thousands of rendered JPEGs in memory forever.
+var placeholderSizes = []int{16, 64, 128, 256, 384, 512, 768, 1024}
+
+func snapPlaceholderSize(size int) int {
+	for _, s := range placeholderSizes {
+		if size <= s {
+			return s
+		}
+	}
+	return placeholderSizes[len(placeholderSizes)-1]
+}
+
 // Placeholder returns a neutral placeholder image (soft diagonal gradient with a music-note
 // glyph, JPEG) for clients that cannot handle a missing cover. size ≤ 0 means 512; sizes
-// are clamped to [16, 1024]. Never nil; images are generated once per size.
+// are clamped to [16, 1024] and snapped to discrete buckets. Never nil; images are
+// generated once per bucket.
 func (s *Service) Placeholder(size int) *Image {
 	if size <= 0 {
 		size = 512
 	}
-	size = min(max(size, MinSize), 1024)
+	size = snapPlaceholderSize(min(max(size, MinSize), 1024))
 	if v, ok := s.placeholders.Load(size); ok {
 		return v.(*Image)
 	}

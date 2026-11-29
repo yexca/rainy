@@ -8,6 +8,8 @@ package config
 import (
 	"errors"
 	"fmt"
+	"math"
+	"net/netip"
 	"os"
 	"path/filepath"
 	"strconv"
@@ -97,8 +99,10 @@ func LoadFrom(lookup func(string) (string, bool)) (*Config, error) {
 		return v, v != ""
 	}
 
+	addressSet := false
 	if v, ok := get("RAINY_ADDRESS"); ok {
 		c.Address = v
+		addressSet = true
 	}
 	if v, ok := get("RAINY_PORT"); ok {
 		p, err := strconv.Atoi(v)
@@ -212,6 +216,13 @@ func LoadFrom(lookup func(string) (string, bool)) (*Config, error) {
 		c.DevUser = v
 	}
 
+	// Development mode removes authentication on /api, so it listens on loopback unless
+	// RAINY_ADDRESS says otherwise (the development container binds every interface and
+	// publishes the port on the host's loopback only).
+	if c.Development() && !addressSet {
+		c.Address = "127.0.0.1"
+	}
+
 	if err := errors.Join(errs...); err != nil {
 		return nil, err
 	}
@@ -225,6 +236,18 @@ func LoadFrom(lookup func(string) (string, bool)) (*Config, error) {
 	return c, nil
 }
 
+// LoopbackAddress reports whether the listen address is the local loopback interface.
+func (c *Config) LoopbackAddress() bool { return isLoopbackAddress(c.Address) }
+
+// isLoopbackAddress reports whether host names the local loopback interface.
+func isLoopbackAddress(host string) bool {
+	if strings.EqualFold(host, "localhost") {
+		return true
+	}
+	a, err := netip.ParseAddr(strings.Trim(host, "[]"))
+	return err == nil && a.Unmap().IsLoopback()
+}
+
 // ParseDuration parses a Go duration, additionally accepting "0" and a "d" (day) unit
 // such as "7d" or "1d12h".
 func ParseDuration(s string) (time.Duration, error) {
@@ -233,14 +256,18 @@ func ParseDuration(s string) (time.Duration, error) {
 		return 0, nil
 	}
 	if i := strings.IndexByte(s, 'd'); i > 0 {
-		days, err := strconv.Atoi(s[:i])
-		if err != nil {
+		days, err := strconv.ParseInt(s[:i], 10, 64)
+		const maxDays = math.MaxInt64 / int64(24*time.Hour)
+		if err != nil || days < -maxDays || days > maxDays {
 			return 0, fmt.Errorf("invalid duration %q", s)
 		}
 		d := time.Duration(days) * 24 * time.Hour
 		if rest := s[i+1:]; rest != "" {
 			r, err := time.ParseDuration(rest)
 			if err != nil {
+				return 0, fmt.Errorf("invalid duration %q", s)
+			}
+			if (r > 0 && d > time.Duration(math.MaxInt64)-r) || (r < 0 && d < time.Duration(math.MinInt64)-r) {
 				return 0, fmt.Errorf("invalid duration %q", s)
 			}
 			d += r

@@ -3,6 +3,7 @@ import { useEffect } from 'react'
 import { PlayerEngine } from '../engine/engine'
 import { InfiniteRefill } from '../engine/infinite'
 import { StopTimerEngine } from '../engine/stop-timer'
+import { closePipLyrics } from '../pip/pip-lyrics'
 import { PipLyricsHost } from '../pip/pip-lyrics-window'
 import { PwaPrompt } from './pwa-prompt'
 
@@ -22,6 +23,7 @@ export function AudioEngine() {
     infinite.start()
     stopTimer.start()
     return () => {
+      closePipLyrics()
       stopTimer.dispose()
       infinite.dispose()
       engine.dispose()

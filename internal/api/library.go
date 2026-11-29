@@ -102,6 +102,19 @@ func (a *API) libAlbum(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, r, err)
 		return
 	}
+	if _, restricted := store.LibraryScope(ctx); restricted && len(art) > 0 {
+		if lib, lerr := a.app.Store.GetLibrary(ctx, album.LibraryID); lerr == nil {
+			filtered := art[:0]
+			for _, d := range art {
+				if rel, rerr := util.ToRel(lib.Path, d.Path); rerr == nil && store.CanReadPath(ctx, lib.ID, rel) {
+					filtered = append(filtered, d)
+				}
+			}
+			art = filtered
+		} else {
+			art = []model.DiscArt{}
+		}
+	}
 	for i := range art {
 		art[i].CoverArt = util.DiscCoverArtID(album.ID, art[i].Disc, album.UpdatedAt)
 	}

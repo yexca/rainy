@@ -72,7 +72,7 @@ func prepareCover(data []byte) (*preparedCover, error) {
 	if err != nil {
 		return nil, fmt.Errorf("%w: unsupported image (use JPEG, PNG or WebP)", store.ErrInvalid)
 	}
-	if cfg.Width <= 0 || cfg.Height <= 0 || cfg.Width*cfg.Height > maxCoverPixels {
+	if cfg.Width <= 0 || cfg.Height <= 0 || int64(cfg.Width)*int64(cfg.Height) > maxCoverPixels {
 		return nil, fmt.Errorf("%w: image dimensions %dx%d are not supported", store.ErrInvalid, cfg.Width, cfg.Height)
 	}
 	small := cfg.Width <= coverMaxDim && cfg.Height <= coverMaxDim && len(data) <= coverMaxBytes
@@ -154,6 +154,12 @@ func (s *Service) SetCover(ctx context.Context, u *model.User, req CoverRequest)
 	if err != nil {
 		return nil, err
 	}
+	unlock, err := s.lock(ctx)
+	if err != nil {
+		return nil, err
+	}
+	defer unlock()
+	ctx = context.WithoutCancel(ctx)
 	targets, err := s.coverTargets(ctx, req.TrackIDs, req.AlbumID)
 	if err != nil {
 		return nil, err
@@ -162,13 +168,6 @@ func (s *Service) SetCover(ctx context.Context, u *model.User, req CoverRequest)
 	if len(targets) == 0 {
 		return res, nil
 	}
-
-	unlock, err := s.lock(ctx)
-	if err != nil {
-		return nil, err
-	}
-	defer unlock()
-	ctx = context.WithoutCancel(ctx)
 	libs := s.libs()
 	var ok []model.Track
 	folderImages := map[string]string{} // abs dir → saved image (abs)
@@ -213,14 +212,6 @@ func (s *Service) SetCover(ctx context.Context, u *model.User, req CoverRequest)
 // RemoveCover removes embedded pictures and optionally the folder images (moved to the
 // trash so they can be restored).
 func (s *Service) RemoveCover(ctx context.Context, u *model.User, req RemoveCoverRequest) (*BatchResult, error) {
-	targets, err := s.coverTargets(ctx, req.TrackIDs, req.AlbumID)
-	if err != nil {
-		return nil, err
-	}
-	res := newBatch()
-	if len(targets) == 0 {
-		return res, nil
-	}
 	patterns := s.settings(ctx).CoverArtPatterns()
 
 	unlock, err := s.lock(ctx)
@@ -229,6 +220,14 @@ func (s *Service) RemoveCover(ctx context.Context, u *model.User, req RemoveCove
 	}
 	defer unlock()
 	ctx = context.WithoutCancel(ctx)
+	targets, err := s.coverTargets(ctx, req.TrackIDs, req.AlbumID)
+	if err != nil {
+		return nil, err
+	}
+	res := newBatch()
+	if len(targets) == 0 {
+		return res, nil
+	}
 	libs := s.libs()
 	var ok []model.Track
 	removedDirs := map[string]string{}

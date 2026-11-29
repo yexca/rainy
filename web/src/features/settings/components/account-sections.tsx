@@ -175,7 +175,7 @@ export function PasswordSection({ username }: { username: string }) {
       toast.success(t('password.changed'))
     },
     onError: (error) => {
-      if (isApiError(error) && (error.status === 403 || error.status === 401)) {
+      if (isApiError(error) && error.status === 403) {
         setErrors({ current: t('password.wrongCurrent') })
         return
       }

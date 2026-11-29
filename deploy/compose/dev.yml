@@ -21,6 +21,9 @@ services:
       RAINY_BACKUP_ON_UPGRADE: ${RAINY_BACKUP_ON_UPGRADE:-false}
       RAINY_MODE: ${RAINY_MODE:-development}
       RAINY_DEV_USER: ${RAINY_DEV_USER:-dev}
+      # Development mode defaults to 127.0.0.1; inside the container every interface is
+      # needed so the port below (published on the host's loopback only) reaches Rainy.
+      RAINY_ADDRESS: 0.0.0.0
     ports:
       - "127.0.0.1:${RAINY_DEV_PORT:-7650}:7650"
     volumes:

@@ -211,7 +211,7 @@ func (s *Scanner) rescanSegments(ctx context.Context, jobs []segmentJob) error {
 func (ls *libScan) updateSegments(ctx context.Context, sub string, walked *walkResult, stored map[string]*trackState) error {
 	states := stored
 	for _, f := range walked.files {
-		if old := stored[f.rel]; old == nil || old.Missing || old.Size != f.size || old.Mtime != f.mtime {
+		if old := stored[f.rel]; ls.full || old == nil || old.Missing || old.Size != f.size || old.Mtime != f.mtime {
 			var err error
 			if states, err = ls.s.loadStates(ctx, ls.lib.ID, sub); err != nil {
 				return err

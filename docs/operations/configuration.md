@@ -58,7 +58,7 @@ JSON logging; everything else uses the program defaults.
 
 | Variable | Default (binary) | Default (image) | Meaning |
 | --- | --- | --- | --- |
-| `RAINY_ADDRESS` | `0.0.0.0` | same | Listen address |
+| `RAINY_ADDRESS` | `0.0.0.0` (`127.0.0.1` with `RAINY_MODE=development`) | same | Listen address. Development mode listens on loopback unless this is set; the development Compose stack sets `0.0.0.0` inside the container and publishes the port on the host's loopback only |
 | `RAINY_PORT` | `7650` | same | Listen port. The image's built-in health check follows it; the Compose health check always requests port 7650 |
 | `RAINY_DATA_DIR` | `./config` | `/config` | Database, `secret.key`, caches, trash, upload staging, and downloads waiting for review |
 | `RAINY_MUSIC_DIR` | `./data` | `/data` | Default library, added automatically on first start when no library exists and the path does not overlap the data directory |
@@ -72,7 +72,7 @@ JSON logging; everything else uses the program defaults.
 | `RAINY_LOG_LEVEL` | `info` | same | `debug`, `info`, `warn`, or `error` |
 | `RAINY_LOG_FORMAT` | `text` | `json` | `text` or `json` |
 | `RAINY_SESSION_TTL` | `720h` | same | Sliding web session lifetime (minimum `1m`) |
-| `RAINY_TRUST_PROXY` | `false` | same | Honour `X-Real-IP` or the last `X-Forwarded-For` hop; enable only behind your own proxy |
+| `RAINY_TRUST_PROXY` | `false` | same | Honour the last `X-Forwarded-For` hop (else `X-Real-IP`) as the client address and `X-Forwarded-Proto` for the `Secure` cookie flag; enable only behind your own proxy |
 | `RAINY_DEV_CORS` | empty | empty | One extra origin allowed to call `/api` with credentials, such as the Vite dev server at `http://localhost:5173`. It applies whenever it is set; leave it empty in production |
 | `RAINY_MODE` | `production` | same | `production` requires signing in. `development` signs every web-app request without a valid session in as `RAINY_DEV_USER`; for a local preview only (the development Compose stack), never on a reachable server. Subsonic clients still authenticate. `demo` is a public read-only showcase; see [Demo mode](#demo-mode). |
 | `RAINY_DEV_USER` | `dev` | same | Account development mode signs requests in as; created as an administrator with a random password when it does not exist |

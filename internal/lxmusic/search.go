@@ -11,6 +11,7 @@ import (
 	"regexp"
 	"strconv"
 	"strings"
+	"time"
 	"unicode/utf8"
 
 	"rainy/internal/metasearch"
@@ -93,6 +94,8 @@ func (s *Service) Search(ctx context.Context, platform, query string, page, limi
 	if limit <= 0 {
 		limit = DefaultLimit
 	}
+	ctx, cancel := context.WithTimeout(ctx, 20*time.Second)
+	defer cancel()
 	limit = min(limit, MaxLimit)
 	res, err := fn(ctx, &apiClient{http: s.fetch}, query, page, limit)
 	if err != nil {

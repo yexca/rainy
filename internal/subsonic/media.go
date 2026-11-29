@@ -322,10 +322,25 @@ func zipName(s string) string {
 	return s
 }
 
+const (
+	maxZipTracks = 500
+	maxZipBytes  = 4 << 30 // 4 GiB total uncompressed archive cap
+)
+
 // sendZip streams an uncompressed zip of the tracks' files.
 func (a *API) sendZip(q *request, name string, tracks []model.Track, numbered bool) error {
 	if len(tracks) == 0 {
 		return errNotFound("Songs")
+	}
+	if len(tracks) > maxZipTracks {
+		return newError(codeGeneric, "Too many songs to download as a single archive (maximum %d)", maxZipTracks)
+	}
+	var totalBytes int64
+	for _, t := range tracks {
+		totalBytes += t.Size
+		if totalBytes > maxZipBytes {
+			return newError(codeGeneric, "Archive exceeds maximum download size")
+		}
 	}
 	h := q.w.Header()
 	h.Set("Content-Type", "application/zip")
@@ -392,6 +407,22 @@ func addZipFile(zw *zip.Writer, f *os.File, name string) error {
 	return err
 }
 
+// coverSizes snaps Subsonic getCoverArt sizes into discrete buckets (matching /api/cover)
+// so varying size parameters cannot bypass singleflight or flood the artwork disk cache.
+var coverSizes = []int{64, 128, 256, 384, 512, 768, 1024, 2048}
+
+func snapCoverSize(size int) int {
+	if size <= 0 {
+		return 0
+	}
+	for _, s := range coverSizes {
+		if size <= s {
+			return s
+		}
+	}
+	return coverSizes[len(coverSizes)-1]
+}
+
 // getCoverArt serves cover art for a cover-art id (or a bare album/track/artist/playlist
 // id), falling back to a placeholder image so clients always get a picture.
 func (a *API) getCoverArt(q *request) (*Response, error) {
@@ -403,7 +434,7 @@ func (a *API) getCoverArt(q *request) (*Response, error) {
 	if err != nil {
 		return nil, err
 	}
-	size = min(max(size, 0), maxCoverSize)
+	size = snapCoverSize(min(max(size, 0), maxCoverSize))
 	if kind, playlistID, _ := util.SplitCoverArtID(id); kind == util.CoverKindPlaylist || kind == "" {
 		if p, err := a.app.Store.GetPlaylist(q.ctx, playlistID); err == nil {
 			if !canReadPlaylist(p, q.user) {
@@ -414,15 +445,15 @@ func (a *API) getCoverArt(q *request) (*Response, error) {
 		}
 	}
 	img, err := a.app.Artwork.Get(q.ctx, id, size)
-	cache := "public, max-age=86400"
+	cache := "private, max-age=86400"
 	switch {
 	case err == nil:
 		if _, _, version := util.SplitCoverArtID(id); version != "" {
-			cache = "public, max-age=31536000, immutable"
+			cache = "private, max-age=31536000, immutable"
 		}
 	case errors.Is(err, artwork.ErrNotFound), errors.Is(err, store.ErrNotFound), errors.Is(err, errors.ErrUnsupported):
 		img = a.app.Artwork.Placeholder(size)
-		cache = "public, max-age=3600"
+		cache = "private, max-age=3600"
 	case q.ctx.Err() != nil:
 		return nil, q.ctx.Err()
 	default:

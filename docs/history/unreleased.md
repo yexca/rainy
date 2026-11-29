@@ -127,6 +127,39 @@ Changes through v0.2.1 are summarized in [v0.2.1](v0.2.1.md).
   newest three. If that snapshot fails, startup stops without migrating. Set
   `RAINY_BACKUP_ON_UPGRADE=false` to upgrade without it. See
   [Snapshots before upgrades](../operations/database.md#snapshots-before-upgrades).
+- Backups, library purges, and upgrade snapshots work when a Last.fm shared
+  secret is configured (its stored form failed the backup key check).
+- Behind a reverse proxy, Rainy reads `X-Forwarded-Proto` only with
+  `RAINY_TRUST_PROXY=true`. If your proxy terminates HTTPS, set it so the
+  session cookie stays `Secure`. With it set, the last `X-Forwarded-For` hop
+  wins over `X-Real-IP`. See
+  [Reverse proxy](../operations/reverse-proxy.md#requirements-for-any-proxy).
+- `RAINY_MODE=development` listens on `127.0.0.1` unless `RAINY_ADDRESS` is
+  set.
+
+</details>
+
+<details>
+<summary><strong>Security</strong></summary>
+
+- Changing or resetting a password signs out the user's other sessions and
+  revokes their API key, on the web, in Subsonic apps, and with
+  `rainy user reset-password`. Subsonic `changePassword` refuses API-key
+  sign-in.
+- The web API refuses state-changing requests from other origins, including
+  other ports and subdomains of the same site.
+- Sign-in limits count parallel attempts, a successful sign-in no longer
+  clears the address's failed attempts, and the limiters stay bounded in
+  memory.
+- Covers are sent with `Cache-Control: private`, and users limited to some
+  folders see only the covers, disc art, and folder images inside them.
+- Lyrics and cue sheets that are symbolic links are ignored, and huge lyrics
+  files are parsed only up to a fixed number of lines.
+- Limits: a playlist holds at most 10,000 songs; a Subsonic zip download
+  holds at most 500 songs and 4 GiB; at most 1,000 songs per Subsonic
+  scrobble and 500 items per star; each user may keep 16 live-update streams
+  open; and transcoding answers "busy" (503) when every slot stays taken.
+- Scan progress is sent to administrators only.
 
 </details>
 

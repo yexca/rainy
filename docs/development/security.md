@@ -137,10 +137,14 @@ out of every API response, log line, and error message.
   response field holding a host path, an email address, or a credential is
   left out in demo mode.
 - Keep the sign-in and Subsonic rate limits in place. Behind a proxy they
-  depend on `RAINY_TRUST_PROXY`, which trusts only `X-Real-IP` or the last
-  `X-Forwarded-For` hop.
+  depend on `RAINY_TRUST_PROXY`, which trusts only the last `X-Forwarded-For`
+  hop or, without one, `X-Real-IP`.
 - State-changing endpoints must use a non-GET method so the `SameSite=Lax`
-  session cookie cannot be used for cross-site writes.
+  session cookie cannot be used for cross-site writes. Because that cookie
+  still reaches sibling ports and subdomains, `/api` also refuses a non-GET
+  cookie request whose `Sec-Fetch-Site` is not `same-origin` or `none` (or,
+  without that header, whose `Origin` names another host); bearer requests
+  are exempt.
 
 ## Responses and Content
 

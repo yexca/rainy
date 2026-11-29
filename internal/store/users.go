@@ -302,6 +302,15 @@ func (s *Store) DeleteUserSessions(ctx context.Context, userID string) error {
 	return err
 }
 
+// DeleteOtherUserSessions removes every session of a user except the one matching keepTokenHash.
+func (s *Store) DeleteOtherUserSessions(ctx context.Context, userID, keepTokenHash string) error {
+	if keepTokenHash == "" {
+		return s.DeleteUserSessions(ctx, userID)
+	}
+	_, err := s.db.W.ExecContext(ctx, `DELETE FROM sessions WHERE user_id = ? AND token_hash != ?`, userID, keepTokenHash)
+	return err
+}
+
 // PurgeExpiredSessions deletes sessions whose expiry has passed.
 func (s *Store) PurgeExpiredSessions(ctx context.Context) error {
 	_, err := s.db.W.ExecContext(ctx, `DELETE FROM sessions WHERE expires_at < ?`, util.NowMs())

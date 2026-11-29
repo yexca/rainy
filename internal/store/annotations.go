@@ -33,13 +33,15 @@ func existingAnnotationIDs(ctx context.Context, q annotationQuerier, itemType st
 	if table == "" || len(ids) == 0 {
 		return map[string]struct{}{}, nil
 	}
-	got := make([]string, 0, len(ids))
-	if err := q.SelectContext(ctx, &got, `SELECT id FROM `+table+` WHERE id IN (`+placeholders(len(ids))+`)`, anys(ids)...); err != nil {
-		return nil, err
-	}
-	valid := make(map[string]struct{}, len(got))
-	for _, id := range got {
-		valid[id] = struct{}{}
+	valid := make(map[string]struct{}, len(ids))
+	for _, chunk := range chunks(ids) {
+		var got []string
+		if err := q.SelectContext(ctx, &got, `SELECT id FROM `+table+` WHERE id IN (`+placeholders(len(chunk))+`)`, anys(chunk)...); err != nil {
+			return nil, err
+		}
+		for _, id := range got {
+			valid[id] = struct{}{}
+		}
 	}
 	return valid, nil
 }

@@ -172,7 +172,7 @@ func (a *API) albumZipEntries(ctx context.Context, album *model.Album, tracks []
 	if len(entries) == 0 {
 		return nil, notFound("none of the album's files are available")
 	}
-	if e, ok := folderImageEntry(album, libs[album.LibraryID], names, top); ok {
+	if e, ok := folderImageEntry(ctx, album, libs[album.LibraryID], names, top); ok {
 		entries = append(entries, e)
 	}
 	// Disc art keeps its place next to the tracks (CD2/disc.jpg).
@@ -182,7 +182,7 @@ func (a *API) albumZipEntries(ctx context.Context, album *model.Album, tracks []
 			return nil, err
 		}
 		for _, d := range art {
-			if rel, err := util.ToRel(lib.Path, d.Path); err == nil {
+			if rel, err := util.ToRel(lib.Path, d.Path); err == nil && store.CanReadPath(ctx, lib.ID, rel) {
 				add(lib.Path, d.Path, rel)
 			}
 		}
@@ -191,10 +191,13 @@ func (a *API) albumZipEntries(ctx context.Context, album *model.Album, tracks []
 }
 
 // folderImageEntry returns the zip entry of the album's folder image, when it exists and
-// lives inside the album's library folder.
-func folderImageEntry(album *model.Album, lib *model.Library, names zipNames, top string) (zipEntry, bool) {
+// lives inside the album's library folder and the caller's folder scope.
+func folderImageEntry(ctx context.Context, album *model.Album, lib *model.Library, names zipNames, top string) (zipEntry, bool) {
 	if album.CoverPath == "" || lib == nil || !util.IsWithin(lib.Path, album.CoverPath) ||
 		util.EnsureWithinRoot(lib.Path, album.CoverPath) != nil {
+		return zipEntry{}, false
+	}
+	if rel, err := util.ToRel(lib.Path, album.CoverPath); err != nil || !store.CanReadPath(ctx, lib.ID, rel) {
 		return zipEntry{}, false
 	}
 	fi, err := os.Stat(album.CoverPath)

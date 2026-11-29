@@ -495,13 +495,27 @@ func (s *Service) RescanFolder(ctx context.Context, libraryID int64, dir string)
 	if _, err := s.resolveDir(ctx, libraryID, dir); err != nil {
 		return err
 	}
+	s.rescanMu.Lock()
+	if s.rescanClosed {
+		s.rescanMu.Unlock()
+		return nil
+	}
+	rctx := s.rescanCtx
+	s.rescanWG.Add(1)
+	s.rescanMu.Unlock()
 	go func() {
+		defer s.rescanWG.Done()
 		// A folder rescan is a scan: hold the library lock so it never observes a
 		// half-finished file operation (RescanDir does not take it itself).
 		unlock := s.sc.LockLibrary()
 		defer unlock()
-		if err := s.sc.RescanDir(context.Background(), libraryID, dir); err != nil {
-			slog.Warn("manage: folder rescan failed", "library", libraryID, "dir", dir, "err", err)
+		if rctx.Err() != nil {
+			return
+		}
+		if err := s.sc.RescanDir(rctx, libraryID, dir); err != nil {
+			if rctx.Err() == nil {
+				slog.Warn("manage: folder rescan failed", "library", libraryID, "dir", dir, "err", err)
+			}
 			return
 		}
 		s.publish("rescan")

@@ -32,7 +32,7 @@ const schema = z.object({
   ignoredArticles: z.string().max(500),
   coverArtFiles: z.string().trim().min(1, 'settings.validation.required'),
   transcodeFormat: z.enum(['mp3', 'opus', 'aac']),
-  transcodeBitrate: z.number().int().min(32).max(512),
+  transcodeBitrate: z.number().int().min(32).max(320),
   renamePattern: z.string().trim().min(1, 'settings.validation.required').regex(/\{[a-z]+(:\d+)?\}/, 'settings.validation.pattern'),
   organizeByTags: z.boolean(),
   reviewDownloads: z.boolean(),

@@ -8,19 +8,28 @@ import (
 	"rainy/internal/util"
 )
 
+const (
+	maxStarIDs     = 500
+	maxScrobbleIDs = 1000
+)
+
 // starTargets groups the star/unstar ids by item type: "id" may be a song, album or
 // artist id; "albumId" and "artistId" are typed. Unknown ids yield error 70.
 func (a *API) starTargets(q *request) (map[string][]string, error) {
+	ids, albumIDs, artistIDs := q.strs("id"), q.strs("albumId"), q.strs("artistId")
+	if len(ids)+len(albumIDs)+len(artistIDs) > maxStarIDs {
+		return nil, newError(codeGeneric, "Too many ids (maximum %d)", maxStarIDs)
+	}
 	targets := map[string][]string{}
-	for _, id := range q.strs("id") {
+	for _, id := range ids {
 		kind, err := a.itemKind(q.ctx, id)
 		if err != nil {
 			return nil, notFoundAs(err, "Item "+id)
 		}
 		targets[kind] = append(targets[kind], id)
 	}
-	for param, want := range map[string]string{"albumId": kindAlbum, "artistId": kindArtist} {
-		for _, id := range q.strs(param) {
+	for want, list := range map[string][]string{kindAlbum: albumIDs, kindArtist: artistIDs} {
+		for _, id := range list {
 			if kind, err := a.itemKind(q.ctx, id); err != nil || kind != want {
 				return nil, errNotFound("Item " + id)
 			}
@@ -95,6 +104,11 @@ func (a *API) scrobble(q *request) (*Response, error) {
 	submission, err := q.boolParam("submission", true)
 	if err != nil {
 		return nil, err
+	}
+	// Each submitted play is its own write; the cap leaves room for a client's offline
+	// backlog while keeping one request from monopolising the database writer.
+	if submission && len(ids) > maxScrobbleIDs {
+		return nil, newError(codeGeneric, "Too many ids to scrobble (maximum %d)", maxScrobbleIDs)
 	}
 	times := q.strs("time")
 	if !submission {

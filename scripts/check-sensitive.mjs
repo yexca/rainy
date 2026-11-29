@@ -20,7 +20,7 @@ const knownTokenPatterns = [
 // "token" excludes tokenizer options such as SQLite FTS5 `tokenize = 'trigram'`,
 // which name a text-splitting algorithm rather than a credential.
 const sensitiveAssignmentPattern =
-  /(?:^|[\s,{[])(?<key>(?=[A-Za-z_])[A-Za-z0-9_.-]*(?:password|passwd|token(?!iz)|secret|api[-_]?key|access[-_]?key|private[-_]?key)[A-Za-z0-9_.-]*)\s*(?::=|=|:)\s*(?<value>[^,\s}#]+)/iu;
+  /(?:^|[\s,{[])["']?(?<key>(?=[A-Za-z_])[A-Za-z0-9_.-]*(?:password|passwd|token(?!iz)|secret|api[-_]?key|access[-_]?key|private[-_]?key)[A-Za-z0-9_.-]*)["']?\s*(?::=|=|:)\s*(?<value>[^,\s}#]+)/giu;
 const sensitiveQueryParameter =
   /(?:password|passwd|token|secret|api[-_]?key|access[-_]?key|private[-_]?key)/iu;
 
@@ -470,7 +470,7 @@ function isSensitivePath(file) {
   )
     return true;
   // Runtime state, generated test libraries, and build output never belong in git.
-  if (/^(?:data|testdata|bin)\//u.test(normalized)) return true;
+  if (/^(?:config|data|testdata|bin)\//u.test(normalized)) return true;
   return /\.(?:db(?:-[A-Za-z0-9_-]+)?|sqlite(?:3)?|pem|key|p12|pfx|keystore|log|har|pcap)$/iu.test(
     baseName,
   );
@@ -500,12 +500,15 @@ export function scanLine(entry, findings, approvedEndpoints) {
     }
   }
 
-  const assignment = entry.text.match(sensitiveAssignmentPattern);
-  if (assignment?.groups && isLiteralSensitiveValue(assignment.groups.value)) {
-    findings.push({
-      ...entry,
-      kind: "literal value assigned to a sensitive key",
-    });
+  sensitiveAssignmentPattern.lastIndex = 0;
+  for (const assignment of entry.text.matchAll(sensitiveAssignmentPattern)) {
+    if (assignment.groups && isLiteralSensitiveValue(assignment.groups.value)) {
+      findings.push({
+        ...entry,
+        kind: "literal value assigned to a sensitive key",
+      });
+      break;
+    }
   }
 
   urlPattern.lastIndex = 0;

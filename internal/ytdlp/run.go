@@ -229,6 +229,23 @@ func (s *Service) Download(ctx context.Context, req Request, progress func(Progr
 	if err := cmd.Start(); err != nil {
 		return nil, fmt.Errorf("starting yt-dlp: %w", err)
 	}
+	// Ensure grandchildren holding stdout/stderr open cannot deadlock wg.Wait() after ctx
+	// cancels: cmd.Cancel sends SIGTERM to the process group, and if the process has not
+	// exited within waitDelay we escalate to SIGKILL on the whole group so pipes reach EOF.
+	finished := make(chan struct{})
+	go func() {
+		select {
+		case <-ctx.Done():
+			t := time.NewTimer(waitDelay)
+			defer t.Stop()
+			select {
+			case <-t.C:
+				killProcessGroup(cmd)
+			case <-finished:
+			}
+		case <-finished:
+		}
+	}()
 	p := &parser{out: out, progress: progress}
 	var wg sync.WaitGroup
 	wg.Add(2)
@@ -236,6 +253,7 @@ func (s *Service) Download(ctx context.Context, req Request, progress func(Progr
 	go func() { defer wg.Done(); p.read(stderr) }()
 	wg.Wait()
 	runErr := cmd.Wait()
+	close(finished)
 	killProcessGroup(cmd)
 
 	items := p.result()

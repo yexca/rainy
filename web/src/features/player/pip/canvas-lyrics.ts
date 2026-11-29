@@ -82,6 +82,9 @@ export class CanvasLyricsVideo {
     if (document.pictureInPictureElement === this.video) void document.exitPictureInPicture().catch(() => {})
     else if (this.video.webkitPresentationMode === 'picture-in-picture') this.video.webkitSetPresentationMode?.('inline')
     this.video.pause()
+    if (this.video.srcObject && 'getTracks' in this.video.srcObject) {
+      for (const track of this.video.srcObject.getTracks()) track.stop()
+    }
     this.video.srcObject = null
     this.video.remove()
   }
@@ -93,9 +96,11 @@ export class CanvasLyricsVideo {
       this.cleanups.push(() => v.removeEventListener(type, fn))
     }
     on('leavepictureinpicture', () => this.close())
-    v.addEventListener('webkitpresentationmodechanged', () => {
+    const onWebkitMode = () => {
       if (v.webkitPresentationMode === 'inline') this.close()
-    })
+    }
+    v.addEventListener('webkitpresentationmodechanged', onWebkitMode)
+    this.cleanups.push(() => v.removeEventListener('webkitpresentationmodechanged', onWebkitMode))
     // The window's play / pause buttons drive the player.
     on('play', () => {
       if (!this.syncing && !usePlayer.getState().isPlaying) usePlayer.getState().play()
@@ -107,7 +112,11 @@ export class CanvasLyricsVideo {
     this.cleanups.push(
       usePlayer.subscribe((s, prev) => {
         const track = s.index >= 0 ? s.queue[s.index] : undefined
-        if (track?.id !== this.track?.id || track?.coverArt !== this.track?.coverArt) {
+        if (
+          track?.id !== this.track?.id ||
+          track?.coverArt !== this.track?.coverArt ||
+          track?.segment?.position !== this.track?.segment?.position
+        ) {
           this.setTrack(track)
           this.draw()
         }
@@ -164,7 +173,7 @@ export class CanvasLyricsVideo {
       this.lyrics = { kind: 'loading' }
       void queryClient.fetchQuery(lyricsQuery(track)).then(
         (data) => {
-          if (this.track?.id !== track.id) return
+          if (this.track?.id !== track.id || this.track?.segment?.position !== track.segment?.position) return
           this.lyrics =
             data.lines.length === 0
               ? { kind: 'none' }
@@ -175,7 +184,7 @@ export class CanvasLyricsVideo {
           this.draw()
         },
         () => {
-          if (this.track?.id !== track.id) return
+          if (this.track?.id !== track.id || this.track?.segment?.position !== track.segment?.position) return
           this.lyrics = { kind: 'error' }
           this.draw()
         },

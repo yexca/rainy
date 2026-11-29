@@ -37,7 +37,7 @@ function PipLyricsWindow() {
   else if (query.isError) body = <Message text={t('lyrics.error')} />
   else if (query.data.lines.length === 0) body = <Message text={t('lyrics.none')} />
   else if (!query.data.synced) body = <Message text={t('pip.notSynced')} />
-  else body = <SyncedLines key={track.id} lines={query.data.lines} />
+  else body = <SyncedLines key={`${track.id}:${track.segment?.position ?? ''}`} lines={query.data.lines} />
 
   return (
     <div className="relative flex h-dvh flex-col overflow-hidden text-white select-none">

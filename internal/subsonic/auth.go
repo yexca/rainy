@@ -40,18 +40,22 @@ func (a *API) authenticate(q *request) (*model.User, *apiError) {
 		if username != "" || password != "" || token != "" || salt != "" {
 			return nil, newError(codeConflictingAuth, "Multiple conflicting authentication mechanisms provided")
 		}
-		if a.limiter.locked("ip:" + ip) {
+		ipKey := "ip:" + ip
+		if !a.limiter.acquire(ipKey) {
 			return nil, newError(codeInvalidAPIKey, "Too many failed attempts, try again later")
 		}
 		u, err := a.app.Auth.UserByAPIKey(q.ctx, apiKey)
 		if err != nil {
 			if !errors.Is(err, auth.ErrInvalidCredentials) {
+				a.limiter.finish(false, ipKey)
 				slog.Error("subsonic: api key lookup", "err", err)
 				return nil, newError(codeGeneric, "Internal server error")
 			}
-			a.limiter.fail("ip:" + ip)
+			a.limiter.finish(true, ipKey)
 			return nil, newError(codeInvalidAPIKey, "Invalid API key")
 		}
+		a.limiter.finish(false, ipKey)
+		q.viaAPIKey = true
 		return u, nil
 	}
 
@@ -75,12 +79,21 @@ func (a *API) authenticate(q *request) (*model.User, *apiError) {
 		password = dec
 	}
 
-	userKey, ipKey := "user:"+strings.ToLower(username), "ip:"+ip
-	if a.limiter.locked(userKey) || a.limiter.locked(ipKey) {
+	ipKey := "ip:" + ip
+	userKey := ""
+	if len(username) <= 128 {
+		userKey = "user:" + strings.ToLower(username)
+	}
+	if !a.limiter.acquire(userKey, ipKey) {
 		return nil, newError(codeWrongCredentials, "Too many failed login attempts, try again later")
+	}
+	if userKey == "" {
+		a.limiter.finish(true, ipKey)
+		return nil, newError(codeWrongCredentials, "Wrong username or password")
 	}
 	u, err := a.app.Store.GetUserByUsername(q.ctx, username)
 	if err != nil && !errors.Is(err, store.ErrNotFound) {
+		a.limiter.finish(false, userKey, ipKey)
 		slog.Error("subsonic: user lookup", "err", err)
 		return nil, newError(codeGeneric, "Internal server error")
 	}
@@ -93,10 +106,10 @@ func (a *API) authenticate(q *request) (*model.User, *apiError) {
 		}
 	}
 	if !ok {
-		a.limiter.fail(userKey)
-		a.limiter.fail(ipKey)
+		a.limiter.finish(true, userKey, ipKey)
 		return nil, newError(codeWrongCredentials, "Wrong username or password")
 	}
+	a.limiter.finish(false, userKey, ipKey)
 	return u, nil
 }
 
@@ -146,10 +159,12 @@ const (
 	limitMaxFailures = 20
 	limitWindow      = 10 * time.Minute
 	limitLockout     = 5 * time.Minute
+	limitMaxEntries  = 10000
 )
 
 type limitEntry struct {
 	failures    int
+	inflight    int
 	windowStart time.Time
 	lockedUntil time.Time
 }
@@ -165,39 +180,109 @@ func newLimiter() *limiter {
 	return &limiter{now: time.Now, entries: map[string]*limitEntry{}}
 }
 
-func (l *limiter) locked(key string) bool {
-	l.mu.Lock()
-	defer l.mu.Unlock()
-	e := l.entries[key]
-	return e != nil && l.now().Before(e.lockedUntil)
-}
-
-func (l *limiter) fail(key string) {
+func (l *limiter) acquire(keys ...string) bool {
 	l.mu.Lock()
 	defer l.mu.Unlock()
 	now := l.now()
 	if now.Sub(l.lastSweep) > limitWindow {
-		l.lastSweep = now
-		for k, e := range l.entries {
-			if now.After(e.lockedUntil) && now.Sub(e.windowStart) > limitWindow {
-				delete(l.entries, k)
+		l.sweepAll(now)
+	}
+	for _, key := range keys {
+		if key == "" {
+			continue
+		}
+		if e := l.entries[key]; e != nil {
+			if now.Before(e.lockedUntil) {
+				return false
+			}
+			if now.Sub(e.windowStart) > limitWindow {
+				e.failures, e.windowStart = 0, now
+			}
+			if e.failures+e.inflight >= limitMaxFailures {
+				return false
 			}
 		}
 	}
-	e := l.entries[key]
-	if e == nil {
-		e = &limitEntry{windowStart: now}
-		l.entries[key] = e
+	for _, key := range keys {
+		if key == "" {
+			continue
+		}
+		e := l.entries[key]
+		if e == nil {
+			l.ensureCapacity(now)
+			e = &limitEntry{windowStart: now}
+			l.entries[key] = e
+		}
+		e.inflight++
 	}
-	if now.Before(e.lockedUntil) {
+	return true
+}
+
+func (l *limiter) finish(failed bool, keys ...string) {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	now := l.now()
+	for _, key := range keys {
+		if key == "" {
+			continue
+		}
+		e := l.entries[key]
+		if e == nil {
+			if !failed {
+				continue
+			}
+			l.ensureCapacity(now)
+			e = &limitEntry{windowStart: now}
+			l.entries[key] = e
+		}
+		if e.inflight > 0 {
+			e.inflight--
+		}
+		if failed {
+			if !now.Before(e.lockedUntil) {
+				if now.Sub(e.windowStart) > limitWindow {
+					e.failures, e.windowStart = 0, now
+				}
+				e.failures++
+				if e.failures >= limitMaxFailures {
+					e.lockedUntil = now.Add(limitLockout)
+					e.failures, e.windowStart = 0, now
+				}
+			}
+		} else if e.failures == 0 && e.inflight == 0 && !now.Before(e.lockedUntil) {
+			delete(l.entries, key)
+		}
+	}
+}
+
+func (l *limiter) ensureCapacity(now time.Time) {
+	if len(l.entries) < limitMaxEntries {
 		return
 	}
-	if now.Sub(e.windowStart) > limitWindow {
-		e.failures, e.windowStart = 0, now
+	l.sweepAll(now)
+	for k, e := range l.entries {
+		if len(l.entries) < limitMaxEntries {
+			return
+		}
+		if e.inflight == 0 && !now.Before(e.lockedUntil) {
+			delete(l.entries, k)
+		}
 	}
-	e.failures++
-	if e.failures >= limitMaxFailures {
-		e.lockedUntil = now.Add(limitLockout)
-		e.failures, e.windowStart = 0, now
+	for k, e := range l.entries {
+		if len(l.entries) < limitMaxEntries {
+			return
+		}
+		if e.inflight == 0 {
+			delete(l.entries, k)
+		}
+	}
+}
+
+func (l *limiter) sweepAll(now time.Time) {
+	l.lastSweep = now
+	for k, e := range l.entries {
+		if e.inflight == 0 && !now.Before(e.lockedUntil) && now.Sub(e.windowStart) > limitWindow {
+			delete(l.entries, k)
+		}
 	}
 }

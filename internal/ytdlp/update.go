@@ -208,7 +208,7 @@ func (s *Service) StartInstall() error {
 		defer s.mu.Unlock()
 		s.install = InstallState{FinishedAt: util.NowMs()}
 		if err != nil {
-			s.install.Error = err.Error()
+			s.install.Error = safeError(err)
 			slog.Warn("ytdlp: installing yt-dlp failed", "err", err)
 			return
 		}

@@ -110,6 +110,14 @@ func (s *Scanner) RescanFiles(ctx context.Context, libraryID int64, relPaths []s
 		case errors.Is(err, fs.ErrNotExist) || (err == nil && !fi.Mode().IsRegular()):
 			if st := states[rel]; st != nil {
 				gone = append(gone, st)
+			} else {
+				// Track rows moved beforehand via UpdateTrackPath no longer appear under
+				// rel; still record rel's folder so inferAlbums re-evaluates its album artist.
+				if d := path.Dir(rel); d != "." && d != "/" {
+					res.dirs[d] = true
+				} else {
+					res.dirs[""] = true
+				}
 			}
 			continue
 		case err != nil:

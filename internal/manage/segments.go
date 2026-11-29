@@ -36,6 +36,12 @@ const utf8BOM = "\xef\xbb\xbf"
 // several files (a multi-file CD image) is never overwritten; what an existing sheet says
 // besides the segments is kept (cue.Update). The previous sheet is kept in the edit log.
 func (s *Service) SetSegments(ctx context.Context, u *model.User, id string, segs []model.Segment) (*model.Track, error) {
+	unlock, err := s.lock(ctx)
+	if err != nil {
+		return nil, err
+	}
+	defer unlock()
+	ctx = context.WithoutCancel(ctx)
 	t, err := s.st.GetTrack(ctx, id, "")
 	if err != nil {
 		return nil, err
@@ -50,13 +56,6 @@ func (s *Service) SetSegments(ctx context.Context, u *model.User, id string, seg
 	if err != nil {
 		return nil, err
 	}
-
-	unlock, err := s.lock(ctx)
-	if err != nil {
-		return nil, err
-	}
-	defer unlock()
-	ctx = context.WithoutCancel(ctx)
 	if fi, err := os.Stat(abs); err != nil || !fi.Mode().IsRegular() {
 		// Never create an orphaned sidecar for a vanished file.
 		return nil, fmt.Errorf("%w: the file of this track is missing (%s)", store.ErrConflict, t.Path)

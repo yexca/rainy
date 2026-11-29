@@ -25,7 +25,7 @@ services:
       # Append :ro in an override file for a read-only library (playback and scanning only).
       - ${RAINY_MUSIC_PATH:-./data}:/data
     healthcheck:
-      test: ["CMD-SHELL", "wget -q -T 4 -O /dev/null http://127.0.0.1:7650/api/health || exit 1"]
+      test: ["CMD-SHELL", "wget -q -T 4 -O /dev/null \"127.0.0.1:$${RAINY_PORT:-7650}/api/health\" || exit 1"]
       interval: 30s
       timeout: 5s
       start_period: 30s

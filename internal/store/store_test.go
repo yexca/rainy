@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"reflect"
+	"slices"
 	"sort"
 	"testing"
 	"time"
@@ -1073,5 +1074,33 @@ func TestStats(t *testing.T) {
 	if st.Tracks != 6 || st.MissingTracks != 1 || st.Albums != 4 || st.Artists != 4 || st.Genres != 4 ||
 		st.TotalDuration != 710 || st.TotalSize != 7010 || len(st.Formats) != 3 || st.Formats[0].Suffix != "flac" || st.Formats[0].Count != 3 {
 		t.Fatalf("%+v", st)
+	}
+}
+
+func TestPlaylistSizeCap(t *testing.T) {
+	s := newStore(t)
+	_, ts := sampleLibrary(t, s)
+	owner := &model.User{Username: "owner", PasswordEnc: "synthetic"}
+	_ = s.CreateUser(ctx, owner)
+	repeat := func(n int) []string { return slices.Repeat([]string{ts[0].ID}, n) }
+
+	if err := s.CreatePlaylist(ctx, &model.Playlist{Name: "Too big", OwnerID: owner.ID}, repeat(store.MaxPlaylistTracks+1)); !errors.Is(err, store.ErrInvalid) {
+		t.Fatalf("create over the cap: %v", err)
+	}
+	p := &model.Playlist{Name: "Full", OwnerID: owner.ID}
+	if err := s.CreatePlaylist(ctx, p, repeat(store.MaxPlaylistTracks-1)); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.AppendPlaylistTracks(ctx, p.ID, repeat(2)); !errors.Is(err, store.ErrInvalid) {
+		t.Fatalf("append over the cap: %v", err)
+	}
+	if err := s.AppendPlaylistTracks(ctx, p.ID, repeat(1)); err != nil {
+		t.Fatalf("append up to the cap: %v", err)
+	}
+	if err := s.SetPlaylistTracks(ctx, p.ID, repeat(store.MaxPlaylistTracks+1)); !errors.Is(err, store.ErrInvalid) {
+		t.Fatalf("replace over the cap: %v", err)
+	}
+	if err := s.SetPlaylistTracks(ctx, p.ID, repeat(store.MaxPlaylistTracks)); err != nil {
+		t.Fatalf("replace at the cap: %v", err)
 	}
 }

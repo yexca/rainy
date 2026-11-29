@@ -355,7 +355,7 @@ func (s *Service) runDownload(j *downloadJob) {
 	})
 	dir := filepath.Join(s.cfg.TmpDir(), "ytdlp-job-"+j.ID)
 	if err := os.MkdirAll(dir, 0o700); err != nil {
-		s.finishJob(j, JobError, err.Error())
+		s.finishJob(j, JobError, errorText(err))
 		return
 	}
 	defer func() { _ = os.RemoveAll(dir) }()
@@ -506,7 +506,7 @@ func squareCover(p string) ([]byte, error) {
 	if err != nil {
 		return nil, err
 	}
-	if cfg.Width <= 0 || cfg.Height <= 0 || cfg.Width*cfg.Height > maxCoverPixels {
+	if cfg.Width <= 0 || cfg.Height <= 0 || int64(cfg.Width)*int64(cfg.Height) > maxCoverPixels {
 		return nil, fmt.Errorf("unsupported thumbnail size %dx%d", cfg.Width, cfg.Height)
 	}
 	img, _, err := image.Decode(bytes.NewReader(data))

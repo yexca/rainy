@@ -171,7 +171,7 @@ func (s *Service) runOnline(j *downloadJob) {
 	})
 	dir := filepath.Join(s.cfg.TmpDir(), "online-job-"+j.ID)
 	if err := os.MkdirAll(dir, 0o700); err != nil {
-		s.finishJob(j, JobError, err.Error())
+		s.finishJob(j, JobError, errorText(err))
 		return
 	}
 	defer func() { _ = os.RemoveAll(dir) }()
@@ -191,7 +191,7 @@ func (s *Service) runOnline(j *downloadJob) {
 		return
 	}
 	if err != nil {
-		s.finishJob(j, JobError, err.Error())
+		s.finishJob(j, JobError, errorText(err))
 		return
 	}
 
@@ -203,7 +203,7 @@ func (s *Service) runOnline(j *downloadJob) {
 	}
 	fi, err := os.Stat(path)
 	if err != nil {
-		s.finishJob(j, JobError, err.Error())
+		s.finishJob(j, JobError, errorText(err))
 		return
 	}
 	s.updateJob(j, func(d *DownloadJob) { d.Status, d.Phase, d.Progress = JobImporting, "", 1 })

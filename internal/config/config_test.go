@@ -95,9 +95,31 @@ func TestParseDuration(t *testing.T) {
 			t.Errorf("ParseDuration(%q) = %v, %v; want %v", in, got, err, want)
 		}
 	}
-	for _, in := range []string{"x", "1x", "d", "1dq"} {
+	for _, in := range []string{"x", "1x", "d", "1dq", "106752d", "999999999d"} {
 		if _, err := ParseDuration(in); err == nil {
 			t.Errorf("ParseDuration(%q) should fail", in)
 		}
+	}
+}
+
+func TestDevelopmentModeDefaultsToLoopback(t *testing.T) {
+	c, err := LoadFrom(env(map[string]string{"RAINY_DATA_DIR": t.TempDir(), "RAINY_MODE": "development"}))
+	if err != nil {
+		t.Fatalf("default dev mode: %v", err)
+	}
+	if c.Address != "127.0.0.1" || !c.LoopbackAddress() {
+		t.Fatalf("dev mode default address = %q, want 127.0.0.1", c.Address)
+	}
+	// An explicit address is honoured: the development container binds every interface.
+	c, err = LoadFrom(env(map[string]string{"RAINY_DATA_DIR": t.TempDir(), "RAINY_MODE": "development", "RAINY_ADDRESS": "0.0.0.0"}))
+	if err != nil || c.Address != "0.0.0.0" || c.LoopbackAddress() {
+		t.Fatalf("explicit dev address: %+v, %v", c, err)
+	}
+	if c, err = LoadFrom(env(map[string]string{"RAINY_DATA_DIR": t.TempDir(), "RAINY_MODE": "development", "RAINY_ADDRESS": "::1"})); err != nil || !c.LoopbackAddress() {
+		t.Fatalf("dev mode ::1: %+v, %v", c, err)
+	}
+	// Production keeps listening on every interface by default.
+	if c, err = LoadFrom(env(map[string]string{"RAINY_DATA_DIR": t.TempDir()})); err != nil || c.Address != "0.0.0.0" {
+		t.Fatalf("production default address: %+v, %v", c, err)
 	}
 }

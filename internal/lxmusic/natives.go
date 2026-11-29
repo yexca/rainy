@@ -200,10 +200,15 @@ func (r *runtime) jsRequest(call goja.FunctionCall) goja.Value {
 	if err := json.Unmarshal([]byte(call.Argument(2).String()), &headers); err != nil {
 		panic(r.vm.NewTypeError("invalid request headers"))
 	}
-	body := bytes.Clone(r.bytesArg(call.Argument(3)))
-	if len(body) > maxRequestBody {
+	rawBody := r.bytesArg(call.Argument(3))
+	if len(rawBody) > maxRequestBody {
 		r.throw(fmt.Sprintf("the request body is larger than %d bytes", maxRequestBody))
 	}
+	const maxPendingRequests = 32
+	if len(r.requests) >= maxPendingRequests {
+		r.throw(fmt.Sprintf("too many pending HTTP requests (maximum %d)", maxPendingRequests))
+	}
+	body := bytes.Clone(rawBody)
 	timeout := maxHTTPTimeout
 	if ms := call.Argument(4).ToFloat(); ms > 0 && !math.IsInf(ms, 1) && time.Duration(ms)*time.Millisecond < timeout {
 		timeout = time.Duration(ms) * time.Millisecond

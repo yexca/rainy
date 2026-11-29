@@ -335,9 +335,9 @@ export const api = {
   me: {
     get: (opts?: CallOptions) => request<User>('/me', opts),
     update: (body: UpdateMeInput) => request<User>('/me', { method: 'PUT', body }),
-    // A wrong current password must not log the user out.
+    // Wrong current password returns 403; 401 means the session expired and should redirect.
     changePassword: (body: ChangePasswordInput) =>
-      request<void>('/me/password', { method: 'PUT', body, ...noAuthRedirect }),
+      request<void>('/me/password', { method: 'PUT', body }),
     createApiKey: () => request<{ apiKey: string }>('/me/apikey', { method: 'POST' }),
     deleteApiKey: () => request<void>('/me/apikey', { method: 'DELETE' }),
     // ---- §7.8 scrobbling accounts (Last.fm, ListenBrainz)

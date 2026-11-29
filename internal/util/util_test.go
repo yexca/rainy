@@ -377,3 +377,15 @@ func TestDirSize(t *testing.T) {
 		t.Fatalf("missing root: %d, %v", n, err)
 	}
 }
+
+func TestEnsureWithinRootRejectsDanglingSymlink(t *testing.T) {
+	root := t.TempDir()
+	outside := filepath.Join(t.TempDir(), "does-not-exist")
+	link := filepath.Join(root, "dangling")
+	if err := os.Symlink(outside, link); err != nil {
+		t.Skipf("symlinks unavailable: %v", err)
+	}
+	if err := EnsureWithinRoot(root, link); !errors.Is(err, ErrUnsafePath) {
+		t.Fatalf("EnsureWithinRoot(dangling symlink) = %v, want ErrUnsafePath", err)
+	}
+}

@@ -128,6 +128,9 @@ func (s *Store) CreatePlaylist(ctx context.Context, p *model.Playlist, trackIDs 
 		if err != nil {
 			return err
 		}
+		if err := checkPlaylistSize(len(ids), 0); err != nil {
+			return err
+		}
 		return insertPlaylistTracks(ctx, tx, p.ID, 0, ids)
 	})
 	if err != nil {
@@ -171,7 +174,11 @@ func (s *Store) SetPlaylistTracks(ctx context.Context, id string, trackIDs []str
 		if err != nil {
 			return err
 		}
-		return insertPlaylistTracks(ctx, tx, id, 0, mergeHiddenEntries(old, ids))
+		merged := mergeHiddenEntries(old, ids)
+		if err := checkPlaylistSize(len(merged), len(old)); err != nil {
+			return err
+		}
+		return insertPlaylistTracks(ctx, tx, id, 0, merged)
 	})
 }
 
@@ -226,18 +233,36 @@ func mergeHiddenEntries(old []playlistEntry, visible []string) []string {
 	return out
 }
 
+// MaxPlaylistTracks caps the entries of one playlist so repeated appends cannot grow it
+// without bound (every read, cover mosaic and zip download walks all of them).
+const MaxPlaylistTracks = 10000
+
+// checkPlaylistSize refuses a write that leaves a playlist with more than MaxPlaylistTracks
+// entries, unless it does not grow one that is already larger (so it can still be edited).
+func checkPlaylistSize(total, before int) error {
+	if total > MaxPlaylistTracks && total > before {
+		return fmt.Errorf("%w: a playlist may have at most %d tracks", ErrInvalid, MaxPlaylistTracks)
+	}
+	return nil
+}
+
 // AppendPlaylistTracks appends tracks at the end (unknown ids dropped).
 func (s *Store) AppendPlaylistTracks(ctx context.Context, id string, trackIDs []string) error {
 	return s.db.Tx(ctx, func(tx *sqlx.Tx) error {
 		if err := touchPlaylist(ctx, tx, id); err != nil {
 			return err
 		}
-		var next int
-		if err := tx.GetContext(ctx, &next, `SELECT COALESCE(MAX(position) + 1, 0) FROM playlist_tracks WHERE playlist_id = ?`, id); err != nil {
+		var count, next int
+		if err := tx.QueryRowContext(ctx,
+			`SELECT COUNT(*), COALESCE(MAX(position) + 1, 0) FROM playlist_tracks WHERE playlist_id = ?`, id,
+		).Scan(&count, &next); err != nil {
 			return err
 		}
 		ids, err := existingTrackIDs(ctx, tx, trackIDs)
 		if err != nil {
+			return err
+		}
+		if err := checkPlaylistSize(count+len(ids), count); err != nil {
 			return err
 		}
 		return insertPlaylistTracks(ctx, tx, id, next, ids)

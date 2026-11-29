@@ -14,11 +14,12 @@ not supported.
 ## Requirements for Any Proxy
 
 - Set `RAINY_TRUST_PROXY=true` so sign-in rate limiting sees the real client
-  address. Rainy then trusts `X-Real-IP`, or the last `X-Forwarded-For` hop,
-  which is the one your proxy appends; it ignores `True-Client-IP`. Enable it
-  only when every request reaches Rainy through that proxy.
+  address. Rainy then trusts the last `X-Forwarded-For` hop, which is the one
+  your proxy appends, and `X-Real-IP` only when there is no such hop; it
+  ignores `True-Client-IP`. Enable it only when every request reaches Rainy
+  through that proxy.
 - Pass `X-Forwarded-Proto` so Rainy marks the session cookie `Secure`. Rainy
-  reads this header whether or not `RAINY_TRUST_PROXY` is set.
+  reads this header only with `RAINY_TRUST_PROXY=true`.
 - Do not buffer `/api/events`. It is a long-lived server-sent event stream for
   scan progress and live updates; buffering freezes progress bars.
 - Raise the request body limit for uploads. The web app sends one file per

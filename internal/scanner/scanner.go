@@ -386,6 +386,9 @@ func (s *Scanner) Schedule(ctx context.Context) {
 	}
 }
 
+// Shutdown cancels any running scan, waits briefly for it to finish, and refuses new scans.
+func (s *Scanner) Shutdown() { s.shutdown() }
+
 // shutdown cancels a running scan, waits briefly for it and refuses new scans.
 func (s *Scanner) shutdown() {
 	s.mu.Lock()

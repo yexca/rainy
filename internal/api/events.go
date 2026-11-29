@@ -7,12 +7,16 @@ import (
 	"io"
 	"log/slog"
 	"net/http"
+	"sync"
 	"time"
 
 	"github.com/go-chi/chi/v5"
 
+	"rainy/internal/auth"
 	"rainy/internal/events"
+	"rainy/internal/model"
 	"rainy/internal/nowplaying"
+	"rainy/internal/scanner"
 	"rainy/internal/store"
 )
 
@@ -26,10 +30,55 @@ const sseWriteTimeout = 30 * time.Second
 // sseRetryMs is the reconnection delay suggested to EventSource clients.
 const sseRetryMs = 5000
 
+// Connection caps prevent a single user or anonymous demo visitor from exhausting file
+// descriptors and goroutines with idle SSE streams.
+const (
+	maxSSEGlobal = 128
+	maxSSEPerKey = 16
+)
+
+type sseLimiter struct {
+	mu     sync.Mutex
+	total  int
+	perKey map[string]int
+}
+
+func newSSELimiter() *sseLimiter {
+	return &sseLimiter{perKey: map[string]int{}}
+}
+
+func (l *sseLimiter) acquire(key string) (release func(), ok bool) {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	if l.total >= maxSSEGlobal || l.perKey[key] >= maxSSEPerKey {
+		return nil, false
+	}
+	l.total++
+	l.perKey[key]++
+	released := false
+	return func() {
+		l.mu.Lock()
+		defer l.mu.Unlock()
+		if released {
+			return
+		}
+		released = true
+		l.total--
+		if l.perKey[key] <= 1 {
+			delete(l.perKey, key)
+		} else {
+			l.perKey[key]--
+		}
+	}, true
+}
+
 // routesEvents registers GET /events (server-sent events, docs/architecture/contract.md §7.5); mounted
 // behind auth.RequireUser.
 func (a *API) routesEvents(r chi.Router) {
-	r.Get("/events", a.eventsStream)
+	lim := newSSELimiter()
+	r.Get("/events", func(w http.ResponseWriter, r *http.Request) {
+		a.eventsStream(w, r, lim)
+	})
 }
 
 // writeSSE writes one event ("event: <type>" + "data: <json of e.Data>").
@@ -42,9 +91,22 @@ func writeSSE(w io.Writer, e events.Event) error {
 	return err
 }
 
-// eventsStream streams bus events to the client until it disconnects (or the server shuts
-// down). The current now-playing list is sent right after connecting.
-func (a *API) eventsStream(w http.ResponseWriter, r *http.Request) {
+// eventsStream streams bus events to the client until it disconnects, its credentials are
+// revoked, or the server shuts down. The current now-playing list is sent right after connecting.
+func (a *API) eventsStream(w http.ResponseWriter, r *http.Request, lim *sseLimiter) {
+	u := userFrom(r)
+	limitKey := "user:" + u.ID
+	if a.demo() {
+		limitKey = "ip:" + auth.ClientIP(r)
+	}
+	release, ok := lim.acquire(limitKey)
+	if !ok {
+		writeErr(w, r, newError(http.StatusTooManyRequests, CodeRateLimited, "too many open event streams"))
+		return
+	}
+	defer release()
+
+	token, fromCookie := auth.RequestToken(r)
 	rc := http.NewResponseController(w)
 	ch, unsubscribe := a.app.Bus.Subscribe()
 	defer unsubscribe()
@@ -69,27 +131,64 @@ func (a *API) eventsStream(w http.ResponseWriter, r *http.Request) {
 	}
 	deadline := func() { _ = rc.SetWriteDeadline(time.Now().Add(sseWriteTimeout)) }
 
+	baseCtx := r.Context()
+	curUser := u
+	curCtx := baseCtx
+	revalidate := func() bool {
+		if a.demo() {
+			return true
+		}
+		var fresh *model.User
+		var err error
+		if token != "" {
+			fresh, err = a.app.Auth.SessionUser(baseCtx, token)
+			if err != nil && !fromCookie {
+				fresh, err = a.app.Auth.UserByAPIKey(baseCtx, token)
+			}
+		} else {
+			fresh, err = a.app.Store.GetUser(baseCtx, curUser.ID)
+		}
+		if err != nil {
+			return false
+		}
+		curUser = fresh
+		curCtx = auth.WithUser(baseCtx, fresh)
+		return true
+	}
+
 	deadline()
 	if _, err := fmt.Fprintf(w, "retry: %d\n: connected\n\n", sseRetryMs); err != nil {
 		return
 	}
-	if err := writeSSE(w, a.visibleEvent(r.Context(), events.Event{Type: events.TypeNowPlaying, Data: a.app.NowPlaying.List()})); err != nil || !flush() {
-		return
+	if ev, send := a.visibleEvent(curCtx, curUser, events.Event{Type: events.TypeNowPlaying, Data: a.app.NowPlaying.List()}); send {
+		if err := writeSSE(w, ev); err != nil || !flush() {
+			return
+		}
 	}
 
 	ping := time.NewTicker(sseKeepAlive)
 	defer ping.Stop()
-	ctx := r.Context()
+	lastCheck := time.Now()
 	for {
 		select {
-		case <-ctx.Done():
+		case <-baseCtx.Done():
 			return
 		case e, ok := <-ch:
 			if !ok {
 				return
 			}
+			if time.Since(lastCheck) >= 5*time.Second {
+				if !revalidate() {
+					return
+				}
+				lastCheck = time.Now()
+			}
+			ev, send := a.visibleEvent(curCtx, curUser, e)
+			if !send {
+				continue
+			}
 			deadline()
-			if err := writeSSE(w, a.visibleEvent(ctx, e)); err != nil {
+			if err := writeSSE(w, ev); err != nil {
 				slog.Debug("events: write failed", "err", err)
 				return
 			}
@@ -97,6 +196,10 @@ func (a *API) eventsStream(w http.ResponseWriter, r *http.Request) {
 				return
 			}
 		case <-ping.C:
+			if !revalidate() {
+				return
+			}
+			lastCheck = time.Now()
 			deadline()
 			if _, err := io.WriteString(w, ": ping\n\n"); err != nil || !flush() {
 				return
@@ -105,12 +208,27 @@ func (a *API) eventsStream(w http.ResponseWriter, r *http.Request) {
 	}
 }
 
-// visibleEvent drops the now-playing entries whose track is outside the viewer's library
-// scope, so a user limited to some libraries never learns what is played elsewhere.
-func (a *API) visibleEvent(ctx context.Context, e events.Event) events.Event {
+// visibleEvent filters or redacts an event for the viewer. Returns send=false when the
+// event must not be delivered to this viewer.
+func (a *API) visibleEvent(ctx context.Context, u *model.User, e events.Event) (events.Event, bool) {
+	if e.Type == events.TypeScan {
+		// Scan status contains global library counts and raw LastError (which can name host
+		// paths), so it is only visible to administrators — and even then demo mode strips
+		// LastError, matching GET /api/admin/scan.
+		if u == nil || !u.IsAdmin {
+			return events.Event{}, false
+		}
+		if a.demo() {
+			if st, ok := e.Data.(scanner.Status); ok {
+				st.LastError = ""
+				return events.Event{Type: e.Type, Data: st}, true
+			}
+		}
+		return e, true
+	}
 	entries, ok := e.Data.([]nowplaying.Entry)
 	if _, restricted := store.LibraryScope(ctx); !restricted || !ok {
-		return e
+		return e, true
 	}
 	ids := make([]string, len(entries))
 	for i, en := range entries {
@@ -130,5 +248,5 @@ func (a *API) visibleEvent(ctx context.Context, e events.Event) events.Event {
 			out = append(out, en)
 		}
 	}
-	return events.Event{Type: e.Type, Data: out}
+	return events.Event{Type: e.Type, Data: out}, true
 }

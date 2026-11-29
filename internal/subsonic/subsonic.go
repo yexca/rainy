@@ -10,6 +10,7 @@ package subsonic
 
 import (
 	"context"
+	"math"
 	"net/http"
 	"net/url"
 	"strconv"
@@ -186,15 +187,16 @@ func (a *API) Routes() http.Handler {
 
 // request is the per-call state passed to handlers.
 type request struct {
-	api      *API
-	w        http.ResponseWriter
-	r        *http.Request
-	ctx      context.Context
-	params   url.Values
-	user     *model.User
-	client   string
-	format   string
-	callback string
+	api       *API
+	w         http.ResponseWriter
+	r         *http.Request
+	ctx       context.Context
+	params    url.Values
+	user      *model.User
+	viaAPIKey bool
+	client    string
+	format    string
+	callback  string
 
 	settingsOnce sync.Once
 	settings     model.Settings
@@ -357,7 +359,7 @@ func (q *request) floatParam(name string, def float64) (float64, error) {
 		return def, nil
 	}
 	f, err := strconv.ParseFloat(v, 64)
-	if err != nil || f != f { // reject NaN
+	if err != nil || math.IsNaN(f) || math.IsInf(f, 0) {
 		return 0, newError(codeGeneric, "Invalid value for parameter %s: %q", name, v)
 	}
 	return f, nil

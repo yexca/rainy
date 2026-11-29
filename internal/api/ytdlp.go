@@ -89,11 +89,16 @@ type ytdlpInfo struct {
 }
 
 func (a *API) ytdlpInfo(r *http.Request) ytdlpInfo {
-	return ytdlpInfo{
+	info := ytdlpInfo{
 		Enabled: a.app.Settings(r.Context()).YtdlpEnabled,
 		Status:  a.app.Ytdlp.Status(r.Context()),
 		Cookies: a.app.Ytdlp.Cookies(),
 	}
+	if a.demo() {
+		info.Error = ""
+		info.Install.Error = ""
+	}
+	return info
 }
 
 func (a *API) adminYtdlp(w http.ResponseWriter, r *http.Request) {

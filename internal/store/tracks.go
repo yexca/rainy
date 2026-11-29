@@ -131,7 +131,9 @@ func (q *TrackQuery) where(ctx context.Context, s *Store) *where {
 		w.add("t.dir = ?", strings.Trim(q.Dir, "/"))
 	}
 	if p := strings.Trim(q.DirPrefix, "/"); p != "" {
-		w.add(`(t.dir = ? OR t.dir LIKE ? ESCAPE '\')`, p, util.EscapeLike(p)+"/%")
+		// Exact case-sensitive prefix range under BINARY collation ('/' is 0x2f, '0' is 0x30),
+		// avoiding SQLite LIKE's ASCII case-insensitivity on case-sensitive filesystems.
+		w.add(`(t.dir = ? OR (t.dir >= ? AND t.dir < ?))`, p, p+"/", p+"0")
 	}
 	from, to := q.FromYear, q.ToYear
 	if from > 0 && to > 0 && from > to {

@@ -282,3 +282,18 @@ test("rejects malformed endpoint allowlist entries", () => {
     /must declare at least one owner file/,
   );
 });
+
+test("flags a real credential assignment that follows an empty sensitive key on the same line", () => {
+  const keyA = ["pass", "word"].join("");
+  const keyB = ["api", "Key"].join("");
+  const findings = [];
+
+  scanLine(
+    { file: "sample.json", line: 1, text: `{"${keyA}": "", "${keyB}": "real-value"}` },
+    findings,
+    approvedAllowlist(),
+  );
+
+  assert.equal(findings.length, 1);
+  assert.equal(findings[0].kind, "literal value assigned to a sensitive key");
+});

@@ -11,7 +11,7 @@ TypeScript types are in
 
 - The web app signs in with `POST /api/auth/login`, which sets the HttpOnly
   `rainy_session` cookie (`SameSite=Lax`, `Secure` when the request arrived
-  over HTTPS or with `X-Forwarded-Proto: https`).
+  over HTTPS, or with `X-Forwarded-Proto: https` behind `RAINY_TRUST_PROXY`).
 - Any request may instead send `Authorization: Bearer <token>`, where the token
   is a session token or the user's API key.
 - Sessions use a sliding expiry controlled by `RAINY_SESSION_TTL`.

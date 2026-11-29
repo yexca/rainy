@@ -329,3 +329,21 @@ func TestInputURL(t *testing.T) {
 		}
 	}
 }
+
+func TestStreamBusyWhenSlotsStayTaken(t *testing.T) {
+	s := requireFFmpeg(t)
+	defer func(d time.Duration) { slotWait = d }(slotWait)
+	slotWait = 20 * time.Millisecond
+	for range cap(s.sem) {
+		s.sem <- struct{}{}
+	}
+	in := filepath.Join(t.TempDir(), "tone.wav")
+	writeWAV(t, in, 1)
+	if err := s.Stream(context.Background(), io.Discard, in, Options{Format: "mp3", BitRate: 96}); !errors.Is(err, ErrBusy) {
+		t.Fatalf("full slots: %v, want ErrBusy", err)
+	}
+	<-s.sem
+	if err := s.Stream(context.Background(), io.Discard, in, Options{Format: "mp3", BitRate: 96}); err != nil {
+		t.Fatalf("free slot: %v", err)
+	}
+}

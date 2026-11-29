@@ -265,7 +265,10 @@ func (s *Service) PurgeTrash(ctx context.Context, u *model.User, ids []string) (
 			return 0, err
 		}
 		entries = all
-	} else {
+	} else if len(ids) > 0 {
+		if err := checkBatch(len(ids), "ids"); err != nil {
+			return 0, err
+		}
 		for _, id := range dedupe(ids) {
 			e, err := s.st.GetTrash(ctx, id)
 			if errors.Is(err, store.ErrNotFound) {

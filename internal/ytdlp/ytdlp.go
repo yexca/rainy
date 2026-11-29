@@ -191,10 +191,29 @@ func (s *Service) probe(ctx context.Context, bin string) (string, error) {
 	cmd := exec.CommandContext(ctx, bin, "--ignore-config", "--no-plugin-dirs", "--version")
 	cmd.Dir = work
 	cmd.Env = childEnv(work)
+	cmd.WaitDelay = waitDelay
 	var out, stderr bytes.Buffer
 	cmd.Stdout, cmd.Stderr = &out, &stderr
 	setProcessGroup(cmd)
-	err = cmd.Run()
+	if err = cmd.Start(); err != nil {
+		return "", err
+	}
+	finished := make(chan struct{})
+	go func() {
+		select {
+		case <-ctx.Done():
+			t := time.NewTimer(waitDelay)
+			defer t.Stop()
+			select {
+			case <-t.C:
+				killProcessGroup(cmd)
+			case <-finished:
+			}
+		case <-finished:
+		}
+	}()
+	err = cmd.Wait()
+	close(finished)
 	killProcessGroup(cmd)
 	if err != nil {
 		if msg := lastLine(stderr.String()); msg != "" {
@@ -217,19 +236,43 @@ func (s *Service) workDir(pattern string) (string, error) {
 	return os.MkdirTemp(s.opt.TmpDir, pattern)
 }
 
-// childEnv is the environment of yt-dlp: the server's (for proxies and PATH) with the
-// temporary directory (PyInstaller unpacks itself there) inside the work directory.
+// childEnv is the allowlisted environment of yt-dlp (and its JS runtime): only system
+// paths, locale, TLS CA bundles, and proxy variables are forwarded, so server secrets
+// in the parent process environment are never exposed to external binaries or remote JS.
 func childEnv(tmp string) []string {
-	env := make([]string, 0, len(os.Environ())+4)
+	env := make([]string, 0, 20)
 	for _, kv := range os.Environ() {
 		k, _, _ := strings.Cut(kv, "=")
-		switch strings.ToUpper(k) {
-		case "TMPDIR", "TMP", "TEMP", "PYTHONIOENCODING":
-			continue
+		u := strings.ToUpper(k)
+		switch {
+		case u == "PATH" || u == "HOME" || u == "USERPROFILE" ||
+			u == "SYSTEMROOT" || u == "COMSPEC" || u == "PATHEXT" || u == "WINDIR" ||
+			u == "LANG" || strings.HasPrefix(u, "LC_") ||
+			u == "SSL_CERT_FILE" || u == "SSL_CERT_DIR" ||
+			u == "REQUESTS_CA_BUNDLE" || u == "CURL_CA_BUNDLE" ||
+			u == "HTTP_PROXY" || u == "HTTPS_PROXY" || u == "ALL_PROXY" || u == "NO_PROXY" ||
+			strings.HasPrefix(u, "XDG_"):
+			env = append(env, kv)
 		}
-		env = append(env, kv)
 	}
 	return append(env, "TMPDIR="+tmp, "TMP="+tmp, "TEMP="+tmp, "PYTHONIOENCODING=utf-8")
+}
+
+// safeError strips raw filesystem path errors so server host paths are not returned in
+// admin/manage status JSON.
+func safeError(err error) string {
+	if err == nil {
+		return ""
+	}
+	var pe *os.PathError
+	if errors.As(err, &pe) {
+		return fmt.Sprintf("filesystem error (%s): %v", pe.Op, pe.Err)
+	}
+	var le *os.LinkError
+	if errors.As(err, &le) {
+		return fmt.Sprintf("filesystem error (%s): %v", le.Op, le.Err)
+	}
+	return err.Error()
 }
 
 // Status reports the installation (running "yt-dlp --version" when the binary changed).
@@ -242,7 +285,7 @@ func (s *Service) Status(ctx context.Context) Status {
 	switch {
 	case errors.Is(err, ErrNotInstalled):
 	case err != nil:
-		st.Error = err.Error()
+		st.Error = safeError(err)
 	default:
 		st.Installed, st.Version = true, v
 	}

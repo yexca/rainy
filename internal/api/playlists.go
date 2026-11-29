@@ -8,13 +8,14 @@ import (
 	"github.com/go-chi/chi/v5"
 
 	"rainy/internal/model"
+	"rainy/internal/store"
 )
 
 // Playlist field limits.
 const (
 	maxPlaylistNameLen    = 200
 	maxPlaylistCommentLen = 2000
-	maxPlaylistTracks     = 10000
+	maxPlaylistTracks     = store.MaxPlaylistTracks
 )
 
 // routesPlaylists registers the /playlists endpoints (docs/architecture/contract.md §7.4); mounted behind

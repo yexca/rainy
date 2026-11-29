@@ -632,7 +632,7 @@ func (s *Service) encodingIssues(ctx context.Context) ([]EncodingFix, error) {
 		if err != nil {
 			continue
 		}
-		abs, err := util.SafeJoin(lib.Path, r.Path)
+		abs, err := libPath(lib.Path, r.Path)
 		if err != nil {
 			continue
 		}
@@ -792,9 +792,15 @@ func (s *Service) Encoding(ctx context.Context, u *model.User, trackIDs []string
 		enc  string
 	}
 	var ok []done
-	for i, t := range todo {
-		// Re-analyse under the lock: the tags may have been edited since the preview, and
-		// stale "fixed" values must not overwrite those edits.
+	for i, prev := range todo {
+		// Re-load the track and re-analyse under the lock: it may have been renamed,
+		// deleted or edited since the preview.
+		fresh, err := s.st.GetTrack(ctx, prev.ID, "")
+		if err != nil {
+			res.fail(prev.ID, prev.Path, notFoundTrack(err))
+			continue
+		}
+		t := *fresh
 		enc := out.Items[i].Encoding
 		write := TagMap{}
 		if _, abs, err := s.trackFile(ctx, libs, &t); err == nil {

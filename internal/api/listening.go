@@ -98,6 +98,12 @@ func (a *API) scrobblingLastfmAuth(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, r, err)
 		return
 	}
+	if origin := strings.TrimSpace(r.Header.Get("Origin")); origin != "" && a.app.Settings(r.Context()).LastfmEnabled {
+		if !sameOriginURL(body.Callback, origin) {
+			writeErr(w, r, badRequest("the callback must point to this server"))
+			return
+		}
+	}
 	u, err := a.app.Scrobble.LastfmAuthURL(r.Context(), userFrom(r).ID, body.Callback)
 	if err != nil {
 		writeErr(w, r, scrobbleError(err))

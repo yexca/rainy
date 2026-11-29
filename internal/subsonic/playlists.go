@@ -4,6 +4,7 @@ import (
 	"strconv"
 
 	"rainy/internal/model"
+	"rainy/internal/store"
 )
 
 // getPlaylists lists the user's own and all public playlists. Admins may pass username
@@ -77,16 +78,28 @@ func (a *API) writablePlaylist(q *request, id string) (*model.Playlist, error) {
 	return p, nil
 }
 
+const (
+	maxPlaylistNameRunes    = 200
+	maxPlaylistCommentRunes = 2000
+	maxPlaylistBatchIDs     = store.MaxPlaylistTracks
+)
+
 // createPlaylist creates a playlist (name, songId…) or, with playlistId, replaces the
 // songs (and optionally the name) of an existing one. Returns the playlist.
 func (a *API) createPlaylist(q *request) (*Response, error) {
 	songIDs := q.strs("songId")
+	if len(songIDs) > maxPlaylistBatchIDs {
+		return nil, newError(codeGeneric, "Too many songs for a playlist (maximum %d)", maxPlaylistBatchIDs)
+	}
 	if id := q.str("playlistId"); id != "" {
 		p, err := a.writablePlaylist(q, id)
 		if err != nil {
 			return nil, err
 		}
 		if name := q.str("name"); name != "" && name != p.Name {
+			if len([]rune(name)) > maxPlaylistNameRunes {
+				return nil, newError(codeGeneric, "Playlist name is too long (maximum %d characters)", maxPlaylistNameRunes)
+			}
 			p.Name = name
 			if err := a.app.Store.UpdatePlaylist(q.ctx, p); err != nil {
 				return nil, err
@@ -100,6 +113,9 @@ func (a *API) createPlaylist(q *request) (*Response, error) {
 	name, err := q.requiredStr("name")
 	if err != nil {
 		return nil, err
+	}
+	if len([]rune(name)) > maxPlaylistNameRunes {
+		return nil, newError(codeGeneric, "Playlist name is too long (maximum %d characters)", maxPlaylistNameRunes)
 	}
 	p := &model.Playlist{Name: name, OwnerID: q.user.ID}
 	if err := a.app.Store.CreatePlaylist(q.ctx, p, songIDs); err != nil {
@@ -123,8 +139,16 @@ func (a *API) updatePlaylist(q *request) (*Response, error) {
 	if err != nil {
 		return nil, err
 	}
+	rawRemove := q.strs("songIndexToRemove")
+	if len(rawRemove) > maxPlaylistBatchIDs {
+		return nil, newError(codeGeneric, "Too many song indexes to remove (maximum %d)", maxPlaylistBatchIDs)
+	}
+	add := q.strs("songIdToAdd")
+	if len(add) > maxPlaylistBatchIDs {
+		return nil, newError(codeGeneric, "Too many songs to add (maximum %d)", maxPlaylistBatchIDs)
+	}
 	var remove []int
-	for _, v := range q.strs("songIndexToRemove") {
+	for _, v := range rawRemove {
 		n, err := strconv.Atoi(v)
 		if err != nil {
 			return nil, newError(codeGeneric, "Invalid value for parameter songIndexToRemove: %q", v)
@@ -133,9 +157,15 @@ func (a *API) updatePlaylist(q *request) (*Response, error) {
 	}
 	changed := false
 	if q.has("name") && q.str("name") != "" {
+		if len([]rune(q.str("name"))) > maxPlaylistNameRunes {
+			return nil, newError(codeGeneric, "Playlist name is too long (maximum %d characters)", maxPlaylistNameRunes)
+		}
 		p.Name, changed = q.str("name"), true
 	}
 	if q.has("comment") {
+		if len([]rune(q.params.Get("comment"))) > maxPlaylistCommentRunes {
+			return nil, newError(codeGeneric, "Playlist comment is too long (maximum %d characters)", maxPlaylistCommentRunes)
+		}
 		p.Comment, changed = q.params.Get("comment"), true
 	}
 	if public != nil {
@@ -151,7 +181,7 @@ func (a *API) updatePlaylist(q *request) (*Response, error) {
 			return nil, err
 		}
 	}
-	if add := q.strs("songIdToAdd"); len(add) > 0 {
+	if len(add) > 0 {
 		if err := a.app.Store.AppendPlaylistTracks(q.ctx, id, add); err != nil {
 			return nil, err
 		}

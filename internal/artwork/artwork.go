@@ -422,7 +422,8 @@ func (s *Service) fileSource(ctx context.Context, abs string) (*source, error) {
 	}, nil
 }
 
-// insideLibrary reports whether abs lies within one of the configured library roots.
+// insideLibrary reports whether abs lies within one of the configured library roots and
+// is readable under ctx's folder-level library scope.
 func (s *Service) insideLibrary(ctx context.Context, abs string) bool {
 	libs, err := s.st.ListLibraries(ctx)
 	if err != nil {
@@ -430,7 +431,10 @@ func (s *Service) insideLibrary(ctx context.Context, abs string) bool {
 	}
 	for _, l := range libs {
 		if util.IsWithin(l.Path, abs) && util.EnsureWithinRoot(l.Path, abs) == nil {
-			return true
+			rel, err := util.ToRel(l.Path, abs)
+			if err == nil && store.CanReadPath(ctx, l.ID, rel) {
+				return true
+			}
 		}
 	}
 	return false

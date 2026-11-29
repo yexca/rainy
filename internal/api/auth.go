@@ -2,6 +2,7 @@ package api
 
 import (
 	"errors"
+	"log/slog"
 	"net/http"
 	"net/mail"
 	"strings"
@@ -150,7 +151,11 @@ func (a *API) authLogout(w http.ResponseWriter, r *http.Request) {
 }
 
 // freshMe re-reads the authenticated user from the store (fresh flags and timestamps).
+// In demo mode it returns the redacted in-memory demo user view instead of the raw row.
 func (a *API) freshMe(r *http.Request) (*model.User, error) {
+	if a.demo() {
+		return userFrom(r), nil
+	}
 	return a.app.Store.GetUser(r.Context(), userFrom(r).ID)
 }
 
@@ -230,19 +235,33 @@ func (a *API) meChangePassword(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	// A stolen session must not be usable to brute-force the current password.
-	if passwordChangeLimiter.locked(u.ID) {
+	if !passwordChangeLimiter.acquire(u.ID) {
 		writeErr(w, r, newError(http.StatusTooManyRequests, CodeRateLimited, "too many wrong passwords; try again later"))
 		return
 	}
 	if !a.app.Auth.CheckPassword(u, body.CurrentPassword) {
-		passwordChangeLimiter.fail(u.ID)
+		passwordChangeLimiter.finish(u.ID, true)
 		writeErr(w, r, forbidden("the current password is incorrect"))
 		return
 	}
+	passwordChangeLimiter.finish(u.ID, false)
 	passwordChangeLimiter.reset(u.ID)
-	if err := a.app.Auth.ChangePassword(r.Context(), u.ID, body.NewPassword); err != nil {
+	ctx := r.Context()
+	if err := a.app.Auth.ChangePassword(ctx, u.ID, body.NewPassword); err != nil {
 		writeErr(w, r, err)
 		return
+	}
+	// Revoke all other web sessions (keeping the caller's own session) and revoke any API key
+	// so stolen credentials do not survive.
+	keepHash := ""
+	if token, _ := auth.RequestToken(r); token != "" {
+		keepHash = auth.HashToken(token)
+	}
+	if err := a.app.Store.DeleteOtherUserSessions(ctx, u.ID, keepHash); err != nil {
+		slog.Warn("auth: revoking other sessions after password change", "user", u.ID, "err", err)
+	}
+	if err := a.app.Auth.RevokeAPIKey(ctx, u.ID); err != nil {
+		slog.Warn("auth: revoking api key after password change", "user", u.ID, "err", err)
 	}
 	writeNoContent(w)
 }

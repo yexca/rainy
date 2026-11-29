@@ -196,10 +196,6 @@ func (a *API) countAdmins(ctx context.Context) (int, error) {
 	return n, nil
 }
 
-// adminUsersMu serialises user updates and deletions so that two concurrent requests
-// cannot both pass the "at least one administrator" check and remove the last admins.
-var adminUsersMu sync.Mutex
-
 func (a *API) adminUpdateUser(w http.ResponseWriter, r *http.Request) {
 	ctx := r.Context()
 	me := userFrom(r)
@@ -208,8 +204,8 @@ func (a *API) adminUpdateUser(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, r, err)
 		return
 	}
-	adminUsersMu.Lock()
-	defer adminUsersMu.Unlock()
+	a.app.UsersMu.Lock()
+	defer a.app.UsersMu.Unlock()
 	u, err := a.app.Store.GetUser(ctx, chi.URLParam(r, "id"))
 	if err != nil {
 		writeErr(w, r, err)
@@ -259,9 +255,12 @@ func (a *API) adminUpdateUser(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		if u.ID != me.ID {
-			// Someone else's password was reset: sign them out everywhere.
+			// Someone else's password was reset: sign them out everywhere and revoke their API key.
 			if err := a.app.Store.DeleteUserSessions(ctx, u.ID); err != nil {
 				slog.Warn("admin: revoking sessions after password reset", "user", u.ID, "err", err)
+			}
+			if err := a.app.Auth.RevokeAPIKey(ctx, u.ID); err != nil {
+				slog.Warn("admin: revoking api key after password reset", "user", u.ID, "err", err)
 			}
 		}
 	}
@@ -276,8 +275,8 @@ func (a *API) adminUpdateUser(w http.ResponseWriter, r *http.Request) {
 func (a *API) adminDeleteUser(w http.ResponseWriter, r *http.Request) {
 	ctx := r.Context()
 	id := chi.URLParam(r, "id")
-	adminUsersMu.Lock()
-	defer adminUsersMu.Unlock()
+	a.app.UsersMu.Lock()
+	defer a.app.UsersMu.Unlock()
 	if id == userFrom(r).ID {
 		writeErr(w, r, forbidden("you cannot delete your own account"))
 		return
@@ -335,7 +334,7 @@ func (a *API) libraryInfos(ctx context.Context) ([]LibraryInfo, error) {
 		if l.Removed() {
 			n = kept[l.ID]
 		}
-		out[i] = libraryInfo(l, n)
+		out[i] = a.libraryInfo(l, n)
 		if a.demo() {
 			out[i].Path = "" // a host path
 		}
@@ -343,11 +342,14 @@ func (a *API) libraryInfos(ctx context.Context) ([]LibraryInfo, error) {
 	return out, nil
 }
 
-func libraryInfo(l model.Library, count int) LibraryInfo {
+func (a *API) libraryInfo(l model.Library, count int) LibraryInfo {
 	info := LibraryInfo{Library: l, TrackCount: count}
 	if fi, err := os.Stat(l.Path); err == nil && fi.IsDir() {
 		info.Exists = true
-		info.Writable = manage.DirWritable(l.Path)
+		// Demo mode is read-only: never probe library directories by creating temp files.
+		if !a.demo() {
+			info.Writable = manage.DirWritable(l.Path)
+		}
 	}
 	return info
 }
@@ -453,35 +455,45 @@ func (a *API) adminCreateLibrary(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, r, badRequest("path is required"))
 		return
 	}
+	// The overlap check and the insert run under libraryRootsMu, so two concurrent changes
+	// cannot both pass validation and store overlapping roots. A new library needs no scan
+	// lock: nothing scans or moves files in it yet.
+	libraryRootsMu.Lock()
 	path, err := a.validateLibraryPath(ctx, *body.Path, 0)
 	if err != nil {
+		libraryRootsMu.Unlock()
 		writeErr(w, r, err)
 		return
 	}
 	name, err := libraryName(body.Name, path)
 	if err != nil {
+		libraryRootsMu.Unlock()
 		writeErr(w, r, err)
 		return
 	}
 	lib := &model.Library{Name: name, Path: path, Program: body.Program != nil && *body.Program}
 	removed, err := a.removedLibraryAt(ctx, path)
 	if err != nil {
+		libraryRootsMu.Unlock()
 		writeErr(w, r, err)
 		return
 	}
 	if removed != nil {
+		libraryRootsMu.Unlock()
 		// The folder of a removed library: bring it back with its songs and their user data.
 		removed.Name, removed.Program = lib.Name, lib.Program
 		a.restoreLibrary(w, r, removed)
 		return
 	}
-	if err := a.app.Store.CreateLibrary(ctx, lib); err != nil {
+	err = a.app.Store.CreateLibrary(context.WithoutCancel(ctx), lib)
+	libraryRootsMu.Unlock()
+	if err != nil {
 		writeErr(w, r, err)
 		return
 	}
 	a.startLibraryScan(lib.ID)
 	a.app.Bus.Publish(events.Library("libraries"))
-	writeJSON(w, http.StatusCreated, libraryInfo(*lib, 0))
+	writeJSON(w, http.StatusCreated, a.libraryInfo(*lib, 0))
 }
 
 // libraryParam returns the library {id}, active or removed.
@@ -528,24 +540,25 @@ func (a *API) adminUpdateLibrary(w http.ResponseWriter, r *http.Request) {
 	}
 	pathChanged := false
 	if body.Path != nil {
+		libraryRootsMu.Lock()
+		defer libraryRootsMu.Unlock()
 		p, err := a.validateLibraryPath(ctx, *body.Path, lib.ID)
 		if err != nil {
 			writeErr(w, r, err)
 			return
 		}
-		pathChanged = p != lib.Path
-		lib.Path = p
-	}
-	if pathChanged {
-		// A file operation or scan running on the old root must finish first: its
-		// rescans would otherwise read the new root and mark the tracks missing.
-		unlock, err := a.lockLibraries(r)
-		if err != nil {
-			writeErr(w, r, err)
-			return
+		if pathChanged = p != lib.Path; pathChanged {
+			// A file operation or scan running on the old root must finish first: its
+			// rescans would otherwise read the new root and mark the tracks missing.
+			unlock, err := a.lockLibraries(r)
+			if err != nil {
+				writeErr(w, r, err)
+				return
+			}
+			defer unlock()
+			ctx = context.WithoutCancel(ctx)
 		}
-		defer unlock()
-		ctx = context.WithoutCancel(ctx)
+		lib.Path = p
 	}
 	if body.Name != nil {
 		if lib.Name, err = libraryName(body.Name, lib.Path); err != nil {
@@ -565,8 +578,12 @@ func (a *API) adminUpdateLibrary(w http.ResponseWriter, r *http.Request) {
 	}
 	a.app.Bus.Publish(events.Library("libraries"))
 	counts, _ := a.app.Store.LibraryTrackCounts(ctx)
-	writeJSON(w, http.StatusOK, libraryInfo(*lib, counts[lib.ID]))
+	writeJSON(w, http.StatusOK, a.libraryInfo(*lib, counts[lib.ID]))
 }
+
+// libraryRootsMu serialises the changes that add or move a library root (create, path
+// change, restore), so concurrent requests cannot both pass the overlap check.
+var libraryRootsMu sync.Mutex
 
 // adminLockTimeout bounds how long library changes wait for the library lock.
 var adminLockTimeout = 15 * time.Second
@@ -631,6 +648,8 @@ func (a *API) adminRestoreLibrary(w http.ResponseWriter, r *http.Request) {
 // program flag, starts a scan that brings its songs back at their paths, and answers 200
 // with the library. Its folder must exist and not overlap an active library.
 func (a *API) restoreLibrary(w http.ResponseWriter, r *http.Request, lib *model.Library) {
+	libraryRootsMu.Lock()
+	defer libraryRootsMu.Unlock()
 	if _, err := a.validateLibraryPath(r.Context(), lib.Path, lib.ID); err != nil {
 		writeErr(w, r, err)
 		return
@@ -648,7 +667,7 @@ func (a *API) restoreLibrary(w http.ResponseWriter, r *http.Request, lib *model.
 	}
 	a.startLibraryScan(lib.ID)
 	a.app.Bus.Publish(events.Library("libraries"))
-	writeJSON(w, http.StatusOK, libraryInfo(*lib, 0))
+	writeJSON(w, http.StatusOK, a.libraryInfo(*lib, 0))
 }
 
 // adminPurgeLibrary permanently deletes a removed library's songs and their user data,

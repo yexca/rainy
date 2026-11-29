@@ -254,13 +254,14 @@ export class PlayerEngine {
     try {
       if (usePlayer.getState().queue.length > 0) return
       const saved = loadQueue()
+      const uid = currentUserId()
       if (saved.kind === 'full') {
-        if (saved.userId && saved.userId !== currentUserId()) return this.restoreFromServer()
+        if ((uid && saved.userId !== uid) || (saved.userId && saved.userId !== uid)) return this.restoreFromServer()
         this.applyRestore(saved.snapshot.queue, saved.snapshot.index, saved.position, saved.snapshot)
         return
       }
       if (saved.kind === 'ids') {
-        if (saved.userId && saved.userId !== currentUserId()) return this.restoreFromServer()
+        if ((uid && saved.userId !== uid) || (saved.userId && saved.userId !== uid)) return this.restoreFromServer()
         const tracks = await this.fetchTracks(saved.ids)
         const occurrences = await restoreSegments(saved.ids, saved.segments, tracks, this.abort.signal)
         if (this.disposed || usePlayer.getState().queue.length > 0) return

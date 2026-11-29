@@ -5,6 +5,7 @@ import (
 	"os"
 	"path/filepath"
 	"reflect"
+	"strings"
 	"testing"
 
 	"golang.org/x/text/encoding/japanese"
@@ -183,5 +184,43 @@ func TestParseUntimedContinuationLines(t *testing.T) {
 	want := []Line{{1000, "one"}, {1000, "一"}, {2000, "chorus"}, {2000, "副歌"}, {3000, "three"}, {4000, "chorus"}, {4000, "副歌"}}
 	if !l.Synced || !reflect.DeepEqual(l.Lines, want) {
 		t.Fatalf("got %+v", l.Lines)
+	}
+}
+
+func TestLoadIgnoresSymlinkSidecar(t *testing.T) {
+	lib := t.TempDir()
+	outside := t.TempDir()
+	secretFile := filepath.Join(outside, "secret.txt")
+	if err := os.WriteFile(secretFile, []byte("[00:01.00]top-secret-data\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	audio := filepath.Join(lib, "song.flac")
+	if err := os.WriteFile(audio, []byte("audio"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink(secretFile, filepath.Join(lib, "song.lrc")); err != nil {
+		t.Skipf("symlinks unavailable: %v", err)
+	}
+	got, err := Load(&model.Track{}, audio)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got.Source != SourceNone || len(got.Lines) != 0 || got.Raw != "" {
+		t.Fatalf("symlink sidecar was read: %+v", got)
+	}
+}
+
+func TestParseBoundsQuadraticAmplification(t *testing.T) {
+	var b strings.Builder
+	for range 2000 {
+		b.WriteString("[00:01.00]")
+	}
+	b.WriteString("head\n")
+	for range 2000 {
+		b.WriteString("a\n")
+	}
+	got := Parse(b.String())
+	if len(got.Lines) > maxParsedLines {
+		t.Fatalf("parsed %d lines, exceeds cap %d", len(got.Lines), maxParsedLines)
 	}
 }

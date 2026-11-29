@@ -90,8 +90,16 @@ func randSuffix() string {
 	return hex.EncodeToString(b[:])
 }
 
-// copyFile copies src to a new file dst (O_EXCL), preserving mode and modification time.
+// copyFile copies a regular file src (never following a symlink) to a new file dst
+// (O_EXCL), preserving mode and modification time.
 func copyFile(src, dst string) (err error) {
+	lfi, err := os.Lstat(src)
+	if err != nil {
+		return err
+	}
+	if !lfi.Mode().IsRegular() {
+		return fmt.Errorf("%w: refusing to copy non-regular file", util.ErrUnsafePath)
+	}
 	in, err := os.Open(src)
 	if err != nil {
 		return err
@@ -100,6 +108,9 @@ func copyFile(src, dst string) (err error) {
 	fi, err := in.Stat()
 	if err != nil {
 		return err
+	}
+	if !fi.Mode().IsRegular() || !os.SameFile(lfi, fi) {
+		return fmt.Errorf("%w: refusing to copy non-regular file", util.ErrUnsafePath)
 	}
 	out, err := os.OpenFile(dst, os.O_WRONLY|os.O_CREATE|os.O_EXCL, fi.Mode().Perm()|0o200)
 	if err != nil {
@@ -215,10 +226,11 @@ var sidecarExts = []string{".lrc", ".cue"}
 func findSidecar(audioAbs string) string { return findSidecarExt(audioAbs, ".lrc") }
 
 // findSidecarExt is findSidecar for the sidecar with extension ext (".lrc", ".cue").
+// Only regular files (never symlinks) are returned.
 func findSidecarExt(audioAbs, ext string) string {
 	dir := filepath.Dir(audioAbs)
 	want := stem(filepath.Base(audioAbs)) + ext
-	if p := filepath.Join(dir, want); exists(p) {
+	if p := filepath.Join(dir, want); isRegularFile(p) {
 		return p
 	}
 	entries, err := os.ReadDir(dir)
@@ -226,7 +238,7 @@ func findSidecarExt(audioAbs, ext string) string {
 		return ""
 	}
 	for _, e := range entries {
-		if !e.IsDir() && strings.EqualFold(e.Name(), want) {
+		if e.Type().IsRegular() && strings.EqualFold(e.Name(), want) {
 			return filepath.Join(dir, e.Name())
 		}
 	}

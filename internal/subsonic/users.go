@@ -209,7 +209,7 @@ func (a *API) createUser(q *request) (*Response, error) {
 }
 
 // updateUser changes email, password and roles of a user. Admins cannot remove their own
-// admin role.
+// admin role or leave the server without any administrator.
 func (a *API) updateUser(q *request) (*Response, error) {
 	if !q.user.IsAdmin {
 		return nil, errForbidden()
@@ -218,10 +218,13 @@ func (a *API) updateUser(q *request) (*Response, error) {
 	if err != nil {
 		return nil, err
 	}
+	a.app.UsersMu.Lock()
+	defer a.app.UsersMu.Unlock()
 	u, err := a.app.Store.GetUserByUsername(q.ctx, name)
 	if err != nil {
 		return nil, notFoundAs(err, "User")
 	}
+	wasAdmin := u.IsAdmin
 	if q.has("email") {
 		u.Email = q.str("email")
 	}
@@ -231,8 +234,17 @@ func (a *API) updateUser(q *request) (*Response, error) {
 	if err := a.applyFolders(q, u); err != nil {
 		return nil, err
 	}
-	if u.ID == q.user.ID && !u.IsAdmin {
-		return nil, newError(codeGeneric, "You cannot remove your own admin role")
+	if wasAdmin && !u.IsAdmin {
+		if u.ID == q.user.ID {
+			return nil, newError(codeGeneric, "You cannot remove your own admin role")
+		}
+		n, err := a.countAdmins(q.ctx)
+		if err != nil {
+			return nil, err
+		}
+		if n <= 1 {
+			return nil, newError(codeGeneric, "At least one administrator is required")
+		}
 	}
 	// Validate everything before changing anything, so a rejected password does not leave
 	// the roles half-applied (and vice versa).
@@ -252,6 +264,8 @@ func (a *API) updateUser(q *request) (*Response, error) {
 		if err := a.app.Auth.ChangePassword(q.ctx, u.ID, newPassword); err != nil {
 			return nil, err
 		}
+		_ = a.app.Store.DeleteUserSessions(q.ctx, u.ID)
+		_ = a.app.Auth.RevokeAPIKey(q.ctx, u.ID)
 	}
 	return newResponse(), nil
 }
@@ -264,6 +278,8 @@ func (a *API) deleteUser(q *request) (*Response, error) {
 	if err != nil {
 		return nil, err
 	}
+	a.app.UsersMu.Lock()
+	defer a.app.UsersMu.Unlock()
 	u, err := a.app.Store.GetUserByUsername(q.ctx, name)
 	if err != nil {
 		return nil, notFoundAs(err, "User")
@@ -271,14 +287,42 @@ func (a *API) deleteUser(q *request) (*Response, error) {
 	if u.ID == q.user.ID {
 		return nil, newError(codeGeneric, "You cannot delete yourself")
 	}
+	if u.IsAdmin {
+		n, err := a.countAdmins(q.ctx)
+		if err != nil {
+			return nil, err
+		}
+		if n <= 1 {
+			return nil, newError(codeGeneric, "At least one administrator is required")
+		}
+	}
 	if err := a.app.Store.DeleteUser(q.ctx, u.ID); err != nil {
 		return nil, err
 	}
 	return newResponse(), nil
 }
 
+func (a *API) countAdmins(ctx context.Context) (int, error) {
+	users, err := a.app.Store.ListUsers(ctx)
+	if err != nil {
+		return 0, err
+	}
+	n := 0
+	for _, u := range users {
+		if u.IsAdmin {
+			n++
+		}
+	}
+	return n, nil
+}
+
 // changePassword changes the caller's password, or any user's for admins.
+// Requires username+password/token auth (never an API key) so a stolen session or leaked
+// API key cannot bypass current-password verification.
 func (a *API) changePassword(q *request) (*Response, error) {
+	if q.viaAPIKey {
+		return nil, newError(codeNotAuthorized, "Password changes require username and password authentication")
+	}
 	name, err := q.requiredStr("username")
 	if err != nil {
 		return nil, err
@@ -299,5 +343,7 @@ func (a *API) changePassword(q *request) (*Response, error) {
 	if err := a.app.Auth.ChangePassword(q.ctx, target.ID, pw); err != nil {
 		return nil, err
 	}
+	_ = a.app.Store.DeleteUserSessions(q.ctx, target.ID)
+	_ = a.app.Auth.RevokeAPIKey(q.ctx, target.ID)
 	return newResponse(), nil
 }

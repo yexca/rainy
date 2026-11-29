@@ -370,9 +370,17 @@ func TestMiddleware(t *testing.T) {
 }
 
 func TestCookies(t *testing.T) {
+	// Untrusted proxy: X-Forwarded-Proto must be ignored so clients cannot force Secure cookies over HTTP.
 	r := httptest.NewRequest("GET", "/", nil)
 	r.Header.Set("X-Forwarded-Proto", "https")
 	w := httptest.NewRecorder()
+	SetSessionCookie(w, r, "tok", time.Hour)
+	if sc := w.Header().Get("Set-Cookie"); strings.Contains(sc, "Secure") {
+		t.Fatalf("untrusted proxy set Secure cookie: %s", sc)
+	}
+	// Trusted proxy: X-Forwarded-Proto: https sets Secure.
+	r = r.WithContext(WithTrustedProxy(r.Context()))
+	w = httptest.NewRecorder()
 	SetSessionCookie(w, r, "tok", time.Hour)
 	sc := w.Header().Get("Set-Cookie")
 	if !strings.Contains(sc, "Secure") || !strings.Contains(sc, "Max-Age=3600") || !strings.Contains(sc, "Path=/") {
@@ -383,7 +391,7 @@ func TestCookies(t *testing.T) {
 	if sc := w.Header().Get("Set-Cookie"); !strings.Contains(sc, "Max-Age=0") {
 		t.Fatal(sc)
 	}
-	r.RemoteAddr = "[::1]:1234"
+	r.RemoteAddr = "[0:0:0:0:0:0:0:1]:1234"
 	if ClientIP(r) != "::1" {
 		t.Fatal(ClientIP(r))
 	}

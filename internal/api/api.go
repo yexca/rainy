@@ -32,6 +32,7 @@ func (a *API) Routes() http.Handler {
 	r.MethodNotAllowed(func(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusMethodNotAllowed, "method_not_allowed", "method "+r.Method+" not allowed for "+r.URL.Path)
 	})
+	r.Use(csrfProtect(a.app.Cfg.DevCORS))
 	switch {
 	case a.demo():
 		// Demo mode never reads a request's credentials: every request is the demo account,

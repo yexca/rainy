@@ -33,7 +33,7 @@ func (s *Store) PreviewPlaylistImport(ctx context.Context, text, baseDir string,
 		return nil, fmt.Errorf("%w: %s", ErrInvalid, err)
 	}
 	out := &PlaylistImportPreview{Entries: []PlaylistImportEntry{}, Libraries: []PlaylistImportLibrary{}}
-	if err := s.db.R.SelectContext(ctx, &out.Libraries, "SELECT id, name FROM libraries WHERE "+libraryVisible(ctx, "id")+" ORDER BY name, id"); err != nil {
+	if err := s.db.R.SelectContext(ctx, &out.Libraries, "SELECT id, name FROM libraries WHERE removed_at = 0 AND "+libraryVisible(ctx, "id")+" ORDER BY name, id"); err != nil {
 		return nil, err
 	}
 	if libraryID != 0 {

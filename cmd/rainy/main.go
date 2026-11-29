@@ -141,13 +141,19 @@ func serve() error {
 	scheduleDone := make(chan struct{})
 	go func() {
 		defer close(scheduleDone)
-		if !cfg.Demo() {
-			a.Scanner.Schedule(ctx)
+		if cfg.Demo() {
+			<-ctx.Done()
+			a.Scanner.Shutdown()
+			return
 		}
+		a.Scanner.Schedule(ctx)
 	}()
 	backupDone := make(chan struct{})
 	go func() {
 		defer close(backupDone)
+		if cfg.Demo() {
+			return
+		}
 		backup.Schedule(ctx, backup.ScheduleOptions{
 			DataDir: cfg.DataDir, Version: buildinfo.Version, Interval: cfg.BackupInterval, Keep: cfg.BackupKeep,
 		})
@@ -271,7 +277,10 @@ func userCmd(args []string, stdout io.Writer) error {
 		if err := st.DeleteUserSessions(ctx, u.ID); err != nil {
 			return err
 		}
-		_, _ = fmt.Fprintf(stdout, "Password for %q updated; existing web sessions were signed out.\n", u.Username)
+		if err := as.RevokeAPIKey(ctx, u.ID); err != nil {
+			return err
+		}
+		_, _ = fmt.Fprintf(stdout, "Password for %q updated; existing web sessions and API key were revoked.\n", u.Username)
 		return nil
 	default:
 		return fmt.Errorf("unknown user command %q", args[0])

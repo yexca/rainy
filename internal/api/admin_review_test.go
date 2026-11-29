@@ -47,8 +47,22 @@ func TestAdminLibraryChangesDoNotHangOnLibraryLock(t *testing.T) {
 			t.Fatal("library change blocked on the library lock")
 		}
 	}
+	// The library dialog sends the unchanged path with a rename, and a new library has no
+	// files being scanned or moved: neither waits for the lock.
+	lib1, err := e.app.Store.GetLibrary(t.Context(), 1)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if rec := e.do("PUT", "/admin/libraries/1", e.adminTok, map[string]string{"name": "Dialog", "path": lib1.Path}); rec.Code != http.StatusOK {
+		unlock()
+		t.Fatalf("rename with the same path while locked: %d %s", rec.Code, rec.Body)
+	}
+	if rec := e.do("POST", "/admin/libraries", e.adminTok, map[string]string{"path": other}); rec.Code != http.StatusCreated {
+		unlock()
+		t.Fatalf("create while locked: %d %s", rec.Code, rec.Body)
+	}
 	unlock()
-	if lib, err := e.app.Store.GetLibrary(t.Context(), 1); err != nil || lib.Path == other {
+	if lib, err := e.app.Store.GetLibrary(t.Context(), 1); err != nil || lib.Path != lib1.Path {
 		t.Fatalf("library changed while locked: %+v %v", lib, err)
 	}
 	// Renaming only does not need the lock.

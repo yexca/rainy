@@ -100,6 +100,12 @@ func EnsureWithinRoot(root, abs string) error {
 		if !errors.Is(err, os.ErrNotExist) {
 			return fmt.Errorf("resolving %q: %w", p, err)
 		}
+		// A dangling symlink causes EvalSymlinks to return ErrNotExist even though the
+		// link entry itself exists on disk. Never allow a dangling symlink to bypass root
+		// containment (a subsequent non-O_EXCL open/create would follow it outside root).
+		if lfi, lerr := os.Lstat(p); lerr == nil && lfi.Mode()&os.ModeSymlink != 0 {
+			return fmt.Errorf("%w: %q is a dangling symlink", ErrUnsafePath, abs)
+		}
 		parent := filepath.Dir(p)
 		if parent == p {
 			return fmt.Errorf("%w: %q has no existing ancestor", ErrUnsafePath, abs)

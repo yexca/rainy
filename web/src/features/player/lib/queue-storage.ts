@@ -5,6 +5,8 @@
  *   offline). Falls back to track ids when the queue is too large for the storage quota.
  * - `rainy.queue.position`: the playback position, written far more often (tiny payload).
  */
+import { registerSessionReset } from '@/lib/session-reset'
+
 import type { QueueSnapshot } from '../store'
 import type { PlayableTrack } from '../types'
 
@@ -168,3 +170,5 @@ export function clearSavedQueue(): void {
   remove(QUEUE_KEY)
   remove(POSITION_KEY)
 }
+
+registerSessionReset(clearSavedQueue)

@@ -77,6 +77,33 @@ type probeResult struct {
 	} `json:"format"`
 }
 
+const (
+	maxProbeStdout   = 4 << 20  // 4 MiB max ffprobe JSON metadata
+	maxPictureStdout = 20 << 20 // 20 MiB max extracted embedded picture
+	maxProbeStderr   = 8 << 10  // 8 KiB max stderr captured for diagnostics
+)
+
+type limitedBuffer struct {
+	buf      bytes.Buffer
+	limit    int
+	overflow bool
+}
+
+func (b *limitedBuffer) Write(p []byte) (int, error) {
+	rem := b.limit - b.buf.Len()
+	if rem > 0 {
+		if len(p) > rem {
+			b.buf.Write(p[:rem])
+			b.overflow = true
+		} else {
+			b.buf.Write(p)
+		}
+	} else if len(p) > 0 {
+		b.overflow = true
+	}
+	return len(p), nil
+}
+
 // probe runs ffprobe on path and returns its tags (TagLib key names) and properties.
 func probe(path string) (map[string][]string, *Properties, error) {
 	bin := loadPath(&ffprobePath)
@@ -89,14 +116,18 @@ func probe(path string) (map[string][]string, *Properties, error) {
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), probeTimeout)
 	defer cancel()
-	var out, stderr bytes.Buffer
+	out := &limitedBuffer{limit: maxProbeStdout}
+	stderr := &limitedBuffer{limit: maxProbeStderr}
 	cmd := exec.CommandContext(ctx, bin, "-v", "error", "-print_format", "json",
 		"-show_format", "-show_streams", "-i", "file:"+filepath.ToSlash(abs))
-	cmd.Stdout, cmd.Stderr = &out, &stderr
+	cmd.Stdout, cmd.Stderr = out, stderr
 	if err := cmd.Run(); err != nil {
-		return nil, nil, fmt.Errorf("ffprobe %s: %w: %s", filepath.Base(path), err, strings.TrimSpace(stderr.String()))
+		return nil, nil, fmt.Errorf("ffprobe %s: %w: %s", filepath.Base(path), err, strings.TrimSpace(stderr.buf.String()))
 	}
-	return parseProbe(out.Bytes())
+	if out.overflow {
+		return nil, nil, fmt.Errorf("ffprobe %s: output exceeds %d bytes", filepath.Base(path), maxProbeStdout)
+	}
+	return parseProbe(out.buf.Bytes())
 }
 
 // parseProbe converts ffprobe JSON into TagLib-style tags and Properties.
@@ -288,15 +319,19 @@ func probePicture(path string) ([]byte, error) {
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), probeTimeout)
 	defer cancel()
-	var out, stderr bytes.Buffer
+	out := &limitedBuffer{limit: maxPictureStdout}
+	stderr := &limitedBuffer{limit: maxProbeStderr}
 	cmd := exec.CommandContext(ctx, bin, "-v", "error", "-nostdin", "-i", "file:"+filepath.ToSlash(abs),
 		"-map", "0:v:0", "-frames:v", "1", "-c", "copy", "-f", "image2pipe", "-")
-	cmd.Stdout, cmd.Stderr = &out, &stderr
+	cmd.Stdout, cmd.Stderr = out, stderr
 	if err := cmd.Run(); err != nil {
-		return nil, fmt.Errorf("ffmpeg picture %s: %w: %s", filepath.Base(path), err, strings.TrimSpace(stderr.String()))
+		return nil, fmt.Errorf("ffmpeg picture %s: %w: %s", filepath.Base(path), err, strings.TrimSpace(stderr.buf.String()))
 	}
-	if out.Len() == 0 {
+	if out.overflow {
+		return nil, fmt.Errorf("ffmpeg picture %s: picture exceeds %d bytes", filepath.Base(path), maxPictureStdout)
+	}
+	if out.buf.Len() == 0 {
 		return nil, nil
 	}
-	return out.Bytes(), nil
+	return out.buf.Bytes(), nil
 }

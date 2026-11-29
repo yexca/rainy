@@ -494,6 +494,12 @@ func (s *Service) SetLyrics(ctx context.Context, u *model.User, id, text, target
 	if err := validateTagValue("LYRICS", text); err != nil {
 		return nil, err
 	}
+	unlock, err := s.lock(ctx)
+	if err != nil {
+		return nil, err
+	}
+	defer unlock()
+	ctx = context.WithoutCancel(ctx)
 	t, err := s.st.GetTrack(ctx, id, "")
 	if err != nil {
 		return nil, err
@@ -503,13 +509,6 @@ func (s *Service) SetLyrics(ctx context.Context, u *model.User, id, text, target
 	if err != nil {
 		return nil, err
 	}
-
-	unlock, err := s.lock(ctx)
-	if err != nil {
-		return nil, err
-	}
-	defer unlock()
-	ctx = context.WithoutCancel(ctx)
 	if fi, err := os.Stat(abs); err != nil || !fi.Mode().IsRegular() {
 		// Never create an orphaned sidecar for a vanished file.
 		return nil, fmt.Errorf("%w: the file of this track is missing (%s)", store.ErrConflict, t.Path)

@@ -205,7 +205,7 @@ func (a *API) getNowPlaying(q *request) (*Response, error) {
 	out := make([]NowPlayingEntry, 0, len(entries))
 	now := util.NowMs()
 	for _, e := range entries {
-		t, err := a.app.Store.GetTrack(q.ctx, e.TrackID, e.UserID)
+		t, err := a.app.Store.GetTrack(q.ctx, e.TrackID, q.user.ID)
 		if errors.Is(err, store.ErrNotFound) {
 			continue
 		}

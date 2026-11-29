@@ -13,6 +13,8 @@
 import { toast } from 'sonner'
 import { create } from 'zustand'
 
+import { registerSessionReset } from '@/lib/session-reset'
+
 import i18n from '@/lib/i18n'
 
 import { CanvasLyricsVideo } from './canvas-lyrics'
@@ -58,6 +60,7 @@ let canvasVideo: CanvasLyricsVideo | null = null
 /** Document Picture-in-Picture failed to open a window here (an embedded browser): use the video. */
 let documentUnavailable = false
 let stopThemeSync: (() => void) | null = null
+let opening = false
 
 /** Opens the lyrics window, or closes it when open. Call from a click handler. */
 export function togglePipLyrics(): void {
@@ -65,27 +68,47 @@ export function togglePipLyrics(): void {
     closePipLyrics()
     return
   }
+  if (opening) return
   const mode = pipLyricsSupport()
   const fail = () => {
+    opening = false
     closePipLyrics()
     toast.error(i18n.t('player:pip.failed'), {
       description: documentUnavailable ? i18n.t('player:pip.tryAgain') : undefined,
     })
   }
   if (mode === 'document') {
+    opening = true
     // Embedded browsers may offer the API without being able to open windows: use the video
     // from now on (this click's activation may be spent, so the next click opens it).
-    openDocument().catch(() => {
-      documentUnavailable = videoPipSupported()
-      if (documentUnavailable) openVideo().catch(fail)
-      else fail()
-    })
+    openDocument()
+      .then(() => {
+        opening = false
+      })
+      .catch(() => {
+        documentUnavailable = videoPipSupported()
+        if (documentUnavailable) {
+          openVideo()
+            .then(() => {
+              opening = false
+            })
+            .catch(fail)
+        } else {
+          fail()
+        }
+      })
   } else if (mode === 'video') {
-    openVideo().catch(fail)
+    opening = true
+    openVideo()
+      .then(() => {
+        opening = false
+      })
+      .catch(fail)
   }
 }
 
 export function closePipLyrics(): void {
+  opening = false
   const { window: win } = usePipLyrics.getState()
   usePipLyrics.setState({ mode: null, window: null })
   stopThemeSync?.()
@@ -95,10 +118,17 @@ export function closePipLyrics(): void {
   canvasVideo = null
 }
 
+registerSessionReset(closePipLyrics)
+
 async function openDocument(): Promise<void> {
   const pip = await documentPip()!.requestWindow({ width: 440, height: 220 })
+  if (!opening) {
+    pip.close()
+    return
+  }
   pip.document.title = i18n.t('player:pip.title')
   copyStyles(document, pip.document)
+  stopThemeSync?.()
   stopThemeSync = syncRoot(document.documentElement, pip.document.documentElement)
   pip.document.body.style.overflow = 'hidden'
   pip.addEventListener(
@@ -112,11 +142,14 @@ async function openDocument(): Promise<void> {
 }
 
 async function openVideo(): Promise<void> {
-  canvasVideo = new CanvasLyricsVideo(() => {
+  canvasVideo?.stop()
+  const next = new CanvasLyricsVideo(() => {
     if (usePipLyrics.getState().mode === 'video') closePipLyrics()
   })
+  canvasVideo = next
   usePipLyrics.setState({ mode: 'video', window: null })
-  await canvasVideo.start()
+  await next.start()
+  if (canvasVideo !== next) next.stop()
 }
 
 /** Copies the app's stylesheets (Tailwind, fonts) into the picture-in-picture document. */

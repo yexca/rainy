@@ -36,6 +36,12 @@ func (s *Service) Relink(ctx context.Context, u *model.User, trackID, fileTrackI
 	case trackID == fileTrackID:
 		return nil, fmt.Errorf("%w: a track cannot take over its own file", store.ErrInvalid)
 	}
+	unlock, err := s.lock(ctx)
+	if err != nil {
+		return nil, err
+	}
+	defer unlock()
+	ctx = context.WithoutCancel(ctx)
 	keep, err := s.st.GetTrack(ctx, trackID, "")
 	if err != nil {
 		return nil, notFoundTrack(err)
@@ -44,12 +50,6 @@ func (s *Service) Relink(ctx context.Context, u *model.User, trackID, fileTrackI
 	if err != nil {
 		return nil, notFoundTrack(err)
 	}
-	unlock, err := s.lock(ctx)
-	if err != nil {
-		return nil, err
-	}
-	defer unlock()
-	ctx = context.WithoutCancel(ctx)
 	if err := s.st.AdoptFile(ctx, keep.ID, from.ID); err != nil {
 		return nil, err
 	}

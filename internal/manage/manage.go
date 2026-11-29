@@ -67,6 +67,12 @@ type Service struct {
 	online     OnlineSource // lx-music sources; nil until SetOnlineSource
 	dls        *downloads
 
+	rescanMu     sync.Mutex
+	rescanClosed bool
+	rescanCtx    context.Context
+	rescanCancel context.CancelFunc
+	rescanWG     sync.WaitGroup
+
 	stageMu sync.Mutex // the staging directory (staging.go)
 }
 
@@ -102,7 +108,24 @@ func removeStaleWork(tmpDir string) {
 }
 
 func newService(st *store.Store, sc fileScanner, art *artwork.Service, bus *events.Bus, cfg *config.Config) *Service {
-	return &Service{st: st, sc: sc, art: art, bus: bus, cfg: cfg, encCache: map[string]encCacheEntry{}, dls: newDownloads()}
+	rctx, rcancel := context.WithCancel(context.Background())
+	return &Service{
+		st: st, sc: sc, art: art, bus: bus, cfg: cfg,
+		encCache: map[string]encCacheEntry{}, dls: newDownloads(),
+		rescanCtx: rctx, rescanCancel: rcancel,
+	}
+}
+
+// CloseRescans cancels and waits for any background folder rescans started by RescanFolder.
+func (s *Service) CloseRescans() {
+	s.rescanMu.Lock()
+	s.rescanClosed = true
+	cancel := s.rescanCancel
+	s.rescanMu.Unlock()
+	if cancel != nil {
+		cancel()
+	}
+	s.rescanWG.Wait()
 }
 
 // ---- shared JSON shapes (docs/architecture/contract.md §8, "manage")

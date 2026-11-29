@@ -11,6 +11,7 @@ import (
 	"path/filepath"
 	"runtime"
 	"strings"
+	"sync"
 	"time"
 
 	"rainy/internal/artwork"
@@ -63,6 +64,9 @@ type App struct {
 	// BeforePurge snapshots the database before a removed library is purged and returns the
 	// snapshot name; an error means nothing may be purged. Tests may replace it.
 	BeforePurge func(ctx context.Context) (string, error)
+	// UsersMu serialises admin user mutations (role changes, deletions) across native /api
+	// and Subsonic /rest so concurrent requests cannot remove the last administrator.
+	UsersMu sync.Mutex
 }
 
 // New creates the data directories, opens and migrates the database, loads (or creates)
@@ -151,7 +155,15 @@ func build(ctx context.Context, cfg *config.Config, d *db.DB) (*App, error) {
 	}
 	a.Manage.SetDownloader(a.Ytdlp)
 	a.Manage.SetOnlineSource(a.Online)
+	cleanup := func() {
+		a.Manage.CloseDownloads()
+		a.Manage.CloseRescans()
+		a.Scrobble.Close()
+		a.Online.Close()
+		a.Ytdlp.Close()
+	}
 	if err := a.ensureDefaultLibrary(ctx); err != nil {
+		cleanup()
 		return nil, err
 	}
 	if err := st.PurgeExpiredSessions(ctx); err != nil {
@@ -160,15 +172,21 @@ func build(ctx context.Context, cfg *config.Config, d *db.DB) (*App, error) {
 	if cfg.Development() {
 		u, err := a.Auth.EnsureDevelopmentUser(ctx, cfg.DevUser)
 		if err != nil {
+			cleanup()
 			return nil, fmt.Errorf("RAINY_DEV_USER: %w", err)
 		}
 		a.DevUserID = u.ID
 		slog.Warn("development mode: requests without a session are signed in as this user; never expose this server",
 			"user", u.Username, "admin", u.IsAdmin)
+		if !cfg.LoopbackAddress() {
+			slog.Warn("development mode is listening beyond loopback (RAINY_ADDRESS); publish the port on the host's loopback only",
+				"address", cfg.Address)
+		}
 	}
 	if cfg.Demo() {
 		u, err := a.Auth.EnsureDemoUser(ctx)
 		if err != nil {
+			cleanup()
 			return nil, fmt.Errorf("demo account: %w", err)
 		}
 		a.DemoUserID = u.ID
@@ -263,10 +281,12 @@ func DemoSettings(s model.Settings) model.Settings {
 	return s
 }
 
-// Close stops downloads, source scripts, the scrobble sender and a running yt-dlp install,
-// then closes the database.
+// Close stops running scans, downloads, background rescans, source scripts, the scrobble
+// sender and a running yt-dlp install, then closes the database.
 func (a *App) Close() error {
+	a.Scanner.Shutdown()
 	a.Manage.CloseDownloads()
+	a.Manage.CloseRescans()
 	a.Scrobble.Close()
 	a.Online.Close()
 	a.Ytdlp.Close()

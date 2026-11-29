@@ -110,11 +110,11 @@ func (s *Service) planRename(ctx context.Context, trackIDs []string, p *Pattern)
 		}
 		pl.To = to
 		if pl.fromAbs, err = libPath(lib.Path, t.Path); err != nil {
-			pl.set(PlanInvalid, err.Error())
+			pl.set(PlanInvalid, errorText(err))
 			continue
 		}
 		if pl.toAbs, err = libPath(lib.Path, to); err != nil {
-			pl.set(PlanInvalid, err.Error())
+			pl.set(PlanInvalid, errorText(err))
 			continue
 		}
 		if to == t.Path {
@@ -368,7 +368,7 @@ func moveFolderImages(src, dst string) int {
 	for _, e := range entries {
 		name := e.Name()
 		ext := strings.ToLower(strings.TrimPrefix(filepath.Ext(name), "."))
-		if e.IsDir() || util.IsHiddenOrSystem(name) || !util.IsImageSuffix(ext) {
+		if !e.Type().IsRegular() || util.IsHiddenOrSystem(name) || !util.IsImageSuffix(ext) {
 			continue
 		}
 		to := filepath.Join(dst, name)

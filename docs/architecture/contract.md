@@ -127,7 +127,7 @@ Environment variables (all optional):
 
 | Var | Default | Meaning |
 |---|---|---|
-| `RAINY_ADDRESS` | `0.0.0.0` | listen address |
+| `RAINY_ADDRESS` | `0.0.0.0` (`127.0.0.1` in development mode) | listen address |
 | `RAINY_PORT` | `7650` | listen port |
 | `RAINY_DATA_DIR` | `./config` (docker: `/config`) | DB, secret key, caches, trash |
 | `RAINY_MUSIC_DIR` | `./data` (docker: `/data`) | default library; created as library #1 on first start when the path exists and does not overlap the data directory |
@@ -141,9 +141,9 @@ Environment variables (all optional):
 | `RAINY_LOG_LEVEL` | `info` | debug/info/warn/error |
 | `RAINY_LOG_FORMAT` | `text` (docker: `json`) | |
 | `RAINY_SESSION_TTL` | `720h` | web session lifetime (sliding; at least `1m`) |
-| `RAINY_TRUST_PROXY` | `false` | honour X-Forwarded-For / X-Real-IP |
+| `RAINY_TRUST_PROXY` | `false` | honour the last X-Forwarded-For hop (else X-Real-IP) and X-Forwarded-Proto |
 | `RAINY_DEV_CORS` | `` | extra allowed origin for /api during development (e.g. `http://localhost:5173`) |
-| `RAINY_MODE` | `production` | `production` \| `development` \| `demo`; development: `/api` requests without a valid session or API key are signed in as `RAINY_DEV_USER` (`auth.DevelopmentMiddleware` after `auth.Middleware`; a valid session still wins); `/rest` is unchanged. Local preview only (`deploy/compose/dev.yml` defaults to it). demo: read-only showcase, see [Demo mode](../operations/configuration.md#demo-mode) — `/api` uses `auth.DemoMiddleware` instead of `auth.Middleware`, then `demoReadOnly` (§7); `/rest` signs `u=demo` in with any password and refuses write methods (§6); `app.Settings` applies `app.DemoSettings`; `cmd/rainy` scans once at startup and skips `Scanner.Schedule` |
+| `RAINY_MODE` | `production` | `production` \| `development` \| `demo`; development: `/api` requests without a valid session or API key are signed in as `RAINY_DEV_USER` (`auth.DevelopmentMiddleware` after `auth.Middleware`; a valid session still wins); `/rest` is unchanged. Local preview only (`deploy/compose/dev.yml` defaults to it). demo: read-only showcase, see [Demo mode](../operations/configuration.md#demo-mode) — `/api` uses `auth.DemoMiddleware` instead of `auth.Middleware`, then `demoReadOnly` (§7); `/rest` signs `u=demo` in with any password and refuses write methods (§6); `app.Settings` applies `app.DemoSettings`; `cmd/rainy` scans once at startup and skips `Scanner.Schedule` and `backup.Schedule` |
 | `RAINY_DEV_USER` | `dev` | development-mode account; `app.New` calls `Auth.EnsureDevelopmentUser`, which creates a missing account as an administrator with a random password and uses an existing one unchanged (`App.DevUserID`) |
 
 Values are trimmed; an empty value counts as unset. Booleans accept `1/0`, `true/false`, `yes/no`,
@@ -760,7 +760,7 @@ func RequireAdmin(next http.Handler) http.Handler    // 403 unless IsAdmin
 func WithUser(ctx context.Context, u *model.User) context.Context // also sets the store library scope of a restricted user
 func UserFrom(ctx context.Context) *model.User
 func RequestToken(r *http.Request) (token string, fromCookie bool); func ClientIP(r *http.Request) string
-func SetSessionCookie(w http.ResponseWriter, r *http.Request, token string, ttl time.Duration) // HttpOnly, SameSite=Lax, Secure if TLS/X-Forwarded-Proto=https, Path=/
+func SetSessionCookie(w http.ResponseWriter, r *http.Request, token string, ttl time.Duration) // HttpOnly, SameSite=Lax, Path=/, Secure over TLS or X-Forwarded-Proto=https behind RAINY_TRUST_PROXY
 func ClearSessionCookie(w http.ResponseWriter, r *http.Request)
 func WriteError(w http.ResponseWriter, status int, code, msg string) // the §7 error envelope; api writes its errors with it
 var ErrInvalidCredentials, ErrRateLimited, ErrDecrypt error
@@ -1012,7 +1012,7 @@ Both packages serve the native API and Subsonic alike.
 // transcode
 const FormatMP3, FormatOpus, FormatAAC, FormatRaw = "mp3", "opus", "aac", "raw"
 const MinBitRate, DefaultBitRate = 32, 192          // encoder maxima: mp3 320, aac 320, opus 256
-var ErrUnavailable, ErrUnsupportedFormat error
+var ErrUnavailable, ErrBusy, ErrUnsupportedFormat error // ErrBusy: every slot (4 per CPU, 16–64) stayed taken for 5 s
 type Service struct{...}; func New(ffmpegPath string) *Service
 func (s *Service) Available() bool; func (s *Service) Version() string; func (s *Service) Path() string
 type Options struct { Format string /*mp3|opus|aac*/; BitRate int /*kbps*/; Offset float64 /*seconds*/ }
@@ -1111,7 +1111,7 @@ Router (`realIP` first when `RAINY_TRUST_PROXY` is on, then request logging and 
 ```
 gzip applies on all three to compressible types (JSON, XML, JavaScript, CSS, HTML, SVG, manifest, plain text) —
 never audio, images or `text/event-stream`; HEAD, 204, 206 and 304 responses pass through. With
-`RAINY_TRUST_PROXY`, only `X-Real-IP` or the last `X-Forwarded-For` hop is trusted. On shutdown, request contexts
+`RAINY_TRUST_PROXY`, the last `X-Forwarded-For` hop is trusted, else `X-Real-IP` (normalized; `X-Forwarded-Proto` counts only then). On shutdown, request contexts
 are cancelled 3 s after `Shutdown` starts, which ends SSE streams and long downloads.
 
 `api` package layout: `api.go` (New, Routes: public `/health` and auth routes, one `RequireUser` group for the
@@ -1564,10 +1564,15 @@ production code.
   `http.ServeContent` (Range support). Transcoding via `transcode.Decide`/`Stream`. With ffmpeg available, ape, wma,
   dsf, dff, wv, mpc and tta files are transcoded to the default format unless `format=raw`, and their songs carry
   `transcodedContentType` / `transcodedSuffix`.
-- `download` sends the original file of a song, or an uncompressed zip of an album's or playlist's songs.
+- `download` sends the original file of a song, or an uncompressed zip of an album's or playlist's songs (at most
+  500 songs and 4 GiB; larger answer error 0). `stream` answers error 0 when every transcoding slot stays taken for
+  5 s (§5.10).
 - `getPlayQueueByIndex` / `savePlayQueueByIndex` use `play_queues.current_index`, shared with the web player.
 - `scrobble`: `submission=false` → now playing (+ `scrobble.NowPlaying`); `true` → `scrobble.Played` (`store.RecordPlay`
-  plus the Last.fm / ListenBrainz queue, §5.16; `time` param in ms). `star`/`unstar` of songs → `scrobble.Loved`.
+  plus the Last.fm / ListenBrainz queue, §5.16; `time` param in ms; at most 1000 ids per submission).
+  `star`/`unstar` take at most 500 ids; `star`/`unstar` of songs → `scrobble.Loved`. A playlist holds at most
+  10000 songs (`store.MaxPlaylistTracks`, shared with `/api`); `createPlaylist` / `updatePlaylist` names are at most
+  200 characters and comments 2000.
 - Song (`Child`) fields: id, parent (albumId), isDir=false, title, album, artist, track, year, genre,
   coverArt, size, contentType, suffix, transcodedContentType/transcodedSuffix when relevant, duration,
   bitRate, bitDepth, samplingRate, channelCount, path, playCount, played, discNumber, created, albumId,
@@ -1666,7 +1671,7 @@ Star and rating requests reject unknown item ids with `404` and leave annotation
 | GET | `/api/playlists/{id}` | | `PlaylistDetail` (`Playlist & {tracks: Track[], readonly: boolean}`) |
 | PUT | `/api/playlists/{id}` | `{name?, comment?, public?}` | `Playlist` |
 | DELETE | `/api/playlists/{id}` | | 204 |
-| POST | `/api/playlists/{id}/tracks` | `{trackIds}` (append) | `Playlist` |
+| POST | `/api/playlists/{id}/tracks` | `{trackIds}` (append) | `Playlist`; `400` when the playlist would exceed 10000 entries (`store.MaxPlaylistTracks`; create and replace too, except a replace that does not grow a larger playlist) |
 | PUT | `/api/playlists/{id}/tracks` | `{trackIds}` (replace the visible order, `store.SetPlaylistTracks`) | `Playlist` |
 | DELETE | `/api/playlists/{id}/tracks` | `{positions:number[]}` (indexes into the visible list) | `Playlist` |
 | GET | `/api/queue` | | `{trackIds, segments, currentId, currentIndex, positionMs, changedBy, updatedAt, tracks: Track[]}` (`tracks` without missing ones; `segments` and `currentIndex` index the unfiltered `trackIds`, −1 when absent; `positionMs` is the position in the current track's file, also when it plays a segment) |
@@ -1699,12 +1704,12 @@ download permission. Paths that cannot be represented safely in M3U cause an err
 ### 7.5 Media
 | Method | Path | Query | Response |
 |---|---|---|---|
-| GET, HEAD | `/api/stream/{trackId}` | `format=raw|mp3|opus|aac, bitrate, offset` (seconds) | audio. raw → `http.ServeContent` (Range); transcode → chunked with `X-Content-Duration` |
+| GET, HEAD | `/api/stream/{trackId}` | `format=raw|mp3|opus|aac, bitrate, offset` (seconds) | audio. raw → `http.ServeContent` (Range); transcode → chunked with `X-Content-Duration`; `503` with `Retry-After` when `transcode.ErrBusy` |
 | GET, HEAD | `/api/download/{trackId}` | | file (attachment) |
 | GET | `/api/download/album/{albumId}` | | streamed, uncompressed zip: an `Artist - Album/` folder with the tracks, their `.lrc` sidecars, the `.cue` sheets of tracks with segments, the folder image and the disc art (at its place among the tracks) |
-| GET | `/api/cover/{coverArtId}` | `size` (snapped up to 64/128/256/512/1024/2048; 0 = original) | image. `Cache-Control: public, max-age=31536000, immutable` when id has `_<version>`, else `private, no-cache`; ETag; `nosniff` and a sandbox CSP; `404` when none |
+| GET | `/api/cover/{coverArtId}` | `size` (snapped up to 64/128/256/512/1024/2048; 0 = original) | image. `Cache-Control: private, max-age=31536000, immutable` when id has `_<version>`, else `private, no-cache`; ETag; `nosniff` and a sandbox CSP; `404` when none |
 | GET | `/api/lyrics/{trackId}` | | `Lyrics` |
-| GET | `/api/events` | | `text/event-stream`: `retry: 5000`, then `event: scan|library|nowPlaying` + `data: <json>` blocks, starting with the current now-playing list; `: ping` every 25 s; `X-Accel-Buffering: no` |
+| GET | `/api/events` | | `text/event-stream`: `retry: 5000`, then `event: scan|library|nowPlaying` + `data: <json>` blocks, starting with the current now-playing list; `scan` goes to administrators only (without `lastError` in demo mode); `: ping` every 25 s, when the session or API key is checked again and a revoked one ends the stream; at most 16 streams per user (per IP in demo mode) and 128 in all, `429` beyond |
 
 Streaming uses `transcode.Decide` with the server's transcode settings; a requested format the file already has is
 still transcoded when `offset > 0` (only a transcode can start at an offset). Without ffmpeg the original file is
