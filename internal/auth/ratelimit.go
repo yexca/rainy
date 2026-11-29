@@ -111,39 +111,6 @@ func (l *limiter) finish(failed bool, keys ...string) {
 	}
 }
 
-// locked reports whether key is currently locked out.
-func (l *limiter) locked(key string) bool {
-	l.mu.Lock()
-	defer l.mu.Unlock()
-	e := l.entries[key]
-	return e != nil && l.now().Before(e.lockedUntil)
-}
-
-// fail records a failure for key, locking it when the threshold is reached.
-func (l *limiter) fail(key string) {
-	l.mu.Lock()
-	defer l.mu.Unlock()
-	now := l.now()
-	l.sweep(now)
-	e := l.entries[key]
-	if e == nil {
-		l.ensureCapacity(now)
-		e = &limitEntry{windowStart: now}
-		l.entries[key] = e
-	}
-	if now.Before(e.lockedUntil) {
-		return
-	}
-	if now.Sub(e.windowStart) > l.window {
-		e.failures, e.windowStart = 0, now
-	}
-	e.failures++
-	if e.failures >= l.max {
-		e.lockedUntil = now.Add(l.lockout)
-		e.failures, e.windowStart = 0, now
-	}
-}
-
 // reset forgets key (keeping any active inflight count intact).
 func (l *limiter) reset(key string) {
 	l.mu.Lock()
