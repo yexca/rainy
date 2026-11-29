@@ -41,10 +41,15 @@ describe('isInstrumentalTitle', () => {
       '曲名 -off vocal-',
       '曲名 (オフボーカル)',
       '曲名 (インストゥルメンタル)',
-      '曲名カラオケ',
+      '曲名カラオケ版',
+      '曲名 インスト ver.',
       '노래 (반주)',
       'Song Off Vocal',
       'Song Instrumental Ver.',
+      'Song (Inst. [TV Size])',
+      'Song [Off Vocal (Short)]',
+      'Song (Instrumental Ver. 2)',
+      'Song (Karaoke, Remastered)',
     ]) {
       assert.equal(isInstrumentalTitle(title), true, title)
     }
@@ -72,6 +77,13 @@ describe('isInstrumentalTitle', () => {
       '歌名 (无伴奏)',
       '纯音乐',
       '歌名 (纯音乐版)',
+      // Ordinary titles that end in a marker word, and markers inside a name or credit.
+      '曲名カラオケ',
+      'ひとりカラオケ',
+      '曲名インストゥルメンタル',
+      'Song (feat. Karaoke Kid)',
+      'Song (with The Instrumentals)',
+      'Song (Live) - Instrumental Hall',
     ]) {
       assert.equal(isInstrumentalTitle(title), false, title)
     }

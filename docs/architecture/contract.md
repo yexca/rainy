@@ -2296,11 +2296,15 @@ features only through the player store, types and dock and the shell slots liste
   would leave no song, leaves nothing out, so an album of long pieces or of instrumental versions plays through.
   `appendAuto` drops matching suggestions silently. `restoreQueue` never filters.
   `isInstrumentalTitle` (NFKC, case-insensitive) looks for a version marker in an annotation: inside `()`, `[]`, `{}`,
-  `【】`, `〔〕` or `〈〉`, between dashes or tildes (`-Instrumental-`, `~off vocal~`), or after a spaced `-`, `–`, `—`,
-  `~` or `/`. Markers: instrumental(s), inst(.), off vocal, vocal off, karaoke, backing track, minus one, no / without
-  vocal(s), 伴奏 / 纯伴奏 (never 无伴奏, a cappella), 无人声, 卡拉OK, カラオケ, オフボーカル, インスト, 반주, and `MR` as the
-  whole annotation. 伴奏, 无人声, the Japanese markers and `off vocal` / `instrumental ver.` also count at the end of the
-  title without brackets. A title with nothing besides its annotations never counts; genre and album are not read.
+  `【】`, `〔〕` or `〈〉` (nested ones too), between dashes or tildes (`-Instrumental-`, `~off vocal~`), or after a spaced
+  `-`, `–`, `—`, `~` or `/`. Markers: instrumental(s), inst(.), off vocal, vocal off, karaoke, backing track, minus one,
+  no / without vocal(s), 伴奏 / 纯伴奏 (never 无伴奏, a cappella), 无人声, 卡拉OK, カラオケ, オフボーカル, インスト, 반주,
+  and `MR` as the whole annotation. A Latin marker counts only when version words (ver., version, mix, remix, edit,
+  TV size, short, full, remastered, numbers) or a list separator follow it, so `(Live) - Instrumental Hall` does not; an
+  annotation that credits someone (feat., ft., featuring, with, prod., CV, Vo.) never counts. 伴奏, 无人声, オフボーカル and
+  `off vocal` also count at the end of the title without brackets; カラオケ, インスト(ゥルメンタル), `instrumental`,
+  `inst.` and `karaoke` count there only with a version word (`曲名カラオケ版`, `Song Instrumental Ver.`), so
+  `ひとりカラオケ` does not. A title with nothing besides its annotations never counts; genre and album are not read.
   Segment entries (`segmentEntry`): one song inside a track's file, built from a `TrackSegment`. The entry keeps the
   track's id and fields but carries the song's title (else the fallback "Song n"), its artist (else the track's), its
   length as `duration`, `program: false` (no bookmarks) and `segment: {position, start, end, track}` (seconds in the
