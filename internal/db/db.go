@@ -183,6 +183,17 @@ func (d *DB) Migrate(ctx context.Context) error {
 	return nil
 }
 
+// Optimize refreshes the query planner statistics on the writer (PRAGMA optimize, checking
+// every table): it runs ANALYZE, row-limited, only on tables never analyzed or whose size
+// changed a lot since, so it is cheap to call at startup and after large writes such as a
+// scan.
+func (d *DB) Optimize(ctx context.Context) error {
+	if _, err := d.W.ExecContext(ctx, `PRAGMA optimize=0x10002`); err != nil {
+		return fmt.Errorf("optimizing database: %w", err)
+	}
+	return nil
+}
+
 // MigrationVersions lists the migrations supported by this binary without opening a database.
 func MigrationVersions() ([]string, error) {
 	names, err := fs.Glob(migrationFS, "migrations/*.sql")

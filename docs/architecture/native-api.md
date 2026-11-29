@@ -54,6 +54,9 @@ private playlist answers `404`.
 - Lists accept `offset`, `limit` (default 50, maximum 1000 unless the contract
   gives an endpoint a lower cap), `sort`, and `order`, and return
   `{"items":[...],"total":N}`.
+- `/api/artists/index` returns the A–Z letters of the artist list sorted by
+  name, with the list's filters and library scope, so the web app draws the
+  letter rail and jumps to a letter's offset without loading every page.
 - Every state-changing endpoint uses a non-GET method.
 - Timestamps are unix milliseconds, and JSON arrays are never `null`.
 - Batch management endpoints return `200` with per-item errors, so one

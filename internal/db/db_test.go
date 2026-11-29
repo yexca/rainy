@@ -3,7 +3,10 @@ package db_test
 import (
 	"context"
 	"errors"
+	"fmt"
 	"path/filepath"
+	"slices"
+	"strings"
 	"sync"
 	"testing"
 
@@ -28,11 +31,12 @@ func TestOpenMigrate(t *testing.T) {
 		t.Fatalf("second migrate: %v", err)
 	}
 	v, err := d.Versions(ctx)
-	if err != nil || len(v) != 15 || v[0] != "0001_init" || v[1] != "0002_play_queue_index" || v[2] != "0003_lx_sources" ||
+	if err != nil || len(v) != 16 || v[0] != "0001_init" || v[1] != "0002_play_queue_index" || v[2] != "0003_lx_sources" ||
 		v[3] != "0004_listening" || v[4] != "0005_daily_mixes" || v[5] != "0006_weekly_mixes" ||
 		v[6] != "0007_user_libraries" || v[7] != "0008_user_folders" || v[8] != "0009_program_folders" || v[9] != "0010_album_artist_tag" ||
 		v[10] != "0011_track_segments" || v[11] != "0012_removed_libraries" || v[12] != "0013_track_artists" ||
-		v[13] != "0014_album_release_date" || v[14] != "0015_album_discs" {
+		v[13] != "0014_album_release_date" || v[14] != "0015_album_discs" ||
+		v[15] != "0016_tracks_size_index" {
 		t.Fatalf("versions = %v, %v", v, err)
 	}
 	var mode string
@@ -133,7 +137,8 @@ func TestListeningMigrationBackfill(t *testing.T) {
 	d := dbtest.New(t)
 	// Turn the migrated database back into a 0003 one.
 	for _, stmt := range []string{
-		`DROP TABLE album_discs`, `ALTER TABLE albums DROP COLUMN release_date`, `DROP TABLE track_artists`, `DROP INDEX idx_tracks_missing_size`, `ALTER TABLE libraries DROP COLUMN removed_at`,
+		`DROP TABLE album_discs`, `DROP INDEX idx_tracks_size_missing`, `CREATE INDEX idx_tracks_missing ON tracks (missing)`,
+		`ALTER TABLE albums DROP COLUMN release_date`, `DROP TABLE track_artists`, `ALTER TABLE libraries DROP COLUMN removed_at`,
 		`DROP TABLE track_segments`, `ALTER TABLE tracks DROP COLUMN segment_count`, `ALTER TABLE tracks DROP COLUMN segments_sig`,
 		`ALTER TABLE play_queues DROP COLUMN segments`,
 		`ALTER TABLE tracks DROP COLUMN album_artist_tag`, `DROP TABLE program_folders`, `ALTER TABLE libraries DROP COLUMN program`, `DROP TABLE user_folders`, `DROP TABLE user_libraries`, `ALTER TABLE users DROP COLUMN restrict_libraries`,
@@ -143,7 +148,7 @@ func TestListeningMigrationBackfill(t *testing.T) {
 		`ALTER TABLE play_history DROP COLUMN album`, `ALTER TABLE play_history DROP COLUMN album_artist`,
 		`ALTER TABLE play_history DROP COLUMN artist_id`, `ALTER TABLE play_history DROP COLUMN album_id`,
 		`ALTER TABLE play_history DROP COLUMN duration`,
-		`DELETE FROM schema_migrations WHERE version IN ('0004_listening', '0005_daily_mixes', '0006_weekly_mixes', '0007_user_libraries', '0008_user_folders', '0009_program_folders', '0010_album_artist_tag', '0011_track_segments', '0012_removed_libraries', '0013_track_artists', '0014_album_release_date', '0015_album_discs')`,
+		`DELETE FROM schema_migrations WHERE version IN ('0004_listening', '0005_daily_mixes', '0006_weekly_mixes', '0007_user_libraries', '0008_user_folders', '0009_program_folders', '0010_album_artist_tag', '0011_track_segments', '0012_removed_libraries', '0013_track_artists', '0014_album_release_date', '0015_album_discs', '0016_tracks_size_index')`,
 		`INSERT INTO libraries (id, name, path, created_at, updated_at) VALUES (1, 'Music', '/path/to/music', 1, 1)`,
 		`INSERT INTO users (id, username, password_enc, created_at, updated_at) VALUES ('u', 'u', 'x', 1, 1)`,
 		`INSERT INTO tracks (id, library_id, path, dir, filename, suffix, size, mtime, title, album, artist, album_artist,
@@ -188,11 +193,12 @@ func TestAlbumArtistTagMigrationBackfill(t *testing.T) {
 	insert := `INSERT INTO tracks (id, library_id, path, dir, filename, suffix, size, mtime, title, album, artist, album_artist,
 		album_id, artist_id, album_artist_id, compilation, created_at, updated_at) VALUES `
 	for _, stmt := range []string{
-		`DROP TABLE album_discs`, `ALTER TABLE albums DROP COLUMN release_date`, `DROP TABLE track_artists`, `DROP INDEX idx_tracks_missing_size`, `ALTER TABLE libraries DROP COLUMN removed_at`,
+		`DROP TABLE album_discs`, `DROP INDEX idx_tracks_size_missing`, `CREATE INDEX idx_tracks_missing ON tracks (missing)`,
+		`ALTER TABLE albums DROP COLUMN release_date`, `DROP TABLE track_artists`, `ALTER TABLE libraries DROP COLUMN removed_at`,
 		`DROP TABLE track_segments`, `ALTER TABLE tracks DROP COLUMN segment_count`, `ALTER TABLE tracks DROP COLUMN segments_sig`,
 		`ALTER TABLE play_queues DROP COLUMN segments`,
 		`ALTER TABLE tracks DROP COLUMN album_artist_tag`,
-		`DELETE FROM schema_migrations WHERE version IN ('0010_album_artist_tag', '0011_track_segments', '0012_removed_libraries', '0013_track_artists', '0014_album_release_date', '0015_album_discs')`,
+		`DELETE FROM schema_migrations WHERE version IN ('0010_album_artist_tag', '0011_track_segments', '0012_removed_libraries', '0013_track_artists', '0014_album_release_date', '0015_album_discs', '0016_tracks_size_index')`,
 		`INSERT INTO libraries (id, name, path, created_at, updated_at) VALUES (1, 'Music', '/path/to/music', 1, 1)`,
 		insert + `('own', 1, 'a/1.flac', 'a', '1.flac', 'flac', 1, 1, 'One', 'X', 'Alpha', 'Alpha', 'al', 'ar', 'ar', 0, 1, 1),
 			('tag', 1, 'a/2.flac', 'a', '2.flac', 'flac', 1, 1, 'Two', 'X', 'Beta', 'Alpha', 'al', 'br', 'ar', 0, 1, 1),
@@ -239,8 +245,9 @@ func TestRemovedLibrariesMigration(t *testing.T) {
 	ctx := context.Background()
 	d := dbtest.New(t)
 	for _, stmt := range []string{
-		`DROP TABLE album_discs`, `ALTER TABLE albums DROP COLUMN release_date`, `DROP TABLE track_artists`, `DROP INDEX idx_tracks_missing_size`, `ALTER TABLE libraries DROP COLUMN removed_at`,
-		`DELETE FROM schema_migrations WHERE version IN ('0012_removed_libraries', '0013_track_artists', '0014_album_release_date', '0015_album_discs')`,
+		`DROP TABLE album_discs`, `DROP INDEX idx_tracks_size_missing`, `CREATE INDEX idx_tracks_missing ON tracks (missing)`,
+		`ALTER TABLE albums DROP COLUMN release_date`, `DROP TABLE track_artists`, `ALTER TABLE libraries DROP COLUMN removed_at`,
+		`DELETE FROM schema_migrations WHERE version IN ('0012_removed_libraries', '0013_track_artists', '0014_album_release_date', '0015_album_discs', '0016_tracks_size_index')`,
 		`INSERT INTO libraries (id, name, path, created_at, updated_at) VALUES (1, 'Music', '/path/to/music', 1, 1)`,
 	} {
 		if _, err := d.W.ExecContext(ctx, stmt); err != nil {
@@ -254,9 +261,79 @@ func TestRemovedLibrariesMigration(t *testing.T) {
 	if err := d.R.GetContext(ctx, &removedAt, `SELECT removed_at FROM libraries WHERE id = 1`); err != nil || removedAt != 0 {
 		t.Fatalf("removed_at = %d, %v", removedAt, err)
 	}
+}
+
+// Upgrading to 0016_tracks_size_index replaces the indexes that lead with "missing", so an
+// album's tracks are found through idx_tracks_album even before any ANALYZE, and the
+// moved-file lookups by size keep an index.
+func TestTracksSizeIndexMigration(t *testing.T) {
+	ctx := context.Background()
+	d := dbtest.New(t)
+	for _, stmt := range []string{
+		`DROP INDEX idx_tracks_size_missing`, `CREATE INDEX idx_tracks_missing ON tracks (missing)`, `CREATE INDEX idx_tracks_missing_size ON tracks (missing, size)`,
+		`DELETE FROM schema_migrations WHERE version = '0016_tracks_size_index'`,
+	} {
+		if _, err := d.W.ExecContext(ctx, stmt); err != nil {
+			t.Fatalf("%s: %v", stmt, err)
+		}
+	}
+	if err := d.Migrate(ctx); err != nil {
+		t.Fatal(err)
+	}
+	var indexes []string
+	if err := d.R.SelectContext(ctx, &indexes, `SELECT name FROM sqlite_master
+		WHERE type = 'index' AND tbl_name = 'tracks' AND name LIKE 'idx_tracks_%missing%' ORDER BY name`); err != nil {
+		t.Fatal(err)
+	}
+	if !slices.Equal(indexes, []string{"idx_tracks_size_missing"}) {
+		t.Fatalf("indexes = %v", indexes)
+	}
+	plan := func(query string) string {
+		t.Helper()
+		var steps []struct {
+			ID      int    `db:"id"`
+			Parent  int    `db:"parent"`
+			NotUsed int    `db:"notused"`
+			Detail  string `db:"detail"`
+		}
+		if err := d.R.SelectContext(ctx, &steps, `EXPLAIN QUERY PLAN `+query); err != nil {
+			t.Fatal(err)
+		}
+		var out []string
+		for _, s := range steps {
+			out = append(out, s.Detail)
+		}
+		return strings.Join(out, "; ")
+	}
+	if p := plan(`SELECT 1 FROM tracks WHERE album_id = 'al' AND missing = 0`); !strings.Contains(p, "USING INDEX idx_tracks_album") {
+		t.Errorf("album tracks plan: %s", p)
+	}
+	if p := plan(`SELECT id FROM tracks WHERE missing = 1 AND size IN (1, 2)`); !strings.Contains(p, "USING INDEX idx_tracks_size_missing (size=? AND missing=?)") {
+		t.Errorf("moved-file plan: %s", p)
+	}
+}
+
+// Optimize gathers planner statistics for the tracks table.
+func TestOptimize(t *testing.T) {
+	ctx := context.Background()
+	d := dbtest.New(t)
+	if _, err := d.W.ExecContext(ctx, `INSERT INTO libraries (id, name, path, created_at, updated_at) VALUES (1, 'Music', '/path/to/music', 1, 1)`); err != nil {
+		t.Fatal(err)
+	}
+	for i := range 200 {
+		if _, err := d.W.ExecContext(ctx, `INSERT INTO tracks (id, library_id, path, dir, filename, suffix, size, mtime,
+			title, album, artist, album_artist, album_id, artist_id, album_artist_id, created_at, updated_at)
+			VALUES (?, 1, ?, 'a', 'f', 'flac', ?, 1, 'T', 'X', 'Alpha', 'Alpha', ?, 'ar', 'ar', 1, 1)`,
+			fmt.Sprint("t", i), fmt.Sprint("a/", i, ".flac"), i, fmt.Sprint("al", i/10)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := d.Optimize(ctx); err != nil {
+		t.Fatal(err)
+	}
 	var n int
-	if err := d.R.GetContext(ctx, &n, `SELECT COUNT(*) FROM sqlite_master WHERE type = 'index' AND name = 'idx_tracks_missing_size'`); err != nil || n != 1 {
-		t.Fatalf("index = %d, %v", n, err)
+	if err := d.R.GetContext(ctx, &n, `SELECT COUNT(*) FROM sqlite_stat1 WHERE tbl = 'tracks' AND idx = 'idx_tracks_album'`); err != nil || n != 1 {
+		t.Fatalf("idx_tracks_album statistics = %d, %v", n, err)
 	}
 }
 
@@ -266,8 +343,9 @@ func TestTrackArtistsMigrationBackfill(t *testing.T) {
 	ctx := context.Background()
 	d := dbtest.New(t)
 	for _, stmt := range []string{
-		`DROP TABLE album_discs`, `ALTER TABLE albums DROP COLUMN release_date`, `DROP TABLE track_artists`,
-		`DELETE FROM schema_migrations WHERE version IN ('0013_track_artists', '0014_album_release_date', '0015_album_discs')`,
+		`DROP TABLE album_discs`, `DROP INDEX idx_tracks_size_missing`, `CREATE INDEX idx_tracks_missing ON tracks (missing)`, `CREATE INDEX idx_tracks_missing_size ON tracks (missing, size)`,
+		`ALTER TABLE albums DROP COLUMN release_date`, `DROP TABLE track_artists`,
+		`DELETE FROM schema_migrations WHERE version IN ('0013_track_artists', '0014_album_release_date', '0015_album_discs', '0016_tracks_size_index')`,
 		`INSERT INTO libraries (id, name, path, created_at, updated_at) VALUES (1, 'Music', '/path/to/music', 1, 1)`,
 		`INSERT INTO tracks (id, library_id, path, dir, filename, suffix, size, mtime, title, album, artist, album_artist,
 			album_id, artist_id, album_artist_id, created_at, updated_at) VALUES

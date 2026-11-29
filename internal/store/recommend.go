@@ -6,6 +6,11 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"math"
+	"math/rand/v2"
+	"slices"
+	"strconv"
+	"strings"
 )
 
 // Recommendation queries (docs/architecture/contract.md §5.18). They return candidate tracks
@@ -28,17 +33,26 @@ func (s *Store) SimilarArtistIDs(ctx context.Context, artistIDs []string, limit 
 	for range 2 {
 		args = append(args, anys(artistIDs)...)
 	}
+	// The CROSS JOINs fix the join order: from the shared genres to their tracks and on to
+	// those tracks' album artists. Left to itself the planner may scan every track_artists
+	// row instead. Without a scope only the missing flag needs the track row, and missing
+	// tracks are few: leaving them out by id spares reading the row of every track.
+	present, presentCond := `CROSS JOIN `+TracksFrom(ctx)+` t ON t.id = tg.track_id AND t.missing = 0`, ""
+	if trackCond(ctx, "") == "" {
+		present, presentCond = "", ` AND tg.track_id NOT IN (SELECT id FROM tracks WHERE missing = 1)`
+	}
 	var ids []string
 	err := s.db.R.SelectContext(ctx, &ids, `
 		WITH g AS (
 			SELECT DISTINCT tg.genre_id FROM track_genres tg JOIN `+TracksFrom(ctx)+` t ON t.id = tg.track_id
 			WHERE t.missing = 0 AND `+LinkedToArtists("t.", "", len(artistIDs))+`
 		)
-		SELECT ta.artist_id FROM `+TracksFrom(ctx)+` t
-		JOIN track_genres tg ON tg.track_id = t.id
-		JOIN track_artists ta ON ta.track_id = t.id AND ta.role = 'album_artist'
+		SELECT ta.artist_id FROM g
+		CROSS JOIN track_genres tg ON tg.genre_id = g.genre_id
+		`+present+`
+		CROSS JOIN track_artists ta ON ta.track_id = tg.track_id AND ta.role = 'album_artist'
 		JOIN artists ar ON ar.id = ta.artist_id AND ar.album_count > 0
-		WHERE t.missing = 0 AND tg.genre_id IN (SELECT genre_id FROM g) AND ta.artist_id NOT IN (`+ph+`)
+		WHERE ta.artist_id NOT IN (`+ph+`)`+presentCond+`
 		GROUP BY ta.artist_id
 		ORDER BY COUNT(DISTINCT tg.genre_id) DESC, COUNT(*) DESC, ta.artist_id
 		LIMIT ?`, append(args, limit)...)
@@ -99,61 +113,229 @@ type CandidateQuery struct {
 	Limit     int // sample size (default 50, at most 1000)
 }
 
-// RecommendCandidates returns a random sample of tracks matching q with the user's signals.
+// RecommendCandidates returns a random sample of tracks matching q with the user's signals:
+// every matching track is as likely to be in it as any other, and it comes in random order.
 // Program episodes (Track.Program) are never candidates.
+//
+// Sampling avoids sorting the whole library. Favorites and played tracks are read from the
+// user's annotations, a small artist or genre selection from its links, and anything else
+// by probing random rowids (sampleByRowid). When probing finds too few tracks, every
+// matching track is read and shuffled.
 func (s *Store) RecommendCandidates(ctx context.Context, userID string, q CandidateQuery) ([]Candidate, error) {
 	limit := q.Limit
 	if limit <= 0 {
 		limit = 50
 	}
 	limit = min(limit, 1000)
+	links := linkSet{artists: dedupe(q.ArtistIDs), genres: dedupe(q.GenreIDs)}
+	if len(links.artists) > maxVars/2 {
+		links.artists = links.artists[:maxVars/2]
+	}
+	if len(links.genres) > maxVars/2 {
+		links.genres = links.genres[:maxVars/2]
+	}
+
+	// w holds the conditions on the track t and the user's annotation an that every
+	// candidate meets, apart from the artist and genre links. The scope condition is the
+	// one TracksFrom applies.
 	w := &where{}
 	w.add("t.missing = 0")
+	if c := trackCond(ctx, "t."); c != "" {
+		w.add("(" + c + ")")
+	}
 	programsFilter(w, ProgramsExclude, s.programCond(ctx, "t."))
-	artists, genres := dedupe(q.ArtistIDs), dedupe(q.GenreIDs)
-	if len(artists) > maxVars/2 {
-		artists = artists[:maxVars/2]
-	}
-	if len(genres) > maxVars/2 {
-		genres = genres[:maxVars/2]
-	}
-	var match []string
-	var matchArgs []any
-	if len(artists) > 0 {
-		match = append(match, LinkedToArtists("t.", "", len(artists)))
-		matchArgs = append(matchArgs, anys(artists)...)
-	}
-	if len(genres) > 0 {
-		match = append(match, "t.id IN (SELECT track_id FROM track_genres WHERE genre_id IN ("+placeholders(len(genres))+"))")
-		matchArgs = append(matchArgs, anys(genres)...)
-	}
-	if len(match) == 1 {
-		w.add("("+match[0]+")", matchArgs...)
-	} else if len(match) == 2 {
-		w.add("("+match[0]+" OR "+match[1]+")", matchArgs...)
-	}
+	annotated := q.Favorites // only tracks with an annotation can match
 	switch q.Played {
 	case PlayedAny:
 	case PlayedNever:
 		w.add("COALESCE(an.play_count, 0) = 0")
 	case PlayedBefore:
 		w.add("COALESCE(an.play_count, 0) > 0 AND COALESCE(an.played_at, 0) < ?", q.Before)
+		annotated = true
 	default:
 		return nil, fmt.Errorf("%w: played filter %q", ErrInvalid, q.Played)
 	}
 	if q.Favorites {
 		w.add("(an.starred_at IS NOT NULL OR COALESCE(an.play_count, 0) >= 2)")
 	}
+
+	if annotated {
+		if !links.empty() {
+			w.add(links.match(), links.args()...)
+		}
+		return s.shuffledCandidates(ctx, `annotations an CROSS JOIN tracks t
+			ON an.user_id = ? AND an.item_type = 'track' AND t.id = an.item_id`, []any{userID}, w, limit)
+	}
+	maxRowid, err := s.maxTrackRowid(ctx)
+	if err != nil {
+		return nil, err
+	}
+	if links.empty() {
+		if out, ok, err := s.sampleByRowid(ctx, userID, w, limit, maxRowid, 1); err != nil || ok {
+			return out, err
+		}
+		return s.shuffledCandidates(ctx, `tracks t`+annotationJoin("track", "t.id"), []any{userID}, w, limit)
+	}
+	n, err := s.countLinks(ctx, links)
+	if err != nil {
+		return nil, err
+	}
+	if n == 0 {
+		return nil, nil
+	}
+	// Probing costs about one lookup per rowid tried, reading the links about one per
+	// linked track: probe when that should try fewer rowids than there are linked tracks.
+	if probes := 1.25*float64(limit)*float64(maxRowid)/float64(n) + 16; probes < float64(n) {
+		lw := &where{conds: slices.Clone(w.conds), args: slices.Clone(w.args)}
+		lw.add(links.match(), links.args()...)
+		if out, ok, err := s.sampleByRowid(ctx, userID, lw, limit, maxRowid, float64(n)/float64(maxRowid)); err != nil || ok {
+			return out, err
+		}
+	}
+	return s.shuffledCandidates(ctx, `(`+links.tracks()+`) c CROSS JOIN tracks t ON t.id = c.track_id`+
+		annotationJoin("track", "t.id"), append(links.args(), userID), w, limit)
+}
+
+// candidateCols are the Candidate columns of a track t and the user's annotation an.
+const candidateCols = `t.id, t.artist_id, t.album_artist_id, t.album_id, t.duration,
+	COALESCE(an.play_count, 0) AS plays, COALESCE(an.played_at, 0) AS played_at,
+	an.starred_at IS NOT NULL AS starred, COALESCE(an.rating, 0) AS rating`
+
+// shuffledCandidates reads every candidate of from (which binds fromArgs and names the
+// tracks t and the annotations an) that meets w, and returns limit of them at random.
+func (s *Store) shuffledCandidates(ctx context.Context, from string, fromArgs []any, w *where, limit int) ([]Candidate, error) {
 	var out []Candidate
-	err := s.db.R.SelectContext(ctx, &out, `SELECT t.id, t.artist_id, t.album_artist_id, t.album_id, t.duration,
-			COALESCE(an.play_count, 0) AS plays, COALESCE(an.played_at, 0) AS played_at,
-			an.starred_at IS NOT NULL AS starred, COALESCE(an.rating, 0) AS rating
-		FROM `+TracksFrom(ctx)+` t`+annotationJoin("track", "t.id")+w.sql()+`
-		ORDER BY RANDOM() LIMIT ?`, append(append([]any{userID}, w.args...), limit)...)
+	err := s.db.R.SelectContext(ctx, &out, `SELECT `+candidateCols+` FROM `+from+w.sql()+` ORDER BY RANDOM() LIMIT ?`,
+		append(append(slices.Clone(fromArgs), w.args...), limit)...)
 	if err != nil {
 		return nil, fmt.Errorf("recommendation candidates: %w", err)
 	}
 	return out, nil
+}
+
+// Rowid sampling probes at most sampleBatch rowids per query, in at most sampleRounds
+// rounds.
+const (
+	sampleBatch  = 2000
+	sampleRounds = 8
+)
+
+// sampleByRowid draws limit candidates meeting w by probing random rowids of the tracks
+// table (1..maxRowid): rejection sampling. Each rowid is tried once, in random order, and
+// the candidates are kept in the order drawn, so every candidate is as likely to be drawn as
+// any other whatever the gaps between rowids, and the sample is uniform. density is the
+// expected share of rowids that are candidates; later rounds size their batch from the
+// share seen so far. It reports false, and returns nothing, when the sample would take more
+// than a quarter of the rowids (few tracks match, or the library is small): reading every
+// candidate is about as cheap then.
+func (s *Store) sampleByRowid(ctx context.Context, userID string, w *where, limit int, maxRowid int64, density float64) ([]Candidate, bool, error) {
+	budget := int(maxRowid / 4)
+	drawn := make(map[int64]bool)
+	var out []Candidate
+	hits := 0
+	for range sampleRounds {
+		need := limit - len(out)
+		if need <= 0 {
+			break
+		}
+		n := int(math.Ceil(1.25*float64(need)/density)) + 16
+		if len(drawn)+n > budget {
+			return nil, false, nil
+		}
+		n = min(n, sampleBatch)
+		rowids := make([]int64, 0, n)
+		list := make([]string, 0, n)
+		for len(rowids) < n {
+			if r := rand.Int64N(maxRowid) + 1; !drawn[r] {
+				drawn[r] = true
+				rowids = append(rowids, r)
+				list = append(list, strconv.FormatInt(r, 10))
+			}
+		}
+		// The rowids are integers drawn here, so they are inlined like library ids.
+		var rows []struct {
+			RowID int64 `db:"rid"`
+			Candidate
+		}
+		if err := s.db.R.SelectContext(ctx, &rows, `SELECT t.rowid AS rid, `+candidateCols+`
+			FROM tracks t`+annotationJoin("track", "t.id")+`
+			WHERE t.rowid IN (`+strings.Join(list, ", ")+`) AND `+strings.Join(w.conds, " AND "),
+			append([]any{userID}, w.args...)...); err != nil {
+			return nil, false, fmt.Errorf("recommendation candidates: %w", err)
+		}
+		found := make(map[int64]Candidate, len(rows))
+		for _, r := range rows {
+			found[r.RowID] = r.Candidate
+		}
+		for _, r := range rowids {
+			if c, ok := found[r]; ok && len(out) < limit {
+				out = append(out, c)
+			}
+		}
+		hits += len(rows)
+		density = max(float64(hits)/float64(len(drawn)), 1/float64(maxRowid))
+	}
+	return out, len(out) == limit, nil
+}
+
+func (s *Store) maxTrackRowid(ctx context.Context) (int64, error) {
+	var n int64
+	if err := s.db.R.GetContext(ctx, &n, `SELECT COALESCE(MAX(rowid), 0) FROM tracks`); err != nil {
+		return 0, fmt.Errorf("recommendation candidates: %w", err)
+	}
+	return n, nil
+}
+
+// linkSet is the artist and genre selection of a CandidateQuery: a track matches when one of
+// its artists or album artists, or one of its genres, is listed.
+type linkSet struct{ artists, genres []string }
+
+func (l linkSet) empty() bool { return len(l.artists) == 0 && len(l.genres) == 0 }
+
+// args binds the placeholders of match, tracks and countLinks: the artists, then the genres.
+func (l linkSet) args() []any { return append(anys(l.artists), anys(l.genres)...) }
+
+// match is the condition that the track t matches, checked track by track.
+func (l linkSet) match() string {
+	var parts []string
+	if len(l.artists) > 0 {
+		parts = append(parts, `EXISTS (SELECT 1 FROM track_artists la WHERE la.track_id = t.id AND la.artist_id IN (`+
+			placeholders(len(l.artists))+`))`)
+	}
+	if len(l.genres) > 0 {
+		parts = append(parts, `EXISTS (SELECT 1 FROM track_genres lg WHERE lg.track_id = t.id AND lg.genre_id IN (`+
+			placeholders(len(l.genres))+`))`)
+	}
+	return "(" + strings.Join(parts, " OR ") + ")"
+}
+
+// tracks selects the distinct ids (track_id) of the matching tracks, missing ones included.
+func (l linkSet) tracks() string {
+	var parts []string
+	if len(l.artists) > 0 {
+		parts = append(parts, `SELECT DISTINCT track_id FROM track_artists WHERE artist_id IN (`+placeholders(len(l.artists))+`)`)
+	}
+	if len(l.genres) > 0 {
+		parts = append(parts, `SELECT DISTINCT track_id FROM track_genres WHERE genre_id IN (`+placeholders(len(l.genres))+`)`)
+	}
+	return strings.Join(parts, " UNION ")
+}
+
+// countLinks estimates from the link indexes alone how many tracks l matches. A track
+// usually links its artist both as artist and as album artist, so artist links count half.
+func (s *Store) countLinks(ctx context.Context, l linkSet) (int64, error) {
+	var parts []string
+	if len(l.artists) > 0 {
+		parts = append(parts, `(SELECT COUNT(*) + 1 FROM track_artists WHERE artist_id IN (`+placeholders(len(l.artists))+`)) / 2`)
+	}
+	if len(l.genres) > 0 {
+		parts = append(parts, `(SELECT COUNT(*) FROM track_genres WHERE genre_id IN (`+placeholders(len(l.genres))+`))`)
+	}
+	var n int64
+	if err := s.db.R.GetContext(ctx, &n, `SELECT `+strings.Join(parts, " + "), l.args()...); err != nil {
+		return 0, fmt.Errorf("recommendation candidates: %w", err)
+	}
+	return n, nil
 }
 
 // DailyMixRow is a stored daily mix.

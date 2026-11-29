@@ -156,14 +156,15 @@ func (s *Store) AndNotProgram(ctx context.Context, prefix string) string {
 
 // albumProgram returns the condition that the album at alias.id is a program show: it has
 // present tracks and all of them lie in program folders ("0" when there is no program
-// folder). Every track of the album counts, whatever the library scope.
+// folder). Every track of the album counts, whatever the library scope. A present track
+// outside the folders settles it first, so most albums cost one probe of their tracks.
 func (s *Store) albumProgram(ctx context.Context, alias string) string {
 	c := s.programCond(ctx, "pt.")
 	if c == "0" {
 		return "0"
 	}
-	return `(EXISTS (SELECT 1 FROM tracks pt WHERE pt.album_id = ` + alias + `.id AND pt.missing = 0)
-		AND NOT EXISTS (SELECT 1 FROM tracks pt WHERE pt.album_id = ` + alias + `.id AND pt.missing = 0 AND NOT (` + c + `)))`
+	return `(CASE WHEN EXISTS (SELECT 1 FROM tracks pt WHERE pt.album_id = ` + alias + `.id AND pt.missing = 0 AND NOT (` + c + `)) THEN 0
+		ELSE EXISTS (SELECT 1 FROM tracks pt WHERE pt.album_id = ` + alias + `.id AND pt.missing = 0) END)`
 }
 
 // AndNotProgramAlbum returns " AND NOT (albumProgram)" for the albums alias, or "" when

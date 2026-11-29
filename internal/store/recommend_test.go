@@ -1,10 +1,15 @@
 package store_test
 
 import (
+	"context"
 	"errors"
+	"fmt"
+	"maps"
 	"slices"
+	"strings"
 	"testing"
 
+	"rainy/internal/model"
 	"rainy/internal/store"
 	"rainy/internal/util"
 )
@@ -179,4 +184,164 @@ func TestWeeklyMixes(t *testing.T) {
 	if _, err := s.GetDailyMix(ctx, u.ID, "2026-09-28"); !errors.Is(err, store.ErrNotFound) {
 		t.Fatalf("a weekly mix was stored as a daily one: %v", err)
 	}
+}
+
+// Similar artists count only present tracks, and in a scoped context only readable ones.
+func TestSimilarArtistIDsSkipsMissingAndHidden(t *testing.T) {
+	s := newStore(t)
+	a, b := newLibrary(t, s, t.TempDir()), newLibrary(t, s, t.TempDir())
+	ts := upsert(t, s, a.ID,
+		trk{path: "a/1.flac", title: "A1", artist: "Alpha", album: "A", genre: "Rock"},
+		trk{path: "b/1.flac", title: "B1", artist: "Beta", album: "B", genre: "Rock"},
+		trk{path: "b/2.flac", title: "B2", artist: "Beta", album: "B", genre: "Rock"},
+		trk{path: "c/1.flac", title: "C1", artist: "Gamma", album: "C", genre: "Rock"},
+	)
+	upsert(t, s, b.ID, trk{path: "d/1.flac", title: "D1", artist: "Delta", album: "D", genre: "Rock"})
+	if err := s.MarkTracksMissing(ctx, []string{ts[1].ID, ts[2].ID}, true); err != nil {
+		t.Fatal(err)
+	}
+	alpha := util.ArtistID("Alpha")
+	got, err := s.SimilarArtistIDs(ctx, []string{alpha}, 10)
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := []string{util.ArtistID("Delta"), util.ArtistID("Gamma")}
+	slices.Sort(want)
+	if !slices.Equal(got, want) {
+		t.Fatalf("similar to Alpha %v, want Delta and Gamma (Beta's songs are missing)", got)
+	}
+	got, err = s.SimilarArtistIDs(store.WithLibraryScope(ctx, []int64{a.ID}), []string{alpha}, 10)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !slices.Equal(got, []string{util.ArtistID("Gamma")}) {
+		t.Fatalf("similar to Alpha in library a %v, want only Gamma", got)
+	}
+}
+
+// Large enough to sample by rowid (with a gap between the rowids of the two libraries): a
+// sample is full, holds distinct candidates only (never a missing track, a program episode,
+// a track outside the scope or one the filters leave out), and reaches the whole selection
+// over many calls; a selection smaller than the sample comes back whole.
+func TestRecommendCandidatesSampling(t *testing.T) {
+	s := newStore(t)
+	a, b := newLibrary(t, s, t.TempDir()), newLibrary(t, s, t.TempDir())
+	var xa, xb []trk
+	for i := range 300 {
+		dir, genre := "music", "Rock"
+		if i%2 == 1 {
+			genre = "Jazz"
+		}
+		if i >= 260 {
+			dir = "talk"
+		}
+		xa = append(xa, trk{path: fmt.Sprintf("%s/%03d.flac", dir, i), title: fmt.Sprintf("A%03d", i),
+			artist: fmt.Sprintf("Artist %d", i%15), album: fmt.Sprintf("Album %d", i/12), genre: genre})
+	}
+	for i := range 100 {
+		dir := "out"
+		if i < 10 {
+			dir = "in"
+		}
+		xb = append(xb, trk{path: fmt.Sprintf("%s/%03d.flac", dir, i), title: fmt.Sprintf("B%03d", i),
+			artist: "Other", album: "Other", genre: "Rock"})
+	}
+	ta, tb := upsert(t, s, a.ID, xa...), upsert(t, s, b.ID, xb...)
+	if _, err := s.DB().W.ExecContext(ctx, `UPDATE tracks SET rowid = rowid + 600 WHERE library_id = ?`, b.ID); err != nil {
+		t.Fatal(err)
+	}
+	gone := map[string]bool{}
+	for i := 0; i < 300; i += 13 {
+		gone[ta[i].ID] = true
+	}
+	if err := s.MarkTracksMissing(ctx, slices.Collect(maps.Keys(gone)), true); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.AddProgramFolder(ctx, a.ID, "talk"); err != nil {
+		t.Fatal(err)
+	}
+	u := listener(t, s, "u")
+	var starred []string
+	for i := 0; i < 300; i += 5 {
+		starred = append(starred, ta[i].ID)
+	}
+	starred = append(starred, tb[0].ID, tb[50].ID)
+	if err := s.SetStarred(ctx, u.ID, "track", starred, true); err != nil {
+		t.Fatal(err)
+	}
+	for i := 0; i < 300; i += 4 {
+		play(t, s, u.ID, ta[i].ID, 1000, "web")
+	}
+
+	// The candidates of library a (outside program folders, not missing) and of b.
+	type info struct {
+		lib            int64
+		dir, genre     string
+		artist         string
+		starred, plays bool
+	}
+	present := map[string]info{}
+	for i, x := range xa {
+		if !gone[ta[i].ID] && !strings.HasPrefix(x.path, "talk/") {
+			present[ta[i].ID] = info{lib: a.ID, genre: x.genre, artist: x.artist, starred: i%5 == 0, plays: i%4 == 0}
+		}
+	}
+	for i, x := range xb {
+		present[tb[i].ID] = info{lib: b.ID, dir: strings.Split(x.path, "/")[0], genre: x.genre, starred: i%50 == 0}
+	}
+	selection := func(keep func(info) bool) map[string]bool {
+		out := map[string]bool{}
+		for id, in := range present {
+			if keep(in) {
+				out[id] = true
+			}
+		}
+		return out
+	}
+	// check samples q calls times and returns how many of the selection it reached.
+	check := func(name string, c context.Context, q store.CandidateQuery, sel map[string]bool, calls int) int {
+		t.Helper()
+		seen := map[string]bool{}
+		for range calls {
+			cs, err := s.RecommendCandidates(c, u.ID, q)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if want := min(q.Limit, len(sel)); len(cs) != want {
+				t.Fatalf("%s: %d candidates, want %d", name, len(cs), want)
+			}
+			ids := map[string]bool{}
+			for _, cd := range cs {
+				if !sel[cd.ID] || ids[cd.ID] {
+					t.Fatalf("%s: candidate %s is outside the selection or repeated", name, cd.ID)
+				}
+				ids[cd.ID], seen[cd.ID] = true, true
+			}
+		}
+		return len(seen)
+	}
+	all := selection(func(info) bool { return true })
+	if n := check("whole library", ctx, store.CandidateQuery{Limit: 20}, all, 60); n < len(all)*9/10 {
+		t.Fatalf("whole library: 60 samples reached %d of %d tracks", n, len(all))
+	}
+	libA := selection(func(in info) bool { return in.lib == a.ID })
+	inA := store.WithLibraryScope(ctx, []int64{a.ID})
+	if n := check("library a", inA, store.CandidateQuery{Limit: 20}, libA, 60); n < len(libA)*9/10 {
+		t.Fatalf("library a: 60 samples reached %d of %d tracks", n, len(libA))
+	}
+	folder := store.WithLibraryScope(ctx, nil, model.LibraryFolder{LibraryID: b.ID, Path: "in"})
+	check("folder", folder, store.CandidateQuery{Limit: 20}, selection(func(in info) bool { return in.dir == "in" }), 3)
+	check("everything", ctx, store.CandidateQuery{Limit: 1000}, all, 1)
+
+	rock := selection(func(in info) bool { return in.genre == "Rock" })
+	rockID := []string{util.GenreID("rock")}
+	check("rock", ctx, store.CandidateQuery{GenreIDs: rockID, Limit: 10}, rock, 30)
+	check("rock never played", ctx, store.CandidateQuery{GenreIDs: rockID, Played: store.PlayedNever, Limit: 10},
+		selection(func(in info) bool { return in.genre == "Rock" && !in.plays }), 30)
+	check("rock in library a", inA, store.CandidateQuery{GenreIDs: rockID, Limit: 10},
+		selection(func(in info) bool { return in.genre == "Rock" && in.lib == a.ID }), 30)
+	check("artist", ctx, store.CandidateQuery{ArtistIDs: []string{util.ArtistID("Artist 3")}, Limit: 5},
+		selection(func(in info) bool { return in.artist == "Artist 3" }), 10)
+	check("favorites in library a", inA, store.CandidateQuery{Favorites: true, Limit: 100},
+		selection(func(in info) bool { return in.lib == a.ID && in.starred }), 3)
 }

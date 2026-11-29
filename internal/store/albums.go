@@ -3,6 +3,7 @@ package store
 import (
 	"context"
 	"fmt"
+	"strings"
 
 	"rainy/internal/model"
 )
@@ -13,7 +14,12 @@ const albumCols = `al.id, al.library_id, al.name, al.sort_name, al.album_artist,
 
 // albumSelect is "SELECT <album columns>, <program> FROM <albums as seen by ctx> al".
 func (s *Store) albumSelect(ctx context.Context) string {
-	return `SELECT ` + albumCols + `, ` + s.albumProgram(ctx, "al") + ` AS program FROM ` + AlbumsFrom(ctx) + ` al`
+	return s.albumSelectFrom(ctx, AlbumsFrom(ctx))
+}
+
+// albumSelectFrom is albumSelect over from, an albums table or sub-select.
+func (s *Store) albumSelectFrom(ctx context.Context, from string) string {
+	return `SELECT ` + albumCols + `, ` + s.albumProgram(ctx, "al") + ` AS program FROM ` + from + ` al`
 }
 
 // AlbumQuery filters ListAlbums.
@@ -28,10 +34,13 @@ type AlbumQuery struct {
 	Starred   bool
 	Played    bool   // only albums played by UserID (play_count > 0)
 	Programs  string // ProgramsAll | ProgramsExclude | ProgramsOnly (Album.Program)
-	Sort      string // name, artist, year, recent, random, played, frequent, starred, rating, songCount, duration
-	Order     string
-	Offset    int
-	Limit     int // 0 = unlimited
+	// CreatedAfter keeps albums whose created_at is at or after this unix ms time (0 = any).
+	CreatedAfter int64
+	Sort         string // name, artist, year, recent, random, played, frequent, starred, rating, songCount, duration
+	Order        string
+	Offset       int
+	Limit        int  // 0 = unlimited
+	NoTotal      bool // skip counting the matches; ListAlbums then returns -1 as the total
 }
 
 // albumDate orders albums within a year by release date, undated ones last ("NULLS LAST").
@@ -81,34 +90,61 @@ func (q *AlbumQuery) where(ctx context.Context, s *Store) *where {
 	if q.Played {
 		w.add("COALESCE(an.play_count, 0) > 0")
 	}
+	if q.CreatedAfter > 0 {
+		w.add("al.created_at >= ?", q.CreatedAfter)
+	}
 	if q.Programs != ProgramsAll {
 		programsFilter(w, q.Programs, s.albumProgram(ctx, "al"))
 	}
 	return w
 }
 
-// ListAlbums returns a page of albums and the total number of matches.
+// ListAlbums returns a page of albums and the total number of matches (-1 with NoTotal).
 func (s *Store) ListAlbums(ctx context.Context, q AlbumQuery) ([]model.Album, int, error) {
 	w := q.where(ctx, s)
 	args := append([]any{q.UserID}, w.args...)
 	join := annotationJoin("album", "al.id")
-	var total int
-	if err := s.db.R.GetContext(ctx, &total, `SELECT COUNT(*) FROM `+AlbumsFrom(ctx)+` al`+join+w.sql(), args...); err != nil {
-		return nil, 0, fmt.Errorf("counting albums: %w", err)
-	}
-	if total == 0 || (q.Limit > 0 && q.Offset >= total) {
-		return []model.Album{}, total, nil
+	total := -1
+	if !q.NoTotal {
+		var err error
+		if total, err = s.countAlbums(ctx, w, args); err != nil {
+			return nil, 0, err
+		}
+		if total == 0 || (q.Limit > 0 && q.Offset >= total) {
+			return []model.Album{}, total, nil
+		}
 	}
 	spec, ok := albumSorts[q.Sort]
 	if !ok {
 		spec = albumSorts["name"]
 	}
+	order := orderBy(spec, q.Order, "al.id")
+	query := s.albumSelect(ctx) + join + w.sql() + order + limitClause(q.Offset, q.Limit)
+	if q.Limit > 0 {
+		// artist_links and program only for the page's albums
+		query = s.albumSelectFrom(ctx, "albums") + join + pageOf("al.id", AlbumsFrom(ctx)+" al"+join+w.sql(), order, q.Offset, q.Limit)
+		args = append([]any{q.UserID}, args...)
+	}
 	var albums []model.Album
-	query := s.albumSelect(ctx) + join + w.sql() + orderBy(spec, q.Order, "al.id") + limitClause(q.Offset, q.Limit)
 	if err := s.db.R.SelectContext(ctx, &albums, query, args...); err != nil {
 		return nil, 0, fmt.Errorf("listing albums: %w", err)
 	}
 	return fillAlbums(albums), total, nil
+}
+
+// CountAlbums returns the number of albums matching q (its paging, sort and NoTotal ignored):
+// the ListAlbums total without listing a page.
+func (s *Store) CountAlbums(ctx context.Context, q AlbumQuery) (int, error) {
+	w := q.where(ctx, s)
+	return s.countAlbums(ctx, w, append([]any{q.UserID}, w.args...))
+}
+
+func (s *Store) countAlbums(ctx context.Context, w *where, args []any) (int, error) {
+	var total int
+	if err := s.db.R.GetContext(ctx, &total, `SELECT COUNT(*) FROM `+AlbumsFrom(ctx)+` al`+annotationJoin("album", "al.id")+w.sql(), args...); err != nil {
+		return 0, fmt.Errorf("counting albums: %w", err)
+	}
+	return total, nil
 }
 
 // GetAlbum returns one album.
@@ -161,8 +197,13 @@ type ArtistQuery struct {
 	Limit            int // 0 = unlimited
 }
 
+// artistLetter is an artist's index letter ("#" when unset); "#" sorts before "A".
+const artistLetter = `CASE WHEN ar.index_key = '' THEN '#' ELSE ar.index_key END`
+
 var artistSorts = map[string]sortSpec{
-	"name":       {expr: "ar.sort_name", then: []string{"ar.name COLLATE NOCASE"}},
+	// Index letter first, so each letter is one contiguous run (a Han name sorts under its
+	// pinyin initial) and the offsets of ArtistIndex line up with the list.
+	"name":       {expr: artistLetter, with: []string{"ar.sort_name"}, then: []string{"ar.name COLLATE NOCASE"}},
 	"albumCount": {expr: "ar.album_count", desc: true, then: []string{"ar.sort_name"}},
 	"songCount":  {expr: "ar.song_count", desc: true, then: []string{"ar.sort_name"}},
 	"played":     {expr: "COALESCE(an.played_at, 0)", desc: true},
@@ -219,6 +260,29 @@ func (s *Store) ListArtists(ctx context.Context, q ArtistQuery) ([]model.Artist,
 		return nil, 0, fmt.Errorf("listing artists: %w", err)
 	}
 	return fillArtists(artists), total, nil
+}
+
+// ArtistIndex returns the index letters of ListArtists(q) sorted by name in q.Order, each
+// with its artist count and the offset of its first artist; q.Sort, Offset and Limit are
+// ignored and letters without artists are left out.
+func (s *Store) ArtistIndex(ctx context.Context, q ArtistQuery) ([]model.ArtistLetter, error) {
+	w := q.where(ctx, s)
+	dir := " ASC"
+	if strings.EqualFold(q.Order, "desc") {
+		dir = " DESC"
+	}
+	letters := []model.ArtistLetter{}
+	query := `SELECT ` + artistLetter + ` AS "key", COUNT(*) AS "count" FROM ` + ArtistsFrom(ctx) + ` ar` +
+		annotationJoin("artist", "ar.id") + w.sql() + ` GROUP BY 1 ORDER BY 1` + dir
+	if err := s.db.R.SelectContext(ctx, &letters, query, append([]any{q.UserID}, w.args...)...); err != nil {
+		return nil, fmt.Errorf("indexing artists: %w", err)
+	}
+	offset := 0
+	for i := range letters {
+		letters[i].Offset = offset
+		offset += letters[i].Count
+	}
+	return letters, nil
 }
 
 // GetArtist returns one artist.

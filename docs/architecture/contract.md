@@ -171,7 +171,7 @@ Runtime-editable settings live in the `settings` table (see `model.Settings`, §
 ## 5. Backend contracts
 
 ### 5.1 Database
-The schema is the numbered migrations `internal/db/migrations/0001_init.sql` … `0015_album_discs.sql`; read them,
+The schema is the numbered migrations `internal/db/migrations/0001_init.sql` … `0016_tracks_size_index.sql`; read them,
 their column comments are part of this contract. Migrations are embedded, applied in lexical order, each in its own
 transaction, and tracked in `schema_migrations(version TEXT PK, applied_at INTEGER)`. Released migrations are immutable;
 a schema change adds the next number (see [Migrations](../development/migrations.md)).
@@ -207,7 +207,7 @@ with `/`, text columns `NOT NULL DEFAULT ''` unless NULL carries meaning.
 | `daily_mixes`, `weekly_mixes` | `(user_id, day)`; `(user_id, week)` | stored mixes as JSON track ids (§5.18) |
 
 Indexes cover the common lookups: tracks by album (`album_id, disc_number, track_number`), artist, album artist,
-`(library_id, dir)`, `created_at`, `missing` and `(missing, size)` (moved-file candidates, §5.8); albums by album artist, sort name, `created_at`, year; play history by
+`(library_id, dir)`, `created_at` and `(size, missing)` (moved-file candidates, §5.8; no index leads with the boolean `missing`, so the planner finds an album's tracks through the album index); albums by album artist, sort name, `created_at`, year; play history by
 `(user_id, played_at DESC)` and `(user_id, track_id, played_at)`; the scrobble queue by `(service, next_attempt_at)`
 and `(user_id, service, played_at)`.
 
@@ -221,6 +221,7 @@ func Open(path string) (*DB, error) // parent dir must exist; pragmas: journal_m
 func (d *DB) Migrate(ctx context.Context) error
 func (d *DB) Versions(ctx context.Context) ([]string, error) // applied migrations
 func MigrationVersions() ([]string, error) // embedded migration names, ordered; no database opened
+func (d *DB) Optimize(ctx context.Context) error // PRAGMA optimize=0x10002 on W: ANALYZE (row-limited) of tables never analyzed or much changed; at startup and after scans that refreshed aggregates
 func (d *DB) Tx(ctx context.Context, fn func(tx *sqlx.Tx) error) error // on W; rollback on error/panic
 func (d *DB) Close() error                                              // writer closed last (WAL checkpoint)
 // package dbtest: func New(t testing.TB) *db.DB — temp dir file DB, migrated, closed via t.Cleanup
@@ -468,6 +469,7 @@ type TrackQuery struct {
 // "updated","played"(played_at),"frequent"(play_count),"rating","starred"(starred_at),"random","path",
 // "track"(disc,track — album order),"size","bitrate","suffix". Unknown → "title". Always add a stable tiebreak (id).
 ListTracks(ctx, TrackQuery) ([]model.Track, int /*total ignoring offset/limit*/, error)
+CountTracks(ctx) (int, error) // present readable tracks that are not program episodes (the ListTracks total with Programs: ProgramsExclude)
 GetTrack(ctx, id, userID string) (*model.Track, error)                 // includes Lyrics, includes missing
 GetTracks(ctx, ids []string, userID string) ([]model.Track, error)     // order of ids preserved; unknown ids skipped; includes missing
 GetTrackByPath(ctx, libraryID int64, path string) (*model.Track, error)
@@ -532,12 +534,14 @@ TouchAlbums(ctx, ids []string) error     // bump updated_at (cover cache busting
 type AlbumQuery struct {
     UserID, Q, ArtistID /*an album artist of it (track_artists)*/, Genre string; LibraryID int64; FromYear, ToYear int /*swapped when From > To*/
     Starred bool; Played bool /*play_count > 0*/; Programs string /*ProgramsAll | ProgramsExclude | ProgramsOnly — program shows*/
+    CreatedAfter int64 /*created_at >= it, unix ms; 0 = any*/
     Sort string /*"name","artist","year","recent","random","played","frequent","starred","rating","songCount","duration"*/
-    Order string; Offset, Limit int
+    Order string; Offset, Limit int; NoTotal bool /*skip the count; ListAlbums returns total -1*/
 }
 // Played + sort "played" / "frequent" = "recently / most played". Sort "year" orders by year, then release_date in the
 // same direction with undated albums last within their year, then sort name; "artist" uses year, release_date, sort name.
 ListAlbums(ctx, AlbumQuery) ([]model.Album, int, error); GetAlbum(ctx, id, userID) (*model.Album, error)
+CountAlbums(ctx, AlbumQuery) (int, error) // the ListAlbums total (paging, sort and NoTotal ignored) without listing a page
 AlbumsAppearsOn(ctx, artistID, userID string) ([]model.Album, error) // albums with present tracks linked to the artist as artist
                                          // whose album artists do not include it (compilations, features, a circle's albums),
                                          // ordered by year, release_date (undated last) and sort name
@@ -546,7 +550,12 @@ type ArtistQuery struct {
     ExcludePrograms bool /*only artists with a readable present track outside program folders (of their own albums with AlbumArtistsOnly)*/
     Sort string /*"name","albumCount","songCount","played","frequent","random","recent","starred","rating"*/; Order string; Offset, Limit int
 }
+// Sort "name" orders by index letter ("#" before "A".."Z", index_key) and then sort name, both in Order, so each
+// letter is one contiguous run (a Han name sorts under its pinyin initial).
 ListArtists(ctx, ArtistQuery) ([]model.Artist, int, error); GetArtist(ctx, id, userID) (*model.Artist, error)
+ArtistIndex(ctx, ArtistQuery) ([]model.ArtistLetter, error) // letters of ListArtists sorted by name with the same filters and
+                                     // scope, in Order: {Key, Count, Offset of the letter's first artist}; Sort, Offset
+                                     // and Limit ignored, empty letters left out, never nil
 ListGenres(ctx) ([]model.Genre, error)   // with song/album counts over non-missing tracks, sorted by name
 
 // Search (Q "" = match everything — Subsonic search3 full-sync compatibility)
@@ -925,7 +934,8 @@ Every pass covers all tracks with a MusicBrainz album id, and the folder groups 
 library scan, or of the album folders of changed, moved and vanished tracks on `RescanDir` / `RescanFiles`. A full scan
 does not rewrite a track whose only difference is the album artist or album id the grouping gave it.
 
-After a scan: `RefreshAll`, album cover paths via `artwork.FindFolderImage` in each
+After a scan: `RefreshAll` (when anything changed, on a full scan, or on the first scan since start) followed by
+`db.Optimize` (errors logged), album cover paths via `artwork.FindFolderImage` in each
 album's directories (settings.CoverArtFiles; one level up from per-disc folders such as `CD1` or `Disc 2`), disc art
 in the same folders, artist images (`artist.*` in the parent dir of the album dir), publish `scan` events
 (throttled ≤ 2/s) and a final `library` event, `SetLibraryScanned`.
@@ -1072,7 +1082,7 @@ type App struct {
     DemoUserID string // the RAINY_MODE=demo account (Auth.EnsureDemoUser); "" otherwise
     BeforePurge func(ctx context.Context) (string, error) // backup.BeforePurge in the data dir (§5.19); replaceable in tests
 }
-func New(ctx context.Context, cfg *config.Config) (*App, error) // EnsureDirs, open DB, Migrate, key, tags.SetFFmpeg, services,
+func New(ctx context.Context, cfg *config.Config) (*App, error) // EnsureDirs, open DB, Migrate, Optimize (errors logged), key, tags.SetFFmpeg, services,
                                                                  // default library from RAINY_MUSIC_DIR when no library exists (not even a removed one) and the path passes library boundary checks
 func Migrate(ctx context.Context, cfg *config.Config, d *db.DB) error // backup.BeforeMigrate when cfg.BackupOnUpgrade (§5.19), then d.Migrate
 func (a *App) DefaultSettings() model.Settings                  // model.DefaultSettings(cfg.ScanInterval)
@@ -1605,6 +1615,7 @@ production code.
 | GET | `/api/albums` | `q, sort, order, offset, limit, artistId, genre, fromYear, toYear, starred, libraryId, programs(include|only)` | `Page<Album>` |
 | GET | `/api/albums/{id}` | | `AlbumDetail` (`Album & {tracks: Track[], discs: number[], discArt: DiscArt[], coverIsDisc: boolean}`): `discArt` by disc number (`{disc, coverArt}`, a `dc-` cover-art id), `coverIsDisc` when the album has no folder image or embedded picture, so its cover is its lowest disc's art |
 | GET | `/api/artists` | `q, sort, order, offset, limit, all (include non-album artists), starred, libraryId, programs(include)` | `Page<Artist>` |
+| GET | `/api/artists/index` | `q, order, all, starred, libraryId, programs(include)` (as `/api/artists`) | `ArtistLetter[]`: the letters of `/api/artists?sort=name` with the same filters, in list order, each with its count and the offset of its first artist (`ArtistIndex`) |
 | GET | `/api/artists/{id}` | | `ArtistDetail` (`Artist & {albums: Album[], appearsOn: Album[], programs: Album[], topTracks: Track[]}`; albums, appears-on and top tracks leave program shows and episodes out, `programs` lists the artist's shows, most recent first, then the shows it appears in; `albumCount` and `songCount` count music only, `ArtistMusicCounts`) |
 | GET | `/api/tracks` | `q, sort, order, offset, limit, albumId, artistId, genre, starred, fromYear, toYear, libraryId, dir, dirPrefix, missing(include|only), ids(comma), programs(include|only)` | `Page<Track>` |
 | GET | `/api/tracks/{id}` | | `Track` |
@@ -1619,7 +1630,7 @@ production code.
 | PUT | `/api/bookmarks/{trackId}` | body `{positionMs ≥ 0}` | `Bookmark` (keeps the comment); 404 for a track the user cannot read |
 | DELETE | `/api/bookmarks/{trackId}` | | 204, also when there is none; 404 for a track the user cannot read |
 
-`Home` = `{recentlyAdded: Album[12], recentlyPlayed: Album[12], mostPlayed: Album[12], random: Album[12], starred: Album[12], stats: {tracks,albums,artists}}`.
+`Home` = `{recentlyAdded: Album[12], recentlyPlayed: Album[12], random: Album[12], stats: {tracks,albums,artists}}`; program shows and episodes stay out of the shelves and totals. `recentlyAdded` holds the newest albums whose `createdAt` lies within the last 14 days (none when nothing was added in that time); `stats.albums` counts every album.
 Tracks in `/api/tracks` include `missing` only when requested; `missing` filter parameters are only
 honoured for managers. `ids` takes at most 1000 ids; without `sort` the result keeps their order.
 
@@ -1962,11 +1973,13 @@ export interface Artist {
   starred: boolean; starredAt: number | null; rating: number; playCount: number; playedAt: number
   coverArt: string
 }
+export interface ArtistLetter { key: string; count: number; offset: number } // GET /api/artists/index
 export interface ArtistDetail extends Artist { albums: Album[]; appearsOn: Album[]; programs: Album[]; topTracks: Track[] }
 export interface Genre { id: string; name: string; songCount: number; albumCount: number }
 export interface SearchResult { artists: Artist[]; albums: Album[]; tracks: Track[] }
+/** Home shelves (≤ 12 albums each, program shows left out); `recentlyAdded` holds only albums added in the last 14 days. */
 export interface Home {
-  recentlyAdded: Album[]; recentlyPlayed: Album[]; mostPlayed: Album[]; random: Album[]; starred: Album[]
+  recentlyAdded: Album[]; recentlyPlayed: Album[]; random: Album[]
   stats: { tracks: number; albums: number; artists: number }
 }
 export interface Playlist {
@@ -2308,7 +2321,7 @@ features only through the player store, types and dock and the shell slots liste
 - Accessibility: every icon button has `aria-label`; focus rings visible; colour contrast AA.
 - Mascot (`@/components/mascot`): `<MascotArt pose className>` renders a decorative transparent WebP (`alt=""`, sized by a height class) from `web/src/assets/mascot/`; `MascotPose` = `lost | offline | forbidden | empty | welcome | settings | loading | scanning | happy | report` (full-body scenes) `| idle | listening | sleeping` (upper-body crops with a flat bottom edge). `useMascotArt()` (`@/hooks/use-mascot-art`) reads `useUI.mascotArt`. `<EmptyState art={pose}>` shows the pose instead of its icon at the default size when illustrations are on (compact keeps the icon); `ErrorState` uses `offline`, `NotFoundPage`/404 `lost`, `ForbiddenPage` `forbidden`, render errors `offline`, main library and history empties `empty`, no search results `lost`, empty trash and a clean doctor `happy` (the doctor's empty state is default-size only while illustrations are on), no plays in the listening report `report`; `FullscreenLoader` shows `loading` (swaying, motion-safe) instead of the pulsing logo, and `ServerUnavailable` drops its logo; the admin scan panel shows `scanning` with `admin:scan.mascot` while a scan runs; `AuthCard` shows `welcome` beside the card at ≥ 1024px; Settings › Mascot shows `settings` and the two switches. `<MascotCompanion/>` (`features/player/components/mascot-companion.tsx`) is fixed at `right: var(--mascot-right)` (+ `--player-panel-w` at xl), `bottom: var(--player-clearance)`: `listening` while playing (`animate-mascot-sway`, motion-safe), `idle` when paused, `sleeping` after 2 min paused; click → a 4 s speech bubble (`common:mascot.lines.*`), × → `setMascotCompanion(false)` with a toast. Not shown on phones. The app icon (`<Logo>`, `src/assets/brand/rainy-icon.webp`, PWA icons) is the mascot listening to music on a rain-blue tile.
 
-- Virtual track lists keep only loaded rows and section headers in memory; unloaded rows have implicit positions and keys. Pass stable `getItemKey` functions to the track and queue virtualizers so scrolling reuses measurements. Artist browsing loads 200 items initially; non-name sorts load near the end of the visible list. The grouped name view completes the A–Z index in later batches of up to 1000, with 500ms between background requests.
+- Virtual track lists keep only loaded rows and section headers in memory; unloaded rows have implicit positions and keys. Pass stable `getItemKey` functions to the track and queue virtualizers so scrolling reuses measurements. Artist browsing loads 200 items per page. Non-name sorts load the next page near the end of the visible list. The name view lays out its letter headers, A–Z rail and rows from `/api/artists/index` (`lib/artist-rows.ts`) and loads only the pages around the visible rows (`useArtistPages`), so a letter jump loads from that letter's offset; unloaded artists show placeholders.
 
 ### 9.4 iOS-style player
 - **Mini player** (mobile): floating opaque pill above the tab bar: artwork 40px rounded-md, title/artist (one line each, ellipsis), play/pause + next; thin progress line along the bottom edge; tap → Now Playing; swipe up also opens.
@@ -2461,10 +2474,10 @@ features only through the player store, types and dock and the shell slots liste
   `['recommend', 'weekly', localMonday, tz]`, both periods from `lib/mix-period.ts`; `recommend` is a `LIBRARY_QUERY_ROOTS`
   root) are shared with `/daily` and `/weekly` (`pages/daily-page.tsx`, `pages/weekly-page.tsx` over `components/mix-view.tsx`:
   day or week · song count, play / shuffle, description, track list).
-- **Home shelves** (`pages/home-page.tsx`, pure helpers in `features/library/lib/home.ts`, unit-tested): below Made for You, one
+- **Home shelves** (`pages/home-page.tsx`, pick-mode helpers in `features/library/lib/home.ts`, unit-tested): below Made for You, one
   consolidated song shelf (**Picked for You**, `PickedSongs`) sits above the album shelves — **Recently played**
-  (`/albums?sort=played`), **Recently added** (`recentAlbums`: albums with `createdAt` within `RECENTLY_ADDED_WINDOW_MS` = 14
-  days, linking to `/albums?sort=recent`), and **Discover** (`random`, with a refresh button, linking to
+  (`/albums?sort=played`), **Recently added** (`Home.recentlyAdded`, which the server limits to albums added within 14
+  days; linking to `/albums?sort=recent`), and **Discover** (`random`, with a refresh button, linking to
   `/albums?sort=random`); any shelf without items is not rendered. `PickedSongs` renders a single song shelf
   (`components/song-shelf.tsx`, on `HorizontalShelf` with `itemSize="column"`) with inline `tablist` capsule pills beside the
   heading (`availablePickModes` / `resolvePickMode` over `Quick picks`, `On repeat`, `Rediscover`; when only one mode has

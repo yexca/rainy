@@ -5,6 +5,7 @@
  *   ['home']                                  Home
  *   ['albums', id] / ['albums', 'list', p]    album detail / paged album lists
  *   ['artists', id] / ['artists', 'list', p]  artist detail / paged artist lists
+ *   ['artists', 'index', p]                   A–Z index of the artist list sorted by name
  *   ['tracks', 'list', p]                     paged track lists
  *   ['genres'], ['search', q], ['starred'], ['playlists'], ['playlists', id]
  *   ['recommend', 'daily', day, tz]          daily mix (the server keeps it for the day)
@@ -19,6 +20,7 @@ import { useMemo } from 'react'
 import {
   api,
   type AlbumListParams,
+  type ArtistIndexParams,
   type ArtistListParams,
   type SearchParams,
   type TrackListParams,
@@ -32,7 +34,7 @@ import { localDay, localMonday } from './mix-period'
 export const ALBUM_PAGE_SIZE = 120
 /** Tracks per page for infinite lists. */
 export const TRACK_PAGE_SIZE = 200
-/** Small batches keep artist-page updates responsive; only A–Z indexing loads everything. */
+/** Artists per page: infinite lists, and the pages of the A–Z view loaded around the visible rows. */
 export const ARTIST_PAGE_SIZE = 200
 
 type Paged = Omit<AlbumListParams | ArtistListParams | TrackListParams, 'offset' | 'limit'>
@@ -189,10 +191,26 @@ export const artistsInfiniteQuery = (params: Omit<ArtistListParams, 'offset' | '
   infiniteQueryOptions({
     queryKey: [...queryKeys.artists, 'list', clean(params), 'infinite'],
     queryFn: ({ signal, pageParam }) =>
-      // Keep first paint small; larger later batches complete the A–Z rail with fewer updates.
-      api.artists.list({ ...params, offset: pageParam, limit: params.sort === 'name' && pageParam > 0 ? 1000 : ARTIST_PAGE_SIZE }, { signal }),
+      api.artists.list({ ...params, offset: pageParam, limit: ARTIST_PAGE_SIZE }, { signal }),
     initialPageParam: 0,
     getNextPageParam: nextOffset,
+  })
+
+/** The A–Z index of the artist list sorted by name (letters, counts and offsets). */
+export const artistIndexQuery = (params: ArtistIndexParams) =>
+  queryOptions({
+    queryKey: [...queryKeys.artists, 'index', clean(params)],
+    queryFn: ({ signal }) => api.artists.index(params, { signal }),
+    staleTime: 30_000,
+  })
+
+/** Page `page` of the artist list sorted by name: random access for the A–Z view. */
+export const artistNamePageQuery = (params: ArtistIndexParams, page: number) =>
+  queryOptions({
+    queryKey: [...queryKeys.artists, 'list', clean(params), 'name', page],
+    queryFn: ({ signal }) =>
+      api.artists.list({ ...params, sort: 'name', offset: page * ARTIST_PAGE_SIZE, limit: ARTIST_PAGE_SIZE }, { signal }),
+    staleTime: 30_000,
   })
 
 export const tracksInfiniteQuery = (params: Omit<TrackListParams, 'offset' | 'limit'>) =>

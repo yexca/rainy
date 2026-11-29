@@ -489,6 +489,19 @@ func TestListAlbumsAndArtists(t *testing.T) {
 	if total != 4 || names(as)[0] != "Hits" {
 		t.Fatalf("recent %v", names(as))
 	}
+	// NoTotal lists the same page without the count; CountAlbums gives the count alone.
+	as, total, _ = s.ListAlbums(ctx, store.AlbumQuery{Sort: "recent", Limit: 1, NoTotal: true})
+	if total != -1 || !reflect.DeepEqual(names(as), []string{"Hits"}) {
+		t.Fatalf("recent without total %v %d", names(as), total)
+	}
+	if n, err := s.CountAlbums(ctx, store.AlbumQuery{Sort: "recent", Limit: 1, Offset: 3}); err != nil || n != 4 {
+		t.Fatalf("count %d %v", n, err)
+	}
+	// Albums take the created_at of their first track: Hits 8000, Second 7000, 示例专辑 6000, First 4000.
+	as, total, _ = s.ListAlbums(ctx, store.AlbumQuery{Sort: "recent", CreatedAfter: 6000})
+	if total != 3 || !reflect.DeepEqual(names(as), []string{"Hits", "Second", "示例专辑"}) {
+		t.Fatalf("created after %v %d", names(as), total)
+	}
 	as, _, _ = s.ListAlbums(ctx, store.AlbumQuery{Q: "示例专"})
 	if !reflect.DeepEqual(names(as), []string{"示例专辑"}) {
 		t.Fatalf("q %v", names(as))

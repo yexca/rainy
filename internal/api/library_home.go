@@ -2,6 +2,7 @@ package api
 
 import (
 	"net/http"
+	"time"
 
 	"golang.org/x/sync/errgroup"
 
@@ -11,6 +12,9 @@ import (
 
 // homeShelfSize is the number of albums per home shelf.
 const homeShelfSize = 12
+
+// homeRecentWindow is how long a newly added album stays on the home "Recently added" shelf.
+const homeRecentWindow = 14 * 24 * time.Hour
 
 // homeStats are the library totals shown on the home page.
 type homeStats struct {
@@ -23,9 +27,7 @@ type homeStats struct {
 type home struct {
 	RecentlyAdded  []model.Album `json:"recentlyAdded"`
 	RecentlyPlayed []model.Album `json:"recentlyPlayed"`
-	MostPlayed     []model.Album `json:"mostPlayed"`
 	Random         []model.Album `json:"random"`
-	Starred        []model.Album `json:"starred"`
 	Stats          homeStats     `json:"stats"`
 }
 
@@ -37,27 +39,25 @@ func (a *API) libHome(w http.ResponseWriter, r *http.Request) {
 	g, ctx := errgroup.WithContext(r.Context())
 	var h home
 
-	shelf := func(dst *[]model.Album, total *int, q store.AlbumQuery) {
+	shelf := func(dst *[]model.Album, q store.AlbumQuery) {
 		g.Go(func() error {
-			q.UserID, q.Limit, q.Programs = uid, homeShelfSize, store.ProgramsExclude
-			albums, n, err := st.ListAlbums(ctx, q)
-			if err != nil {
-				return err
-			}
+			q.UserID, q.Limit, q.Programs, q.NoTotal = uid, homeShelfSize, store.ProgramsExclude, true
+			albums, _, err := st.ListAlbums(ctx, q)
 			*dst = nonNil(albums)
-			if total != nil {
-				*total = n
-			}
-			return nil
+			return err
 		})
 	}
-	shelf(&h.RecentlyAdded, &h.Stats.Albums, store.AlbumQuery{Sort: "recent"})
-	shelf(&h.RecentlyPlayed, nil, store.AlbumQuery{Played: true, Sort: "played"})
-	shelf(&h.MostPlayed, nil, store.AlbumQuery{Played: true, Sort: "frequent"})
-	shelf(&h.Random, nil, store.AlbumQuery{Sort: "random"})
-	shelf(&h.Starred, nil, store.AlbumQuery{Starred: true, Sort: "starred"})
+	recent := time.Now().Add(-homeRecentWindow).UnixMilli()
+	shelf(&h.RecentlyAdded, store.AlbumQuery{Sort: "recent", CreatedAfter: recent})
+	shelf(&h.RecentlyPlayed, store.AlbumQuery{Played: true, Sort: "played"})
+	shelf(&h.Random, store.AlbumQuery{Sort: "random"})
 	g.Go(func() error {
-		_, n, err := st.ListTracks(ctx, store.TrackQuery{Programs: store.ProgramsExclude, Limit: 1})
+		n, err := st.CountAlbums(ctx, store.AlbumQuery{Programs: store.ProgramsExclude})
+		h.Stats.Albums = n
+		return err
+	})
+	g.Go(func() error {
+		n, err := st.CountTracks(ctx)
 		h.Stats.Tracks = n
 		return err
 	})

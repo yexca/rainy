@@ -65,6 +65,12 @@ write lock up front (`BEGIN IMMEDIATE`). Every connection applies:
 | `synchronous` | `NORMAL` | Sync at WAL checkpoints rather than on every commit |
 | `cache_size` | `-20000` (about 20 MB) | Page cache per connection |
 
+The query planner relies on table statistics. At startup and after each scan
+that refreshes the library totals, Rainy runs `PRAGMA optimize`, which
+analyzes, with a row limit, only the tables that have no statistics yet or
+whose size changed a lot since; failures are logged and do not stop startup or
+the scan.
+
 Closing the server checkpoints the WAL. Keep the data folder on a local disk:
 SQLite over network file systems (NFS or SMB) risks locking problems and
 corruption.

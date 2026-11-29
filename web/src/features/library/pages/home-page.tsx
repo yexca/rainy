@@ -23,7 +23,7 @@ import { ForYou } from '../components/for-you'
 import { HorizontalShelf } from '../components/horizontal-shelf'
 import { SectionPills } from '../components/section-pills'
 import { SongShelf, SongShelfSkeleton } from '../components/song-shelf'
-import { availablePickModes, recentAlbums, resolvePickMode, type PickMode } from '../lib/home'
+import { availablePickModes, resolvePickMode, type PickMode } from '../lib/home'
 import { usePlayCollection } from '../lib/play'
 import { homeQuery, songPicksQuery } from '../lib/queries'
 
@@ -163,7 +163,6 @@ export default function HomePage() {
   const title = t(greetingKey(hour), { name })
   const empty = !!home.data && home.data.stats.tracks === 0
   const chromeHasField = STYLE_QUICK_ACTIONS[style] === 'field'
-  const recentAdded = useMemo(() => recentAlbums(home.data?.recentlyAdded ?? []), [home.data?.recentlyAdded])
 
   const refreshRandom = async () => {
     setRefreshingRandom(true)
@@ -251,7 +250,7 @@ export default function HomePage() {
             onRefresh={() => void picks.refetch()}
           />
           <Shelf title={t('home.recentlyPlayed')} albums={home.data.recentlyPlayed} to="/albums?sort=played" />
-          <Shelf title={t('home.recentlyAdded')} albums={recentAdded} to="/albums?sort=recent" />
+          <Shelf title={t('home.recentlyAdded')} albums={home.data.recentlyAdded} to="/albums?sort=recent" />
           <Shelf
             title={t('home.discover')}
             albums={home.data.random}

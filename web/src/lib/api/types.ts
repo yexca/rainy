@@ -81,12 +81,18 @@ export interface Artist {
   starred: boolean; starredAt: number | null; rating: number; playCount: number; playedAt: number
   coverArt: string
 }
+/**
+ * GET /api/artists/index: one index letter ('#' or 'A'–'Z', `Artist.indexKey`) of the artist list sorted by
+ * name, in list order, with its artist count and the list offset of its first artist.
+ */
+export interface ArtistLetter { key: string; count: number; offset: number }
 /** `albums`, `appearsOn` and `topTracks` leave program shows and episodes out; `programs` lists the shows. */
 export interface ArtistDetail extends Artist { albums: Album[]; appearsOn: Album[]; programs: Album[]; topTracks: Track[] }
 export interface Genre { id: string; name: string; songCount: number; albumCount: number }
 export interface SearchResult { artists: Artist[]; albums: Album[]; tracks: Track[] }
+/** Home shelves (≤ 12 albums each, program shows left out); `recentlyAdded` holds only albums added in the last 14 days. */
 export interface Home {
-  recentlyAdded: Album[]; recentlyPlayed: Album[]; mostPlayed: Album[]; random: Album[]; starred: Album[]
+  recentlyAdded: Album[]; recentlyPlayed: Album[]; random: Album[]
   stats: { tracks: number; albums: number; artists: number }
 }
 export interface Playlist {

@@ -107,6 +107,10 @@ func build(ctx context.Context, cfg *config.Config, d *db.DB) (*App, error) {
 	if err := Migrate(ctx, cfg, d); err != nil {
 		return nil, err
 	}
+	// Query plans rely on table statistics; stale ones only cost speed.
+	if err := d.Optimize(ctx); err != nil {
+		slog.Warn("optimizing database at startup", "err", err)
+	}
 	key, err := auth.LoadOrCreateKey(cfg.SecretKeyPath())
 	if err != nil {
 		return nil, err

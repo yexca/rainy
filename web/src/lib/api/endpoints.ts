@@ -17,6 +17,7 @@ import type {
   AlbumDetail,
   Artist,
   ArtistDetail,
+  ArtistLetter,
   AuthStatus,
   BatchResult,
   Bookmark,
@@ -132,6 +133,7 @@ export interface ArtistListParams extends PageParams {
   all?: boolean
   starred?: boolean
 }
+export type ArtistIndexParams = Omit<ArtistListParams, 'sort' | 'offset' | 'limit'>
 
 export type TrackSort =
   | 'title' | 'artist' | 'album' | 'albumArtist' | 'year' | 'duration' | 'recent' | 'updated' | 'played'
@@ -364,6 +366,9 @@ export const api = {
   artists: {
     list: (params: ArtistListParams = {}, opts?: CallOptions) =>
       request<Page<Artist>>('/artists', { ...opts, query: { ...params } }),
+    /** The letters of the list sorted by name, with the same filters (`sort`, `offset` and `limit` do not apply). */
+    index: (params: ArtistIndexParams = {}, opts?: CallOptions) =>
+      request<ArtistLetter[]>('/artists/index', { ...opts, query: { ...params } }),
     get: (id: string, opts?: CallOptions) => request<ArtistDetail>(`/artists/${seg(id)}`, opts),
   },
   tracks: {

@@ -9,6 +9,7 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"time"
 
 	"rainy/internal/model"
 	"rainy/internal/store"
@@ -17,7 +18,7 @@ import (
 
 func TestNativeLibraryRequiresAuth(t *testing.T) {
 	e := newNativeEnv(t)
-	for _, p := range []string{"/home", "/albums", "/albums/x", "/artists", "/artists/x", "/tracks", "/tracks/x",
+	for _, p := range []string{"/home", "/albums", "/albums/x", "/artists", "/artists/index", "/artists/x", "/tracks", "/tracks/x",
 		"/genres", "/search?q=a", "/starred", "/random", "/recent-tracks"} {
 		if code := nativeErrorCode(t, e.do("GET", p, "", nil), 401); code != CodeUnauthorized {
 			t.Errorf("%s: %s", p, code)
@@ -28,45 +29,53 @@ func TestNativeLibraryRequiresAuth(t *testing.T) {
 
 func TestNativeHome(t *testing.T) {
 	e := newNativeEnv(t)
+	ctx := t.Context()
+	// The fixture albums date from 2023: none is recent.
 	h := nativeJSON[home](t, e.do("GET", "/home", e.aliceTok, nil), 200)
 	if h.Stats != (homeStats{Tracks: 6, Albums: 3, Artists: 3}) {
 		t.Fatalf("stats %+v", h.Stats)
 	}
+	if len(h.RecentlyAdded) != 0 || len(h.Random) != 3 || len(h.RecentlyPlayed) != 0 {
+		t.Fatalf("home %+v", h)
+	}
+	// Moved into the last hour, in the same order, they all are.
+	if _, err := e.app.DB.W.ExecContext(ctx, `UPDATE albums SET created_at = created_at - 1700000000000 + ?`,
+		time.Now().Add(-time.Hour).UnixMilli()); err != nil {
+		t.Fatal(err)
+	}
+	h = nativeJSON[home](t, e.do("GET", "/home", e.aliceTok, nil), 200)
 	if len(h.RecentlyAdded) != 3 || h.RecentlyAdded[0].ID != e.hits {
 		t.Fatalf("recently added %v", nativeAlbumIDs(h.RecentlyAdded))
 	}
-	if len(h.Random) != 3 || len(h.RecentlyPlayed) != 0 || len(h.MostPlayed) != 0 || len(h.Starred) != 0 {
-		t.Fatalf("home %+v", h)
+	// An album added more than 14 days ago leaves "Recently added" but still counts.
+	if _, err := e.app.DB.W.ExecContext(ctx, `UPDATE albums SET created_at = ? WHERE id = ?`,
+		time.Now().Add(-15*24*time.Hour).UnixMilli(), e.tones); err != nil {
+		t.Fatal(err)
 	}
-	ctx := t.Context()
+	h = nativeJSON[home](t, e.do("GET", "/home", e.aliceTok, nil), 200)
+	if got := nativeAlbumIDs(h.RecentlyAdded); len(got) != 2 || slices.Contains(got, e.tones) || h.Stats.Albums != 3 {
+		t.Fatalf("recently added %v, albums %d", got, h.Stats.Albums)
+	}
 	for i, k := range []string{"tone", "tone", "one"} {
 		if err := e.app.Store.RecordPlay(ctx, e.alice.ID, e.id(k), int64(1_000_000+i), "test"); err != nil {
 			t.Fatal(err)
 		}
 	}
-	if err := e.app.Store.SetStarred(ctx, e.alice.ID, "album", []string{e.hits}, true); err != nil {
-		t.Fatal(err)
-	}
 	h = nativeJSON[home](t, e.do("GET", "/home", e.aliceTok, nil), 200)
 	if got := nativeAlbumIDs(h.RecentlyPlayed); !slices.Equal(got, []string{e.blueSkies, e.tones}) {
 		t.Errorf("recently played %v", got)
 	}
-	if got := nativeAlbumIDs(h.MostPlayed); !slices.Equal(got, []string{e.tones, e.blueSkies}) {
-		t.Errorf("most played %v", got)
-	}
-	if got := nativeAlbumIDs(h.Starred); !slices.Equal(got, []string{e.hits}) || !h.Starred[0].Starred {
-		t.Errorf("starred %v", got)
-	}
 	// Per-user: bob has played nothing.
-	if h = nativeJSON[home](t, e.do("GET", "/home", e.bobTok, nil), 200); len(h.RecentlyPlayed) != 0 || len(h.Starred) != 0 {
+	if h = nativeJSON[home](t, e.do("GET", "/home", e.bobTok, nil), 200); len(h.RecentlyPlayed) != 0 {
 		t.Error("annotations leaked across users")
 	}
-	// JSON arrays, never null.
+	// JSON arrays, never null; the shelves the web page does not show are gone.
 	body := e.do("GET", "/home", e.bobTok, nil).Body.String()
-	for _, k := range []string{`"recentlyPlayed":[]`, `"mostPlayed":[]`, `"starred":[]`} {
-		if !strings.Contains(body, k) {
-			t.Errorf("%s lacks %s", body, k)
-		}
+	if strings.Contains(body, `"mostPlayed"`) || strings.Contains(body, `"starred":[`) {
+		t.Errorf("%s still has the removed shelves", body)
+	}
+	if !strings.Contains(body, `"recentlyPlayed":[]`) {
+		t.Errorf("%s lacks an empty recentlyPlayed", body)
 	}
 }
 
@@ -187,6 +196,15 @@ func TestNativeArtists(t *testing.T) {
 	}
 	if p = nativeJSON[Page[model.Artist]](t, e.do("GET", "/artists?starred=1", e.aliceTok, nil), 200); p.Total != 0 {
 		t.Fatal("starred artists")
+	}
+	// The A–Z index has the list's filters; an artist id route does not take the path.
+	idx := nativeJSON[[]model.ArtistLetter](t, e.do("GET", "/artists/index", e.aliceTok, nil), 200)
+	if !slices.Equal(idx, []model.ArtistLetter{{Key: "R", Count: 1}, {Key: "S", Count: 1, Offset: 1}, {Key: "V", Count: 1, Offset: 2}}) {
+		t.Fatalf("index %+v", idx)
+	}
+	idx = nativeJSON[[]model.ArtistLetter](t, e.do("GET", "/artists/index?all=1&order=desc", e.aliceTok, nil), 200)
+	if n := len(idx); n == 0 || idx[0].Key != "V" || idx[n-1].Offset+idx[n-1].Count != 4 {
+		t.Fatalf("index of all artists %+v", idx)
 	}
 }
 

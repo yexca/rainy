@@ -228,3 +228,81 @@ func TestProgramLibrary(t *testing.T) {
 		t.Errorf("candidates after unmarking = %+v", cands)
 	}
 }
+
+// A page of albums or tracks, under any sort, holds only rows the library scope and the
+// program filter let through, in the sort's order, with their artists and program flag.
+func TestProgramListPages(t *testing.T) {
+	s := newStore(t)
+	lib, tr := programLibrary(t, s)
+	if err := s.AddProgramFolder(ctx, lib.ID, "Shows/Example Show"); err != nil {
+		t.Fatal(err)
+	}
+	user := createUser(t, s, "listener")
+	for at, title := range map[int64]string{1000: "Sibling", 2000: "Showcase", 3000: "Song", 4000: "Episode 01"} {
+		if err := s.RecordPlay(ctx, user, tr[title].ID, at, "test"); err != nil {
+			t.Fatal(err)
+		}
+	}
+	// "Shows" holds the show, its sibling and the showcase; the music album lies outside.
+	scoped := store.WithLibraryScope(ctx, nil, model.LibraryFolder{LibraryID: lib.ID, Path: "Shows"})
+
+	albumPages := func(sort, programs string) (names []string) {
+		t.Helper()
+		for off := 0; ; off++ {
+			page, total, err := s.ListAlbums(scoped, store.AlbumQuery{UserID: user, Sort: sort, Programs: programs, Offset: off, Limit: 1})
+			if err != nil {
+				t.Fatal(err)
+			}
+			if len(page) == 0 {
+				if off != total {
+					t.Errorf("%s/%s: %d pages of %d", sort, programs, off, total)
+				}
+				return names
+			}
+			a := page[0]
+			if len(page) != 1 || a.Program != (programs == store.ProgramsOnly) || len(a.Artists) == 0 {
+				t.Errorf("%s/%s page %d = %+v", sort, programs, off, page)
+			}
+			names = append(names, a.Name)
+		}
+	}
+	trackPages := func(sort, programs string) (titles []string) {
+		t.Helper()
+		for off := 0; ; off++ {
+			page, total, err := s.ListTracks(scoped, store.TrackQuery{UserID: user, Sort: sort, Programs: programs, Offset: off, Limit: 1})
+			if err != nil {
+				t.Fatal(err)
+			}
+			if len(page) == 0 {
+				if off != total {
+					t.Errorf("%s/%s: %d pages of %d", sort, programs, off, total)
+				}
+				return titles
+			}
+			x := page[0]
+			if len(page) != 1 || x.Program != (programs == store.ProgramsOnly) || len(x.Artists) == 0 {
+				t.Errorf("%s/%s page %d = %+v", sort, programs, off, page)
+			}
+			titles = append(titles, x.Title)
+		}
+	}
+
+	if got := albumPages("played", store.ProgramsExclude); !slices.Equal(got, []string{"Showcase", "Other Show"}) {
+		t.Errorf("played albums = %v", got)
+	}
+	if got := albumPages("random", store.ProgramsExclude); len(got) != 2 || slices.ContainsFunc(got, func(n string) bool { return n != "Showcase" && n != "Other Show" }) { // each page drawn anew
+		t.Errorf("random albums = %v", got)
+	}
+	if got := albumPages("frequent", store.ProgramsOnly); !slices.Equal(got, []string{"Example Show"}) {
+		t.Errorf("program albums = %v", got)
+	}
+	if got := trackPages("played", store.ProgramsExclude); !slices.Equal(got, []string{"Showcase", "Sibling"}) {
+		t.Errorf("played tracks = %v", got)
+	}
+	if got := trackPages("random", store.ProgramsExclude); len(got) != 2 || slices.ContainsFunc(got, func(n string) bool { return n != "Showcase" && n != "Sibling" }) {
+		t.Errorf("random tracks = %v", got)
+	}
+	if got := trackPages("played", store.ProgramsOnly); !slices.Equal(got, []string{"Episode 01", "Episode 02"}) {
+		t.Errorf("program tracks = %v", got)
+	}
+}

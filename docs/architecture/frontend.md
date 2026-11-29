@@ -52,9 +52,11 @@ first account exists).
 Track lists keep only loaded rows in memory; unloaded rows have implicit
 positions. Their virtualizer keys, and the queue's keys, keep stable function
 references during scrolling so measurements are reused. Artist browsing loads
-200 items initially and loads other sorts near the end of the visible list.
-The name view completes its A–Z index in later batches of up to 1000, with a
-500 ms pause between background requests.
+200 artists per page, and other sorts load the next page near the end of the
+visible list. The name view takes its letters, counts, and offsets from
+`/api/artists/index`, so the A–Z rail, letter headers, and scroll height exist
+before the artists load; only the pages around the visible rows are fetched,
+and a letter jump loads from that letter's offset.
 
 ## Player and PWA
 

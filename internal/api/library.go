@@ -29,6 +29,7 @@ func (a *API) routesLibrary(r chi.Router) {
 	r.Get("/albums", a.libAlbums)
 	r.Get("/albums/{id}", a.libAlbum)
 	r.Get("/artists", a.libArtists)
+	r.Get("/artists/index", a.libArtistIndex)
 	r.Get("/artists/{id}", a.libArtist)
 	r.Get("/tracks", a.libTracks)
 	r.Get("/tracks/{id}", a.libTrack)
@@ -124,9 +125,11 @@ func discNumbers(tracks []model.Track) []int {
 
 // ---- artists
 
-func (a *API) libArtists(w http.ResponseWriter, r *http.Request) {
+// artistQuery reads the filters, sort and page of an artist list request; /artists/index
+// reads the same filters, so its letters match the list.
+func artistQuery(r *http.Request) store.ArtistQuery {
 	offset, limit, sort, order := pageParams(r, defaultPageLimit, maxPageLimit)
-	artists, total, err := a.app.Store.ListArtists(r.Context(), store.ArtistQuery{
+	return store.ArtistQuery{
 		UserID:           userFrom(r).ID,
 		Q:                strings.TrimSpace(r.URL.Query().Get("q")),
 		LibraryID:        queryInt64(r, "libraryId", 0),
@@ -137,12 +140,29 @@ func (a *API) libArtists(w http.ResponseWriter, r *http.Request) {
 		Order:            order,
 		Offset:           offset,
 		Limit:            limit,
-	})
+	}
+}
+
+func (a *API) libArtists(w http.ResponseWriter, r *http.Request) {
+	artists, total, err := a.app.Store.ListArtists(r.Context(), artistQuery(r))
 	if err != nil {
 		writeErr(w, r, err)
 		return
 	}
 	writePage(w, artists, total)
+}
+
+// libArtistIndex returns the letters of the artist list sorted by name, with the same
+// filters as /artists: the A–Z rail of the web artists page.
+func (a *API) libArtistIndex(w http.ResponseWriter, r *http.Request) {
+	q := artistQuery(r)
+	q.Sort = "name"
+	letters, err := a.app.Store.ArtistIndex(r.Context(), q)
+	if err != nil {
+		writeErr(w, r, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, letters)
 }
 
 // artistDetail is `Artist & {albums, appearsOn, programs, topTracks}`.

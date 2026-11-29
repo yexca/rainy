@@ -1,4 +1,4 @@
-import { useInfiniteQuery } from '@tanstack/react-query'
+import { useInfiniteQuery, useQuery } from '@tanstack/react-query'
 import { useWindowVirtualizer } from '@tanstack/react-virtual'
 import { ChevronRight, MicVocal, Users } from 'lucide-react'
 import { useCallback, useEffect, useMemo } from 'react'
@@ -12,7 +12,7 @@ import { Page } from '@/components/page'
 import { PageHeader } from '@/components/page-header'
 import { Skeleton } from '@/components/ui/skeleton'
 import { useIsMobile } from '@/hooks/use-media-query'
-import type { ArtistSort, SortOrder } from '@/lib/api/endpoints'
+import type { ArtistIndexParams, ArtistSort, SortOrder } from '@/lib/api/endpoints'
 import type { Artist } from '@/lib/api/types'
 import { formatNumber } from '@/lib/format'
 import { cn } from '@/lib/utils'
@@ -22,8 +22,10 @@ import { CardGrid } from '../components/card-grid'
 import { Hairline } from '../components/hairline'
 import { IndexRail } from '../components/index-rail'
 import { FilterChip, ListToolbar, SortMenu, type SortOption } from '../components/list-toolbar'
+import { artistRange, buildArtistRows, indexSections, type ArtistSection } from '../lib/artist-rows'
 import { ARTIST_CAPTION_HEIGHT } from '../lib/layout'
-import { artistsInfiniteQuery, useFlattenedPages } from '../lib/queries'
+import { artistIndexQuery, artistsInfiniteQuery, useFlattenedPages } from '../lib/queries'
+import { useArtistPages } from '../lib/use-artist-pages'
 import { useElementGeometry } from '../lib/use-element-geometry'
 
 const SORTS: readonly ArtistSort[] = ['name', 'albumCount', 'songCount', 'recent', 'frequent', 'played']
@@ -43,30 +45,11 @@ const GROUP_MIN_DESKTOP = 24
 /** Space kept above a jumped-to section (sticky nav bar + breathing room; plus the app header from tablets up). */
 const JUMP_PADDING = 64
 const JUMP_PADDING_HEADER = 112
+/** Other sorts load their next page once the visible artists come this close to the loaded end. */
+const LOAD_AHEAD = 40
 
 function isArtistSort(value: string | null): value is ArtistSort {
   return !!value && (SORTS as readonly string[]).includes(value)
-}
-
-type Row =
-  | { type: 'header'; letter: string }
-  | { type: 'artists'; artists: Artist[] }
-  | { type: 'artist'; artist: Artist; last: boolean }
-
-/** Bucket by index letter ('#', A–Z, then anything else), keeping the server order inside. */
-function groupByLetter(artists: readonly Artist[]): [string, Artist[]][] {
-  const groups = new Map<string, Artist[]>()
-  for (const artist of artists) {
-    const key = (artist.indexKey || '#').toUpperCase()
-    const list = groups.get(key)
-    if (list) list.push(artist)
-    else groups.set(key, [artist])
-  }
-  const order = (key: string) => {
-    const i = (LETTERS as readonly string[]).indexOf(key)
-    return i === -1 ? LETTERS.length : i
-  }
-  return [...groups.entries()].sort((a, b) => order(a[0]) - order(b[0]) || a[0].localeCompare(b[0]))
 }
 
 export default function ArtistsPage() {
@@ -96,21 +79,36 @@ export default function ArtistsPage() {
     [setParams],
   )
 
-  const query = useInfiniteQuery(artistsInfiniteQuery({ sort, order, all: all || undefined }))
-  const { items, total } = useFlattenedPages(query.data, query.hasNextPage)
-  const grouped = sort === 'name' && (isMobile || items.length >= GROUP_MIN_DESKTOP)
-  const { hasNextPage, isFetchingNextPage, fetchNextPage } = query
-  const loadMore = useCallback(() => {
-    if (hasNextPage && !isFetchingNextPage) void fetchNextPage()
-  }, [hasNextPage, isFetchingNextPage, fetchNextPage])
+  // Sorted by name, the server's A–Z index lays out every letter and only the pages around the
+  // visible rows load; other sorts load page after page as the list nears its end.
+  const byName = sort === 'name'
+  const filters = useMemo<ArtistIndexParams>(() => ({ order, all: all || undefined }), [order, all])
+  const indexQuery = useQuery({ ...artistIndexQuery(filters), enabled: byName })
+  const letters = indexQuery.data
+  const indexTotal = useMemo(() => letters?.reduce((n, l) => n + l.count, 0), [letters])
+  const namePages = useArtistPages(filters, indexTotal, byName)
 
-  // Only the A–Z rail needs all artists. Let the initial page settle and leave a gap between
-  // batches; other sorts fetch only when the user reaches the end of the loaded rows.
-  useEffect(() => {
-    if (!grouped || !hasNextPage || isFetchingNextPage || query.isFetchNextPageError) return
-    const timer = window.setTimeout(() => void fetchNextPage(), 500)
-    return () => window.clearTimeout(timer)
-  }, [grouped, hasNextPage, isFetchingNextPage, fetchNextPage, query.isFetchNextPageError])
+  const listQuery = useInfiniteQuery({
+    ...artistsInfiniteQuery({ sort, order, all: all || undefined }),
+    enabled: !byName,
+  })
+  const { items, total: listTotal } = useFlattenedPages(listQuery.data, listQuery.hasNextPage)
+  const { hasNextPage, isFetchingNextPage, fetchNextPage } = listQuery
+  const loadNear = useCallback(
+    (_from: number, to: number) => {
+      if (to >= items.length - LOAD_AHEAD && hasNextPage && !isFetchingNextPage) void fetchNextPage()
+    },
+    [items.length, hasNextPage, isFetchingNextPage, fetchNextPage],
+  )
+  const itemAt = useCallback((index: number) => items[index], [items])
+
+  const query = byName ? indexQuery : listQuery
+  const total = byName ? (indexTotal ?? 0) : listTotal
+  const grouped = byName && (isMobile || total >= GROUP_MIN_DESKTOP)
+  const sections = useMemo<ArtistSection[]>(() => {
+    if (byName) return indexSections(letters ?? [], grouped)
+    return items.length > 0 ? [{ letter: null, start: 0, count: items.length }] : []
+  }, [byName, letters, grouped, items.length])
 
   const sortOptions = useMemo<SortOption<ArtistSort>[]>(
     () => SORTS.map((value) => ({ value, label: t(`sort.artist.${value}`) })),
@@ -145,9 +143,8 @@ export default function ArtistsPage() {
         isMobile ? (
           <div aria-hidden>
             {Array.from({ length: 10 }, (_, i) => (
-              <div key={i} className="flex h-[60px] items-center gap-3">
-                <Skeleton className="size-11 rounded-full" />
-                <Skeleton className="h-4 w-1/2" />
+              <div key={i} className="h-[60px]">
+                <ArtistRowSkeleton />
               </div>
             ))}
           </div>
@@ -158,27 +155,37 @@ export default function ArtistsPage() {
             ))}
           </CardGrid>
         )
-      ) : query.isError && items.length === 0 ? (
+      ) : query.isError && sections.length === 0 ? (
         <ErrorState error={query.error} onRetry={() => void query.refetch()} retrying={query.isFetching} />
-      ) : items.length === 0 ? (
+      ) : sections.length === 0 ? (
         <EmptyState icon={MicVocal} art="empty" title={t('artists.emptyTitle')} description={t('artists.emptyDescription')} />
       ) : (
-        <ArtistsList artists={items} grouped={grouped} mobile={isMobile} onEndReached={loadMore} />
+        <ArtistsList
+          sections={sections}
+          artistAt={byName ? namePages.artistAt : itemAt}
+          grouped={grouped}
+          mobile={isMobile}
+          onVisible={byName ? namePages.setVisible : loadNear}
+        />
       )}
     </Page>
   )
 }
 
 function ArtistsList({
-  artists,
+  sections,
+  artistAt,
   grouped,
   mobile,
-  onEndReached,
+  onVisible,
 }: {
-  artists: Artist[]
+  sections: readonly ArtistSection[]
+  /** The artist at a list index; `undefined` draws a placeholder until its page arrives. */
+  artistAt: (index: number) => Artist | undefined
   grouped: boolean
   mobile: boolean
-  onEndReached: () => void
+  /** Called with the list indexes of the first and last artists in (or near) view. */
+  onVisible: (from: number, to: number) => void
 }) {
   const [ref, geometry] = useElementGeometry<HTMLDivElement>()
   const gap = 24
@@ -190,34 +197,15 @@ function ArtistsList({
   const headerHeight = mobile ? 32 : 52
   const itemHeight = 60
 
-  const rows = useMemo<Row[]>(() => {
-    const out: Row[] = []
-    const groups: [string | null, Artist[]][] = grouped ? groupByLetter(artists) : [[null, artists]]
-    for (const [letter, list] of groups) {
-      if (letter !== null) out.push({ type: 'header', letter })
-      if (mobile) {
-        list.forEach((artist, i) => out.push({ type: 'artist', artist, last: i === list.length - 1 }))
-      } else {
-        for (let i = 0; i < list.length; i += columns) out.push({ type: 'artists', artists: list.slice(i, i + columns) })
-      }
-    }
-    return out
-  }, [artists, grouped, mobile, columns])
-
-  const letterRows = useMemo(() => {
-    const map = new Map<string, number>()
-    rows.forEach((row, i) => {
-      if (row.type === 'header') map.set(row.letter, i)
-    })
-    return map
-  }, [rows])
+  const { rows, letterRows } = useMemo(() => buildArtistRows(sections, columns, mobile), [sections, columns, mobile])
+  const total = sections.reduce((n, s) => n + s.count, 0)
 
   const virtualizer = useWindowVirtualizer({
     count: rows.length,
     estimateSize: (i) => {
       const row = rows[i]
       if (row?.type === 'header') return headerHeight
-      if (row?.type === 'artists') return cardRowHeight
+      if (row?.type === 'cards') return cardRowHeight
       return itemHeight
     },
     overscan: mobile ? 12 : 3,
@@ -225,22 +213,25 @@ function ArtistsList({
     scrollPaddingStart: mobile ? JUMP_PADDING : JUMP_PADDING_HEADER,
   })
   const virtualItems = virtualizer.getVirtualItems()
+  const firstRow = virtualItems.length > 0 ? virtualItems[0].index : -1
   const lastRow = virtualItems.length > 0 ? virtualItems[virtualItems.length - 1].index : -1
 
   useEffect(() => {
-    if (lastRow >= 0 && lastRow >= rows.length - (mobile ? 20 : 4)) onEndReached()
-  }, [lastRow, rows.length, mobile, onEndReached])
+    const range = artistRange(rows, firstRow, lastRow)
+    if (range) onVisible(range[0], range[1])
+  }, [rows, firstRow, lastRow, onVisible])
 
   useEffect(() => {
     virtualizer.measure()
   }, [virtualizer, cardRowHeight, columns, mobile])
 
+  // Every letter has its rows from the index, so a jump lands on rows whose page then loads.
   const jump = (letter: string) => {
     const index = letterRows.get(letter)
     if (index !== undefined) virtualizer.scrollToIndex(index, { align: 'start' })
   }
 
-  const showRail = grouped && letterRows.size > 1 && artists.length > 20
+  const showRail = grouped && letterRows.size > 1 && total > 20
 
   return (
     <div className={cn('relative', showRail && 'pr-5 md:pr-8')}>
@@ -264,7 +255,7 @@ function ArtistsList({
               </div>
             )
           }
-          if (row.type === 'artists') {
+          if (row.type === 'cards') {
             return (
               <div
                 key={item.key}
@@ -276,15 +267,21 @@ function ArtistsList({
                   columnGap: gap,
                 }}
               >
-                {row.artists.map((artist) => (
-                  <ArtistCard key={artist.id} artist={artist} sizeHint={cardWidth} />
-                ))}
+                {Array.from({ length: row.end - row.start }, (_, i) => {
+                  const artist = artistAt(row.start + i)
+                  return artist ? (
+                    <ArtistCard key={artist.id} artist={artist} sizeHint={cardWidth} />
+                  ) : (
+                    <ArtistCardSkeleton key={`s:${row.start + i}`} />
+                  )
+                })}
               </div>
             )
           }
+          const artist = artistAt(row.index)
           return (
             <div key={item.key} className="absolute inset-x-0 top-0" style={style}>
-              <ArtistRow artist={row.artist} last={row.last} />
+              {artist ? <ArtistRow artist={artist} last={row.last} /> : <ArtistRowSkeleton />}
             </div>
           )
         })}
@@ -297,6 +294,15 @@ function ArtistsList({
           className="fixed top-1/2 right-[calc(var(--safe-right)+2px)] z-20 -translate-y-1/2 md:right-[calc(var(--safe-right)+10px)]"
         />
       ) : null}
+    </div>
+  )
+}
+
+function ArtistRowSkeleton() {
+  return (
+    <div className="flex h-full items-center gap-3" aria-hidden>
+      <Skeleton className="size-11 rounded-full" />
+      <Skeleton className="h-4 w-1/2" />
     </div>
   )
 }

@@ -180,12 +180,30 @@ func (s *Store) ListTracks(ctx context.Context, q TrackQuery) ([]model.Track, in
 	if !ok {
 		spec = trackSorts["title"]
 	}
-	query := s.trackSelect(ctx, TracksFrom(ctx)+" t", false) + w.sql() + orderBy(spec, q.Order, "t.id") + limitClause(q.Offset, q.Limit)
+	order := orderBy(spec, q.Order, "t.id")
+	query := s.trackSelect(ctx, TracksFrom(ctx)+" t", false) + w.sql() + order + limitClause(q.Offset, q.Limit)
+	if q.Limit > 0 {
+		// artist_links and program only for the page's tracks
+		query = s.trackSelect(ctx, "tracks t", false) +
+			pageOf("t.id", TracksFrom(ctx)+" t"+annotationJoin("track", "t.id")+w.sql(), order, q.Offset, q.Limit)
+		args = append([]any{q.UserID}, args...)
+	}
 	var tracks []model.Track
 	if err := s.db.R.SelectContext(ctx, &tracks, query, args...); err != nil {
 		return nil, 0, fmt.Errorf("listing tracks: %w", err)
 	}
 	return fillTracks(tracks), total, nil
+}
+
+// CountTracks returns the number of present tracks readable by ctx that are not program
+// episodes: the total of ListTracks with Programs: ProgramsExclude and no other filter.
+func (s *Store) CountTracks(ctx context.Context) (int, error) {
+	var n int
+	if err := s.db.R.GetContext(ctx, &n, `SELECT COUNT(*) FROM `+TracksFrom(ctx)+` t WHERE t.missing = 0`+
+		s.andNotProgram(ctx, "t.")); err != nil {
+		return 0, fmt.Errorf("counting tracks: %w", err)
+	}
+	return n, nil
 }
 
 // GetTrack returns one track including its embedded lyrics (missing tracks included;

@@ -5,7 +5,8 @@ Changes through v0.2.1 are summarized in [v0.2.1](v0.2.1.md).
 > [!IMPORTANT]
 > This release adds database migrations (`0010_album_artist_tag`,
 > `0011_track_segments`, `0012_removed_libraries`, `0013_track_artists`,
-> `0014_album_release_date`, and `0015_album_discs`).
+> `0014_album_release_date`, `0015_album_discs`, and
+> `0016_tracks_size_index`).
 > Back up the application-state directory (`/config`) before upgrading. The
 > first library scan after the upgrade merges albums that were split by artist
 > and separates releases that share a name; favorites, ratings, and play counts
@@ -47,6 +48,12 @@ Changes through v0.2.1 are summarized in [v0.2.1](v0.2.1.md).
   `2023/5/4`), with undated albums last, on artist pages and wherever albums
   are sorted by year. The album page shows that date, and Subsonic apps
   receive it as `releaseDate`.
+- Home and the album lists open quickly in large libraries, also when some
+  folders are program folders, where each shelf could take tens of seconds.
+- The **Artists** page sorted by name opens quickly in large libraries: it
+  loads only the artists on screen, and tapping a letter of the A–Z rail
+  loads that letter directly. Artists with Chinese names are listed under the
+  initial of their pinyin, next to the other artists of that letter.
 - Albums show **disc art**: an image named `disc`, `disk`, or `cd` next to
   the songs, such as `disc.jpg`, `cd2.png`, or `CD2/disc.jpg`. The first disc
   slides out from behind the cover on the album page, multi-disc albums show

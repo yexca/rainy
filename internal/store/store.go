@@ -179,6 +179,19 @@ func limitClause(offset, limit int) string {
 	return fmt.Sprintf(" LIMIT %d OFFSET %d", limit, offset)
 }
 
+// pageOf returns " WHERE <idCol> IN (SELECT <idCol> FROM <from> <order> LIMIT …) <order>":
+// the page of a list query, picked by id in an inner query. Under a sort that walks no
+// index (random, plays, ratings, …) SQLite computes every result column of every match
+// before it applies LIMIT, so a query selecting per-row subqueries (artist links, program)
+// over this condition computes them for the page's rows only. from holds the filters and
+// joins the sort and the conditions need, with the same aliases as the outer query; the
+// outer query sorts the page again by the same keys, which the id tiebreak makes a total
+// order, so the result is that of the plain query (RANDOM() shuffles the randomly picked
+// page anew).
+func pageOf(idCol, from, order string, offset, limit int) string {
+	return " WHERE " + idCol + " IN (SELECT " + idCol + " FROM " + from + order + limitClause(offset, limit) + ")" + order
+}
+
 // sortSpec describes an ORDER BY for one sort key.
 type sortSpec struct {
 	expr      string   // primary expression

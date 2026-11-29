@@ -328,6 +328,10 @@ func (s *Scanner) scanAll(ctx context.Context, opt Options) error {
 		s.mu.Lock()
 		s.refreshed = true
 		s.mu.Unlock()
+		// Keep the planner statistics in step with the library (stale ones only cost speed).
+		if err := s.st.DB().Optimize(ctx); err != nil && ctx.Err() == nil {
+			slog.Warn("optimizing database after scan", "err", err)
+		}
 	}
 	if err := ctx.Err(); err != nil {
 		return err

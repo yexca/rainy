@@ -425,6 +425,14 @@ type Artist struct {
 // Fill computes Starred (CoverArt is set by the store).
 func (a *Artist) Fill() { a.Starred = a.StarredAt != nil }
 
+// ArtistLetter is one index letter of an artist list sorted by name: how many artists it
+// holds and the list offset of its first one.
+type ArtistLetter struct {
+	Key    string `db:"key" json:"key"` // "#" or "A".."Z" (Artist.IndexKey)
+	Count  int    `db:"count" json:"count"`
+	Offset int    `db:"-" json:"offset"`
+}
+
 // Genre with counts over non-missing tracks.
 type Genre struct {
 	ID         string `db:"id" json:"id"`
