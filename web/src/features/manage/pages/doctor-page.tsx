@@ -13,7 +13,7 @@ import {
   Trash2,
   type LucideIcon,
 } from 'lucide-react'
-import { useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Link, useSearchParams } from 'react-router'
 import { toast } from 'sonner'
@@ -72,16 +72,23 @@ export default function DoctorPage() {
   })
   const check = useMutation({
     mutationFn: () => api.manage.issues.check(),
-    onSuccess: (report) => {
-      queryClient.setQueryData(manageKeys.issuesSummary, report)
-      void queryClient.invalidateQueries({ queryKey: manageKeys.issueLists })
-    },
+    onSuccess: (report) => queryClient.setQueryData(manageKeys.issuesSummary, report),
     onError: (error) => {
       toastError(error)
       void summary.refetch()
     },
   })
   const report = summary.data
+  // A newer check (from here, another tab or another manager) replaces every list.
+  const checkedAt = report?.checkedAt
+  const listedCheck = useRef(checkedAt)
+  useEffect(() => {
+    const previous = listedCheck.current
+    listedCheck.current = checkedAt
+    if (typeof previous === 'number' && checkedAt !== previous) {
+      void queryClient.invalidateQueries({ queryKey: manageKeys.issueLists })
+    }
+  }, [checkedAt, queryClient])
   const counts = report?.counts ?? null
   const checking = check.isPending || report?.running === true
   // A list of issues is only there after a check; before the first one the page offers it.

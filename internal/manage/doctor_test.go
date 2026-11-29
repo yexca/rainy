@@ -156,6 +156,44 @@ func TestConcurrentChecks(t *testing.T) {
 	}
 }
 
+// A page re-checks its issues without holding the report's lock, so the summary is not held
+// up; a list another page stored meanwhile is kept.
+func TestPrunePageReleasesTheReport(t *testing.T) {
+	rep := &doctorReport{missingTags: []string{"a", "b", "c"}}
+	entered, release := make(chan struct{}), make(chan struct{})
+	type result struct {
+		page  []string
+		total int
+		err   error
+	}
+	done := make(chan result)
+	go func() {
+		page, total, err := prunePage(rep, &rep.missingTags, 0, 3, func(batch []string) ([][]string, error) {
+			close(entered)
+			<-release
+			return keepIDs(batch, []string{"b", "c"}), nil
+		})
+		done <- result{page, total, err}
+	}()
+	<-entered
+	if rep := (&Service{doctor: doctorState{reports: map[string]*doctorReport{"tracks": rep}}}).IssueReport(t.Context()); rep.Counts[IssueMissingTags] != 3 {
+		t.Fatalf("summary during a page %+v", rep)
+	}
+	rep.mu.Lock()
+	rep.missingTags = []string{"c"} // another page pruned the list meanwhile
+	rep.mu.Unlock()
+	close(release)
+	if r := <-done; r.err != nil || !slices.Equal(r.page, []string{"b", "c"}) || r.total != 1 || !slices.Equal(rep.missingTags, []string{"c"}) {
+		t.Fatalf("page %+v list %v", r, rep.missingTags)
+	}
+
+	if page, total, err := prunePage(rep, &rep.missingTags, 0, 3, func(batch []string) ([][]string, error) {
+		return make([][]string, len(batch)), nil // fixed
+	}); err != nil || len(page) != 0 || total != 0 || len(rep.missingTags) != 0 {
+		t.Fatalf("after a fix %v %d %v %v", page, total, err, rep.missingTags)
+	}
+}
+
 // Entries fixed on a later page leave the list without shifting the pages already shown;
 // an entry that splits takes the place of the one it was.
 func TestPrunedPages(t *testing.T) {

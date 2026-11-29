@@ -1071,6 +1071,8 @@ in memory per library scope (at most 16 scopes, oldest dropped; none survive a r
 running in that scope; the check is detached from ctx (bounded by 15 minutes and service shutdown). `IssueReport(ctx)`
 returns the kept result without checking, and `Issues` pages it: before the first check it returns no issues, and it
 checks the issues of the requested page again, dropping fixed ones from the report (an issue may also shrink or split).
+That re-check runs without holding the report's lock, so the summary and other pages never wait on it; when two pages of
+one list are checked at once, the list the first one stored is kept.
 The encoding check reads raw tags only of files whose size or mtime changed since its last read (cache keyed by path;
 `EnsureWithinRoot` before each read), and a check over every library drops the cache entries of files no track uses.
 The doctor's missing-file issues carry `hasUserData` (`store.TracksWithUserData`). Its `duplicates` issues group live

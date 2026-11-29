@@ -88,11 +88,9 @@ func (s *Service) Issues(ctx context.Context, userID, typ string, offset, limit 
 	if rep == nil {
 		return []Issue{}, 0, nil
 	}
-	rep.mu.Lock()
-	defer rep.mu.Unlock()
 	switch typ {
 	case IssueMissingTags:
-		return s.trackIssues(ctx, userID, typ, missingTagsWhere, &rep.missingTags, offset, limit, missingTagsMessage)
+		return s.trackIssues(ctx, userID, typ, missingTagsWhere, rep, &rep.missingTags, offset, limit, missingTagsMessage)
 	case IssueMissingFiles:
 		return s.missingFileIssues(ctx, userID, rep, offset, limit)
 	case IssueNoCover:
@@ -107,16 +105,15 @@ func (s *Service) Issues(ctx context.Context, userID, typ string, offset, limit 
 }
 
 // trackIssues pages a list of track ids that matched where, keeping those that still do.
-func (s *Service) trackIssues(ctx context.Context, userID, typ, where string, list *[]string, offset, limit int, msg func(*model.Track) string) ([]Issue, int, error) {
+func (s *Service) trackIssues(ctx context.Context, userID, typ, where string, rep *doctorReport, list *[]string, offset, limit int, msg func(*model.Track) string) ([]Issue, int, error) {
 	from := store.TracksFrom(ctx) + " tracks"
-	next, ids, err := pruned(*list, offset, limit, func(batch []string) ([][]string, error) {
+	ids, total, err := prunePage(rep, list, offset, limit, func(batch []string) ([][]string, error) {
 		still, err := s.selectIDs(ctx, from, where, "", batch)
 		return keepIDs(batch, still), err
 	})
 	if err != nil {
 		return nil, 0, err
 	}
-	*list = next
 	tracks, err := s.st.GetTracks(ctx, ids, userID)
 	if err != nil {
 		return nil, 0, err
@@ -126,7 +123,7 @@ func (s *Service) trackIssues(ctx context.Context, userID, typ, where string, li
 		t := &tracks[i]
 		out = append(out, Issue{Key: typ + ":" + t.ID, Type: typ, Message: msg(t), Tracks: []model.Track{*t}})
 	}
-	return out, len(*list), nil
+	return out, total, nil
 }
 
 func missingTagsMessage(t *model.Track) string {
@@ -151,14 +148,13 @@ func missingTagsMessage(t *model.Track) string {
 
 func (s *Service) noCoverIssues(ctx context.Context, userID string, rep *doctorReport, offset, limit int) ([]Issue, int, error) {
 	from := store.AlbumsFrom(ctx) + " albums"
-	next, ids, err := pruned(rep.noCover, offset, limit, func(batch []string) ([][]string, error) {
+	ids, total, err := prunePage(rep, &rep.noCover, offset, limit, func(batch []string) ([][]string, error) {
 		still, err := s.selectIDs(ctx, from, noCoverWhere, "", batch)
 		return keepIDs(batch, still), err
 	})
 	if err != nil {
 		return nil, 0, err
 	}
-	rep.noCover = next
 	out := make([]Issue, 0, len(ids))
 	for _, id := range ids {
 		al, err := s.st.GetAlbum(ctx, id, userID)
@@ -172,7 +168,7 @@ func (s *Service) noCoverIssues(ctx context.Context, userID string, rep *doctorR
 		out = append(out, Issue{Key: IssueNoCover + ":" + id, Type: IssueNoCover,
 			Message: "No cover art for " + al.Name, Tracks: tracks, Album: al})
 	}
-	return out, len(rep.noCover), nil
+	return out, total, nil
 }
 
 // ---- duplicates
@@ -289,7 +285,7 @@ func byID(rows []dupRow) map[string]dupRow {
 }
 
 func (s *Service) duplicateIssues(ctx context.Context, userID string, rep *doctorReport, offset, limit int) ([]Issue, int, error) {
-	next, groups, err := pruned(rep.dups, offset, limit, func(batch [][]string) ([][][]string, error) {
+	groups, total, err := prunePage(rep, &rep.dups, offset, limit, func(batch [][]string) ([][][]string, error) {
 		rows, err := s.dupRows(ctx, slices.Concat(batch...))
 		if err != nil {
 			return nil, err
@@ -310,7 +306,6 @@ func (s *Service) duplicateIssues(ctx context.Context, userID string, rep *docto
 	if err != nil {
 		return nil, 0, err
 	}
-	rep.dups = next
 	out := make([]Issue, 0, len(groups))
 	for _, g := range groups {
 		tracks, err := s.st.GetTracks(ctx, g, userID)
@@ -323,7 +318,7 @@ func (s *Service) duplicateIssues(ctx context.Context, userID string, rep *docto
 		msg := fmt.Sprintf("%d copies of \"%s\" by %s", len(tracks), tracks[0].Title, tracks[0].Artist)
 		out = append(out, Issue{Key: IssueDuplicates + ":" + g[0], Type: IssueDuplicates, Message: msg, Tracks: tracks})
 	}
-	return out, len(rep.dups), nil
+	return out, total, nil
 }
 
 // ---- duplicates inside one album
@@ -451,8 +446,10 @@ func coveredByOne(ids []string, dupOf map[string]int) bool {
 }
 
 func (s *Service) albumDuplicateIssues(ctx context.Context, userID string, rep *doctorReport, offset, limit int) ([]Issue, int, error) {
+	rep.mu.Lock()
 	dupOf := dupIndex(rep.dups)
-	next, groups, err := pruned(rep.albumDups, offset, limit, func(batch []albumDupGroup) ([][]albumDupGroup, error) {
+	rep.mu.Unlock()
+	groups, total, err := prunePage(rep, &rep.albumDups, offset, limit, func(batch []albumDupGroup) ([][]albumDupGroup, error) {
 		var ids []string
 		for _, g := range batch {
 			ids = append(ids, g.ids...)
@@ -482,7 +479,6 @@ func (s *Service) albumDuplicateIssues(ctx context.Context, userID string, rep *
 	if err != nil {
 		return nil, 0, err
 	}
-	rep.albumDups = next
 	out := make([]Issue, 0, len(groups))
 	for _, g := range groups {
 		tracks, err := s.st.GetTracks(ctx, g.ids, userID)
@@ -499,7 +495,7 @@ func (s *Service) albumDuplicateIssues(ctx context.Context, userID string, rep *
 		out = append(out, Issue{Key: IssueAlbumDupes + ":" + g.ids[0], Type: IssueAlbumDupes,
 			Message: albumDuplicateMessage(tracks), Tracks: tracks, Album: al})
 	}
-	return out, len(rep.albumDups), nil
+	return out, total, nil
 }
 
 // trackOrder orders the tracks of one album by disc, track number, path and id.
@@ -802,7 +798,7 @@ func (s *Service) encodingIssues(ctx context.Context) ([]EncodingFix, error) {
 }
 
 func (s *Service) encodingIssuePage(ctx context.Context, userID string, rep *doctorReport, offset, limit int) ([]Issue, int, error) {
-	next, fixes, err := pruned(rep.encoding, offset, limit, func(batch []EncodingFix) ([][]EncodingFix, error) {
+	fixes, total, err := prunePage(rep, &rep.encoding, offset, limit, func(batch []EncodingFix) ([][]EncodingFix, error) {
 		ids := make([]string, len(batch))
 		for i, f := range batch {
 			ids[i] = f.TrackID
@@ -832,7 +828,6 @@ func (s *Service) encodingIssuePage(ctx context.Context, userID string, rep *doc
 	if err != nil {
 		return nil, 0, err
 	}
-	rep.encoding = next
 	ids := make([]string, len(fixes))
 	for i, f := range fixes {
 		ids[i] = f.TrackID
@@ -859,7 +854,7 @@ func (s *Service) encodingIssuePage(ctx context.Context, userID string, rep *doc
 		msg := fmt.Sprintf("%s text shown as mojibake in %s", strings.ToUpper(f.Encoding), strings.Join(keys, ", "))
 		out = append(out, Issue{Key: IssueEncoding + ":" + t.ID, Type: IssueEncoding, Message: msg, Tracks: []model.Track{t}})
 	}
-	return out, len(rep.encoding), nil
+	return out, total, nil
 }
 
 // Encoding previews (apply=false) or applies mojibake repairs to the raw tags of tracks
@@ -1012,7 +1007,7 @@ func (s *Service) EditLog(ctx context.Context, trackID string, offset, limit int
 
 // missingFileIssues lists missing files, flagging those whose track carries user data.
 func (s *Service) missingFileIssues(ctx context.Context, userID string, rep *doctorReport, offset, limit int) ([]Issue, int, error) {
-	issues, total, err := s.trackIssues(ctx, userID, IssueMissingFiles, missingFilesWhere, &rep.missingFiles, offset, limit, func(t *model.Track) string {
+	issues, total, err := s.trackIssues(ctx, userID, IssueMissingFiles, missingFilesWhere, rep, &rep.missingFiles, offset, limit, func(t *model.Track) string {
 		return "The file is missing: " + t.Path
 	})
 	if err != nil {

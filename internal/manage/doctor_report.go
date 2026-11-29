@@ -40,8 +40,9 @@ type IssueReport struct {
 	Running bool `json:"running"`
 }
 
-// doctorReport is the result of one check. Its lists are in display order; pages prune
-// them, so they are guarded by mu.
+// doctorReport is the result of one check. Its lists are in display order; pages replace
+// them with pruned copies (never changing one in place), so they are guarded by mu, which is
+// only held to read or swap a list, never across a query or a file read (prunePage).
 type doctorReport struct {
 	mu           sync.Mutex
 	checkedAt    int64
@@ -254,6 +255,31 @@ func keepIDs(batch, still []string) [][]string {
 		}
 	}
 	return out
+}
+
+// prunePage pages *list, one of rep's lists, with pruned and keeps the pruned list. It
+// verifies without holding rep.mu, so the summary and other pages are not held up by a slow
+// page; when another page replaced *list meanwhile, that list is kept and this page is
+// returned as verified. It returns the page and the number of entries now listed.
+func prunePage[T any](rep *doctorReport, list *[]T, offset, limit int, verify func([]T) ([][]T, error)) ([]T, int, error) {
+	rep.mu.Lock()
+	snap := *list
+	rep.mu.Unlock()
+	next, page, err := pruned(snap, offset, limit, verify)
+	if err != nil {
+		return nil, 0, err
+	}
+	rep.mu.Lock()
+	defer rep.mu.Unlock()
+	if sameSlice(*list, snap) {
+		*list = next
+	}
+	return page, len(*list), nil
+}
+
+// sameSlice reports whether a and b are the same slice (same backing array and length).
+func sameSlice[T any](a, b []T) bool {
+	return len(a) == len(b) && (len(a) == 0 || &a[0] == &b[0])
 }
 
 // pruned returns a page of list starting at offset. It re-checks the entries from offset on
