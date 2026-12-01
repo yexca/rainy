@@ -1,24 +1,7 @@
 import { keepPreviousData, useQuery } from '@tanstack/react-query'
-import { Command as CommandPrimitive, defaultFilter } from 'cmdk'
-import {
-  AppWindow,
-  ArrowRight,
-  AudioWaveform,
-  Clock,
-  ListMusic,
-  Paintbrush,
-  Pause,
-  Play,
-  Plus,
-  Search,
-  Shuffle,
-  SkipBack,
-  SkipForward,
-  UserRound,
-  X,
-  type LucideIcon,
-} from 'lucide-react'
-import { useEffect, useState, type ReactNode } from 'react'
+import { Command as CommandPrimitive } from 'cmdk'
+import { ArrowRight, ListMusic, Search, X, type LucideIcon } from 'lucide-react'
+import { useEffect, useState, useSyncExternalStore, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 import { useNavigate } from 'react-router'
 import { create } from 'zustand'
@@ -28,54 +11,25 @@ import { Spinner } from '@/components/spinner'
 import { Button } from '@/components/ui/button'
 import { Command, CommandGroup, CommandItem, CommandList } from '@/components/ui/command'
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from '@/components/ui/dialog'
-import { Drawer, DrawerContent, DrawerDescription, DrawerTitle } from '@/components/ui/drawer'
 import { usePlayer } from '@/features/player/store'
-import { useAuth } from '@/hooks/use-auth'
 import { useImeValue } from '@/hooks/use-ime-value'
 import { useIsMobile } from '@/hooks/use-media-query'
 import { api } from '@/lib/api/endpoints'
 import { formatDuration } from '@/lib/format'
 import { isImeKeyEvent } from '@/lib/ime'
 import { queryKeys } from '@/lib/query-keys'
-import { addRecentSearch, clearRecentSearches, removeRecentSearch, useRecentSearches } from '@/lib/recent-searches'
+import { addRecentSearch } from '@/lib/recent-searches'
 import { cn } from '@/lib/utils'
 
-import { ADMIN_SECTION, FOOTER_NAV, LIBRARY_NAV, sectionPages, TOOLS_SECTION, TRACKS_SECTION, type NavItem } from './nav'
+import { matchesText, useSpotlightActions } from './spotlight-actions'
+import { SpotlightIdle } from './spotlight-idle'
 
 const APPLE = typeof navigator !== 'undefined' && /Mac|iPhone|iPad/.test(navigator.platform)
 const SHORTCUT_LABEL = APPLE ? '⌘K' : 'Ctrl K'
 const SHORTCUT_KEYS = APPLE ? 'Meta+K' : 'Control+K'
 const DEBOUNCE_MS = 180
-const MAX_RECENT_IDLE = 5
 const MAX_MATCHED_ACTIONS = 6
 const MAX_MATCHED_PLAYLISTS = 4
-
-/** Personal settings tabs (`/settings/:tab`), direct palette destinations. */
-const SETTINGS_TABS: readonly NavItem[] = [
-  { to: '/settings', labelKey: 'nav.account', icon: UserRound },
-  { to: '/settings/appearance', labelKey: 'nav.appearance', icon: Paintbrush },
-  { to: '/settings/playback', labelKey: 'nav.playback', icon: Play },
-  { to: '/settings/apps', labelKey: 'nav.apps', icon: AppWindow },
-  { to: '/settings/scrobbling', labelKey: 'nav.scrobbling', icon: AudioWaveform },
-]
-
-interface ActionEntry {
-  value: string
-  icon: LucideIcon
-  label: string
-  hint?: string
-  group: string
-  keywords: string[]
-  onSelect: () => void
-}
-
-/** Substring match first (reliable for CJK), then cmdk's fuzzy score for Latin abbreviations. */
-function matchesText(query: string, primary: string, keywords: readonly string[] = []): boolean {
-  const q = query.toLowerCase()
-  if (primary.toLowerCase().includes(q)) return true
-  if (keywords.some((k) => k.toLowerCase().includes(q))) return true
-  return defaultFilter(primary, query, [...keywords]) > 0
-}
 
 function ActionRow({
   value,
@@ -103,18 +57,13 @@ function ActionRow({
  * Spotlight body: unified live library search (songs, albums, artists, playlists) + quick
  * navigation and playback commands. `useImeValue` keeps uncommitted CJK readings out of queries.
  */
-function SpotlightPalette({ onClose }: { onClose: () => void }) {
+function SpotlightPalette({ onClose, fullscreen = false }: { onClose: () => void; fullscreen?: boolean }) {
   const { t } = useTranslation()
   const navigate = useNavigate()
-  const { isManager, isAdmin } = useAuth()
   const [query, setQuery] = useState('')
   const [debounced, setDebounced] = useState('')
   const ime = useImeValue(query, setQuery)
-  const recent = useRecentSearches()
 
-  const hasTrack = usePlayer((s) => s.index >= 0)
-  const isPlaying = usePlayer((s) => s.isPlaying)
-  const shuffle = usePlayer((s) => s.shuffle)
   const { data: playlists } = useQuery({
     queryKey: queryKeys.playlists,
     queryFn: ({ signal }) => api.playlists.list({ signal }),
@@ -141,104 +90,16 @@ function SpotlightPalette({ onClose }: { onClose: () => void }) {
     onClose()
     action()
   }
-  const go = (to: string) => run(() => void navigate(to))
   const player = () => usePlayer.getState()
 
-  const navEntries = (items: readonly NavItem[], group: string): ActionEntry[] =>
-    items.map((item) => {
-      const label = t(item.labelKey)
-      return {
-        value: `page:${item.to}`,
-        icon: item.icon,
-        label,
-        hint: item.to,
-        group,
-        keywords: [group, item.to],
-        onSelect: go(item.to),
-      }
-    })
-
-  const playbackGroup = t('quickActions.groups.playback')
-  const libraryGroup = t('nav.library')
-  const manageGroup = t('quickActions.groups.manage')
-  const adminGroup = t('nav.admin')
-  const settingsGroup = t('nav.settings')
-
-  const playbackActions: ActionEntry[] = hasTrack
-    ? [
-        {
-          value: 'player:toggle',
-          icon: isPlaying ? Pause : Play,
-          label: isPlaying ? t('quickActions.pause') : t('quickActions.play'),
-          hint: t('quickActions.keys.space'),
-          group: playbackGroup,
-          keywords: [playbackGroup],
-          onSelect: run(() => player().togglePlay()),
-        },
-        {
-          value: 'player:next',
-          icon: SkipForward,
-          label: t('quickActions.next'),
-          hint: 'Shift →',
-          group: playbackGroup,
-          keywords: [playbackGroup],
-          onSelect: run(() => player().next()),
-        },
-        {
-          value: 'player:prev',
-          icon: SkipBack,
-          label: t('quickActions.previous'),
-          hint: 'Shift ←',
-          group: playbackGroup,
-          keywords: [playbackGroup],
-          onSelect: run(() => player().prev()),
-        },
-        {
-          value: 'player:shuffle',
-          icon: Shuffle,
-          label: shuffle ? t('quickActions.shuffleOff') : t('quickActions.shuffleOn'),
-          group: playbackGroup,
-          keywords: [playbackGroup],
-          onSelect: run(() => player().toggleShuffle()),
-        },
-        {
-          value: 'player:now-playing',
-          icon: AudioWaveform,
-          label: t('quickActions.nowPlaying'),
-          group: playbackGroup,
-          keywords: [playbackGroup],
-          onSelect: run(() => player().setNowPlayingOpen(true)),
-        },
-      ]
-    : []
-
-  const libraryActions: ActionEntry[] = [
-    ...navEntries(LIBRARY_NAV, libraryGroup),
-    {
-      value: 'page:/playlists',
-      icon: ListMusic,
-      label: t('nav.allPlaylists'),
-      hint: '/playlists',
-      group: libraryGroup,
-      keywords: [t('nav.playlists'), '/playlists'],
-      onSelect: go('/playlists'),
-    },
-    {
-      value: 'action:new-playlist',
-      icon: Plus,
-      label: t('nav.newPlaylist'),
-      group: libraryGroup,
-      keywords: [t('nav.playlists')],
-      onSelect: go('/playlists?new=1'),
-    },
-  ]
-
-  const manageActions = isManager ? navEntries([...sectionPages(TRACKS_SECTION), ...sectionPages(TOOLS_SECTION)], manageGroup) : []
-  const adminActions = isAdmin ? navEntries(sectionPages(ADMIN_SECTION), adminGroup) : []
-  const settingsActions = navEntries(
-    [...SETTINGS_TABS, ...FOOTER_NAV.filter((item) => item.to !== '/settings')],
-    settingsGroup,
-  )
+  const {
+    go,
+    playback: playbackActions,
+    library: libraryActions,
+    manage: manageActions,
+    admin: adminActions,
+    settings: settingsActions,
+  } = useSpotlightActions(run)
 
   const matchedActions = trimmed
     ? [...playbackActions, ...libraryActions, ...manageActions, ...adminActions, ...settingsActions]
@@ -257,143 +118,119 @@ function SpotlightPalette({ onClose }: { onClose: () => void }) {
   const albums = media?.albums ?? []
   const artists = media?.artists ?? []
 
+  const seeAll = run(() => {
+    addRecentSearch(trimmed)
+    void navigate(`/search?q=${encodeURIComponent(trimmed)}`)
+  })
+
+  const input = (
+    <CommandPrimitive.Input
+      data-slot="command-input"
+      autoComplete="off"
+      autoCorrect="off"
+      autoCapitalize="none"
+      spellCheck={false}
+      enterKeyHint="search"
+      value={ime.value}
+      placeholder={t(fullscreen ? 'quickActions.fieldPlaceholder' : 'quickActions.placeholder')}
+      onInput={(event) => ime.change(event.currentTarget.value, event.nativeEvent)}
+      {...ime.handlers}
+      onKeyDown={(event) => {
+        // Confirming or cancelling an IME reading must not select a row or close the dialog.
+        if (isImeKeyEvent(event.nativeEvent)) {
+          event.stopPropagation()
+          return
+        }
+        // On phones the keyboard's Search key opens the full results instead of the first row.
+        if (fullscreen && event.key === 'Enter') {
+          event.preventDefault()
+          event.stopPropagation()
+          if (trimmed) seeAll()
+          return
+        }
+        if (event.key === 'Escape' && query) {
+          event.preventDefault()
+          event.stopPropagation()
+          setQuery('')
+        }
+      }}
+      className={
+        fullscreen
+          ? 'h-9 w-full min-w-0 appearance-none rounded-[10px] bg-secondary pr-9 pl-9 text-[17px] outline-none placeholder:text-muted-foreground dark:bg-secondary/80'
+          : 'flex h-full w-full min-w-0 bg-transparent text-base outline-hidden placeholder:text-muted-foreground md:text-sm'
+      }
+    />
+  )
+
   return (
-    <Command shouldFilter={false} loop className="bg-transparent">
-      <div data-slot="command-input-wrapper" className="flex h-12 items-center gap-2.5 border-b px-3.5">
-        <Search className="size-4 shrink-0 text-muted-foreground" strokeWidth={2} aria-hidden />
-        <CommandPrimitive.Input
-          data-slot="command-input"
-          autoComplete="off"
-          autoCorrect="off"
-          autoCapitalize="none"
-          spellCheck={false}
-          value={ime.value}
-          placeholder={t('quickActions.placeholder')}
-          onInput={(event) => ime.change(event.currentTarget.value, event.nativeEvent)}
-          {...ime.handlers}
-          onKeyDown={(event) => {
-            // Confirming or cancelling an IME reading must not select a row or close the dialog.
-            if (isImeKeyEvent(event.nativeEvent)) {
-              event.stopPropagation()
-              return
-            }
-            if (event.key === 'Escape' && query) {
-              event.preventDefault()
-              event.stopPropagation()
-              setQuery('')
-            }
-          }}
-          className="flex h-full w-full min-w-0 bg-transparent text-base outline-hidden placeholder:text-muted-foreground md:text-sm"
-        />
-        {searching ? <Spinner className="size-4 shrink-0 text-muted-foreground" /> : null}
-        {ime.value ? (
-          <button
-            type="button"
-            aria-label={t('actions.clear')}
-            onMouseDown={(event) => event.preventDefault()}
-            onClick={() => setQuery('')}
-            className="-mr-1 grid size-8 shrink-0 place-items-center rounded-full text-muted-foreground hover:bg-accent hover:text-foreground"
-          >
-            <X className="size-4" strokeWidth={2} aria-hidden />
-          </button>
-        ) : null}
-      </div>
-
-      <CommandList className="max-h-none flex-1 overscroll-contain px-1.5 py-1.5 md:max-h-[min(30rem,66dvh)]">
-        {!trimmed ? (
-          <>
-            {recent.length > 0 ? (
-              <CommandGroup
-                heading={
-                  <span className="flex items-center justify-between">
-                    <span>{t('quickActions.recent')}</span>
-                    <button
-                      type="button"
-                      onMouseDown={(event) => event.preventDefault()}
-                      onClick={clearRecentSearches}
-                      className="rounded px-1.5 py-0.5 text-[11px] font-medium text-primary hover:bg-primary/10"
-                    >
-                      {t('actions.clear')}
-                    </button>
-                  </span>
-                }
+    <Command
+      shouldFilter={false}
+      loop
+      className={cn(
+        'bg-transparent',
+        // Touch has no keyboard cursor: rows show a press state instead of cmdk's selection.
+        fullscreen &&
+          '[&_[cmdk-item]:not([data-chip]):active]:bg-accent [&_[cmdk-item][data-selected=true]:not([data-chip]):not(:active)]:bg-transparent',
+      )}
+    >
+      {fullscreen ? (
+        <div data-slot="command-input-wrapper" className="flex items-center gap-3 py-2 pr-3 pl-4">
+          <div className="relative flex min-w-0 flex-1 items-center">
+            {searching ? (
+              <Spinner className="pointer-events-none absolute left-2.5 size-[18px] text-muted-foreground" />
+            ) : (
+              <Search
+                className="pointer-events-none absolute left-2.5 size-[18px] text-muted-foreground"
+                strokeWidth={2}
+                aria-hidden
+              />
+            )}
+            {input}
+            {ime.value ? (
+              <button
+                type="button"
+                aria-label={t('actions.clear')}
+                onMouseDown={(event) => event.preventDefault()}
+                onClick={() => setQuery('')}
+                className="absolute right-0.5 grid size-8 place-items-center rounded-full"
               >
-                {recent.slice(0, MAX_RECENT_IDLE).map((term) => (
-                  <CommandItem
-                    key={term}
-                    value={`recent:${term}`}
-                    onSelect={() => setQuery(term)}
-                    className="min-h-11 gap-3 rounded-lg px-3 md:min-h-10"
-                  >
-                    <Clock className="size-4 text-muted-foreground" strokeWidth={1.75} aria-hidden />
-                    <span className="min-w-0 flex-1 truncate">{term}</span>
-                    <button
-                      type="button"
-                      aria-label={t('quickActions.removeRecent', { term })}
-                      onMouseDown={(event) => event.preventDefault()}
-                      onClick={(event) => {
-                        event.stopPropagation()
-                        removeRecentSearch(term)
-                      }}
-                      className="-mr-1.5 grid size-8 shrink-0 place-items-center rounded-full text-muted-foreground hover:bg-background/80 hover:text-foreground"
-                    >
-                      <X className="size-3.5" aria-hidden />
-                    </button>
-                  </CommandItem>
-                ))}
-              </CommandGroup>
+                <span className="grid size-[18px] place-items-center rounded-full bg-muted-foreground/60 text-background">
+                  <X className="size-3" strokeWidth={3} aria-hidden />
+                </span>
+              </button>
             ) : null}
+          </div>
+          <button type="button" onClick={onClose} className="h-11 shrink-0 px-1 text-[17px] text-primary">
+            {t('actions.cancel')}
+          </button>
+        </div>
+      ) : (
+        <div data-slot="command-input-wrapper" className="flex h-12 items-center gap-2.5 border-b px-3.5">
+          <Search className="size-4 shrink-0 text-muted-foreground" strokeWidth={2} aria-hidden />
+          {input}
+          {searching ? <Spinner className="size-4 shrink-0 text-muted-foreground" /> : null}
+          {ime.value ? (
+            <button
+              type="button"
+              aria-label={t('actions.clear')}
+              onMouseDown={(event) => event.preventDefault()}
+              onClick={() => setQuery('')}
+              className="-mr-1 grid size-8 shrink-0 place-items-center rounded-full text-muted-foreground hover:bg-accent hover:text-foreground"
+            >
+              <X className="size-4" strokeWidth={2} aria-hidden />
+            </button>
+          ) : null}
+        </div>
+      )}
 
-            {playbackActions.length > 0 ? (
-              <CommandGroup heading={playbackGroup}>
-                {playbackActions.map((entry) => (
-                  <ActionRow key={entry.value} {...entry} />
-                ))}
-              </CommandGroup>
-            ) : null}
-
-            <CommandGroup heading={libraryGroup}>
-              {libraryActions.map((entry) => (
-                <ActionRow key={entry.value} {...entry} />
-              ))}
-            </CommandGroup>
-
-            {playlists?.length ? (
-              <CommandGroup heading={t('nav.playlists')}>
-                {playlists.map((playlist) => (
-                  <ActionRow
-                    key={playlist.id}
-                    value={`playlist:${playlist.id}`}
-                    icon={ListMusic}
-                    label={playlist.name}
-                    onSelect={go(`/playlists/${encodeURIComponent(playlist.id)}`)}
-                  />
-                ))}
-              </CommandGroup>
-            ) : null}
-
-            {manageActions.length > 0 ? (
-              <CommandGroup heading={manageGroup}>
-                {manageActions.map((entry) => (
-                  <ActionRow key={entry.value} {...entry} />
-                ))}
-              </CommandGroup>
-            ) : null}
-
-            {adminActions.length > 0 ? (
-              <CommandGroup heading={adminGroup}>
-                {adminActions.map((entry) => (
-                  <ActionRow key={entry.value} {...entry} />
-                ))}
-              </CommandGroup>
-            ) : null}
-
-            <CommandGroup heading={settingsGroup}>
-              {settingsActions.map((entry) => (
-                <ActionRow key={entry.value} {...entry} />
-              ))}
-            </CommandGroup>
-          </>
+      <CommandList
+        className={cn(
+          'max-h-none flex-1 overscroll-contain',
+          fullscreen ? 'px-2 pt-1 pb-[calc(0.5rem+var(--safe-bottom))]' : 'px-1.5 py-1.5 md:max-h-[min(36rem,70dvh)]',
+        )}
+      >
+        {!trimmed ? (
+          <SpotlightIdle fullscreen={fullscreen} playlists={playlists} onPickRecent={setQuery} run={run} go={go} />
         ) : (
           <>
             {tracks.length > 0 ? (
@@ -512,10 +349,7 @@ function SpotlightPalette({ onClose }: { onClose: () => void }) {
             <CommandGroup>
               <CommandItem
                 value={`search:all:${trimmed}`}
-                onSelect={run(() => {
-                  addRecentSearch(trimmed)
-                  void navigate(`/search?q=${encodeURIComponent(trimmed)}`)
-                })}
+                onSelect={seeAll}
                 className="min-h-11 gap-3 rounded-lg px-3 text-primary data-[selected=true]:text-primary md:min-h-10"
               >
                 <Search className="size-4 text-primary!" strokeWidth={1.75} aria-hidden />
@@ -619,10 +453,39 @@ export function QuickActionsField({
   )
 }
 
+function subscribeVisualViewport(onChange: () => void): () => void {
+  const viewport = window.visualViewport
+  viewport?.addEventListener('resize', onChange)
+  return () => viewport?.removeEventListener('resize', onChange)
+}
+
+/**
+ * Phones: the palette as a full-screen layer with the field at the top. Its height follows the
+ * visual viewport so the on-screen keyboard never covers the end of the results.
+ */
+function MobileSearchLayer({ label, description }: { label: string; description: string }) {
+  const height = useSyncExternalStore(
+    subscribeVisualViewport,
+    () => window.visualViewport?.height ?? 0,
+    () => 0,
+  )
+  return (
+    <DialogContent
+      showCloseButton={false}
+      style={height > 0 ? { height } : undefined}
+      className="top-0 left-0 flex h-dvh w-full max-w-none translate-x-0 translate-y-0 flex-col gap-0 overflow-hidden rounded-none border-0 bg-background p-0 pt-safe pr-safe pl-safe shadow-none sm:max-w-none data-[state=closed]:zoom-out-100 data-[state=closed]:slide-out-to-top-4 data-[state=open]:zoom-in-100 data-[state=open]:slide-in-from-top-4"
+    >
+      <DialogTitle className="sr-only">{label}</DialogTitle>
+      <DialogDescription className="sr-only">{description}</DialogDescription>
+      <SpotlightPalette onClose={close} fullscreen />
+    </DialogContent>
+  )
+}
+
 /**
  * The Spotlight search & quick-actions palette, mounted once in the app shell: `<QuickActions/>`,
  * `<QuickActionsField/>`, and Ctrl/⌘K anywhere open a centered dialog on tablets/desktops or a
- * bottom sheet on phones.
+ * full-screen search layer on phones.
  */
 export function QuickActionsHost() {
   const { t } = useTranslation()
@@ -645,13 +508,9 @@ export function QuickActionsHost() {
 
   if (isMobile) {
     return (
-      <Drawer open={open} onOpenChange={setOpen} repositionInputs={false}>
-        <DrawerContent className="h-[85dvh] max-h-[85dvh] rounded-t-2xl border-none pb-safe data-[vaul-drawer-direction=bottom]:max-h-[85dvh]">
-          <DrawerTitle className="sr-only">{label}</DrawerTitle>
-          <DrawerDescription className="sr-only">{t('quickActions.description')}</DrawerDescription>
-          <div className="flex min-h-0 flex-1 flex-col pt-2">{open ? <SpotlightPalette onClose={close} /> : null}</div>
-        </DrawerContent>
-      </Drawer>
+      <Dialog open={open} onOpenChange={setOpen}>
+        <MobileSearchLayer label={label} description={t('quickActions.description')} />
+      </Dialog>
     )
   }
 
@@ -659,7 +518,7 @@ export function QuickActionsHost() {
     <Dialog open={open} onOpenChange={setOpen}>
       <DialogContent
         showCloseButton={false}
-        className="top-[10vh] translate-y-0 gap-0 overflow-hidden rounded-2xl p-0 sm:max-w-xl"
+        className="top-[10vh] translate-y-0 gap-0 overflow-hidden rounded-2xl p-0 sm:max-w-2xl lg:max-w-3xl"
       >
         <DialogTitle className="sr-only">{label}</DialogTitle>
         <DialogDescription className="sr-only">{t('quickActions.description')}</DialogDescription>

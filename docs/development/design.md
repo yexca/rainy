@@ -180,11 +180,17 @@ closes.
 
 The Search button and field name the shortcut, Ctrl+K (⌘K on Apple devices),
 which opens the Spotlight palette from anywhere — a centered dialog from
-tablets up, a bottom sheet on phones. When idle, it lists recent searches,
-playback controls (while something is queued), library pages and playlists,
-the manager and admin pages the user may open, and personal settings. Typing
-searches songs, albums, artists, and playlists live alongside matching pages
-and actions, and offers a link to the full `/search?q=` results page.
+tablets up, a full-screen search layer on phones with the field and Cancel at
+the top, so the keyboard never covers the field. When idle, it shows only what
+is worth one click: recent searches as chips, the playing track as a card with
+its transport buttons, the library pages as tiles, and a few playlists as cover
+cards. Phones keep the chips and the playing track, since the tab bar already
+covers navigation. Rarer pages and commands (settings, management, admin,
+shuffle, a new playlist) stay out of the idle screen and appear as soon as a
+query matches them. Typing searches songs, albums, artists, and playlists live
+alongside matching pages and actions, and offers a link to the full
+`/search?q=` results page, which the keyboard's Search key opens on phones.
+The Search page shows recent searches as the same chips.
 
 Navigation is tiered so everyday listening stays uncluttered. Managers get
 three sections, each a single sidebar item: **Tracks** (metadata, upload,

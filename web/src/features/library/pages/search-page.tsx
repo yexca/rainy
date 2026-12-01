@@ -1,5 +1,5 @@
 import { useQuery } from '@tanstack/react-query'
-import { Clock, Search, SearchX, X } from 'lucide-react'
+import { Search, SearchX } from 'lucide-react'
 import { useEffect, useState, type MouseEvent } from 'react'
 import { useTranslation } from 'react-i18next'
 import { useSearchParams } from 'react-router'
@@ -8,6 +8,7 @@ import { EmptyState } from '@/components/empty-state'
 import { ErrorState } from '@/components/error-state'
 import { Page } from '@/components/page'
 import { PageHeader } from '@/components/page-header'
+import { RecentChipRemove, recentChipClass } from '@/components/recent-search-chip'
 import { Button } from '@/components/ui/button'
 import { usePlayer } from '@/features/player/store'
 import { useIsMobile } from '@/hooks/use-media-query'
@@ -177,28 +178,18 @@ function SearchIdle({ onPick }: { onPick: (value: string) => void }) {
           </Button>
         }
       />
-      <ul className="bleed-x md:mx-0">
+      <ul className="flex flex-wrap gap-2 pt-1">
         {recent.map((term) => (
-          <li
-            key={term}
-            className="hairline-inset page-x flex items-center [--hairline-inset:calc(var(--page-px)+var(--safe-left)+2.25rem)] md:px-0 md:[--hairline-inset:2.25rem]"
-          >
+          <li key={term} className={cn(recentChipClass, 'pointer-fine:hover:bg-accent')}>
+            {/* The pick button's overlay makes the whole chip clickable; remove sits above it. */}
             <button
               type="button"
               onClick={() => onPick(term)}
-              className="flex h-12 min-w-0 flex-1 items-center gap-3 text-left text-[17px] outline-none hover:text-primary focus-visible:text-primary md:h-11 md:text-sm"
+              className="min-w-0 truncate outline-none after:absolute after:inset-0 after:rounded-full focus-visible:after:ring-2 focus-visible:after:ring-ring/50"
             >
-              <Clock className="size-5 shrink-0 text-muted-foreground md:size-4" strokeWidth={1.75} aria-hidden />
-              <span className="truncate">{term}</span>
+              {term}
             </button>
-            <button
-              type="button"
-              aria-label={t('search.removeRecent', { term })}
-              onClick={() => removeRecentSearch(term)}
-              className="-mr-2 grid size-11 place-items-center rounded-full text-muted-foreground hover:text-foreground md:size-9"
-            >
-              <X className="size-4" aria-hidden />
-            </button>
+            <RecentChipRemove label={t('search.removeRecent', { term })} onRemove={() => removeRecentSearch(term)} />
           </li>
         ))}
       </ul>

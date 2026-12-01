@@ -11,6 +11,23 @@ Changes through v0.3.0 are summarized in [v0.3.0](v0.3.0.md).
 > not count as updated and no full scan is needed.
 
 <details>
+<summary><strong>Library Browsing And Search</strong></summary>
+
+- The search palette is wider on tablets and desktops, and recent searches
+  show as chips there and on the Search page; with a mouse, a chip's remove
+  button appears on hover.
+- Before you type, the search palette shows the playing song as a card with
+  previous, play/pause, and next buttons, the library pages as tiles, and your
+  playlists as cover cards. Settings, management, and admin pages appear once
+  your search matches them.
+- On phones, search opens full screen with the field and Cancel at the top,
+  so the keyboard never covers the results. Its idle screen keeps to recent
+  searches and playback controls, and the keyboard's Search key opens the full
+  results page.
+
+</details>
+
+<details>
 <summary><strong>Playback And The Web Player</strong></summary>
 
 - On tablets and desktops, full-screen Now Playing grows out of the bottom
