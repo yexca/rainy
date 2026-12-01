@@ -44,6 +44,7 @@ func TestServiceJSONMatchesTSContract(t *testing.T) {
 			discNumber discTotal date genre duration coverUrl thumbUrl`},
 		{"MetadataLyrics", metasearch.Lyrics{}, `text translation`},
 		{"MetadataProvider", metasearch.ProviderInfo{}, `id lyrics regions`},
+		{"TrackTags", manage.TrackTags{}, `track tags pictures file writable lyrics lrc lrcFile lrcShared lyricsPriority`},
 		{"DownloadJob", manage.DownloadJob{}, `id kind url site title status phase progress item items speed eta error
 			libraryId dir organize review format playlist trackIds untagged stagedIds errors createdBy createdAt startedAt finishedAt online`},
 		{"StagedItem", manage.StagedItem{}, `id kind source site title name format size duration libraryId dir organize

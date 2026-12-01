@@ -485,14 +485,14 @@ func (a *API) getAvatar(q *request) (*Response, error) {
 	return nil, errNotFound("Avatar")
 }
 
-// loadLyrics loads a track's lyrics (sidecar .lrc, then embedded); errors are logged and
-// treated as "no lyrics".
+// loadLyrics loads a track's lyrics according to settings.lyricsPriority; errors are
+// logged and treated as "no lyrics".
 func (a *API) loadLyrics(q *request, t *model.Track) *lyrics.Lyrics {
 	abs, err := a.trackPath(q, t)
 	if err != nil {
 		abs = ""
 	}
-	l, err := lyrics.Load(t, abs)
+	l, err := lyrics.LoadWithPriority(t, abs, q.appSettings().LyricsPriority)
 	if err != nil || l == nil {
 		if err != nil && !errors.Is(err, errors.ErrUnsupported) {
 			slog.Warn("subsonic: loading lyrics", "track", t.ID, "err", err)

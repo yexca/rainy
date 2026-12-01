@@ -38,6 +38,7 @@ import { isReadonlyMessage, toastError } from '@/lib/batch'
 import { queryKeys } from '@/lib/query-keys'
 import { cn } from '@/lib/utils'
 
+import { initialLyricsDraft, lyricsDirtyState, lyricsSaveSteps } from '../lib/lyrics-draft'
 import { checkRows, rowsOf, sameSegments, type SegmentRow } from '../lib/segments'
 import { FIELDS } from '../lib/tag-fields'
 import { buildTagEdits, keepEdits, setFieldValues, type Edits } from '../lib/tag-state'
@@ -76,11 +77,6 @@ export interface TagEditorProps {
   titleId?: string
 }
 
-function initialLyrics(item: TrackTags | undefined): LyricsDraft {
-  if (!item) return { text: '', target: 'embedded' }
-  return item.lrc !== null ? { text: item.lrc, target: 'lrc' } : { text: item.lyrics ?? '', target: 'embedded' }
-}
-
 export function TagEditor({ trackIds, onClose, onRequestClose, onDirtyChange }: TagEditorProps) {
   const { t } = useTranslation('manage')
   const queryClient = useQueryClient()
@@ -96,9 +92,9 @@ export function TagEditor({ trackIds, onClose, onRequestClose, onDirtyChange }: 
   const [saveErrors, setSaveErrors] = useState<ItemError[]>([])
 
   const single = items.length === 1 ? items[0] : undefined
-  const lyricsInitial = useMemo(() => initialLyrics(single), [single])
+  const lyricsInitial = useMemo(() => initialLyricsDraft(single), [single])
   const lyrics = lyricsDraft ?? lyricsInitial
-  const lyricsDirty = !!single && lyricsDraft !== null && (lyricsDraft.text !== lyricsInitial.text || lyricsDraft.target !== lyricsInitial.target)
+  const lyricsDirty = useMemo(() => lyricsDirtyState(single, lyricsDraft), [single, lyricsDraft])
 
   // Songs inside the file (its cue sheet), for one track at a time.
   const singleId = single?.track.id ?? ''
@@ -120,8 +116,8 @@ export function TagEditor({ trackIds, onClose, onRequestClose, onDirtyChange }: 
   const tagEdits = useMemo(() => buildTagEdits(items, edits), [items, edits])
   const coverInvalid = cover?.kind === 'set' && !cover.embed && !cover.saveToFolder
   const invalid = coverInvalid || segmentsInvalid
-  const dirty = tagEdits.length > 0 || cover !== null || lyricsDirty || segmentsDirty
-  const fileEdits = cover || lyricsDirty || segmentsDirty ? 1 : 0
+  const dirty = tagEdits.length > 0 || cover !== null || lyricsDirty.any || segmentsDirty
+  const fileEdits = cover || lyricsDirty.any || segmentsDirty ? 1 : 0
   const readonlyCount = items.filter((i) => !i.writable).length
   const allReadonly = items.length > 0 && readonlyCount === items.length
   const busy = saving || status === 'loading'
@@ -147,7 +143,7 @@ export function TagEditor({ trackIds, onClose, onRequestClose, onDirtyChange }: 
     if (file) {
       setCover({ kind: 'set', file, previewUrl: URL.createObjectURL(file), scope: 'tracks', embed: true, saveToFolder: false })
     }
-    if (text !== null && single) setLyricsDraft({ text, target: lyrics.target })
+    if (text !== null && single) setLyricsDraft({ ...lyrics, [lyrics.active]: text })
   }
 
   const save = async () => {
@@ -158,7 +154,7 @@ export function TagEditor({ trackIds, onClose, onRequestClose, onDirtyChange }: 
     let failed = false
     let tagsDone = tagEdits.length === 0
     let coverDone = cover === null
-    let lyricsDone = !lyricsDirty
+    let lyricsDone = !lyricsDirty.any
     let segmentsDone = !segmentsDirty
     const ids = items.map((i) => i.track.id)
     try {
@@ -179,8 +175,10 @@ export function TagEditor({ trackIds, onClose, onRequestClose, onDirtyChange }: 
         errors.push(...(result.errors ?? []))
         coverDone = true
       }
-      if (lyricsDirty && single) {
-        await api.manage.setLyrics(single.track.id, { text: lyrics.text, target: lyrics.target })
+      if (lyricsDirty.any && single) {
+        for (const step of lyricsSaveSteps(single, lyrics)) {
+          await api.manage.setLyrics(single.track.id, step)
+        }
         lyricsDone = true
       }
       if (segmentsDirty && single) {
@@ -255,7 +253,7 @@ export function TagEditor({ trackIds, onClose, onRequestClose, onDirtyChange }: 
               <EditorTabTrigger value="cover" dirty={cover !== null}>
                 {t('tabs.cover')}
               </EditorTabTrigger>
-              <EditorTabTrigger value="lyrics" dirty={lyricsDirty}>
+              <EditorTabTrigger value="lyrics" dirty={lyricsDirty.any}>
                 {t('tabs.lyrics')}
               </EditorTabTrigger>
               <EditorTabTrigger value="segments" dirty={segmentsDirty}>
@@ -354,7 +352,7 @@ export function TagEditor({ trackIds, onClose, onRequestClose, onDirtyChange }: 
         open={onlineOpen}
         items={items}
         edits={edits}
-        currentLyrics={single ? lyrics.text : ''}
+        currentLyrics={single ? lyrics[lyrics.active] : ''}
         onApply={applyOnline}
         onClose={() => setOnlineOpen(false)}
       />

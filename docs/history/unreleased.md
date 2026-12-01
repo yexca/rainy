@@ -49,6 +49,12 @@ Changes through v0.3.0 are summarized in [v0.3.0](v0.3.0.md).
   as chips you can remove, and Save and Cancel stay at the bottom of the
   dialog.
 
+- In the tag editor's Lyrics tab, embedded lyrics and the sidecar `.lrc` file
+  can be viewed and edited independently or moved between each other, with an
+  active-file indicator and a warning when the other source takes priority.
+  **Lyrics priority** in **Admin → Settings** chooses whether `.lrc` files
+  (default) or embedded lyrics play first when both exist.
+
 </details>
 
 <details>

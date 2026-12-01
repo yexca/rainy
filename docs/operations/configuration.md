@@ -108,6 +108,7 @@ and are stored in the `settings` table.
 | Artist separators | empty | Space-separated texts, such as `、 & feat.`, that split one ARTIST or ALBUMARTIST value into several artists (at most 64 characters). A text with a letter or digit matches only as a whole word. Empty: only tags with several values split. Applies from the next full scan |
 | Ignored articles | `The El La Los Las Le Les` | Leading words ignored when sorting and indexing artist and album names |
 | Cover image files | `cover.*,folder.*,front.*,album.*,albumart*.*` | Folder image name patterns, in priority order; at least one, file names only |
+| Lyrics priority | `lrc` | Which lyrics play when a track has both a sidecar `.lrc` file and embedded lyrics (`lrc` or `embedded`) |
 | Transcoding format | `mp3` | Default target when a client limits the bitrate (`mp3`, `opus`, or `aac`) |
 | Transcoding bitrate | `192` | Default bitrate in kbps, from 32 to 320 |
 | Default rename pattern | `{albumartist}/{album}/[{disc}-]{track:2} {title}` | Default pattern for rename and for music organized when it is added |

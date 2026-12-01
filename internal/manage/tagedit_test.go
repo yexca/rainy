@@ -10,6 +10,7 @@ import (
 	"syscall"
 	"testing"
 
+	"rainy/internal/model"
 	"rainy/internal/store"
 	"rainy/internal/tags"
 )
@@ -175,6 +176,37 @@ func TestSetLyricsSidecarAndEmbedded(t *testing.T) {
 	raw, _ = tags.ReadRaw(e.abs(rel))
 	if len(raw["LYRICS"]) != 0 {
 		t.Fatalf("embedded lyrics not removed: %v", raw["LYRICS"])
+	}
+}
+
+func TestTrackTagsLyricsMetadata(t *testing.T) {
+	e := newEnv(t)
+	rel := "示例歌手1/测试专辑2 (2019)/01 测试专辑2.flac"
+	tr := e.track(rel)
+
+	got, err := e.svc.TrackTags(e.ctx, tr.ID, e.user.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got.LyricsPriority != model.LyricsPriorityLRC || got.LrcFile != "01 测试专辑2.lrc" || got.LrcShared {
+		t.Fatalf("default track tags lyrics metadata: priority=%q file=%q shared=%v", got.LyricsPriority, got.LrcFile, got.LrcShared)
+	}
+
+	// Changing lyricsPriority and adding a same-stem sibling track updates both fields.
+	set := model.DefaultSettings(e.cfg.ScanInterval)
+	set.LyricsPriority = model.LyricsPriorityEmbedded
+	if err := e.st.SaveSettings(e.ctx, set); err != nil {
+		t.Fatal(err)
+	}
+	sibling := "示例歌手1/测试专辑2 (2019)/01 测试专辑2.mp3"
+	e.addFile(sibling, "not a real mp3, only stem matters")
+
+	got, err = e.svc.TrackTags(e.ctx, tr.ID, e.user.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got.LyricsPriority != model.LyricsPriorityEmbedded || got.LrcFile != "01 测试专辑2.lrc" || !got.LrcShared {
+		t.Fatalf("updated track tags lyrics metadata: priority=%q file=%q shared=%v", got.LyricsPriority, got.LrcFile, got.LrcShared)
 	}
 }
 

@@ -245,6 +245,23 @@ func findSidecarExt(audioAbs, ext string) string {
 	return ""
 }
 
+// sidecarShared reports whether another audio file in the same directory shares audioAbs's
+// stem (e.g. "Song.mp3" alongside "Song.flac"), so a sidecar like "Song.lrc" belongs to
+// more than one track.
+func sidecarShared(audioAbs string) bool {
+	entries, err := os.ReadDir(filepath.Dir(audioAbs))
+	if err != nil {
+		return false
+	}
+	self, want := filepath.Base(audioAbs), stem(filepath.Base(audioAbs))
+	for _, e := range entries {
+		if n := e.Name(); n != self && !e.IsDir() && tags.IsAudioFile(n) && strings.EqualFold(stem(n), want) {
+			return true
+		}
+	}
+	return false
+}
+
 // ownSidecars returns the sidecars (extension in sidecarExts → path) that move with an audio
 // file (rename, trash). Sidecars shared with another audio file of the same stem
 // ("Song.mp3" and "Song.flac" next to "Song.lrc") stay where they are, with the file that
@@ -256,18 +273,8 @@ func ownSidecars(audioAbs string) map[string]string {
 			out[ext] = p
 		}
 	}
-	if len(out) == 0 {
-		return out
-	}
-	entries, err := os.ReadDir(filepath.Dir(audioAbs))
-	if err != nil {
+	if len(out) == 0 || sidecarShared(audioAbs) {
 		return map[string]string{}
-	}
-	self, want := filepath.Base(audioAbs), stem(filepath.Base(audioAbs))
-	for _, e := range entries {
-		if n := e.Name(); n != self && !e.IsDir() && tags.IsAudioFile(n) && strings.EqualFold(stem(n), want) {
-			return map[string]string{}
-		}
 	}
 	return out
 }

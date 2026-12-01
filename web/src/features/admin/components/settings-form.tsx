@@ -31,6 +31,7 @@ const schema = z.object({
   artistSeparators: z.string().max(64),
   ignoredArticles: z.string().max(500),
   coverArtFiles: z.string().trim().min(1, 'settings.validation.required'),
+  lyricsPriority: z.enum(['lrc', 'embedded']),
   transcodeFormat: z.enum(['mp3', 'opus', 'aac']),
   transcodeBitrate: z.number().int().min(32).max(320),
   renamePattern: z.string().trim().min(1, 'settings.validation.required').regex(/\{[a-z]+(:\d+)?\}/, 'settings.validation.pattern'),
@@ -76,6 +77,7 @@ export function SettingsForm({ initial }: { initial: Settings }) {
     onSuccess: (saved) => {
       queryClient.setQueryData(adminKeys.settings, saved)
       void queryClient.invalidateQueries({ queryKey: queryKeys.managePlacement })
+      void queryClient.invalidateQueries({ queryKey: ['lyrics'] })
       reset(saved)
       toast.success(t('settings.saved'))
     },
@@ -127,6 +129,23 @@ export function SettingsForm({ initial }: { initial: Settings }) {
         </Row>
         <Row label={t('settings.fields.coverArtFiles')} description={t('settings.help.coverArtFiles')} error={err(errors.coverArtFiles?.message)}>
           <Input className="font-mono" autoComplete="off" spellCheck={false} {...register('coverArtFiles')} />
+        </Row>
+        <Row label={t('settings.fields.lyricsPriority')} description={t('settings.help.lyricsPriority')}>
+          <Controller
+            control={control}
+            name="lyricsPriority"
+            render={({ field }) => (
+              <Select value={field.value} onValueChange={field.onChange}>
+                <SelectTrigger className="w-full sm:w-56">
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="lrc">{t('settings.lyricsPriority.lrc')}</SelectItem>
+                  <SelectItem value="embedded">{t('settings.lyricsPriority.embedded')}</SelectItem>
+                </SelectContent>
+              </Select>
+            )}
+          />
         </Row>
         <Row label={t('settings.fields.onlineMetadata')} description={t('settings.help.onlineMetadata')} inline>
           <Controller control={control} name="onlineMetadata" render={({ field }) => <Switch checked={field.value} onCheckedChange={field.onChange} />} />

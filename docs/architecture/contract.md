@@ -338,6 +338,7 @@ type Settings struct {
     ArtistSeparators  string `json:"artistSeparators"`  // default "": space-separated texts that split one ARTIST / ALBUMARTIST value (§5.8)
     IgnoredArticles   string `json:"ignoredArticles"`   // default "The El La Los Las Le Les"
     CoverArtFiles     string `json:"coverArtFiles"`     // default "cover.*,folder.*,front.*,album.*,albumart*.*"
+    LyricsPriority    string `json:"lyricsPriority"`    // default "lrc" (sidecar .lrc first) | "embedded" (embedded tag first)
     TranscodeFormat   string `json:"transcodeFormat"`   // default "mp3" (mp3|opus|aac)
     TranscodeBitrate  int    `json:"transcodeBitrate"`  // default 192
     RenamePattern     string `json:"renamePattern"`     // default "{albumartist}/{album}/[{disc}-]{track:2} {title}"
@@ -354,6 +355,7 @@ type Settings struct {
     ListenBrainzEnabled bool `json:"listenBrainzEnabled"` // default false: allow users to scrobble to ListenBrainz (§5.16)
 }
 func DefaultSettings(scanInterval time.Duration) Settings
+const LyricsPriorityLRC, LyricsPriorityEmbedded = "lrc", "embedded"
 const LxSourceModeAuto, LxSourceModeFixed = "auto", "fixed"
 
 // lx_sources row; db tags only — the API shape is lxmusic.SourceInfo and the script is never returned.
@@ -1051,7 +1053,8 @@ type Line struct { Start int64 `json:"start"` /*ms; -1 when unsynced*/; Text str
 type Lyrics struct { Synced bool; Lines []Line; Source string /*"lrc"|"embedded"|"none"*/; Raw string; Offset int64; Lang string } // json camelCase
 func Parse(text string) *Lyrics      // LRC ([mm:ss.xx], multi-timestamp lines, [offset:], metadata tags, strips <mm:ss.xx> word stamps) or plain text
 func LrcPath(audioAbsPath string) string
-func Load(t *model.Track, audioAbsPath string) (*Lyrics, error) // sidecar .lrc then .LRC (≤ 1 MiB), then embedded t.Lyrics; Source "none" + empty Lines if neither
+func Load(t *model.Track, audioAbsPath string) (*Lyrics, error) // default priority ("lrc"): sidecar .lrc then .LRC (≤ 1 MiB), then embedded t.Lyrics; Source "none" + empty Lines if neither
+func LoadWithPriority(t *model.Track, audioAbsPath, priority string) (*Lyrics, error) // "lrc" or "embedded" (defaults to "lrc"); falls back to the other source when empty
 func DecodeText(b []byte) string     // UTF-8 (BOM stripped), UTF-16 with a BOM, else the legacy CJK encoding (GB18030, Big5,
                                      // Shift-JIS) that decodes with the fewest errors
 ```
@@ -2057,6 +2060,7 @@ export interface PlaylistImportPreview { entries: PlaylistImportEntry[]; librari
 export interface PlayQueue { trackIds: string[]; /** Segment position of each entry (0 = the whole track). */ segments: number[]; currentId: string; currentIndex: number; positionMs: number; /** Client name of the last writer. */ changedBy: string; updatedAt: number; tracks: Track[] }
 export interface RadioStation { id: string; name: string; streamUrl: string; homepageUrl: string; createdAt: number; updatedAt: number }
 export interface LyricsLine { start: number; text: string }   // start ms, -1 unsynced
+export type LyricsPriority = 'lrc' | 'embedded'
 export interface Lyrics { synced: boolean; lines: LyricsLine[]; source: 'lrc' | 'embedded' | 'none'; raw: string; offset: number; lang: string }
 
 export type StarType = 'track' | 'album' | 'artist'
@@ -2072,6 +2076,9 @@ export interface TrackTags {
   track: Track; tags: TagMap; pictures: PictureInfo[]; file: FileInfo; writable: boolean
   lyrics: string          // embedded LYRICS text ('' if none)
   lrc: string | null      // sidecar .lrc content, null if no sidecar
+  lrcFile: string         // basename of the existing sidecar .lrc file ('' if none)
+  lrcShared: boolean      // true when another audio file of the same stem shares lrcFile
+  lyricsPriority: LyricsPriority
 }
 export interface TagEdit { trackId: string; tags: TagMap }
 export interface ItemError { trackId: string; path: string; error: string }
@@ -2150,6 +2157,7 @@ export interface ScanStatus {
 }
 export interface Settings {
   scanInterval: string; genreSeparators: string; ignoredArticles: string; coverArtFiles: string
+  lyricsPriority: LyricsPriority
   artistSeparators: string
   transcodeFormat: 'mp3' | 'opus' | 'aac'; transcodeBitrate: number; renamePattern: string; organizeByTags: boolean
   reviewDownloads: boolean; fixEncodingOnScan: boolean; enableDownloads: boolean; onlineMetadata: boolean; onlineMetadataChinaIp: boolean

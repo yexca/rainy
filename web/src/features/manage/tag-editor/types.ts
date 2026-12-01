@@ -18,11 +18,6 @@ export type PendingCover =
       removeFolderImage: boolean
     }
 
-export type LyricsTarget = 'embedded' | 'lrc'
-
-export interface LyricsDraft {
-  text: string
-  target: LyricsTarget
-}
+export type { LyricsDraft, LyricsTarget } from '../lib/lyrics-draft'
 
 export type EditorTab = 'details' | 'cover' | 'lyrics' | 'segments' | 'raw' | 'file'

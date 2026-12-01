@@ -463,15 +463,15 @@ func TestAdminSettingsAndSystem(t *testing.T) {
 	for _, body := range []map[string]any{
 		{"transcodeBitrate": 500}, {"transcodeBitrate": 16}, {"transcodeFormat": "flac"}, {"scanInterval": "soon"},
 		{"scanInterval": "10s"}, {"renamePattern": "{bogus}"}, {"coverArtFiles": "a/b.jpg"}, {"coverArtFiles": " , "},
-		{"whatever": 1}, {"enableDownloads": "yes"},
+		{"lyricsPriority": "file"}, {"whatever": 1}, {"enableDownloads": "yes"},
 	} {
 		if rec := e.do("PUT", "/admin/settings", tok, body); rec.Code != http.StatusBadRequest {
 			t.Errorf("%v: %d %s", body, rec.Code, rec.Body)
 		}
 	}
 	got := mgDecode[model.Settings](t, e.do("PUT", "/admin/settings", tok, map[string]any{
-		"scanInterval": "90m", "transcodeBitrate": 256, "transcodeFormat": "OPUS", "enableDownloads": false}), 200)
-	if got.ScanInterval != "1h30m" || got.TranscodeBitrate != 256 || got.TranscodeFormat != "opus" || got.EnableDownloads || got.RenamePattern == "" {
+		"scanInterval": "90m", "transcodeBitrate": 256, "transcodeFormat": "OPUS", "lyricsPriority": "EMBEDDED", "enableDownloads": false}), 200)
+	if got.ScanInterval != "1h30m" || got.TranscodeBitrate != 256 || got.TranscodeFormat != "opus" || got.LyricsPriority != model.LyricsPriorityEmbedded || got.EnableDownloads || got.RenamePattern == "" {
 		t.Fatalf("settings %+v", got)
 	}
 	if again := mgDecode[model.Settings](t, e.do("GET", "/admin/settings", tok, nil), 200); again != got {

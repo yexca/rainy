@@ -593,6 +593,7 @@ type Settings struct {
 	ArtistSeparators      string `json:"artistSeparators"`  // space separated texts that split one ARTIST / ALBUMARTIST value ("" = only real multi-value tags)
 	IgnoredArticles       string `json:"ignoredArticles"`   // space separated
 	CoverArtFiles         string `json:"coverArtFiles"`     // comma separated glob patterns, by priority
+	LyricsPriority        string `json:"lyricsPriority"`    // "lrc" (sidecar .lrc first) | "embedded" (embedded tag first)
 	TranscodeFormat       string `json:"transcodeFormat"`   // mp3|opus|aac
 	TranscodeBitrate      int    `json:"transcodeBitrate"`  // kbps
 	RenamePattern         string `json:"renamePattern"`     // see docs/architecture/contract.md §7.6
@@ -609,6 +610,12 @@ type Settings struct {
 	LastfmEnabled         bool   `json:"lastfmEnabled"`         // allow users to scrobble to Last.fm (outbound requests; needs an API key)
 	ListenBrainzEnabled   bool   `json:"listenBrainzEnabled"`   // allow users to scrobble to ListenBrainz (outbound requests)
 }
+
+// Values of Settings.LyricsPriority.
+const (
+	LyricsPriorityLRC      = "lrc"
+	LyricsPriorityEmbedded = "embedded"
+)
 
 // Values of Settings.LxSourceMode.
 const (
@@ -713,6 +720,7 @@ func DefaultSettings(scanInterval time.Duration) Settings {
 		ArtistSeparators:      "",
 		IgnoredArticles:       "The El La Los Las Le Les",
 		CoverArtFiles:         "cover.*,folder.*,front.*,album.*,albumart*.*",
+		LyricsPriority:        LyricsPriorityLRC,
 		TranscodeFormat:       "mp3",
 		TranscodeBitrate:      192,
 		RenamePattern:         "{albumartist}/{album}/[{disc}-]{track:2} {title}",

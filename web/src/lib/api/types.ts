@@ -116,6 +116,7 @@ export interface PlaylistImportPreview { entries: PlaylistImportEntry[]; librari
 export interface PlayQueue { trackIds: string[]; /** Segment position of each entry (0 = the whole track). */ segments: number[]; currentId: string; /** Index in trackIds, before unavailable tracks are filtered; -1 when absent. */ currentIndex: number; positionMs: number; /** Client name of the last writer. */ changedBy: string; updatedAt: number; tracks: Track[] }
 export interface RadioStation { id: string; name: string; streamUrl: string; homepageUrl: string; createdAt: number; updatedAt: number }
 export interface LyricsLine { start: number; text: string }   // start ms, -1 unsynced
+export type LyricsPriority = 'lrc' | 'embedded'
 export interface Lyrics { synced: boolean; lines: LyricsLine[]; source: 'lrc' | 'embedded' | 'none'; raw: string; offset: number; lang: string }
 
 export type StarType = 'track' | 'album' | 'artist'
@@ -131,6 +132,9 @@ export interface TrackTags {
   track: Track; tags: TagMap; pictures: PictureInfo[]; file: FileInfo; writable: boolean
   lyrics: string          // embedded LYRICS text ('' if none)
   lrc: string | null      // sidecar .lrc content, null if no sidecar
+  lrcFile: string         // basename of the existing sidecar .lrc file ('' if none)
+  lrcShared: boolean      // true when another audio file of the same stem shares lrcFile
+  lyricsPriority: LyricsPriority
 }
 export interface TagEdit { trackId: string; tags: TagMap }
 export interface ItemError { trackId: string; path: string; error: string }
@@ -270,6 +274,7 @@ export interface ScanStatus {
 }
 export interface Settings {
   scanInterval: string; genreSeparators: string; ignoredArticles: string; coverArtFiles: string
+  lyricsPriority: LyricsPriority
   /** Space-separated texts that split one ARTIST / ALBUMARTIST value, such as `、 feat.`; empty: only multi-valued tags split. */
   artistSeparators: string
   transcodeFormat: 'mp3' | 'opus' | 'aac'; transcodeBitrate: number; renamePattern: string

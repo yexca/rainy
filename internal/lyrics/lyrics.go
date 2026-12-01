@@ -231,30 +231,63 @@ func LrcPath(audioAbsPath string) string {
 	return strings.TrimSuffix(audioAbsPath, filepath.Ext(audioAbsPath)) + ".lrc"
 }
 
-// Load returns the lyrics of a track: the sidecar .lrc next to audioAbsPath first (".lrc",
-// then ".LRC"), then the embedded t.Lyrics; Source "none" with empty Lines if neither has
-// any content. Unreadable sidecars are skipped. audioAbsPath may be "" (embedded only).
+// Load returns the lyrics of a track with the default priority: the sidecar .lrc next to
+// audioAbsPath first (".lrc", then ".LRC"), then the embedded t.Lyrics; Source "none" with
+// empty Lines if neither has any content. Unreadable sidecars are skipped. audioAbsPath
+// may be "" (embedded only).
 func Load(t *model.Track, audioAbsPath string) (*Lyrics, error) {
-	if audioAbsPath != "" {
-		base := strings.TrimSuffix(audioAbsPath, filepath.Ext(audioAbsPath))
-		for _, p := range []string{base + ".lrc", base + ".LRC"} {
-			text, err := readSidecar(p)
-			if err != nil || strings.TrimSpace(text) == "" {
-				continue
-			}
-			if l := Parse(text); len(l.Lines) > 0 {
-				l.Source = SourceLRC
-				return l, nil
-			}
+	return LoadWithPriority(t, audioAbsPath, model.LyricsPriorityLRC)
+}
+
+// LoadWithPriority returns the lyrics of a track using priority ("lrc" or "embedded",
+// defaulting to "lrc"). When the preferred source has no usable lines, it falls back to
+// the other source; Source "none" with empty Lines if neither has any content.
+func LoadWithPriority(t *model.Track, audioAbsPath, priority string) (*Lyrics, error) {
+	if priority == model.LyricsPriorityEmbedded {
+		if l := loadEmbedded(t); l != nil {
+			return l, nil
 		}
-	}
-	if t != nil && strings.TrimSpace(t.Lyrics) != "" {
-		if l := Parse(t.Lyrics); len(l.Lines) > 0 {
-			l.Source = SourceEmbedded
+		if l := loadSidecar(audioAbsPath); l != nil {
+			return l, nil
+		}
+	} else {
+		if l := loadSidecar(audioAbsPath); l != nil {
+			return l, nil
+		}
+		if l := loadEmbedded(t); l != nil {
 			return l, nil
 		}
 	}
 	return &Lyrics{Lines: []Line{}, Source: SourceNone}, nil
+}
+
+func loadSidecar(audioAbsPath string) *Lyrics {
+	if audioAbsPath == "" {
+		return nil
+	}
+	base := strings.TrimSuffix(audioAbsPath, filepath.Ext(audioAbsPath))
+	for _, p := range []string{base + ".lrc", base + ".LRC"} {
+		text, err := readSidecar(p)
+		if err != nil || strings.TrimSpace(text) == "" {
+			continue
+		}
+		if l := Parse(text); len(l.Lines) > 0 {
+			l.Source = SourceLRC
+			return l
+		}
+	}
+	return nil
+}
+
+func loadEmbedded(t *model.Track) *Lyrics {
+	if t == nil || strings.TrimSpace(t.Lyrics) == "" {
+		return nil
+	}
+	if l := Parse(t.Lyrics); len(l.Lines) > 0 {
+		l.Source = SourceEmbedded
+		return l
+	}
+	return nil
 }
 
 // errTooLarge is returned by readSidecar for oversized files.

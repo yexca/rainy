@@ -166,6 +166,7 @@
       "artistSeparators": "艺人分隔符",
       "ignoredArticles": "忽略的冠词",
       "coverArtFiles": "封面图片文件",
+      "lyricsPriority": "歌词优先级",
       "onlineMetadata": "在线元数据搜索",
       "onlineMetadataChinaIp": "伪装为中国大陆 IP 搜索",
       "transcodeFormat": "转码格式",
@@ -180,6 +181,7 @@
       "artistSeparators": "把一个艺人标签拆成多位艺人的文本，以空格分隔，例如 、 & feat.。留空时只拆分含多个值的标签，Up/Down 这类名称保持完整。下次完整扫描后生效。",
       "ignoredArticles": "艺人排序时忽略的词（例如 “The Example Band” 排在 E）。",
       "coverArtFiles": "作为专辑封面的文件夹图片，按优先级排列。",
+      "lyricsPriority": "同时存在外挂 .lrc 文件和内嵌歌词时，播放优先使用的来源。",
       "onlineMetadata": "允许管理者在标签编辑器中搜索网易云音乐、QQ 音乐、酷狗、酷我和 iTunes。服务器会把搜索词发送给这些服务；没有人搜索时不会发送任何内容。",
       "onlineMetadataChinaIp": "向网易云、QQ 音乐、酷狗和酷我的请求附加一个随机的中国大陆地址作为 X-Real-IP 请求头，以绕过这些曲库对海外请求隐藏部分歌曲的限制。该请求头是伪造的，不保证有效；iTunes 和封面下载不会附加。",
       "transcodeFormat": "客户端请求较低码率时使用。",
@@ -187,6 +189,10 @@
       "organizeByTags": "上传、链接下载和在线音乐会按下方的命名格式，放入添加时所选的文件夹；关闭后文件按原名放入该文件夹。",
       "reviewDownloads": "链接下载和在线音乐会先放在“曲目 › 待确认”，确认或修正标签后再放入音乐库；每次下载仍可单独选择。",
       "renamePattern": "用于“重命名 / 整理”，以及按标签自动整理新增的音乐。"
+    },
+    "lyricsPriority": {
+      "lrc": "外挂 .lrc 文件优先",
+      "embedded": "内嵌歌词优先"
     },
     "intervals": {
       "0": "关闭",

@@ -45,13 +45,16 @@ type FileInfo struct {
 
 // TrackTags is the response of GET /api/manage/tracks/{id}/tags.
 type TrackTags struct {
-	Track    model.Track   `json:"track"`
-	Tags     TagMap        `json:"tags"`
-	Pictures []PictureInfo `json:"pictures"`
-	File     FileInfo      `json:"file"`
-	Writable bool          `json:"writable"`
-	Lyrics   string        `json:"lyrics"`
-	Lrc      *string       `json:"lrc"`
+	Track          model.Track   `json:"track"`
+	Tags           TagMap        `json:"tags"`
+	Pictures       []PictureInfo `json:"pictures"`
+	File           FileInfo      `json:"file"`
+	Writable       bool          `json:"writable"`
+	Lyrics         string        `json:"lyrics"`
+	Lrc            *string       `json:"lrc"`
+	LrcFile        string        `json:"lrcFile"`
+	LrcShared      bool          `json:"lrcShared"`
+	LyricsPriority string        `json:"lyricsPriority"`
 }
 
 // TagEdit is one track's tag changes (keys to replace; an empty list deletes the key).
@@ -95,11 +98,12 @@ func (s *Service) TrackTags(ctx context.Context, id, userID string) (*TrackTags,
 		return nil, fmt.Errorf("reading tags of %s: %w", t.Path, err)
 	}
 	out := &TrackTags{
-		Track:    *t,
-		Tags:     cloneTags(md.Raw),
-		Pictures: []PictureInfo{},
-		Writable: fileWritable(abs),
-		Lyrics:   md.Lyrics,
+		Track:          *t,
+		Tags:           cloneTags(md.Raw),
+		Pictures:       []PictureInfo{},
+		Writable:       fileWritable(abs),
+		Lyrics:         md.Lyrics,
+		LyricsPriority: s.settings(ctx).LyricsPriority,
 		File: FileInfo{
 			Path: t.Path, Size: fi.Size(), Mtime: fi.ModTime().UnixMilli(),
 			Format: strings.ToLower(strings.TrimPrefix(filepath.Ext(abs), ".")), Codec: md.Codec,
@@ -118,6 +122,8 @@ func (s *Service) TrackTags(ctx context.Context, id, userID string) (*TrackTags,
 		if b, err := os.ReadFile(lrc); err == nil {
 			text := decodeText(b)
 			out.Lrc = &text
+			out.LrcFile = filepath.Base(lrc)
+			out.LrcShared = sidecarShared(abs)
 		}
 	}
 	return out, nil

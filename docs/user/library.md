@@ -102,8 +102,9 @@ articles such as "The" and "La" are ignored when sorting; the list is
   else in the album folder itself; otherwise the cover of the artist's most
   recent album is used.
 - **Lyrics** come from a `.lrc` file with the same name as the audio file
-  (UTF-8, UTF-16, GBK, Big5, or Shift-JIS), then from the embedded `LYRICS` or
-  `UNSYNCEDLYRICS` tag.
+  (UTF-8, UTF-16, GBK, Big5, or Shift-JIS) and from the embedded `LYRICS` or
+  `UNSYNCEDLYRICS` tag. When both exist, **Lyrics priority** in
+  **Admin → Settings** decides which plays first (the `.lrc` file by default).
 - **Songs inside a file**, such as the songs of a recorded live stream or the
   tracks of a CD kept as one file, come from a `.cue` sheet with the same name
   as the audio file that describes that one file; see

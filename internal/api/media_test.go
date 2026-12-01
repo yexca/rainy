@@ -327,6 +327,24 @@ func TestNativeLyrics(t *testing.T) {
 	// Embedded lyrics are still served when the file itself is gone.
 	nativeExpect(t, e.do("GET", "/lyrics/"+e.id("gone"), e.aliceTok, nil), 200)
 	nativeErrorCode(t, e.do("GET", "/lyrics/nope", e.aliceTok, nil), 404)
+
+	// When both sidecar and embedded lyrics exist, settings.lyricsPriority decides.
+	if _, err := e.app.Store.DB().W.Exec(`UPDATE tracks SET lyrics = ? WHERE id = ?`, "[00:02.00]embedded wins", e.id("tone")); err != nil {
+		t.Fatal(err)
+	}
+	l = nativeJSON[lyrics.Lyrics](t, e.do("GET", "/lyrics/"+e.id("tone"), e.aliceTok, nil), 200)
+	if l.Source != "lrc" {
+		t.Fatalf("default priority should prefer lrc: %+v", l)
+	}
+	s := e.app.Settings(t.Context())
+	s.LyricsPriority = model.LyricsPriorityEmbedded
+	if err := e.app.Store.SaveSettings(t.Context(), s); err != nil {
+		t.Fatal(err)
+	}
+	l = nativeJSON[lyrics.Lyrics](t, e.do("GET", "/lyrics/"+e.id("tone"), e.aliceTok, nil), 200)
+	if l.Source != "embedded" || len(l.Lines) != 1 || l.Lines[0].Text != "embedded wins" {
+		t.Fatalf("embedded priority: %+v", l)
+	}
 }
 
 func TestSanitizeFileName(t *testing.T) {

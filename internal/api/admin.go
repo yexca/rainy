@@ -839,6 +839,13 @@ func validateSettings(s *model.Settings) error {
 		return badRequest("coverArtFiles needs at least one pattern")
 	}
 	s.CoverArtFiles = strings.Join(patterns, ",")
+	switch s.LyricsPriority = strings.ToLower(strings.TrimSpace(s.LyricsPriority)); s.LyricsPriority {
+	case "":
+		s.LyricsPriority = model.LyricsPriorityLRC
+	case model.LyricsPriorityLRC, model.LyricsPriorityEmbedded:
+	default:
+		return badRequest("lyricsPriority must be lrc or embedded")
+	}
 	switch s.LxSourceMode = strings.TrimSpace(s.LxSourceMode); s.LxSourceMode {
 	case "":
 		s.LxSourceMode = model.LxSourceModeAuto

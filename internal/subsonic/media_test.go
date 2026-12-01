@@ -14,6 +14,7 @@ import (
 	"strings"
 	"testing"
 
+	"rainy/internal/model"
 	"rainy/internal/transcode"
 )
 
@@ -174,6 +175,16 @@ func TestLyrics(t *testing.T) {
 	if jpath(t, env, "lyricsList", "structuredLyrics", 0, "line", 0, "value") != "From sidecar" ||
 		jpath(t, env, "lyricsList", "structuredLyrics", 0, "line", 0, "start") != float64(2000) {
 		t.Fatalf("sidecar lyrics: %v", env)
+	}
+	// Switching settings.lyricsPriority to embedded makes embedded lyrics win over the sidecar.
+	set := f.app.Settings(t.Context())
+	set.LyricsPriority = model.LyricsPriorityEmbedded
+	if err := f.app.Store.SaveSettings(t.Context(), set); err != nil {
+		t.Fatal(err)
+	}
+	env = f.ok("getLyricsBySongId", p, "id", "track1")
+	if jpath(t, env, "lyricsList", "structuredLyrics", 0, "line", 0, "value") != "Hello rain" {
+		t.Fatalf("embedded priority lyrics: %v", env)
 	}
 }
 

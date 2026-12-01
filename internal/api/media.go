@@ -307,7 +307,8 @@ func (a *API) mediaLyrics(w http.ResponseWriter, r *http.Request) {
 		slog.Warn("lyrics: resolving track path", "track", t.ID, "err", err)
 		abs = ""
 	}
-	l, err := lyrics.Load(t, abs)
+	priority := a.app.Settings(ctx).LyricsPriority
+	l, err := lyrics.LoadWithPriority(t, abs, priority)
 	if err != nil {
 		writeErr(w, r, err)
 		return

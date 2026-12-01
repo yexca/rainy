@@ -154,6 +154,34 @@ func TestLoad(t *testing.T) {
 	}
 }
 
+func TestLoadWithPriority(t *testing.T) {
+	dir := t.TempDir()
+	audio := filepath.Join(dir, "song.flac")
+	if err := os.WriteFile(filepath.Join(dir, "song.lrc"), []byte("[00:01.00]from lrc"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	both := &model.Track{Lyrics: "[00:02.00]from embedded"}
+
+	l, err := LoadWithPriority(both, audio, model.LyricsPriorityLRC)
+	if err != nil || l.Source != SourceLRC || l.Lines[0].Text != "from lrc" {
+		t.Fatalf("lrc priority: %+v %v", l, err)
+	}
+	l, err = LoadWithPriority(both, audio, model.LyricsPriorityEmbedded)
+	if err != nil || l.Source != SourceEmbedded || l.Lines[0].Text != "from embedded" {
+		t.Fatalf("embedded priority: %+v %v", l, err)
+	}
+	// Embedded priority still falls back to sidecar when embedded is empty.
+	l, err = LoadWithPriority(&model.Track{}, audio, model.LyricsPriorityEmbedded)
+	if err != nil || l.Source != SourceLRC || l.Lines[0].Text != "from lrc" {
+		t.Fatalf("embedded fallback to lrc: %+v %v", l, err)
+	}
+	// Empty/unknown priority defaults to sidecar first.
+	l, err = LoadWithPriority(both, audio, "")
+	if err != nil || l.Source != SourceLRC {
+		t.Fatalf("default priority: %+v %v", l, err)
+	}
+}
+
 func TestDecodeText(t *testing.T) {
 	if got := DecodeText([]byte("\xEF\xBB\xBFhello")); got != "hello" {
 		t.Errorf("utf8 bom: %q", got)

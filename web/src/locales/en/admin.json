@@ -166,6 +166,7 @@
       "artistSeparators": "Artist separators",
       "ignoredArticles": "Ignored articles",
       "coverArtFiles": "Cover image files",
+      "lyricsPriority": "Lyrics priority",
       "onlineMetadata": "Online metadata lookup",
       "onlineMetadataChinaIp": "Pretend to search from mainland China",
       "transcodeFormat": "Transcoding format",
@@ -180,6 +181,7 @@
       "artistSeparators": "Texts, separated by spaces, that split one artist tag into several artists, such as 、 & feat. Empty: only tags with several values split, so names like Up/Down stay whole. Applies from the next full scan.",
       "ignoredArticles": "Words skipped when sorting artists (“The Example Band” under E).",
       "coverArtFiles": "Folder images used as album covers, in priority order.",
+      "lyricsPriority": "Which lyrics play when a track has both a sidecar .lrc file and embedded lyrics.",
       "onlineMetadata": "Lets managers search NetEase Cloud Music, QQ Music, Kugou, Kuwo and iTunes from the tag editor. The server sends the search terms to these services; nothing is sent until someone searches.",
       "onlineMetadataChinaIp": "Adds an X-Real-IP header with a random mainland-China address to NetEase, QQ Music, Kugou and Kuwo requests, which hide some songs from searches outside China. The header is spoofed and not guaranteed to work; iTunes and cover downloads never get it.",
       "transcodeFormat": "Used when a client asks for a lower bitrate.",
@@ -187,6 +189,10 @@
       "organizeByTags": "Uploads, link downloads and online music are placed by the pattern below, under the folder chosen when adding them. When off, files keep their names in that folder.",
       "reviewDownloads": "Link downloads and online music wait in Tracks › Review, where their tags can be corrected before they are placed in the library. Each download can still choose otherwise.",
       "renamePattern": "Used by Rename / organize and when added music is organized by tags."
+    },
+    "lyricsPriority": {
+      "lrc": ".lrc file first",
+      "embedded": "Embedded lyrics first"
     },
     "intervals": {
       "0": "Off",
