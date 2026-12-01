@@ -1,5 +1,7 @@
 import { X } from 'lucide-react'
 
+import { keepButtonKeys } from '@/lib/command-keys'
+
 /**
  * Recent-search chip surface, shared by the Spotlight palette and the Search page. Touch keeps an
  * inline remove button (`RecentChipRemove`); a mouse shows it as a corner badge on hover.
@@ -13,6 +15,7 @@ export function RecentChipRemove({ label, onRemove }: { label: string; onRemove:
       type="button"
       aria-label={label}
       onMouseDown={(event) => event.preventDefault()}
+      onKeyDown={keepButtonKeys}
       onClick={(event) => {
         event.stopPropagation()
         onRemove()

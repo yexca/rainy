@@ -6,6 +6,7 @@ import { RecentChipRemove, recentChipClass } from '@/components/recent-search-ch
 import { CommandGroup, CommandItem } from '@/components/ui/command'
 import { useCurrentTrack, usePlayer } from '@/features/player/store'
 import type { Playlist } from '@/lib/api/types'
+import { keepButtonKeys } from '@/lib/command-keys'
 import { clearRecentSearches, removeRecentSearch, useRecentSearches } from '@/lib/recent-searches'
 import { cn } from '@/lib/utils'
 
@@ -50,6 +51,7 @@ export function SpotlightIdle({ fullscreen, playlists, onPickRecent, run, go }: 
               <button
                 type="button"
                 onMouseDown={(event) => event.preventDefault()}
+                onKeyDown={keepButtonKeys}
                 onClick={clearRecentSearches}
                 className="rounded px-1.5 py-0.5 text-[11px] font-medium text-primary hover:bg-primary/10 pointer-coarse:-my-2 pointer-coarse:px-2 pointer-coarse:py-2.5 pointer-coarse:text-[13px]"
               >
@@ -172,6 +174,7 @@ function ControlButton({
       type="button"
       aria-label={label}
       onMouseDown={(event) => event.preventDefault()}
+      onKeyDown={keepButtonKeys}
       onClick={(event) => {
         event.stopPropagation()
         onPress()
