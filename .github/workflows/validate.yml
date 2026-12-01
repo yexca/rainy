@@ -99,9 +99,50 @@ jobs:
       - name: Set up Go
         id: go
         uses: ./.github/actions/setup-go
+      - name: Read runner image version
+        if: matrix.check != 'static'
+        id: runner-image
+        run: |
+          version="$(printenv ImageVersion || true)"
+          echo "version=${version:-ubuntu-24.04}" >> "$GITHUB_OUTPUT"
+      - name: Restore ffmpeg apt cache
+        if: matrix.check != 'static'
+        id: ffmpeg-cache
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.cache/apt-ffmpeg
+          key: apt-ffmpeg-${{ runner.os }}-${{ runner.arch }}-${{ steps.runner-image.outputs.version }}-v1
+          restore-keys: apt-ffmpeg-${{ runner.os }}-${{ runner.arch }}-
       - name: Install ffmpeg for media tests
         if: matrix.check != 'static'
-        run: sudo apt-get update && sudo apt-get install -y --no-install-recommends ffmpeg
+        run: |
+          cache_dir="$HOME/.cache/apt-ffmpeg"
+          shopt -s nullglob
+          debs=("$cache_dir"/*.deb)
+          if [ "${#debs[@]}" -gt 0 ] \
+            && sudo dpkg -i -G "${debs[@]}" \
+            && ffmpeg -version >/dev/null \
+            && ffprobe -version >/dev/null; then
+            echo "Installed ffmpeg from apt cache (${#debs[@]} packages)"
+            exit 0
+          fi
+          mkdir -p "$cache_dir/partial"
+          sudo apt-get update -o Acquire::Retries=3 -o Acquire::http::Timeout=30
+          sudo apt-get install -f -y --no-install-recommends \
+            -o Acquire::Retries=3 -o Acquire::http::Timeout=30 \
+            -o Dir::Cache::archives="$cache_dir" \
+            -o APT::Keep-Downloaded-Packages=true \
+            ffmpeg
+          sudo apt-get autoclean -o Dir::Cache::archives="$cache_dir"
+          sudo rm -rf "$cache_dir/partial" "$cache_dir/lock"
+          sudo chown -R "$(id -u):$(id -g)" "$cache_dir"
+          ffmpeg -version >/dev/null && ffprobe -version >/dev/null
+      - name: Save ffmpeg apt cache from one matrix job
+        if: matrix.check == 'coverage' && steps.ffmpeg-cache.outputs.cache-hit != 'true'
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.cache/apt-ffmpeg
+          key: ${{ steps.ffmpeg-cache.outputs.cache-primary-key }}
       - name: Restore Go modules and tool dependencies
         id: modules
         uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0

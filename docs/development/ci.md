@@ -34,7 +34,7 @@ Plan, Policy, and all planned jobs -> Gate
 | Plan | `make ci-plan` with the caller's tier |
 | Policy | `make ci-policy`: documentation links, `actionlint` over the workflows (with shellcheck, which the runner provides), and the privacy-scanner, CI-plan, and release-check tests |
 | Style | `make ci-style` |
-| Backend (static), (coverage), (race) | `make ci-backend-<check>` as three parallel matrix jobs; coverage and race install ffmpeg so media tests run, and coverage uploads `coverage.out` as an artifact |
+| Backend (static), (coverage), (race) | `make ci-backend-<check>` as three parallel matrix jobs; coverage and race install ffmpeg (reusing a cached apt package archive per runner image) so media tests run, and coverage uploads `coverage.out` as an artifact |
 | Frontend | `make ci-frontend` |
 | Smoke | `make docker-build` as `rainy:ci` with a Buildx layer cache, then `make smoke` |
 | Go audit | `make backend-vuln` |
