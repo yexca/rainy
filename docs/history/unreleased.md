@@ -35,6 +35,20 @@ Changes through v0.3.0 are summarized in [v0.3.0](v0.3.0.md).
 </details>
 
 <details>
+<summary><strong>Library Management</strong></summary>
+
+- In the user dialog, library access is a choice between **All** and
+  **Selected**. With **Selected**, tablets and desktops widen the dialog into
+  two panes: the account on the left and one folder tree of every library on
+  the right, each scrolling on its own. On phones the tree opens as its own
+  page from **Choose folders**. Each library is the top of its tree and shows a
+  dash while only some of its folders are checked. Your selections are listed
+  as chips you can remove, and Save and Cancel stay at the bottom of the
+  dialog.
+
+</details>
+
+<details>
 <summary><strong>Playback And The Web Player</strong></summary>
 
 - On tablets and desktops, full-screen Now Playing grows out of the bottom

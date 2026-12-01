@@ -48,11 +48,14 @@ export function ResponsiveDialog({
   bodyClassName,
 }: ResponsiveDialogProps) {
   const isMobile = useIsMobile()
+  // Without a description, say so explicitly (Radix otherwise warns about a missing one).
+  const describedBy = description ? {} : { 'aria-describedby': undefined }
 
   if (isMobile && !dialogOnly) {
     return (
       <Drawer open={open} onOpenChange={onOpenChange} dismissible={dismissible} repositionInputs={false}>
         <DrawerContent
+          {...describedBy}
           className={cn(
             'data-[vaul-drawer-direction=bottom]:max-h-[calc(100dvh-var(--safe-top)-1rem)]',
             className,
@@ -78,6 +81,7 @@ export function ResponsiveDialog({
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent
+        {...describedBy}
         className={cn('flex max-h-[min(85dvh,56rem)] flex-col gap-0 p-0', WIDTHS[size], className)}
         onInteractOutside={dismissible ? undefined : (e) => e.preventDefault()}
         onEscapeKeyDown={dismissible ? undefined : (e) => e.preventDefault()}

@@ -54,10 +54,14 @@ the roles:
 - **Library manager** only to people you trust with your music files.
 - **Administrator** only to people who should manage the server itself.
 
-You can also limit a listener to part of your music: turn off **All
-libraries** in their user dialog, then check whole libraries, or open
-**Folders** next to a library and check the folders they may see, such as one
-folder per artist. A checked folder includes every folder below it. Files moved
+You can also limit a listener to part of your music: set **Library access** to
+**Selected** in their user dialog, then check whole libraries or, after
+expanding a library, the folders they may see, such as one folder per artist.
+On a phone, open **Choose folders** to reach the tree. A library with only some
+folders checked shows a dash in its checkbox, and the dialog lists every
+selection so you can remove it without finding it in the tree. A checked folder
+includes every folder below it, and checking a whole library replaces its
+folder selections. Files moved
 out of a checked folder disappear for that listener. Administrators and library
 managers always see every library.
 
