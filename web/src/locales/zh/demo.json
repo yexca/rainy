@@ -3,7 +3,8 @@
     "title": "欢迎体验 Rainy 演示",
     "subtitle": "一个自托管的音乐服务器，附带一个开放授权的音乐库供你试用。",
     "enter": "进入演示",
-    "credits": "音乐署名"
+    "credits": "音乐署名",
+    "error": "部分说明无法加载。"
   },
   "notice": {
     "softwareTitle": "这是软件，不是服务",

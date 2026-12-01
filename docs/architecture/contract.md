@@ -2253,7 +2253,7 @@ web/src/
 | Path | Page | Feature |
 |---|---|---|
 | `/login`, `/setup` | auth pages (no shell) | auth |
-| `/welcome` | Demo welcome notice (no shell, `AuthLayout` + `AuthCard`): software not a service, openly licensed music, read-only, the copyright contact; Music credits dialog; Enter the demo → `acceptDemoNotice()` and back to the page asked for. Demo servers only (`DemoOnly`) | demo |
+| `/welcome` | Demo welcome notice (no shell, `AuthLayout` + `AuthCard`): software not a service, openly licensed music, read-only, the copyright contact; Music credits dialog; Enter the demo (disabled while `GET /api/demo` loads) → `acceptDemoNotice()` and back to the page asked for; when `/api/demo` failed the notice shows an error with retry and entering is `acceptDemoNotice(false)` (this page load only, not stored). Demo servers only (`DemoOnly`) | demo |
 | `/demo` | About this demo: the notice, Subsonic sign-in (`demo`, any password), privacy, and the music credits (`GET /api/demo`); in the account menu on demo servers only (`DemoOnly`) | demo |
 | `/` | Home | library |
 | `/search` | Search | library |

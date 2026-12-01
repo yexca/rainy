@@ -26,9 +26,14 @@ export function demoNoticeAccepted(): boolean {
   }
 }
 
-/** Records that the visitor read the demo welcome notice. */
-export function acceptDemoNotice(): void {
+/**
+ * Records that the visitor read the demo welcome notice. `remember: false` lets this page load
+ * in without remembering it (the notice could not be shown in full), so the next visit shows it
+ * again.
+ */
+export function acceptDemoNotice(remember = true): void {
   acceptedHere = true
+  if (!remember) return
   try {
     localStorage.setItem(NOTICE_KEY, NOTICE_VERSION)
   } catch {

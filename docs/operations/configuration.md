@@ -135,7 +135,9 @@ letting them change anything:
   licenses and its artists do not endorse Rainy, nothing is saved, and, when
   `RAINY_DEMO_CONTACT` is set, whom to contact about copyright. It links to
   the [music credits](#music-credits). **Enter the demo** remembers the notice
-  in that browser and opens the page the visitor asked for. The notice, the
+  in that browser and opens the page the visitor asked for. It waits until
+  the notice has loaded; if it cannot load, entering is not remembered, so
+  the notice shows again on the next visit. The notice, the
   credits, and how to sign in from a Subsonic app stay at **About this demo**
   in the account menu.
 - Every web-app request is the built-in `demo` account. Nobody signs in or

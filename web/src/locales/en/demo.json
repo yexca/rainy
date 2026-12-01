@@ -3,7 +3,8 @@
     "title": "Welcome to the Rainy demo",
     "subtitle": "A self-hosted music server, with a library of openly licensed music to try it on.",
     "enter": "Enter the demo",
-    "credits": "Music credits"
+    "credits": "Music credits",
+    "error": "Part of this notice couldn't be loaded."
   },
   "notice": {
     "softwareTitle": "Software, not a service",
