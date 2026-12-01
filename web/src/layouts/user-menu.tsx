@@ -1,4 +1,4 @@
-import { ChevronDown, ChevronsUpDown, Info, LogOut, Settings } from 'lucide-react'
+import { ChevronDown, ChevronsUpDown, Info, LogOut, ScrollText, Settings } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 import { Link, useNavigate } from 'react-router'
 
@@ -71,6 +71,14 @@ function UserMenuContent({ user, above = false }: { user: User; above?: boolean 
             {t('nav.about')}
           </Link>
         </DropdownMenuItem>
+        {isDemo ? (
+          <DropdownMenuItem asChild>
+            <Link to="/demo">
+              <ScrollText />
+              {t('nav.demo')}
+            </Link>
+          </DropdownMenuItem>
+        ) : null}
       </DropdownMenuGroup>
       {isDemo ? null : (
         <>
@@ -96,7 +104,7 @@ export interface UserMenuProps {
   className?: string
 }
 
-/** Account menu: profile, settings, about and logout. */
+/** Account menu: profile, settings, about, and logout (or About this demo on a demo server). */
 export function UserMenu({ variant = 'avatar', className }: UserMenuProps) {
   const { t } = useTranslation()
   const { user, isDemo } = useAuth()

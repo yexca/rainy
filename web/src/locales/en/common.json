@@ -43,7 +43,8 @@
     "noPlaylists": "No playlists yet",
     "toggleSidebar": "Toggle sidebar",
     "listening": "Listening",
-    "about": "About"
+    "about": "About",
+    "demo": "About this demo"
   },
   "actions": {
     "play": "Play",

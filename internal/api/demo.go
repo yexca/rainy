@@ -4,6 +4,8 @@ import (
 	"net/http"
 
 	"github.com/go-chi/chi/v5"
+
+	"rainy/internal/demo"
 )
 
 // CodeDemoReadOnly answers a request demo mode refuses (403).
@@ -65,3 +67,19 @@ func routePath(r *http.Request) string {
 
 // demo reports whether the server runs in demo mode.
 func (a *API) demo() bool { return a.app.Cfg.Demo() }
+
+// demoInfoResponse is what the web app shows a demo visitor besides the library.
+type demoInfoResponse struct {
+	Contact string        `json:"contact"` // RAINY_DEMO_CONTACT: an email address, an http(s) link, or ""
+	Credits *demo.Credits `json:"credits"`
+}
+
+// demoInfo answers GET /demo: the copyright contact and the music credits of a demo server,
+// or 404 on any other server.
+func (a *API) demoInfo(w http.ResponseWriter, r *http.Request) {
+	if !a.demo() || a.app.DemoCredits == nil {
+		writeErr(w, r, notFound("not a demo server"))
+		return
+	}
+	writeJSON(w, http.StatusOK, demoInfoResponse{Contact: a.app.Cfg.DemoContact, Credits: a.app.DemoCredits})
+}

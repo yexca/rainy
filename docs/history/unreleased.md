@@ -10,6 +10,11 @@ Changes through v0.3.0 are summarized in [v0.3.0](v0.3.0.md).
 > has one, which takes longer than a usual scan on large libraries; songs do
 > not count as updated and no full scan is needed.
 
+> [!IMPORTANT]
+> A demo server (`RAINY_MODE=demo`) does not start without `credits.json` in
+> its data directory. Add the file before upgrading one; see
+> [Music credits](../operations/configuration.md#music-credits).
+
 <details>
 <summary><strong>Library Browsing And Search</strong></summary>
 
@@ -40,5 +45,15 @@ Changes through v0.3.0 are summarized in [v0.3.0](v0.3.0.md).
   moment, and the next song's cover is fetched ahead so it is ready when the
   track changes. Songs that embed the same picture share one cover, so the
   songs of an album load it once.
+
+</details>
+
+<details>
+<summary><strong>Demo Mode</strong></summary>
+
+- Visitors first see a welcome notice: Rainy is software and the site only
+  demonstrates it, the music is openly licensed, nothing is saved, and whom
+  to contact about copyright (`RAINY_DEMO_CONTACT`). The notice and the
+  music credits stay at **About this demo** in the account menu.
 
 </details>

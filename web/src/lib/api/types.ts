@@ -17,6 +17,17 @@ export interface LibraryFolder { libraryId: number; path: string }
 /** `demo`: the server runs RAINY_MODE=demo — every request is the read-only demo account. */
 export interface AuthStatus { initialized: boolean; user: User | null; version: string; demo: boolean }
 
+/** A named http(s) link in the demo credits. `DemoLicense.url` may be `''`. */
+export interface DemoLink { name: string; url: string }
+/** One album of a demo library. `year` and `tracks` are 0 when not given. */
+export interface DemoAlbumCredit { title: string; artist: string; year: number; tracks: number; license: DemoLink; sources: DemoLink[]; note: string }
+/** A picture in a demo library that is not an album cover, such as an artist photo. */
+export interface DemoImageCredit { subject: string; author: string; license: DemoLink; sources: DemoLink[]; note: string }
+/** `<data>/credits.json` of a demo server; `changes` says how the works were changed from their sources. */
+export interface DemoCredits { changes: string; albums: DemoAlbumCredit[]; images: DemoImageCredit[] }
+/** `GET /api/demo`. `contact`: RAINY_DEMO_CONTACT, an email address, an http(s) link, or `''`. */
+export interface DemoInfo { contact: string; credits: DemoCredits }
+
 export interface Track {
   id: string; libraryId: number; path: string; dir: string; filename: string; suffix: string
   size: number; mtime: number

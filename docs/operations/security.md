@@ -46,7 +46,8 @@ credentials would cross the internet unencrypted.
   open its administration pages, and refuses every change; see
   [Demo mode](configuration.md#demo-mode). Everything in its libraries and the
   names of its accounts are public, so give it a data directory and music made
-  for showing, never a production library.
+  for showing, never a production library. `RAINY_DEMO_CONTACT` and
+  `credits.json` are public too.
 
 ## Sessions and Rate Limiting
 

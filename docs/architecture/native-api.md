@@ -23,7 +23,8 @@ TypeScript types are in
   `403 demo_read_only` before a handler runs; see
   [Demo mode](../operations/configuration.md#demo-mode).
 - `GET /api/auth/status` reports whether the server is initialized and
-  whether it is a demo (`demo`).
+  whether it is a demo (`demo`). On a demo server, `GET /api/demo` returns
+  the copyright contact and the music credits the web app shows visitors.
   `POST /api/auth/setup` creates the first administrator and is rejected once
   any user exists.
 - Failed sign-ins are rate limited in memory: 10 failures within 10 minutes

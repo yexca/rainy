@@ -4,21 +4,24 @@ import type { ReactNode } from 'react'
 import { Logo } from '@/components/logo'
 import { MascotArt } from '@/components/mascot'
 import { useMascotArt } from '@/hooks/use-mascot-art'
+import { cn } from '@/lib/utils'
 
 export interface AuthCardProps {
   title: string
   subtitle?: ReactNode
   children: ReactNode
+  /** Extra classes, such as a wider `max-w-*`. */
+  className?: string
 }
 
 /**
- * Centered glass card with the logo, used by the login and setup pages. On wide screens the
- * mascot waves hello beside it.
+ * Centered glass card with the logo, used by the login, setup and demo welcome pages. On wide
+ * screens the mascot waves hello beside it.
  */
-export function AuthCard({ title, subtitle, children }: AuthCardProps) {
+export function AuthCard({ title, subtitle, children, className }: AuthCardProps) {
   const showArt = useMascotArt()
   return (
-    <div className="relative w-full max-w-[400px]">
+    <div className={cn('relative w-full max-w-[400px]', className)}>
       {showArt ? (
         <motion.div
           initial={{ opacity: 0, x: -12 }}

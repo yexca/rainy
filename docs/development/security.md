@@ -135,7 +135,10 @@ out of every API response, log line, and error message.
   that changes anything, even only the caller's own state, is a write and is
   added to `subsonicWrites` in `internal/subsonic/demo_test.go`. A new
   response field holding a host path, an email address, or a credential is
-  left out in demo mode.
+  left out in demo mode. The operator's `credits.json` and
+  `RAINY_DEMO_CONTACT` reach the web app as links, so the server accepts only
+  `http(s)` links without credentials there (and a bare email address for the
+  contact), and the web app renders any other value as plain text.
 - Keep the sign-in and Subsonic rate limits in place. Behind a proxy they
   depend on `RAINY_TRUST_PROXY`, which trusts only the last `X-Forwarded-For`
   hop or, without one, `X-Real-IP`.

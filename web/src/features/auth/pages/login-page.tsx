@@ -4,6 +4,7 @@ import { useForm } from 'react-hook-form'
 import { useTranslation } from 'react-i18next'
 import { z } from 'zod'
 
+import { AuthCard } from '@/components/auth-card'
 import { FormField } from '@/components/form-field'
 import { PasswordInput } from '@/components/password-input'
 import { Spinner } from '@/components/spinner'
@@ -15,7 +16,6 @@ import { isApiError } from '@/lib/api/client'
 import { isTouch } from '@/lib/platform'
 
 import { authErrorMessage } from '../auth-errors'
-import { AuthCard } from '../components/auth-card'
 
 // Messages are i18n keys in the `auth` namespace.
 const loginSchema = z.object({

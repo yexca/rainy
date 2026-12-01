@@ -53,6 +53,7 @@ are documented in [Database](../operations/database.md#backups).
 | `listening` | Listening reports from the play history: totals, the timeline, the hour-of-week clock, and top lists |
 | `recommend` | Songs picked from the user's own library and plays: infinite-mode mixes, the stored daily and weekly mixes, and the home page's song picks |
 | `scrobble` | Opt-in scrobbling to Last.fm and ListenBrainz: account linking, "now playing", loves, and a retrying queue of plays sent in the background |
+| `demo` | Reads and checks the music credits (`credits.json` in the data directory) that demo mode shows its visitors |
 | `app` | The dependency container that wires every service |
 | `api`, `subsonic` | The native `/api` and the Subsonic `/rest` HTTP handlers |
 | `server` | Router assembly, middleware, SPA serving, and graceful shutdown |
@@ -70,7 +71,7 @@ app
 manage, scrobble, backup
 scanner
 artwork, auth, listening, recommend, lxmusic
-store, metasearch, transcode, lyrics, ytdlp
+store, metasearch, transcode, lyrics, ytdlp, demo
 db, model, util, config, buildinfo, events, nowplaying, tags, outbound
 ```
 

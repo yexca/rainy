@@ -1,0 +1,35 @@
+{
+  "welcome": {
+    "title": "欢迎体验 Rainy 演示",
+    "subtitle": "一个自托管的音乐服务器，附带一个开放授权的音乐库供你试用。",
+    "enter": "进入演示",
+    "credits": "音乐署名"
+  },
+  "notice": {
+    "softwareTitle": "这是软件，不是服务",
+    "software": "Rainy 是一款开源软件，供你部署在自己的服务器上。本站仅作演示：不提供注册，也不提供下载。",
+    "musicTitle": "开放授权的音乐",
+    "music": "这里的所有歌曲都属于公有领域，或采用知识共享（Creative Commons）许可。各位艺术家与 Rainy 无关，也不代表他们认可本项目。",
+    "readOnlyTitle": "只读",
+    "readOnly": "任何页面都能打开，任何歌曲都能播放，但改动不会保存：收藏、歌单和播放记录都保持原样。",
+    "contactTitle": "版权问题",
+    "contact": "如果你认为这里的内容侵犯了你的权利，请联系 <link>{{contact}}</link>，相关内容会被移除。"
+  },
+  "page": {
+    "title": "关于此演示",
+    "subsonicTitle": "Subsonic 应用",
+    "subsonic": "在 Subsonic 应用中添加本服务器，用户名填 <code>demo</code>，密码任意。",
+    "privacyTitle": "隐私",
+    "privacy": "Rainy 不含任何统计或跟踪。外观和播放器设置只保存在这个浏览器里。"
+  },
+  "credits": {
+    "title": "音乐署名",
+    "albums": "专辑",
+    "images": "图片",
+    "changes": "改动说明",
+    "tracks_other": "{{count}} 首",
+    "sources": "来源",
+    "photo": "摄影：{{author}}",
+    "error": "无法加载署名信息。"
+  }
+}

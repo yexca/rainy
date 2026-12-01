@@ -68,6 +68,7 @@ func (a *API) Routes() http.Handler {
 		a.routesListening(r)
 		a.routesRecommend(r)
 		a.routesPrograms(r)
+		r.Get("/demo", a.demoInfo)
 	})
 
 	// Library managers (canManage or admin). Paths inside are relative: "/tracks/{id}/tags".

@@ -70,6 +70,7 @@ rainy/
 │   ├── listening/               listening reports from the play history (§5.17)
 │   ├── recommend/               infinite-mode mixes, daily and weekly mixes and home song picks from the user's library and plays (§5.18)
 │   ├── scrobble/                opt-in scrobbling to Last.fm / ListenBrainz: queue, sender, account linking (§5.16)
+│   ├── demo/                    music credits a demo server shows (credits.json, §5.21)
 │   ├── app/                     dependency container wiring every service
 │   ├── api/                     native JSON API for the web UI (/api)
 │   ├── subsonic/                Subsonic + OpenSubsonic API (/rest)
@@ -143,8 +144,9 @@ Environment variables (all optional):
 | `RAINY_SESSION_TTL` | `720h` | web session lifetime (sliding; at least `1m`) |
 | `RAINY_TRUST_PROXY` | `false` | honour the last X-Forwarded-For hop (else X-Real-IP) and X-Forwarded-Proto |
 | `RAINY_DEV_CORS` | `` | extra allowed origin for /api during development (e.g. `http://localhost:5173`) |
-| `RAINY_MODE` | `production` | `production` \| `development` \| `demo`; development: `/api` requests without a valid session or API key are signed in as `RAINY_DEV_USER` (`auth.DevelopmentMiddleware` after `auth.Middleware`; a valid session still wins); `/rest` is unchanged. Local preview only (`deploy/compose/dev.yml` defaults to it). demo: read-only showcase, see [Demo mode](../operations/configuration.md#demo-mode) — `/api` uses `auth.DemoMiddleware` instead of `auth.Middleware`, then `demoReadOnly` (§7); `/rest` signs `u=demo` in with any password and refuses write methods (§6); `app.Settings` applies `app.DemoSettings`; `cmd/rainy` scans once at startup and skips `Scanner.Schedule` and `backup.Schedule` |
+| `RAINY_MODE` | `production` | `production` \| `development` \| `demo`; development: `/api` requests without a valid session or API key are signed in as `RAINY_DEV_USER` (`auth.DevelopmentMiddleware` after `auth.Middleware`; a valid session still wins); `/rest` is unchanged. Local preview only (`deploy/compose/dev.yml` defaults to it). demo: read-only showcase, see [Demo mode](../operations/configuration.md#demo-mode) — `/api` uses `auth.DemoMiddleware` instead of `auth.Middleware`, then `demoReadOnly` (§7); `/rest` signs `u=demo` in with any password and refuses write methods (§6); `app.Settings` applies `app.DemoSettings`; `cmd/rainy` scans once at startup and skips `Scanner.Schedule` and `backup.Schedule`; `app.New` refuses to start without a valid `<data>/credits.json` (`demo.LoadCredits`, §5.21) |
 | `RAINY_DEV_USER` | `dev` | development-mode account; `app.New` calls `Auth.EnsureDevelopmentUser`, which creates a missing account as an administrator with a random password and uses an existing one unchanged (`App.DevUserID`) |
+| `RAINY_DEMO_CONTACT` | `` | demo mode's copyright contact, returned by `GET /api/demo` (§7.1): a bare email address or an `http(s)` link without credentials, anything else stops the server; empty = none (demo mode logs a warning) |
 
 Values are trimmed; an empty value counts as unset. Booleans accept `1/0`, `true/false`, `yes/no`,
 `on/off`. Invalid values stop the server with one error per variable.
@@ -152,7 +154,7 @@ Values are trimmed; an empty value counts as unset. Booleans accept `1/0`, `true
 `config.Load() (*config.Config, error)` reads them (`LoadFrom(lookup)` for tests); `Config` fields:
 `Address string; Port int; DataDir, MusicDir string /*absolute after Load*/; ScanInterval time.Duration; ScanOnStart bool;
 BackupInterval time.Duration; BackupKeep int; BackupOnUpgrade bool; FFmpegPath, YtdlpPath string; LogLevel, LogFormat string; SessionTTL time.Duration; TrustProxy bool; DevCORS string;
-Mode, DevUser string` (`Development()` reports `Mode == ModeDevelopment`, `Demo()` reports `Mode == ModeDemo`)
+Mode, DevUser, DemoContact string` (`Development()` reports `Mode == ModeDevelopment`, `Demo()` reports `Mode == ModeDemo`)
 plus helpers `ListenAddr()`, `DBPath()`, `CacheDir()`, `ArtworkCacheDir()`, `TrashDir()`, `TmpDir()`, `YtdlpDir()`,
 `SecretKeyPath()` and `EnsureDirs()` (creates the data, cache, artwork cache, trash and tmp directories).
 
@@ -164,6 +166,7 @@ Data dir layout:
 /config/trash/<libraryId>/<original relative path>   deleted files (restorable)
 /config/tmp/              upload staging; ytdlp-job-<id>/ and online-job-<id>/ work directories of running downloads
 /config/ytdlp/            yt-dlp binary installed by Rainy, cache/, cookies/<site>.enc (0700/0600, encrypted with secret.key)
+/config/credits.json      music credits written by the operator; read at startup in demo mode only (§5.21)
 ```
 
 Runtime-editable settings live in the `settings` table (see `model.Settings`, §5.2).
@@ -1097,6 +1100,7 @@ type App struct {
     StartedAt time.Time
     DevUserID string // the RAINY_MODE=development account; "" in production
     DemoUserID string // the RAINY_MODE=demo account (Auth.EnsureDemoUser); "" otherwise
+    DemoCredits *demo.Credits // <data>/credits.json in demo mode (demo.LoadCredits, §5.21); nil otherwise
     BeforePurge func(ctx context.Context) (string, error) // backup.BeforePurge in the data dir (§5.19); replaceable in tests
 }
 func New(ctx context.Context, cfg *config.Config) (*App, error) // EnsureDirs, open DB, Migrate, Optimize (errors logged), key, tags.SetFFmpeg, services,
@@ -1522,6 +1526,26 @@ Refused redirects name only the target host. A guard test fails on any other `ht
 `http.DefaultClient`, `http.DefaultTransport`, `http.Get`, `http.Head`, `http.Post`, or `http.PostForm` in
 production code.
 
+### 5.21 demo
+
+`internal/demo` reads the music credits a demo server shows ([Music credits](../operations/configuration.md#music-credits)).
+
+```go
+const CreditsFile = "credits.json"
+type Link struct { Name, URL string }    // json name, url; License uses the same shape
+type License struct { Name, URL string } // URL may be ""
+type Album struct { Title, Artist string; Year /*0 = unknown*/, Tracks /*0 = not given*/ int; License License; Sources []Link; Note string }
+type Image struct { Subject, Author string; License License; Sources []Link; Note string }
+type Credits struct { Changes string; Albums []Album; Images []Image } // json: lower camel case
+func LoadCredits(dataDir string) (*Credits, error) // <dataDir>/credits.json, at most 1 MiB; a missing file is an error
+func ParseCredits(b []byte) (*Credits, error)
+```
+Decoding refuses unknown fields and trailing data. Strings are trimmed; `albums` is not empty; each album needs `title`,
+`artist` and `license.name`, each image `subject` and `license.name`; `year` is 0 or four digits; names are at most
+500 characters, notes 2000, `changes` 4000; at most 20 sources per entry and 5000 entries. Every link is an absolute
+`http(s)` URL without userinfo (the web app renders them as links). Errors name the field (`albums[3].license.url: …`).
+Lists in the result are never nil.
+
 ## 6. Subsonic / OpenSubsonic (`/rest`)
 
 - Routes: `/rest/{method}` and `/rest/{method}.view`, GET, HEAD and POST (`application/x-www-form-urlencoded`,
@@ -1626,6 +1650,7 @@ production code.
 | Method | Path | Body | Response |
 |---|---|---|---|
 | GET | `/api/auth/status` (public) | | `{initialized:boolean, user:User|null, version:string, demo:boolean}` (`demo`: RAINY_MODE=demo) |
+| GET | `/api/demo` | | `DemoInfo` `{contact, credits}` (`RAINY_DEMO_CONTACT`, `App.DemoCredits`); `404 not_found` unless RAINY_MODE=demo |
 | POST | `/api/auth/setup` (public, only when 0 users) | `{username,password}` | 201 `User` (+cookie) — creates admin; 403 once set up |
 | POST | `/api/auth/login` (public) | `{username,password}` | `User` (+cookie); 401 wrong credentials, 429 locked (§5.5) |
 | POST | `/api/auth/logout` (public, so an expired session can clear its cookie) | | 204 |
@@ -1936,6 +1961,11 @@ export interface User {
 }
 export interface LibraryFolder { libraryId: number; path: string }
 export interface AuthStatus { initialized: boolean; user: User | null; version: string; demo: boolean }
+export interface DemoLink { name: string; url: string } // license url may be ''
+export interface DemoAlbumCredit { title: string; artist: string; year: number; tracks: number; license: DemoLink; sources: DemoLink[]; note: string }
+export interface DemoImageCredit { subject: string; author: string; license: DemoLink; sources: DemoLink[]; note: string }
+export interface DemoCredits { changes: string; albums: DemoAlbumCredit[]; images: DemoImageCredit[] }
+export interface DemoInfo { contact: string; credits: DemoCredits } // GET /api/demo
 
 export interface Track {
   id: string; libraryId: number; path: string; dir: string; filename: string; suffix: string
@@ -2191,12 +2221,12 @@ web/src/
 ├── main.tsx, app.tsx (providers), router.tsx, index.css
 ├── components/ui/*            shadcn components (generated; edit only to theme)
 ├── components/                shared: cover-art, page, page-header, empty-state, error-state, status-pages, spinner,
-│                              mascot, app-toaster, theme-provider, logo
+│                              mascot, app-toaster, theme-provider, logo, auth-card
 ├── layouts/                   root-layout, guards, app-shell (app header / sidebar / mobile tab bar / player slots),
 │                              app-header, app-sidebar, header-actions, quick-actions, user-menu, mobile-tab-bar,
 │                              nav + section-tabs, navigation-progress, auth-layout
 ├── lib/api/{client,types,endpoints}.ts   fetch wrapper, contract types, one typed function per endpoint
-├── lib/{utils,format,cover,placeholder-art,errors,navigation,i18n,query-client,query-keys,platform,recent-searches,theme,theme-styles}.ts
+├── lib/{utils,format,cover,placeholder-art,errors,navigation,i18n,query-client,query-keys,platform,recent-searches,theme,theme-styles,demo}.ts
 ├── lib/lyrics/bilingual.ts    bilingual lyrics analysis, split, and display grouping (no imports; unit-tested in web/tests)
 ├── stores/ui.ts               global UI state: tag-editor + add-to-playlist openers, header title, sidebar, mascot switches
 ├── hooks/                     use-media-query, use-auth, use-server-events, use-theme, use-mascot-art
@@ -2208,13 +2238,16 @@ web/src/
 ├── features/settings/         user settings, Last.fm callback and About pages
 ├── features/manage/           library manager, tag editor, rename, upload, links, online music, doctor, trash, history
 ├── features/admin/            users, libraries & scan, server settings (general, yt-dlp, sources, scrobbling, system)
-└── locales/{en,zh}/{common,auth,library,player,settings,manage,admin}.json
+├── features/demo/             demo welcome notice (/welcome), About this demo (/demo), music credits
+└── locales/{en,zh}/{common,auth,library,player,settings,manage,admin,demo}.json
 ```
 
 ### 9.1 Routes
 | Path | Page | Feature |
 |---|---|---|
 | `/login`, `/setup` | auth pages (no shell) | auth |
+| `/welcome` | Demo welcome notice (no shell, `AuthLayout` + `AuthCard`): software not a service, openly licensed music, read-only, the copyright contact; Music credits dialog; Enter the demo → `acceptDemoNotice()` and back to the page asked for. Demo servers only (`DemoOnly`) | demo |
+| `/demo` | About this demo: the notice, Subsonic sign-in (`demo`, any password), privacy, and the music credits (`GET /api/demo`); in the account menu on demo servers only (`DemoOnly`) | demo |
 | `/` | Home | library |
 | `/search` | Search | library |
 | `/library` | Mobile library hub (list of sections) | library |
@@ -2244,7 +2277,10 @@ web/src/
 
 Every page module lives at `web/src/features/<area>/pages/<name>-page.tsx` and default-exports its
 component; `router.tsx` lazy-loads them. Manage routes are guarded (canManage/admin), admin routes
-guarded (isAdmin); unauthenticated users are redirected to `/login` (or `/setup` when not initialized); any other path shows the not-found page.
+guarded (isAdmin); unauthenticated users are redirected to `/login` (or `/setup` when not initialized), and on a demo
+server `RequireAuth` sends a visitor to `/welcome` until `demoNoticeAccepted()` (`@/lib/demo`: localStorage
+`rainy.demoNotice` equals the notice version, kept in memory too when storage is refused; bump the version when the
+notice says something new); any other path shows the not-found page.
 
 ### 9.2 Cross-feature contracts
 A feature imports another feature only through the `@/features/…` modules listed in this section (player store, types,
@@ -2552,7 +2588,7 @@ features only through the player store, types and dock and the shell slots liste
 ### 9.6 i18n
 - i18next with namespaces = files in `locales/<lng>/<ns>.json`; languages `zh` (简体中文) and `en`; detection: saved choice → `navigator.language` (`zh*` → zh) → en.
 - `en` is the base locale and `fallbackLng`: a new string is written in `en` first and added to `zh` in the same change. The backend stores and returns codes or English text, never localized display strings; the web app translates them.
-- Namespaces: `common` (navigation, shared actions, errors, mascot lines), `auth`, `library`, `player`, `settings`, `manage`, `admin`; a feature keeps its strings in its own namespace and shares only through `common`. `defaultNS` and `fallbackNS` are `common`; the saved choice is `localStorage` `rainy.lang`, and `setLanguage()` switches and persists it.
+- Namespaces: `common` (navigation, shared actions, errors, mascot lines), `auth`, `library`, `player`, `settings`, `manage`, `admin`, `demo`; a feature keeps its strings in its own namespace and shares only through `common`. `defaultNS` and `fallbackNS` are `common`; the saved choice is `localStorage` `rainy.lang`, and `setLanguage()` switches and persists it.
 
 ## 10. Build, run, test
 

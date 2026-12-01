@@ -25,6 +25,7 @@ The precise layout, routes, and cross-feature contracts are in
 | `src/features/settings/` | Per-user settings, the About page, and the Last.fm sign-in callback |
 | `src/features/manage/` | The track table and tag editor, upload, link and online downloads, folders, doctor, trash, and history |
 | `src/features/admin/` | Users, libraries, and server settings (general, yt-dlp, sources, scrobbling, system) |
+| `src/features/demo/` | The demo welcome notice, About this demo, and the music credits |
 | `src/locales/{en,zh}/` | Translations, one namespace file per feature plus `common` |
 
 Every page module lives at `src/features/<area>/pages/<name>-page.tsx` and is

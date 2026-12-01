@@ -76,6 +76,7 @@ JSON logging; everything else uses the program defaults.
 | `RAINY_DEV_CORS` | empty | empty | One extra origin allowed to call `/api` with credentials, such as the Vite dev server at `http://localhost:5173`. It applies whenever it is set; leave it empty in production |
 | `RAINY_MODE` | `production` | same | `production` requires signing in. `development` signs every web-app request without a valid session in as `RAINY_DEV_USER`; for a local preview only (the development Compose stack), never on a reachable server. Subsonic clients still authenticate. `demo` is a public read-only showcase; see [Demo mode](#demo-mode). |
 | `RAINY_DEV_USER` | `dev` | same | Account development mode signs requests in as; created as an administrator with a random password when it does not exist |
+| `RAINY_DEMO_CONTACT` | empty | empty | Email address or http(s) link that demo mode shows visitors for copyright requests; see [Demo mode](#demo-mode). Other modes ignore it |
 | `HTTPS_PROXY` / `HTTP_PROXY` / `NO_PROXY` | empty | empty | Proxy for the server's outbound requests: online metadata lookup, yt-dlp installs and downloads, online music, and scrobbling |
 
 Durations accept Go syntax plus a day unit, for example `30m`, `12h`, `7d`, or
@@ -129,6 +130,14 @@ that were never saved follow the defaults above.
 `RAINY_MODE=demo` shows a library to anyone who opens the server, without
 letting them change anything:
 
+- A visitor first sees a welcome notice: Rainy is software and the site only
+  demonstrates it, the music is in the public domain or under Creative Commons
+  licenses and its artists do not endorse Rainy, nothing is saved, and, when
+  `RAINY_DEMO_CONTACT` is set, whom to contact about copyright. It links to
+  the [music credits](#music-credits). **Enter the demo** remembers the notice
+  in that browser and opens the page the visitor asked for. The notice, the
+  credits, and how to sign in from a Subsonic app stay at **About this demo**
+  in the account menu.
 - Every web-app request is the built-in `demo` account. Nobody signs in or
   out, and session cookies and API keys are ignored, so no other account can
   be used, and the account's password and profile cannot be edited. Subsonic
@@ -170,7 +179,51 @@ services:
   rainy:
     environment:
       RAINY_MODE: demo
+      RAINY_DEMO_CONTACT: copyright@example.com
 ```
+
+### Music Credits
+
+Demo mode does not start without `credits.json` in the data directory. It
+credits the music the demo shows, which Creative Commons licenses require,
+and the web app builds the credits page from it:
+
+```json
+{
+  "changes": "Re-encoded to MP3 and re-tagged; no audio was edited.",
+  "albums": [
+    {
+      "title": "Example Album",
+      "artist": "Example Artist",
+      "year": 2020,
+      "tracks": 10,
+      "license": { "name": "CC BY 4.0", "url": "https://licenses.example.org/by/4.0/" },
+      "sources": [{ "name": "Example Archive", "url": "https://archive.example.org/example-album" }],
+      "note": "Cover from the artist's site."
+    }
+  ],
+  "images": [
+    {
+      "subject": "Example Artist",
+      "author": "Example Photographer",
+      "license": { "name": "CC BY-SA 4.0", "url": "https://licenses.example.org/by-sa/4.0/" },
+      "sources": [{ "name": "Example Commons", "url": "https://commons.example.org/photo" }]
+    }
+  ]
+}
+```
+
+- `albums` lists at least one album. Each needs `title`, `artist`, and
+  `license.name`; `year` (four digits), `tracks`, `license.url`, `sources`,
+  and `note` are optional.
+- `images` credits pictures that are not album covers, such as artist photos.
+  Each needs `subject` and `license.name`; the rest is optional.
+- `changes` says how the files differ from their sources, which several
+  licenses ask a reuser to state.
+- Every link is an `http` or `https` URL without credentials. Unknown fields,
+  a missing required field, or a file over 1 MiB stop the server with an
+  error naming the field. The file is read at startup; restart the server
+  after changing it. Its text is shown as written, not translated.
 
 ## Data Directory Layout
 
@@ -183,6 +236,7 @@ services:
 /config/staging/<id>/             downloads waiting in Tracks → Review (audio file and item.json)
 /config/ytdlp/                    yt-dlp installed by Rainy, its cache, and encrypted sign-in cookies
 /config/backups/<name>/           database and secret.key snapshots (automatic ones are auto-*)
+/config/credits.json              music credits, required in demo mode (Demo mode → Music credits)
 ```
 
 See [Database](database.md) for backups.

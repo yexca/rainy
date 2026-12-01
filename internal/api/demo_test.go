@@ -16,9 +16,13 @@ import (
 	"rainy/internal/app"
 	"rainy/internal/auth"
 	"rainy/internal/config"
+	"rainy/internal/demo"
 	"rainy/internal/model"
 	"rainy/internal/scanner"
 )
+
+const testCredits = `{"albums":[{"title":"Blue Skies","artist":"The Rainy Days","license":{"name":"CC0 1.0"},
+  "sources":[{"name":"Example Archive","url":"https://archive.example.org/blue-skies"}]}]}`
 
 // demoEnv is an app in RAINY_MODE=demo with an administrator "owner" and a session of its
 // own, which demo mode must ignore.
@@ -38,6 +42,13 @@ func newDemoEnv(t *testing.T) *demoEnv {
 	cfg.DataDir = filepath.Join(t.TempDir(), "data")
 	cfg.MusicDir = music
 	cfg.Mode = config.ModeDemo
+	cfg.DemoContact = "copyright@example.com"
+	if err := os.MkdirAll(cfg.DataDir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(cfg.DataDir, demo.CreditsFile), []byte(testCredits), 0o600); err != nil {
+		t.Fatal(err)
+	}
 	a, err := app.New(context.Background(), cfg)
 	if err != nil {
 		t.Fatal(err)
@@ -129,6 +140,42 @@ func TestDemoServesTheDemoAccount(t *testing.T) {
 	// A read POST reaches its handler.
 	if w := e.do(http.MethodPost, "/recommend/mix", `{"seeds":[]}`); w.Code != http.StatusOK {
 		t.Fatalf("mix: %d %s", w.Code, w.Body.String())
+	}
+}
+
+// A demo server gives its visitors the copyright contact and the music credits from
+// <data>/credits.json; any other server has no such page.
+func TestDemoInfo(t *testing.T) {
+	e := newDemoEnv(t)
+	info := nativeJSON[demoInfoResponse](t, e.do(http.MethodGet, "/demo", ""), http.StatusOK)
+	if info.Contact != "copyright@example.com" || info.Credits == nil || len(info.Credits.Albums) != 1 ||
+		info.Credits.Albums[0].Sources[0].URL != "https://archive.example.org/blue-skies" {
+		t.Fatalf("info = %+v", info)
+	}
+
+	e.app.Cfg.Mode = config.ModeProduction
+	r := httptest.NewRequest(http.MethodGet, "/demo", nil)
+	r.AddCookie(&http.Cookie{Name: auth.CookieName, Value: e.ownerTok})
+	w := httptest.NewRecorder()
+	New(e.app).Routes().ServeHTTP(w, r)
+	if code := nativeErrorCode(t, w, http.StatusNotFound); code != CodeNotFound {
+		t.Fatalf("production: code %q", code)
+	}
+}
+
+// Demo mode does not start without its credits file.
+func TestDemoNeedsCredits(t *testing.T) {
+	cfg := config.Default()
+	cfg.DataDir = filepath.Join(t.TempDir(), "data")
+	cfg.MusicDir = filepath.Join(t.TempDir(), "music")
+	cfg.Mode = config.ModeDemo
+	a, err := app.New(context.Background(), cfg)
+	if err == nil {
+		_ = a.Close()
+		t.Fatal("demo mode started without credits.json")
+	}
+	if !strings.Contains(err.Error(), demo.CreditsFile) {
+		t.Fatalf("err = %v", err)
 	}
 }
 

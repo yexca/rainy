@@ -12,6 +12,7 @@ import { initReactI18next } from 'react-i18next'
 import enAdmin from '@/locales/en/admin.json'
 import enAuth from '@/locales/en/auth.json'
 import enCommon from '@/locales/en/common.json'
+import enDemo from '@/locales/en/demo.json'
 import enLibrary from '@/locales/en/library.json'
 import enManage from '@/locales/en/manage.json'
 import enPlayer from '@/locales/en/player.json'
@@ -19,12 +20,13 @@ import enSettings from '@/locales/en/settings.json'
 import zhAdmin from '@/locales/zh/admin.json'
 import zhAuth from '@/locales/zh/auth.json'
 import zhCommon from '@/locales/zh/common.json'
+import zhDemo from '@/locales/zh/demo.json'
 import zhLibrary from '@/locales/zh/library.json'
 import zhManage from '@/locales/zh/manage.json'
 import zhPlayer from '@/locales/zh/player.json'
 import zhSettings from '@/locales/zh/settings.json'
 
-export const NAMESPACES = ['common', 'auth', 'library', 'player', 'settings', 'manage', 'admin'] as const
+export const NAMESPACES = ['common', 'auth', 'library', 'player', 'settings', 'manage', 'admin', 'demo'] as const
 export type Namespace = (typeof NAMESPACES)[number]
 
 export const LANGUAGES = [
@@ -45,6 +47,7 @@ export const resources = {
     settings: enSettings,
     manage: enManage,
     admin: enAdmin,
+    demo: enDemo,
   },
   zh: {
     common: zhCommon,
@@ -54,6 +57,7 @@ export const resources = {
     settings: zhSettings,
     manage: zhManage,
     admin: zhAdmin,
+    demo: zhDemo,
   },
 } as const
 

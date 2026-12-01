@@ -71,6 +71,22 @@ func TestLoadDemoMode(t *testing.T) {
 	}
 }
 
+// The demo contact is rendered as a mailto: or web link, so nothing else is accepted.
+func TestLoadDemoContact(t *testing.T) {
+	withUser := strings.Replace("https://example.com", "://", "://someone@", 1)
+	for _, v := range []string{"copyright@example.com", "https://example.com/contact", "http://example.org"} {
+		c, err := LoadFrom(env(map[string]string{"RAINY_DEMO_CONTACT": v}))
+		if err != nil || c.DemoContact != v {
+			t.Errorf("%q: contact %q, err %v", v, c.DemoContact, err)
+		}
+	}
+	for _, v := range []string{"javascript:alert(1)", "Name <a@example.com>", "mailto:a@example.com", withUser, "ftp://example.com", "not an address"} {
+		if _, err := LoadFrom(env(map[string]string{"RAINY_DEMO_CONTACT": v})); err == nil || !strings.Contains(err.Error(), "RAINY_DEMO_CONTACT") {
+			t.Errorf("%q: err %v, want a RAINY_DEMO_CONTACT error", v, err)
+		}
+	}
+}
+
 func TestLoadErrors(t *testing.T) {
 	_, err := LoadFrom(env(map[string]string{
 		"RAINY_PORT": "99999", "RAINY_SCAN_INTERVAL": "soon", "RAINY_LOG_LEVEL": "loud", "RAINY_TRUST_PROXY": "maybe",

@@ -23,6 +23,7 @@ import type {
   Bookmark,
   CookieSaveResult,
   DailyMix,
+  DemoInfo,
   DownloadFormat,
   DownloadJob,
   DownloadSite,
@@ -332,6 +333,10 @@ export const api = {
     setup: (body: Credentials) => request<User>('/auth/setup', { method: 'POST', body, ...noAuthRedirect }),
     login: (body: Credentials) => request<User>('/auth/login', { method: 'POST', body, ...noAuthRedirect }),
     logout: () => request<void>('/auth/logout', { method: 'POST', ...noAuthRedirect }),
+  },
+  /** Demo servers only: the copyright contact and the music credits. */
+  demo: {
+    info: (opts?: CallOptions) => request<DemoInfo>('/demo', opts),
   },
   me: {
     get: (opts?: CallOptions) => request<User>('/me', opts),

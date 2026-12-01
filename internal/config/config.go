@@ -9,7 +9,9 @@ import (
 	"errors"
 	"fmt"
 	"math"
+	"net/mail"
 	"net/netip"
+	"net/url"
 	"os"
 	"path/filepath"
 	"strconv"
@@ -34,6 +36,7 @@ type Config struct {
 	DevCORS      string        // extra allowed origin for /api in development (RAINY_DEV_CORS)
 	Mode         string        // ModeProduction, ModeDevelopment or ModeDemo (RAINY_MODE)
 	DevUser      string        // account development mode signs requests in as (RAINY_DEV_USER)
+	DemoContact  string        // email address or http(s) link demo mode shows for copyright requests (RAINY_DEMO_CONTACT)
 
 	// BackupInterval is the age after which the server snapshots the database again; 0
 	// disables scheduled snapshots (RAINY_BACKUP_INTERVAL).
@@ -215,6 +218,13 @@ func LoadFrom(lookup func(string) (string, bool)) (*Config, error) {
 	if v, ok := get("RAINY_DEV_USER"); ok {
 		c.DevUser = v
 	}
+	if v, ok := get("RAINY_DEMO_CONTACT"); ok {
+		if validContact(v) {
+			c.DemoContact = v
+		} else {
+			errs = append(errs, fmt.Errorf("RAINY_DEMO_CONTACT: %q is neither an email address nor an http(s) link", v))
+		}
+	}
 
 	// Development mode removes authentication on /api, so it listens on loopback unless
 	// RAINY_ADDRESS says otherwise (the development container binds every interface and
@@ -234,6 +244,20 @@ func LoadFrom(lookup func(string) (string, bool)) (*Config, error) {
 		return nil, fmt.Errorf("RAINY_MUSIC_DIR: %w", err)
 	}
 	return c, nil
+}
+
+// validContact reports whether v is a bare email address or an http(s) link without
+// credentials: the web app renders it as a mailto: or web link.
+func validContact(v string) bool {
+	if len(v) > 2048 {
+		return false
+	}
+	if strings.HasPrefix(v, "http://") || strings.HasPrefix(v, "https://") {
+		u, err := url.Parse(v)
+		return err == nil && u.Host != "" && u.User == nil
+	}
+	a, err := mail.ParseAddress(v)
+	return err == nil && a.Name == "" && a.Address == v && len(v) <= 254
 }
 
 // LoopbackAddress reports whether the listen address is the local loopback interface.

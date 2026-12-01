@@ -9,3 +9,29 @@ import { authQueryKey, queryClient } from '@/lib/query-client'
 export function isDemo(): boolean {
   return queryClient.getQueryData<AuthStatus>(authQueryKey)?.demo ?? false
 }
+
+const NOTICE_KEY = 'rainy.demoNotice'
+/** Bump when the welcome notice says something new, so returning visitors read it again. */
+const NOTICE_VERSION = '1'
+// Kept in memory too, so a browser that refuses storage is not sent back to /welcome forever.
+let acceptedHere = false
+
+/** Whether this browser has read the demo welcome notice (`/welcome`). */
+export function demoNoticeAccepted(): boolean {
+  if (acceptedHere) return true
+  try {
+    return localStorage.getItem(NOTICE_KEY) === NOTICE_VERSION
+  } catch {
+    return false
+  }
+}
+
+/** Records that the visitor read the demo welcome notice. */
+export function acceptDemoNotice(): void {
+  acceptedHere = true
+  try {
+    localStorage.setItem(NOTICE_KEY, NOTICE_VERSION)
+  } catch {
+    // Storage refused (private mode): the notice shows again in the next visit.
+  }
+}

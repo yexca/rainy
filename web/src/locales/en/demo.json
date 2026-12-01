@@ -1,0 +1,36 @@
+{
+  "welcome": {
+    "title": "Welcome to the Rainy demo",
+    "subtitle": "A self-hosted music server, with a library of openly licensed music to try it on.",
+    "enter": "Enter the demo",
+    "credits": "Music credits"
+  },
+  "notice": {
+    "softwareTitle": "Software, not a service",
+    "software": "Rainy is open-source software you run on your own server. This site only demonstrates it: there are no accounts to sign up for and nothing to download.",
+    "musicTitle": "Openly licensed music",
+    "music": "Every song here is in the public domain or under a Creative Commons license. The artists aren't affiliated with Rainy and don't endorse it.",
+    "readOnlyTitle": "Read-only",
+    "readOnly": "Open any page and play anything, but nothing is saved: favorites, playlists and play history stay as they are.",
+    "contactTitle": "Copyright concerns",
+    "contact": "If you believe something here infringes your rights, contact <link>{{contact}}</link> and it will be removed."
+  },
+  "page": {
+    "title": "About this demo",
+    "subsonicTitle": "Subsonic apps",
+    "subsonic": "Add this server to a Subsonic app and sign in as <code>demo</code> with any password.",
+    "privacyTitle": "Privacy",
+    "privacy": "Rainy has no analytics or tracking. Your appearance and player settings are kept in this browser only."
+  },
+  "credits": {
+    "title": "Music credits",
+    "albums": "Albums",
+    "images": "Images",
+    "changes": "Changes",
+    "tracks_one": "{{count}} track",
+    "tracks_other": "{{count}} tracks",
+    "sources": "Source",
+    "photo": "by {{author}}",
+    "error": "The credits couldn't be loaded."
+  }
+}

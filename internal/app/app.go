@@ -20,6 +20,7 @@ import (
 	"rainy/internal/buildinfo"
 	"rainy/internal/config"
 	"rainy/internal/db"
+	"rainy/internal/demo"
 	"rainy/internal/events"
 	"rainy/internal/listening"
 	"rainy/internal/lxmusic"
@@ -61,6 +62,8 @@ type App struct {
 	DevUserID string
 	// DemoUserID is the account RAINY_MODE=demo serves every request as; "" otherwise.
 	DemoUserID string
+	// DemoCredits is <data>/credits.json, which RAINY_MODE=demo requires; nil otherwise.
+	DemoCredits *demo.Credits
 	// BeforePurge snapshots the database before a removed library is purged and returns the
 	// snapshot name; an error means nothing may be purged. Tests may replace it.
 	BeforePurge func(ctx context.Context) (string, error)
@@ -184,6 +187,15 @@ func build(ctx context.Context, cfg *config.Config, d *db.DB) (*App, error) {
 		}
 	}
 	if cfg.Demo() {
+		credits, err := demo.LoadCredits(cfg.DataDir)
+		if err != nil {
+			cleanup()
+			return nil, err
+		}
+		a.DemoCredits = credits
+		if cfg.DemoContact == "" {
+			slog.Warn("demo mode: RAINY_DEMO_CONTACT is not set, so visitors see no contact for copyright requests")
+		}
 		u, err := a.Auth.EnsureDemoUser(ctx)
 		if err != nil {
 			cleanup()

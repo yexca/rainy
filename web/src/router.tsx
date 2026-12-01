@@ -10,7 +10,7 @@ import { FullscreenLoader } from '@/components/spinner'
 import { NotFoundPage, RouteErrorPage } from '@/components/status-pages'
 import { AppShell } from '@/layouts/app-shell'
 import { AuthLayout } from '@/layouts/auth-layout'
-import { GenreRedirect, GuestOnly, RequireAdmin, RequireAuth, RequireManager } from '@/layouts/guards'
+import { DemoOnly, GenreRedirect, GuestOnly, RequireAdmin, RequireAuth, RequireManager } from '@/layouts/guards'
 import { RootLayout } from '@/layouts/root-layout'
 
 type PageModule = { default: ComponentType }
@@ -37,6 +37,17 @@ export const routes: RouteObject[] = [
               { path: 'login', lazy: page(() => import('@/features/auth/pages/login-page')) },
               { path: 'setup', lazy: page(() => import('@/features/auth/pages/setup-page')) },
             ],
+          },
+        ],
+      },
+
+      // ---- demo welcome notice (no shell; RequireAuth sends demo visitors here once)
+      {
+        element: <DemoOnly />,
+        children: [
+          {
+            element: <AuthLayout />,
+            children: [{ path: 'welcome', lazy: page(() => import('@/features/demo/pages/welcome-page')) }],
           },
         ],
       },
@@ -73,6 +84,11 @@ export const routes: RouteObject[] = [
                   { path: 'settings/lastfm', lazy: page(() => import('@/features/settings/pages/lastfm-callback-page')) },
                   { path: 'settings/:tab', lazy: page(() => import('@/features/settings/pages/settings-page')) },
                   { path: 'about', lazy: page(() => import('@/features/settings/pages/about-page')) },
+                  {
+                    path: 'demo',
+                    element: <DemoOnly />,
+                    children: [{ index: true, lazy: page(() => import('@/features/demo/pages/demo-page')) }],
+                  },
                   {
                     path: 'manage',
                     element: <RequireManager />,

@@ -7,6 +7,7 @@ import { FullscreenLoader } from '@/components/spinner'
 import { ForbiddenPage } from '@/components/status-pages'
 import { useAuth } from '@/hooks/use-auth'
 import { useMascotArt } from '@/hooks/use-mascot-art'
+import { demoNoticeAccepted } from '@/lib/demo'
 import { redirectTarget, type LoginRedirectState } from '@/lib/navigation'
 
 /** The auth status could not be loaded (backend down / offline). The logo stands in when illustrations are off. */
@@ -23,18 +24,31 @@ function ServerUnavailable({ error, onRetry }: { error: unknown; onRetry: () => 
   )
 }
 
-/** Signed-in users only. Sends others to /setup (first run) or /login (remembering the page). */
+/**
+ * Signed-in users only. Sends others to /setup (first run) or /login, and a demo visitor who has
+ * not read the welcome notice to /welcome (each remembering the page).
+ */
 export function RequireAuth() {
-  const { isLoading, isError, error, refetch, initialized, user } = useAuth()
+  const { isLoading, isError, error, refetch, initialized, user, isDemo } = useAuth()
   const location = useLocation()
 
   if (isLoading) return <FullscreenLoader />
   if (isError) return <ServerUnavailable error={error} onRetry={refetch} />
   if (!initialized) return <Navigate to="/setup" replace />
-  if (!user) {
-    const state: LoginRedirectState = { from: `${location.pathname}${location.search}${location.hash}` }
-    return <Navigate to="/login" replace state={state} />
-  }
+  const state: LoginRedirectState = { from: `${location.pathname}${location.search}${location.hash}` }
+  if (!user) return <Navigate to="/login" replace state={state} />
+  // A demo visitor reads the welcome notice once before the library opens.
+  if (isDemo && !demoNoticeAccepted()) return <Navigate to="/welcome" replace state={state} />
+  return <Outlet />
+}
+
+/** Demo servers only (/welcome, /demo); any other server goes Home. */
+export function DemoOnly() {
+  const { isLoading, isError, error, refetch, isDemo } = useAuth()
+
+  if (isLoading) return <FullscreenLoader />
+  if (isError) return <ServerUnavailable error={error} onRetry={refetch} />
+  if (!isDemo) return <Navigate to="/" replace />
   return <Outlet />
 }
 
