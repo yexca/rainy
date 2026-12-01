@@ -34,11 +34,20 @@ type trackState struct {
 	ArtistID      string  `db:"artist_id"`
 	AlbumArtistID string  `db:"album_artist_id"`
 	SegmentsSig   string  `db:"segments_sig"`
+	HasCover      bool    `db:"has_cover"`
+	CoverHash     string  `db:"cover_hash"`
 	ArtistIDs     string  `db:"artist_ids"` // every linked artist id, comma separated
 	Trashed       bool    `db:"trashed"`    // referenced by a restorable trash entry
 }
 
+// unhashedCover reports an embedded picture indexed before scans hashed pictures (migration
+// 0017): the file is read again so its track can share the picture's cover-art id.
+func (st *trackState) unhashedCover() bool {
+	return st.HasCover && st.CoverHash == ""
+}
+
 const trackStateCols = `id, path, size, mtime, missing, has_lrc, title, duration, album_id, artist_id, album_artist_id, segments_sig,
+	has_cover, cover_hash,
 	COALESCE((SELECT group_concat(artist_id) FROM track_artists WHERE track_id = tracks.id), '') AS artist_ids,
 	EXISTS(SELECT 1 FROM trash WHERE track_id = tracks.id) AS trashed`
 
@@ -134,7 +143,8 @@ type readResult struct {
 	state     *trackState
 	err       error
 	path      string
-	unchanged bool // full scan: identical to the stored row
+	unchanged bool // identical to the stored row
+	hashOnly  bool // identical to the stored row but for the picture hash
 }
 
 // scan synchronises the tracks under sub ("" = whole library) with the file system.
@@ -192,7 +202,7 @@ func (ls *libScan) scan(ctx context.Context, sub string) (*scanResult, error) {
 		seen[f.rel] = true
 		st := stored[f.rel]
 		switch {
-		case st == nil, ls.full, st.Missing, st.Size != f.size, st.Mtime != f.mtime:
+		case st == nil, ls.full, st.Missing, st.Size != f.size, st.Mtime != f.mtime, st.unhashedCover():
 			jobs = append(jobs, readJob{f: f, state: st})
 		case st.HasLrc != f.hasLrc:
 			st.HasLrc = f.hasLrc
@@ -342,7 +352,8 @@ func (ls *libScan) readAndWrite(ctx context.Context, jobs []readJob, candidates 
 	})
 
 	var batch []model.Track
-	var pending []readResult // possible moves
+	var pending []readResult      // possible moves
+	hashes := map[string]string{} // track id → picture hash, for rows that keep everything else
 	flush := func(ctx context.Context) error {
 		if len(batch) == 0 {
 			return nil
@@ -364,6 +375,10 @@ func (ls *libScan) readAndWrite(ctx context.Context, jobs []readJob, candidates 
 			if r.unchanged {
 				continue
 			}
+			if r.hashOnly {
+				hashes[r.track.ID] = r.track.CoverHash
+				continue
+			}
 			// A new file, or one at the path of a non-trashed missing row (which a live track
 			// moved onto that path must not revive), may be a moved track. Never replace and
 			// delete a trashed row — its annotations and bookmarks belong to a restorable entry.
@@ -382,6 +397,9 @@ func (ls *libScan) readAndWrite(ctx context.Context, jobs []readJob, candidates 
 		return flush(gctx)
 	})
 	if err := g.Wait(); err != nil {
+		return err
+	}
+	if err := s.st.SetCoverHashes(ctx, hashes); err != nil {
 		return err
 	}
 
@@ -506,7 +524,7 @@ func (ls *libScan) count(r readResult, moved bool) {
 
 // read reads one file and builds its track.
 func (ls *libScan) read(ctx context.Context, j readJob) readResult {
-	meta, err := tags.Read(j.f.abs, tags.ReadOptions{FixEncoding: ls.set.FixEncodingOnScan})
+	meta, err := tags.Read(j.f.abs, tags.ReadOptions{FixEncoding: ls.set.FixEncodingOnScan, HashPicture: true})
 	if err != nil {
 		return readResult{err: err, path: j.f.rel, state: j.state}
 	}
@@ -517,9 +535,13 @@ func (ls *libScan) read(ctx context.Context, j readJob) readResult {
 	}
 	if j.state != nil {
 		r.track.ID = j.state.ID
-		if ls.full && !j.state.Missing {
+		if (ls.full || j.state.unhashedCover()) && !j.state.Missing {
 			old, err := ls.s.st.GetTrack(ctx, j.state.ID, "")
-			r.unchanged = err == nil && sameContent(old, &r.track)
+			if err == nil && sameContent(old, &r.track) {
+				// A file read only for its picture hash keeps its row and updated_at.
+				r.unchanged = old.CoverHash == r.track.CoverHash
+				r.hashOnly = !r.unchanged
+			}
 		}
 	}
 	return r

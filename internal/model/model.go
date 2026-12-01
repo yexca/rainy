@@ -211,6 +211,9 @@ type Track struct {
 	Channels      int      `db:"channels" json:"channels"`
 	Codec         string   `db:"codec" json:"codec"`
 	HasCover      bool     `db:"has_cover" json:"hasCover"` // embedded picture present
+	// CoverHash identifies the embedded picture (tags.Metadata.PictureHash); tracks with the
+	// same one share a cover-art id (store fillTrack).
+	CoverHash string `db:"cover_hash" json:"-"`
 
 	RGTrackGain *float64 `db:"rg_track_gain" json:"rgTrackGain"`
 	RGTrackPeak *float64 `db:"rg_track_peak" json:"rgTrackPeak"`
@@ -252,6 +255,9 @@ type Track struct {
 	// Query helpers (selected by the store, never serialised).
 	HasEmbeddedLyrics bool  `db:"has_embedded_lyrics" json:"-"` // (lyrics != '') in list queries
 	AlbumUpdatedAt    int64 `db:"album_updated_at" json:"-"`    // albums.updated_at, for CoverArt
+	// CoverRef is the smallest id of the live, readable tracks with the same CoverHash, for
+	// CoverArt ("" without a shareable hash).
+	CoverRef string `db:"cover_ref" json:"-"`
 
 	// Program is computed by the store, never stored: the track lies in a program folder.
 	Program bool `db:"program" json:"program"`

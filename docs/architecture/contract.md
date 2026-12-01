@@ -171,7 +171,7 @@ Runtime-editable settings live in the `settings` table (see `model.Settings`, §
 ## 5. Backend contracts
 
 ### 5.1 Database
-The schema is the numbered migrations `internal/db/migrations/0001_init.sql` … `0016_tracks_size_index.sql`; read them,
+The schema is the numbered migrations `internal/db/migrations/0001_init.sql` … `0017_track_cover_hash.sql`; read them,
 their column comments are part of this contract. Migrations are embedded, applied in lexical order, each in its own
 transaction, and tracked in `schema_migrations(version TEXT PK, applied_at INTEGER)`. Released migrations are immutable;
 a schema change adds the next number (see [Migrations](../development/migrations.md)).
@@ -189,7 +189,7 @@ with `/`, text columns `NOT NULL DEFAULT ''` unless NULL carries meaning.
 | `sessions` | `token_hash` | user, user agent, ip, `expires_at` (sliding) |
 | `artists`, `albums` | hash id | aggregates refreshed from tracks (§5.4); `albums.release_date` (`YYYY-MM` or `YYYY-MM-DD` in `albums.year`, or `''`), `albums.cover_path` / `cover_track_id`, `artists.image_path` |
 | `album_discs` | `(album_id, disc)` | disc art (§5.8): the absolute `path` of the picture of each disc's printed face, `disc` ≥ 1 (tracks without a disc number are disc 1); cascade on album delete |
-| `tracks` | random id | one audio file; `UNIQUE (library_id, path)`; tag, property and sort columns, the effective `album_artist` and the raw `album_artist_tag` (§5.8), `search_text`, `missing`, `segment_count` and `segments_sig` (size and mtime of the indexed `.cue` and the file's duration) |
+| `tracks` | random id | one audio file; `UNIQUE (library_id, path)`; tag, property and sort columns, the effective `album_artist` and the raw `album_artist_tag` (§5.8), `cover_hash` (the embedded picture's hash, indexed; tracks with the same one share a cover-art id, §5.2), `search_text`, `missing`, `segment_count` and `segments_sig` (size and mtime of the indexed `.cue` and the file's duration) |
 | `track_segments` | `(track_id, position)` | the songs inside a track's file, indexed from its sidecar `.cue` (§5.8): 1-based `position`, `start_ms` < `end_ms` ≤ duration, `title`, `artist`; cascade on track delete |
 | `genres`, `track_genres` | hash id; `(track_id, genre_id)` | genre names (unique, NOCASE) and their tracks |
 | `track_artists` | `(track_id, role, position)` | every artist of a track (§5.8): one row per artist of its ARTIST tag (`role` `'artist'`) and of its effective album artist (`'album_artist'`), 0-based `position` in tag order, `artist_id` = `util.ArtistID` of the single name, `name` as spelled on the track; indexed by `(artist_id, role)`; cascade on track delete. `tracks.artist` / `album_artist` keep the joined display strings and `tracks.artist_id` / `album_artist_id` the first ids |
@@ -264,6 +264,7 @@ type Track struct {
     Genre string; Genres []string /*computed from Genre, split on "; "*/; Composer, Comment string
     Lyrics string /*json:"-" — only loaded by GetTrack*/; HasLrc bool; BPM int; Compilation bool
     Duration float64; Bitrate, SampleRate, BitDepth, Channels int; Codec string; HasCover bool
+    CoverHash string /*json:"-" — hex SHA-256 of the embedded picture ReadPicture returns, "-" unreadable, "" none or not read yet*/
     RGTrackGain, RGTrackPeak, RGAlbumGain, RGAlbumPeak *float64
     MbzTrackID, MbzAlbumID, MbzArtistID, MbzAlbumArtistID string
     SortTitle, SortAlbum, SortArtist, SortAlbumArtist string
@@ -275,6 +276,7 @@ type Track struct {
     StarredAt *int64; Rating, PlayCount int; PlayedAt int64
     // query helpers selected by the store, never serialised
     HasEmbeddedLyrics bool /*(lyrics != '')*/; AlbumUpdatedAt int64 /*albums.updated_at, for CoverArt*/
+    CoverRef string /*smallest id of the live tracks readable by the context whose 64-character cover_hash equals this one, for CoverArt*/
     Program bool /*selected by the store, never stored: the track lies in a program folder*/
     SegmentCount int /*songs its sidecar .cue marks in the file*/; SegmentsSig string /*json:"-" — the indexed sheet, for the scanner*/
     // computed
@@ -481,6 +483,7 @@ UpsertTracks(ctx, tracks []model.Track) error      // one tx; INSERT ... ON CONF
                                                    // (or SplitMulti(Genre,";")); upserts genres; rewrites track_artists
                                                    // from t.Artists / t.AlbumArtists (ids from the names; empty: one artist
                                                    // from Artist / AlbumArtist) and sets ArtistID / AlbumArtistID to the first
+SetCoverHashes(ctx, hashes map[string]string) error // track id → cover_hash for rows that are otherwise unchanged; updated_at stays
 MarkTracksMissing(ctx, ids []string, missing bool) error
 DeleteTracks(ctx, ids []string) error               // purge rows + track annotations + bookmarks; playlist entries stay
 UpdateTrackPath(ctx, id string, path string) error  // sets path, dir, filename, suffix, search_text, updated_at; ErrConflict if taken
@@ -655,7 +658,7 @@ type LibraryStats struct { Tracks, Albums, Artists, Genres, Playlists, Users, Mi
 Stats(ctx) (*LibraryStats, error)
 ```
 All returned tracks/albums/artists/playlists have computed fields filled:
-- `Track.CoverArt` = `CoverArtID("tr", id, updated_at)` if `HasCover`, else `CoverArtID("al", album_id, album.updated_at-or-track.updated_at)`.
+- `Track.CoverArt` = `CoverArtID("tr", cover_ref, <first 12 hex digits of cover_hash>)` when `HasCover` and `CoverRef` is set (every track with the same picture shares one id, so clients load it once; the hash versions it), else `CoverArtID("tr", id, updated_at)` if `HasCover`, else `CoverArtID("al", album_id, album.updated_at-or-track.updated_at)`.
 - `Album.CoverArt` = `CoverArtID("al", id, updated_at)`; `Artist.CoverArt` = `CoverArtID("ar", id, updated_at)`;
   `Playlist.CoverArt` = `CoverArtID("pl", id, max(updated_at, albums_updated_at))` (latest version of its albums).
   A disc's art is `DiscCoverArtID(album_id, disc, album.updated_at)`, set by `GET /api/albums/{id}` (§7).
@@ -804,9 +807,10 @@ type Metadata struct {
     SortTitle, SortAlbum, SortArtist, SortAlbumArtist string
     Duration float64; Bitrate, SampleRate, BitDepth, Channels int; Codec string
     HasPicture bool
+    PictureHash string // with ReadOptions.HashPicture: hex SHA-256 of the ReadPicture bytes, PictureHashUnreadable ("-") if unreadable, "" without one
     Raw map[string][]string // all tags as returned by taglib (keys upper-case)
 }
-type ReadOptions struct { FixEncoding bool } // repair mojibake in text fields (not Raw)
+type ReadOptions struct { FixEncoding bool /*repair mojibake in text fields (not Raw)*/; HashPicture bool /*set PictureHash (scans)*/ }
 type Picture struct { Type, Description, MimeType string } // json: type description mimeType
 type Properties struct { Format, InnerCodec, Codec string; Duration float64; Bitrate, SampleRate, BitDepth, Channels int; Pictures []Picture }
 func SetFFmpeg(ffmpeg string)                                // enables the ffprobe/ffmpeg read fallback (app.New passes RAINY_FFMPEG_PATH)
@@ -879,7 +883,9 @@ callers that mutate files hold `LockLibrary` (or `TryLockLibrary`) across the mu
 both old and new paths on renames. Scans stop promptly when their context is cancelled.
 
 Behaviour: walk each library (skip `util.IsHiddenOrSystem` names, dirs containing a `.rainyignore`
-file), audio files only; quick scan re-reads only when size/mtime differ or track missing; full scan
+file), audio files only; quick scan re-reads only when size/mtime differ, the track is missing, or it has an embedded
+picture without a `cover_hash` (when nothing else differs, only the hash is written with `SetCoverHashes`, and the track does
+not count as updated); full scan
 re-reads everything. Worker pool (NumCPU) reads tags; single writer upserts in batches of 200.
 The scanner may index a linked NAS subtree so an unavailable share does not erase its indexed tracks;
 media and artwork reads reject a link that resolves outside the configured library root, so configure a

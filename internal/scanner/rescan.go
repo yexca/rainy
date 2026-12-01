@@ -137,7 +137,7 @@ func (s *Scanner) RescanFiles(ctx context.Context, libraryID int64, relPaths []s
 	errs := make([]error, len(present))
 	for i, it := range present {
 		g.Go(func() error {
-			m, err := tags.Read(it.f.abs, tags.ReadOptions{FixEncoding: set.FixEncodingOnScan})
+			m, err := tags.Read(it.f.abs, tags.ReadOptions{FixEncoding: set.FixEncodingOnScan, HashPicture: true})
 			if err != nil {
 				errs[i] = fmt.Errorf("%s: %w", it.f.rel, err)
 				return nil

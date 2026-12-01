@@ -10,6 +10,8 @@ package tags
 
 import (
 	"bytes"
+	"crypto/sha256"
+	"encoding/hex"
 	"errors"
 	"fmt"
 	"image"
@@ -88,12 +90,16 @@ type Metadata struct {
 	Bitrate, SampleRate, BitDepth, Channels int
 	Codec                                   string
 	HasPicture                              bool
-	Raw                                     map[string][]string // all tags as returned by taglib (keys upper-case)
+	// PictureHash identifies the picture ReadPicture returns (ReadOptions.HashPicture): its hex
+	// SHA-256, PictureHashUnreadable when it cannot be read, "" without a picture.
+	PictureHash string
+	Raw         map[string][]string // all tags as returned by taglib (keys upper-case)
 }
 
 // ReadOptions controls Read.
 type ReadOptions struct {
 	FixEncoding bool // repair mojibake in text fields (not Raw)
+	HashPicture bool // read the embedded picture to set Metadata.PictureHash
 }
 
 // Picture describes one embedded picture (without its data).
@@ -158,6 +164,9 @@ func Read(path string, opt ReadOptions) (*Metadata, error) {
 	m.Channels = props.Channels
 	m.Codec = props.Codec
 	m.HasPicture = len(props.Pictures) > 0
+	if opt.HashPicture {
+		m.PictureHash = pictureHash(path, props.Pictures)
+	}
 	if opt.FixEncoding {
 		m.fixEncoding()
 	}
@@ -279,11 +288,33 @@ func ReadPicture(path string) ([]byte, error) {
 	if err != nil {
 		return nil, err
 	}
-	if len(props.Pictures) == 0 {
+	return readPicture(path, props.Pictures)
+}
+
+// PictureHashUnreadable is Metadata.PictureHash when the file reports a picture that cannot be read.
+const PictureHashUnreadable = "-"
+
+// pictureHash is the hex SHA-256 of the picture ReadPicture returns, PictureHashUnreadable
+// when it cannot be read, and "" without one.
+func pictureHash(path string, pictures []Picture) string {
+	if len(pictures) == 0 {
+		return ""
+	}
+	pic, err := readPicture(path, pictures)
+	if err != nil || len(pic) == 0 {
+		return PictureHashUnreadable
+	}
+	sum := sha256.Sum256(pic)
+	return hex.EncodeToString(sum[:])
+}
+
+// readPicture is ReadPicture for a file whose pictures are already listed.
+func readPicture(path string, pictures []Picture) ([]byte, error) {
+	if len(pictures) == 0 {
 		return nil, nil
 	}
 	idx := 0
-	for i, p := range props.Pictures {
+	for i, p := range pictures {
 		if strings.EqualFold(p.Type, "Front Cover") {
 			idx = i
 			break

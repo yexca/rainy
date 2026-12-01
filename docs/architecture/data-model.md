@@ -34,6 +34,12 @@ when Rainy itself renames the file. Favorites, ratings, playlists, and play hist
 therefore survive reorganizing a library or moving music between libraries
 ([contract §5.8](contract.md#58-scanner)).
 
+Cover-art IDs name the item whose picture they serve plus a version. Scans
+store a hash of each embedded picture (`tracks.cover_hash`), and every track
+whose picture has the same hash gets one cover-art ID, so the songs of an
+album that all embed the same picture are fetched and cached once
+([contract §5.2](contract.md#52-models-internalmodel)).
+
 ## Tables
 
 | Area | Tables | Notes |

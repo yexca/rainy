@@ -3,6 +3,7 @@ package store
 import (
 	"context"
 	"fmt"
+	"strconv"
 	"strings"
 
 	"github.com/jmoiron/sqlx"
@@ -18,7 +19,7 @@ var trackColumns = []string{
 	"title", "album", "artist", "album_artist", "album_id", "artist_id", "album_artist_id",
 	"track_number", "track_total", "disc_number", "disc_total", "disc_subtitle",
 	"year", "date", "original_year", "genre", "composer", "comment", "lyrics", "has_lrc", "bpm", "compilation",
-	"duration", "bitrate", "sample_rate", "bit_depth", "channels", "codec", "has_cover",
+	"duration", "bitrate", "sample_rate", "bit_depth", "channels", "codec", "has_cover", "cover_hash",
 	"rg_track_gain", "rg_track_peak", "rg_album_gain", "rg_album_peak",
 	"mbz_track_id", "mbz_album_id", "mbz_artist_id", "mbz_album_artist_id",
 	"sort_title", "sort_album", "sort_artist", "sort_album_artist",
@@ -60,9 +61,22 @@ func (s *Store) trackSelect(ctx context.Context, from string, withLyrics bool) s
 		cols += ", t.lyrics"
 	}
 	return `SELECT ` + cols + `, t.segment_count, (t.lyrics != '') AS has_embedded_lyrics, ` + trackArtistLinks + `,
-		COALESCE(al.updated_at, t.updated_at) AS album_updated_at, (` + s.programCond(ctx, "t.") + `) AS program, ` + annotationCols + `
+		COALESCE(al.updated_at, t.updated_at) AS album_updated_at, ` + coverRefCol(ctx) + ` AS cover_ref,
+		(` + s.programCond(ctx, "t.") + `) AS program, ` + annotationCols + `
 		FROM ` + from + `
 		LEFT JOIN albums al ON al.id = t.album_id` + annotationJoin("track", "t.id")
+}
+
+// coverRefCol selects model.Track.CoverRef: the smallest id of the live tracks readable by ctx
+// whose embedded picture has t's hash (idx_tracks_cover_hash), so every track showing the
+// same picture gets the same cover-art id.
+func coverRefCol(ctx context.Context) string {
+	scope := ""
+	if c := trackCond(ctx, "c."); c != "" {
+		scope = " AND (" + c + ")"
+	}
+	return `CASE WHEN t.has_cover = 1 AND length(t.cover_hash) = ` + strconv.Itoa(coverHashLen) + ` THEN COALESCE((SELECT MIN(c.id) FROM tracks c
+		WHERE c.cover_hash = t.cover_hash AND c.missing = 0 AND c.has_cover = 1` + scope + `), '') ELSE '' END`
 }
 
 // TrackQuery filters ListTracks. Zero values mean "no filter".
@@ -369,6 +383,27 @@ func (s *Store) UpsertTracks(ctx context.Context, tracks []model.Track) error {
 				if _, err := link.ExecContext(ctx, t.ID, gid); err != nil {
 					return err
 				}
+			}
+		}
+		return nil
+	})
+}
+
+// SetCoverHashes stores the embedded-picture hash of tracks whose other columns did not
+// change (track id → hash). updated_at stays: the hash versions the cover-art id itself.
+func (s *Store) SetCoverHashes(ctx context.Context, hashes map[string]string) error {
+	if len(hashes) == 0 {
+		return nil
+	}
+	return s.db.Tx(ctx, func(tx *sqlx.Tx) error {
+		stmt, err := tx.PrepareContext(ctx, `UPDATE tracks SET cover_hash = ? WHERE id = ?`)
+		if err != nil {
+			return err
+		}
+		defer func() { _ = stmt.Close() }()
+		for id, hash := range hashes {
+			if _, err := stmt.ExecContext(ctx, hash, id); err != nil {
+				return fmt.Errorf("saving cover hash of %s: %w", id, err)
 			}
 		}
 		return nil

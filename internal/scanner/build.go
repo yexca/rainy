@@ -104,6 +104,7 @@ func buildTrack(libraryID int64, f fileInfo, m *tags.Metadata, set model.Setting
 		Channels:         m.Channels,
 		Codec:            m.Codec,
 		HasCover:         m.HasPicture,
+		CoverHash:        m.PictureHash,
 		RGTrackGain:      m.RGTrackGain,
 		RGTrackPeak:      m.RGTrackPeak,
 		RGAlbumGain:      m.RGAlbumGain,
@@ -160,8 +161,9 @@ func grouped(t *model.Track) bool {
 }
 
 // sameContent reports whether a freshly built track equals the stored row in everything
-// the scanner derives from the file (used by full scans to avoid needless updates). The
-// album artist and album id of two grouped tracks are left to groupAlbums.
+// the scanner derives from the file except the picture hash (used by full scans to avoid
+// needless updates; a hash alone is written by Store.SetCoverHashes). The album artist and
+// album id of two grouped tracks are left to groupAlbums.
 func sameContent(old *model.Track, n *model.Track) bool {
 	eqf := func(a, b *float64) bool {
 		if a == nil || b == nil {

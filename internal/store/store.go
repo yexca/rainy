@@ -16,6 +16,7 @@ import (
 	"database/sql"
 	"errors"
 	"fmt"
+	"strconv"
 	"strings"
 
 	"github.com/jmoiron/sqlx"
@@ -248,14 +249,24 @@ func annotationJoin(itemType, idCol string) string {
 	return ` LEFT JOIN annotations an ON an.user_id = ? AND an.item_type = '` + itemType + `' AND an.item_id = ` + idCol
 }
 
+// coverHashLen is the length of a stored picture hash (hex SHA-256); shorter values ("" or
+// tags.PictureHashUnreadable) are never shared.
+const coverHashLen = 64
+
 // fillTrack computes a track's derived fields.
 func fillTrack(t *model.Track) {
 	fillTrackArtists(t)
 	t.Fill()
 	t.ContentType = util.MimeType(t.Suffix)
-	if t.HasCover {
+	switch {
+	case t.HasCover && t.CoverRef != "" && len(t.CoverHash) == coverHashLen:
+		// One id per picture: tracks sharing it (an album's songs) load and cache it once. The
+		// hash versions it, so a changed picture is a new id.
+		v, _ := strconv.ParseInt(t.CoverHash[:12], 16, 64)
+		t.CoverArt = util.CoverArtID(util.CoverKindTrack, t.CoverRef, v)
+	case t.HasCover:
 		t.CoverArt = util.CoverArtID(util.CoverKindTrack, t.ID, t.UpdatedAt)
-	} else {
+	default:
 		v := t.AlbumUpdatedAt
 		if v == 0 {
 			v = t.UpdatedAt
