@@ -23,9 +23,9 @@ If the library stays empty, see
 ## 3. Explore
 
 - **Home** shows **Made for You** (your daily and weekly mix, plus last month's
-  recap in the first week of the month), **Picked for You** songs, recently
-  played albums, albums added in the last two weeks, and random (**Discover**)
-  albums; see [Listening](listening.md#songs-on-the-home-page).
+  recap in the first week of the month), **Picked for You** songs, random
+  (**Discover**) albums, recently played albums, and albums added in the last
+  two weeks; see [Listening](listening.md#songs-on-the-home-page).
 - **Playlists** and **Library** (on phones) or the sidebar (on tablets and
   desktops) lead to playlists, albums, artists, songs, favorites, your
   listening report, and radio. Filter albums and songs by genre from their

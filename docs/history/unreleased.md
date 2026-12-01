@@ -29,6 +29,8 @@ Changes through v0.3.0 are summarized in [v0.3.0](v0.3.0.md).
   so the keyboard never covers the results. Its idle screen keeps to recent
   searches and playback controls, and the keyboard's Search key opens the full
   results page.
+- The home page lists its album shelves as Discover, Recently played, then
+  Recently added.
 
 </details>
 

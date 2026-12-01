@@ -2554,10 +2554,10 @@ features only through the player store, types and dock and the shell slots liste
   root) are shared with `/daily` and `/weekly` (`pages/daily-page.tsx`, `pages/weekly-page.tsx` over `components/mix-view.tsx`:
   day or week · song count, play / shuffle, description, track list).
 - **Home shelves** (`pages/home-page.tsx`, pick-mode helpers in `features/library/lib/home.ts`, unit-tested): below Made for You, one
-  consolidated song shelf (**Picked for You**, `PickedSongs`) sits above the album shelves — **Recently played**
-  (`/albums?sort=played`), **Recently added** (`Home.recentlyAdded`, which the server limits to albums added within 14
-  days; linking to `/albums?sort=recent`), and **Discover** (`random`, with a refresh button, linking to
-  `/albums?sort=random`); any shelf without items is not rendered. `PickedSongs` renders a single song shelf
+  consolidated song shelf (**Picked for You**, `PickedSongs`) sits above the album shelves — **Discover** (`random`,
+  with a refresh button, linking to `/albums?sort=random`), **Recently played** (`/albums?sort=played`), and **Recently
+  added** (`Home.recentlyAdded`, which the server limits to albums added within 14 days; linking to `/albums?sort=recent`);
+  any shelf without items is not rendered. `PickedSongs` renders a single song shelf
   (`components/song-shelf.tsx`, on `HorizontalShelf` with `itemSize="column"`) with inline `tablist` capsule pills beside the
   heading (`availablePickModes` / `resolvePickMode` over `Quick picks`, `On repeat`, `Rediscover`; when only one mode has
   tracks, the shelf uses that mode's label directly without pills) and a "show other songs" refresh button on `quick` and

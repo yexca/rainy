@@ -249,8 +249,6 @@ export default function HomePage() {
             isRefetching={picks.isRefetching}
             onRefresh={() => void picks.refetch()}
           />
-          <Shelf title={t('home.recentlyPlayed')} albums={home.data.recentlyPlayed} to="/albums?sort=played" />
-          <Shelf title={t('home.recentlyAdded')} albums={home.data.recentlyAdded} to="/albums?sort=recent" />
           <Shelf
             title={t('home.discover')}
             albums={home.data.random}
@@ -263,6 +261,8 @@ export default function HomePage() {
               />
             }
           />
+          <Shelf title={t('home.recentlyPlayed')} albums={home.data.recentlyPlayed} to="/albums?sort=played" />
+          <Shelf title={t('home.recentlyAdded')} albums={home.data.recentlyAdded} to="/albums?sort=recent" />
         </div>
       )}
     </Page>
