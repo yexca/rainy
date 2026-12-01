@@ -30,6 +30,20 @@ export function coverUrl(coverArt: string, size: number): string {
   return coverUrlForPixels(coverArt, Math.ceil(size * devicePixelRatio()))
 }
 
+/**
+ * Fetch and decode an image ahead of use, so an `<img>` with the same `src`/`srcSet` shows it at
+ * once. With a `srcSet` the browser picks the candidate an `<img>` on this screen would. Always
+ * resolves (a failed image is the `<img>`'s problem to show).
+ */
+export function preloadImage(src: string, srcSet = ''): Promise<void> {
+  if (!src || typeof Image === 'undefined') return Promise.resolve()
+  const img = new Image()
+  img.decoding = 'async'
+  if (srcSet) img.srcset = srcSet
+  img.src = src
+  return img.decode().catch(() => undefined)
+}
+
 /** `srcset` with 1x/2x candidates for an element `size` CSS pixels wide (`''` for empty ids). */
 export function coverSrcSet(coverArt: string, size: number): string {
   if (!coverArt) return ''

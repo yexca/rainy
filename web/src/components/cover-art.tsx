@@ -1,5 +1,5 @@
 import { ListMusic, Music, Radio, type LucideIcon } from 'lucide-react'
-import { useCallback, useState, type CSSProperties } from 'react'
+import { useCallback, useEffect, useState, type CSSProperties } from 'react'
 import { useTranslation } from 'react-i18next'
 
 import { useMascotArt } from '@/hooks/use-mascot-art'
@@ -43,8 +43,8 @@ export interface CoverArtProps {
   /** Drop the shadow + hairline ring (e.g. inside an already framed surface). */
   flat?: boolean
   /**
-   * Keep showing the previously loaded cover until the new one has loaded, then fade the new
-   * one in on top (no placeholder flash between tracks — use for the player's artwork).
+   * Keep showing the previously loaded cover until the new one has loaded, then cross-fade the
+   * new one in on top of it (no placeholder flash between tracks — use for the player's artwork).
    */
   keepPrevious?: boolean
   className?: string
@@ -73,7 +73,22 @@ export function CoverArt({
   style,
 }: CoverArtProps) {
   const { t } = useTranslation()
-  const [shown, setShown] = useState<{ src: string; srcSet: string } | null>(null)
+  const [layers, setLayers] = useState<{ shown: LoadedImage | null; under: LoadedImage | null }>({ shown: null, under: null })
+  const settle = useCallback(
+    (image: LoadedImage | null) =>
+      setLayers((l) => {
+        if (!image) return { shown: null, under: null }
+        if (l.shown?.src === image.src) return l
+        // The cover it replaces stays underneath until the new one has faded in.
+        return { shown: image, under: l.shown }
+      }),
+    [],
+  )
+  useEffect(() => {
+    if (!layers.under) return
+    const timer = window.setTimeout(() => setLayers((l) => ({ ...l, under: null })), FADE_MS + 50)
+    return () => window.clearTimeout(timer)
+  }, [layers.under])
   const radius = shape === 'circle' ? 'rounded-full' : ROUNDED[rounded ?? (size >= 160 ? 'lg' : 'md')]
   const src = coverArt ? coverUrlForPixels(coverArt, size) : ''
   const iconSize = Math.round(Math.min(64, Math.max(14, size * 0.34)))
@@ -82,6 +97,13 @@ export function CoverArt({
   const missing = !src || failed === src
   const kind: PlaceholderKind =
     placeholder ?? (shape === 'circle' ? 'artist' : Icon === ListMusic ? 'playlist' : Icon === Radio ? 'radio' : 'cover')
+  // While a new cover loads, the last loaded one sits beneath it; once it has loaded, the one
+  // it replaced stays until the fade-in ends. Both are rendered from one keyed list so the old
+  // <img> keeps its DOM node (no reload or decode flash) when it moves underneath.
+  const below = keepPrevious && src ? (layers.shown && layers.shown.src !== src ? layers.shown : layers.under) : null
+  const images: { image: LoadedImage; current: boolean }[] = []
+  if (below && below.src !== src) images.push({ image: below, current: false })
+  if (src) images.push({ image: { src, srcSet: coverSrcSet(coverArt ?? '', size) }, current: true })
 
   return (
     <div
@@ -114,38 +136,37 @@ export function CoverArt({
           className="absolute inset-0 size-full object-cover"
         />
       ) : null}
-      {keepPrevious && shown && src && shown.src !== src ? (
-        <img
-          aria-hidden
-          alt=""
-          src={shown.src}
-          srcSet={shown.srcSet}
-          draggable={false}
-          className="absolute inset-0 size-full object-cover"
-        />
-      ) : null}
-      {src ? (
+      {images.map(({ image, current }) => (
         <CoverImage
-          key={src}
-          src={src}
-          srcSet={coverSrcSet(coverArt ?? '', size)}
-          alt={alt ?? t('a11y.coverArt')}
+          key={image.src}
+          src={image.src}
+          srcSet={image.srcSet}
+          alt={current ? (alt ?? t('a11y.coverArt')) : ''}
           priority={priority}
-          onSettled={keepPrevious ? setShown : undefined}
-          onError={setFailed}
+          onSettled={current && keepPrevious ? settle : undefined}
+          onError={current ? setFailed : undefined}
         />
-      ) : null}
+      ))}
     </div>
   )
+}
+
+/** Length of a cover's fade-in (`duration-300` below). */
+const FADE_MS = 300
+
+interface LoadedImage {
+  src: string
+  srcSet: string
 }
 
 interface CoverImageProps {
   src: string
   srcSet: string
+  /** `''` marks the image decorative (a previous cover underneath the current one). */
   alt: string
   priority?: boolean
   /** Called with the image once it loaded, or `null` if it failed. */
-  onSettled?: (image: { src: string; srcSet: string } | null) => void
+  onSettled?: (image: LoadedImage | null) => void
   /** Called with `src` when it fails to load. */
   onError?: (src: string) => void
 }
@@ -173,6 +194,7 @@ function CoverImage({ src, srcSet, alt, priority, onSettled, onError }: CoverIma
       src={src}
       srcSet={srcSet}
       alt={alt}
+      aria-hidden={alt ? undefined : true}
       loading={priority ? 'eager' : 'lazy'}
       fetchPriority={priority ? 'high' : undefined}
       decoding="async"

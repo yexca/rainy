@@ -1,30 +1,57 @@
 import { AnimatePresence, motion } from 'motion/react'
+import { useEffect, useState } from 'react'
 
 import { useMediaQuery } from '@/hooks/use-media-query'
-import { coverUrlForPixels } from '@/lib/cover'
+import { coverUrlForPixels, preloadImage } from '@/lib/cover'
 import { cn } from '@/lib/utils'
 
-import { useCoverColor } from '../hooks/use-cover-color'
+import { type CoverPalette, useCoverPalette } from '../hooks/use-cover-color'
+
+/** Whether `src` has loaded (true for `''`). */
+function useImageLoaded(src: string): boolean {
+  const [loaded, setLoaded] = useState('')
+  useEffect(() => {
+    if (!src) return
+    let live = true
+    void preloadImage(src).then(() => {
+      if (live) setLoaded(src)
+    })
+    return () => {
+      live = false
+    }
+  }, [src])
+  return !src || loaded === src
+}
 
 /**
  * Cover-colour gradients on phones; larger screens add one container-sized blurred cover.
- * Only the desktop artwork drifts. Palette updates repaint the current layer instead of
- * creating another cross-fade. A scrim keeps white text readable.
+ * Only the desktop artwork drifts. A new cover's layer fades in over the old one only once its
+ * palette (and blurred image) is ready, so a track change goes cover to cover without passing
+ * through the neutral fallback; palette updates repaint the current layer. A scrim keeps white
+ * text readable.
  */
 export function NowPlayingBackground({ coverArt, playing, className }: { coverArt: string | undefined; playing: boolean; className?: string }) {
-  const palette = useCoverColor(coverArt)
+  const color = useCoverPalette(coverArt)
   const detailed = useMediaQuery('(width >= 48rem) and (height > 540px)')
-  const src = coverArt ? coverUrlForPixels(coverArt, 128) : ''
+  const imageLoaded = useImageLoaded(detailed && coverArt ? coverUrlForPixels(coverArt, 128) : '')
+  const [shown, setShown] = useState<{ coverArt: string | undefined; palette: CoverPalette }>({ coverArt, palette: color.palette })
+  if (color.ready && imageLoaded && (shown.coverArt !== coverArt || shown.palette !== color.palette)) {
+    setShown({ coverArt, palette: color.palette })
+  }
+  const { palette } = shown
+  const src = shown.coverArt ? coverUrlForPixels(shown.coverArt, 128) : ''
 
   return (
     <div aria-hidden className={cn('pointer-events-none absolute inset-0 overflow-hidden bg-neutral-900', className)}>
       <AnimatePresence initial={false}>
         <motion.div
-          key={coverArt ?? ''}
+          key={shown.coverArt ?? ''}
           className="absolute inset-0"
           initial={{ opacity: 0 }}
           animate={{ opacity: 1 }}
-          exit={{ opacity: 0 }}
+          // The old layer stays opaque underneath while the new one fades in, so the cross-fade
+          // never dips to the dark base.
+          exit={{ opacity: 0, transition: { delay: 0.4, duration: 0.1 } }}
           transition={{ duration: 0.45, ease: 'easeOut' }}
           style={{
             background: `radial-gradient(ellipse at 15% 20%, ${palette.top}, transparent 65%), radial-gradient(ellipse at 90% 65%, color-mix(in srgb, ${palette.top} 80%, white), transparent 70%), linear-gradient(180deg, ${palette.top}, ${palette.bottom})`,

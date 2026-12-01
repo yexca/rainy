@@ -1,4 +1,4 @@
-import { queryOptions, useQuery } from '@tanstack/react-query'
+import { keepPreviousData, queryOptions, useQuery } from '@tanstack/react-query'
 import { FastAverageColor } from 'fast-average-color'
 
 import { coverUrlForPixels } from '@/lib/cover'
@@ -78,8 +78,18 @@ export function coverColorQuery(coverArt: string | undefined) {
   })
 }
 
-/** Background palette derived from a cover (cached per cover id). */
+/**
+ * Background palette derived from a cover (cached per cover id). While the next cover's colour
+ * is computed it keeps the previous palette instead of falling back to the neutral one; `ready`
+ * turns true once the palette belongs to `coverArt`.
+ */
+export function useCoverPalette(coverArt: string | undefined): { palette: CoverPalette; ready: boolean } {
+  const { data, isPending, isPlaceholderData } = useQuery({ ...coverColorQuery(coverArt), placeholderData: keepPreviousData })
+  if (!coverArt) return { palette: DEFAULT_PALETTE, ready: true }
+  return { palette: data ?? DEFAULT_PALETTE, ready: !isPending && !isPlaceholderData }
+}
+
+/** {@link useCoverPalette}'s palette alone. */
 export function useCoverColor(coverArt: string | undefined): CoverPalette {
-  const { data } = useQuery(coverColorQuery(coverArt))
-  return data ?? DEFAULT_PALETTE
+  return useCoverPalette(coverArt).palette
 }
