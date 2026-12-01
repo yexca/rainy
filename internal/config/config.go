@@ -222,7 +222,8 @@ func LoadFrom(lookup func(string) (string, bool)) (*Config, error) {
 		if validContact(v) {
 			c.DemoContact = v
 		} else {
-			errs = append(errs, fmt.Errorf("RAINY_DEMO_CONTACT: %q is neither an email address nor an http(s) link", v))
+			// The rejected value is not repeated: it may be a link with credentials.
+			errs = append(errs, errors.New("RAINY_DEMO_CONTACT: want an email address or an http(s) link without a user name or password"))
 		}
 	}
 

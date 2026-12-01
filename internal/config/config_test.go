@@ -85,6 +85,11 @@ func TestLoadDemoContact(t *testing.T) {
 			t.Errorf("%q: err %v, want a RAINY_DEMO_CONTACT error", v, err)
 		}
 	}
+	// The error goes to the logs: a rejected link with credentials is not repeated.
+	secret := strings.Replace("https://example.com", "://", "://someone:synthetic-secret@", 1)
+	if _, err := LoadFrom(env(map[string]string{"RAINY_DEMO_CONTACT": secret})); err == nil || strings.Contains(err.Error(), "synthetic-secret") {
+		t.Errorf("err %v repeats the rejected value", err)
+	}
 }
 
 func TestLoadErrors(t *testing.T) {
