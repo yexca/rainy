@@ -9,6 +9,7 @@ import { useMascotArt } from '@/hooks/use-mascot-art'
 import type { ListeningReport } from '@/lib/api/types'
 import { formatDurationLong, formatNumber } from '@/lib/format'
 import { currentLocale } from '@/lib/i18n'
+import { albumPath } from '@/lib/paths'
 import { cn } from '@/lib/utils'
 
 import { busiestTimes, percentChange } from '../lib/listening'
@@ -76,7 +77,7 @@ export function ListeningRecap({ report, period, kind }: { report: ListeningRepo
           <Fact
             label={t('listening.recap.topSong')}
             media={<CoverArt coverArt={song.coverArt} size={44} alt="" />}
-            to={song.track ? `/albums/${song.track.albumId}` : undefined}
+            to={song.track ? albumPath({ id: song.track.albumId, program: song.track.program }) : undefined}
           >
             <span className="block truncate font-medium">{song.name}</span>
             <span className="block truncate text-xs text-muted-foreground">

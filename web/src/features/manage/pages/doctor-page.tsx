@@ -36,6 +36,7 @@ import { api } from '@/lib/api/endpoints'
 import type { Issue, IssueReport, IssueType, Track } from '@/lib/api/types'
 import { toastError } from '@/lib/batch'
 import { formatBytes, formatDuration, formatNumber, formatRelative } from '@/lib/format'
+import { albumPath } from '@/lib/paths'
 import { cn } from '@/lib/utils'
 import { useUI } from '@/stores/ui'
 
@@ -391,7 +392,7 @@ function IssueCard({ issue, icon: Icon, onEdit, onDialog, onPurge, onRelink, pur
         <div className="min-w-0 flex-1">
           <p className="text-sm font-medium">
             {issue.album ? (
-              <Link to={`/albums/${issue.album.id}`} className="hover:underline">
+              <Link to={albumPath(issue.album)} className="hover:underline">
                 {issue.album.name}
               </Link>
             ) : (

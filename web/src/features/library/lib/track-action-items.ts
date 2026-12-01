@@ -9,6 +9,7 @@ import { useAuth } from '@/hooks/use-auth'
 import { api } from '@/lib/api/endpoints'
 import type { PlaylistDetail, Track } from '@/lib/api/types'
 import { errorMessage } from '@/lib/errors'
+import { albumPath, isAlbumPath } from '@/lib/paths'
 import { queryKeys } from '@/lib/query-keys'
 import { useUI } from '@/stores/ui'
 
@@ -105,13 +106,13 @@ export function useTrackActionGroups(tracks: readonly Track[], context?: TrackAc
         : []),
     ],
     [
-      ...(albumId && pathname !== `/albums/${albumId}`
+      ...(albumId && !isAlbumPath(pathname, albumId)
         ? [
             {
               key: 'goToAlbum',
               label: t('common:actions.goToAlbum'),
               icon: Disc3,
-              onSelect: () => navigate(`/albums/${albumId}`),
+              onSelect: () => navigate(albumPath({ id: albumId, program: first.program })),
             },
           ]
         : []),

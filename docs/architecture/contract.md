@@ -2251,13 +2251,14 @@ web/src/
 | `/` | Home | library |
 | `/search` | Search | library |
 | `/library` | Mobile library hub (list of sections) | library |
-| `/albums`, `/albums/:id` | Albums grid, album detail | library |
+| `/albums`, `/albums/:id` | Albums grid, album detail (a `program` album redirects to `/radio/programs/:id`) | library |
 | `/artists`, `/artists/:id` | Artists, artist detail | library |
 | `/songs` | Songs (virtualized) | library |
 | `/genres`, `/genres/:name` | Redirects to `/albums` and `/albums?genre=<name>` (`GenreRedirect`) | library |
 | `/favorites` | Starred | library |
 | `/playlists`, `/playlists/:id` | Playlists, playlist detail | library |
 | `/radio`, `/radio?tab=stations` | Program shows; internet radio stations | library |
+| `/radio/programs/:id` | A program show's album page, under Radio in the sidebar; an album that is not a `program` redirects to `/albums/:id`, and `/radio/programs` to `/radio` | library |
 | `/listening` | Listening report (overview + history; `?range=7d|30d|90d|12m|all|m<YYYY-MM>|y<year>&tab=history`) | library |
 | `/daily` | Daily mix (today's songs, play / shuffle) | library |
 | `/weekly` | Weekly mix (this week's songs, play / shuffle) | library |
@@ -2572,8 +2573,9 @@ features only through the player store, types and dock and the shell slots liste
 - **Programs** (`/radio`, the first tab of a Programs / Stations `SegmentedTabs` on the Radio page, Stations at
   `/radio?tab=stations`; `components/program-shows.tsx`): program shows from `GET /api/programs` (`programsQuery`,
   key `['programs']`) as album cards whose caption gives the episodes and the user's progress ("12 episodes · 2 in
-  progress", "All played"); an empty state tells managers where to mark folders. A show opens its album page, which
-  for `program` albums says "Program", replaces Play / Shuffle with
+  progress", "All played"); an empty state tells managers where to mark folders. A show opens its album page at
+  `/radio/programs/:id` (`albumPath` in `lib/paths.ts` picks the route from `program`; a link that only has a track's
+  `program` as a hint lands on the right route through the album page's redirect), which for `program` albums says "Program", replaces Play / Shuffle with
   `ProgramPlayButton` ("Continue" from the first episode not played once the listener started the show, else "Play";
   disabled while the positions are first read; the player resumes the episode at its bookmark, §9.4), counts episodes in the footer, and shows each episode's progress under
   its title (`TrackList` `progressOf`, `EpisodeProgressMark`; pure helpers in `lib/program-progress.ts`, unit-tested): a

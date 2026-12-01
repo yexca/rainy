@@ -17,6 +17,7 @@ import { useIsMobile } from '@/hooks/use-media-query'
 import { api } from '@/lib/api/endpoints'
 import { formatDuration } from '@/lib/format'
 import { isImeKeyEvent } from '@/lib/ime'
+import { albumPath } from '@/lib/paths'
 import { queryKeys } from '@/lib/query-keys'
 import { addRecentSearch } from '@/lib/recent-searches'
 import { cn } from '@/lib/utils'
@@ -268,7 +269,7 @@ function SpotlightPalette({ onClose, fullscreen = false }: { onClose: () => void
                     value={`album:${album.id}`}
                     onSelect={run(() => {
                       addRecentSearch(trimmed)
-                      void navigate(`/albums/${encodeURIComponent(album.id)}`)
+                      void navigate(albumPath(album))
                     })}
                     className="min-h-12 gap-3 rounded-lg px-2.5 py-1.5 md:min-h-11"
                   >

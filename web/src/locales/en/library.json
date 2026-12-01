@@ -418,7 +418,9 @@
     "left": "{{time}} left",
     "emptyTitle": "No programs",
     "emptyManager": "Mark a folder of recorded shows as a program folder in Library tools → Folders.",
-    "emptyListener": "A library manager can mark folders of recorded shows as programs."
+    "emptyListener": "A library manager can mark folders of recorded shows as programs.",
+    "notFound": "Program not found",
+    "backToRadio": "Go to radio"
   },
   "segments": {
     "show_one": "Show the {{count}} song in this file",

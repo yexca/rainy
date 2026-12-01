@@ -77,6 +77,10 @@ export const routes: RouteObject[] = [
                   { path: 'playlists', lazy: page(() => import('@/features/library/pages/playlists-page')) },
                   { path: 'playlists/:id', lazy: page(() => import('@/features/library/pages/playlist-page')) },
                   { path: 'radio', lazy: page(() => import('@/features/library/pages/radio-page')) },
+                  // A program show's album page, filed under Radio; the page moves an album to its other
+                  // route once it is (or is no longer) a program.
+                  { path: 'radio/programs', element: <Navigate to="/radio" replace /> },
+                  { path: 'radio/programs/:id', lazy: page(() => import('@/features/library/pages/album-page')) },
                   { path: 'listening', lazy: page(() => import('@/features/library/pages/listening-page')) },
                   { path: 'daily', lazy: page(() => import('@/features/library/pages/daily-page')) },
                   { path: 'weekly', lazy: page(() => import('@/features/library/pages/weekly-page')) },

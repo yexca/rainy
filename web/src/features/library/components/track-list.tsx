@@ -11,6 +11,7 @@ import { usePlayer } from '@/features/player/store'
 import { useIsMobile } from '@/hooks/use-media-query'
 import type { Track } from '@/lib/api/types'
 import { formatDuration, formatNumber } from '@/lib/format'
+import { albumPath } from '@/lib/paths'
 import { cn } from '@/lib/utils'
 
 import { ActionMenuContext, type ActionMenuContextValue } from '../lib/actions'
@@ -413,7 +414,7 @@ const DesktopTrackRow = memo(function DesktopTrackRow({
             <div className="min-w-0 truncate text-[13px] text-muted-foreground">
               {track.albumId ? (
                 <Link
-                  to={`/albums/${track.albumId}`}
+                  to={albumPath({ id: track.albumId, program: track.program })}
                   className="hover:text-foreground hover:underline"
                   onClick={(event) => event.stopPropagation()}
                   onDoubleClick={(event) => event.stopPropagation()}

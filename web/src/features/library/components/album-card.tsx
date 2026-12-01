@@ -7,6 +7,7 @@ import { Link } from 'react-router'
 import { CoverArt } from '@/components/cover-art'
 import { Skeleton } from '@/components/ui/skeleton'
 import type { Album } from '@/lib/api/types'
+import { albumPath } from '@/lib/paths'
 import { cn } from '@/lib/utils'
 
 import { ALBUM_CAPTION_HEIGHT } from '../lib/layout'
@@ -80,7 +81,7 @@ export const AlbumCard = memo(function AlbumCard({
   return (
     <div className={cn('group/card relative min-w-0', className)}>
       <Link
-        to={`/albums/${album.id}`}
+        to={albumPath(album)}
         className="block rounded-lg outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50"
         onPointerEnter={(event) => hoverPrefetch(event, prefetchAlbum)}
         onPointerDown={prefetchAlbum}
@@ -93,7 +94,7 @@ export const AlbumCard = memo(function AlbumCard({
       <div className="mt-2 min-w-0" style={{ height: ALBUM_CAPTION_HEIGHT - 8 }}>
         {/* The artwork link is the album's tab stop and accessible name; the title repeats it for pointers. */}
         <Link
-          to={`/albums/${album.id}`}
+          to={albumPath(album)}
           tabIndex={-1}
           aria-hidden
           className="block truncate text-[14px] leading-5 font-medium md:text-[13px]"

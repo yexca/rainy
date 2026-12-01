@@ -31,6 +31,9 @@ Changes through v0.3.0 are summarized in [v0.3.0](v0.3.0.md).
   results page.
 - The home page lists its album shelves as Discover, Recently played, then
   Recently added.
+- A program opens at `/radio/programs/<id>` and keeps **Radio** selected in
+  the sidebar. Album links to a program, and program links to an album that is
+  no longer a program, open the right page.
 
 </details>
 

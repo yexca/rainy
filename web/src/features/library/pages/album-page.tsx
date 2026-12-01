@@ -1,8 +1,8 @@
 import { useQuery } from '@tanstack/react-query'
-import { Disc3 } from 'lucide-react'
+import { Disc3, Podcast } from 'lucide-react'
 import { useCallback, useMemo, useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import { useParams } from 'react-router'
+import { Navigate, useLocation, useMatch, useParams } from 'react-router'
 
 import { Page } from '@/components/page'
 import { usePlayer } from '@/features/player/store'
@@ -11,6 +11,7 @@ import type { AlbumDetail, Track } from '@/lib/api/types'
 import { coverSrcSet, coverUrl } from '@/lib/cover'
 import { formatDurationLong } from '@/lib/format'
 import { currentLocale } from '@/lib/i18n'
+import { albumPath } from '@/lib/paths'
 
 import { AlbumCard } from '../components/album-card'
 import { ArtistLinks } from '../components/artist-links'
@@ -38,6 +39,13 @@ export default function AlbumPage() {
   const album = query.data
   const [titleEl, setTitleEl] = useState<HTMLHeadingElement | null>(null)
   const coverTheme = useCoverTheme(album?.coverArt, query.isPending)
+  const { search, hash } = useLocation()
+  const asProgram = useMatch('/radio/programs/:id') !== null
+
+  // A program show lives under Radio and other albums under Albums, whichever route a link took.
+  if (album && album.program !== asProgram) {
+    return <Navigate to={albumPath(album) + search + hash} replace />
+  }
 
   return (
     // In immersive mode the whole app takes on the album's colours.
@@ -66,12 +74,11 @@ export default function AlbumPage() {
             error={query.error}
             onRetry={() => void query.refetch()}
             retrying={query.isFetching}
-            notFound={{
-              icon: Disc3,
-              title: t('album.notFound'),
-              backTo: '/albums',
-              backLabel: t('album.backToAlbums'),
-            }}
+            notFound={
+              asProgram
+                ? { icon: Podcast, title: t('programs.notFound'), backTo: '/radio', backLabel: t('programs.backToRadio') }
+                : { icon: Disc3, title: t('album.notFound'), backTo: '/albums', backLabel: t('album.backToAlbums') }
+            }
           />
         ) : (
           <AlbumContent album={query.data} titleRef={setTitleEl} />

@@ -19,6 +19,7 @@ import { api } from '@/lib/api/endpoints'
 import type { ListeningReport, ListeningTopEntry, ListeningTopTrack, ListeningTotals, Play, Track } from '@/lib/api/types'
 import { formatDurationLong, formatNumber } from '@/lib/format'
 import { currentLocale } from '@/lib/i18n'
+import { albumPath } from '@/lib/paths'
 import { queryKeys } from '@/lib/query-keys'
 import { cn } from '@/lib/utils'
 
@@ -401,7 +402,7 @@ function TopAlbum({ entry, rank }: { entry: ListeningTopEntry; rank: number }) {
     </>
   )
   return entry.available ? (
-    <Link to={`/albums/${entry.id}`} className="block min-w-0 rounded-lg outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50 active:scale-[0.97]">
+    <Link to={albumPath({ id: entry.id, program: false })} className="block min-w-0 rounded-lg outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50 active:scale-[0.97]">
       {body}
     </Link>
   ) : (

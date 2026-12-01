@@ -398,7 +398,9 @@
     "left": "剩余 {{time}}",
     "emptyTitle": "暂无节目",
     "emptyManager": "在「管理工具 → 文件夹」中把存放节目录音的文件夹标记为节目文件夹。",
-    "emptyListener": "资料库管理员可以把存放节目录音的文件夹标记为节目。"
+    "emptyListener": "资料库管理员可以把存放节目录音的文件夹标记为节目。",
+    "notFound": "找不到这个节目",
+    "backToRadio": "前往电台"
   },
   "segments": {
     "show_one": "查看这个文件中的 {{count}} 首歌",
