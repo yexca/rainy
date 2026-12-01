@@ -1,3 +1,14 @@
 # Unreleased
 
 Changes through v0.3.0 are summarized in [v0.3.0](v0.3.0.md).
+
+<details>
+<summary><strong>Playback And The Web Player</strong></summary>
+
+- On tablets and desktops, full-screen Now Playing grows out of the bottom
+  bar or floating window and shrinks back into it on close, with the cover
+  flying between the two, and keeps its lyrics or queue layout while it
+  leaves; switching between the bottom bar and the floating window animates
+  both.
+
+</details>

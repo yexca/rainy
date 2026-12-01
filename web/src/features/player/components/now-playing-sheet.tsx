@@ -1,6 +1,17 @@
 import { ChevronDown, ListMusic, MessageSquareQuote, X } from 'lucide-react'
-import { AnimatePresence, LayoutGroup, motion, useDragControls, useMotionValue, useTransform, type PanInfo } from 'motion/react'
-import { useEffect, useRef, useState, type PointerEvent as ReactPointerEvent, type ReactNode, type RefObject } from 'react'
+import {
+  AnimatePresence,
+  LayoutGroup,
+  motion,
+  useDragControls,
+  useIsPresent,
+  useMotionValue,
+  useReducedMotion,
+  useTransform,
+  type PanInfo,
+  type Variants,
+} from 'motion/react'
+import { useEffect, useLayoutEffect, useRef, useState, type PointerEvent as ReactPointerEvent, type ReactNode, type RefObject } from 'react'
 import { useTranslation } from 'react-i18next'
 import { useLocation } from 'react-router'
 
@@ -8,7 +19,10 @@ import { useIsMobile, useMediaQuery } from '@/hooks/use-media-query'
 import { cn } from '@/lib/utils'
 
 import { usePlayerDock } from '../dock'
+import { flyArtwork } from '../hooks/artwork-flight'
 import { useCoverColor } from '../hooks/use-cover-color'
+import { useHeldWhileExiting } from '../hooks/use-held-while-exiting'
+import { FULL_CLIP_PATH, insetClipPath, rectCentreIn } from '../lib/dock'
 import { LANDSCAPE_PHONE_QUERY } from '../lib/now-playing-lyrics'
 import { useCurrentTrack, usePlayer } from '../store'
 import type { PlayableTrack, PlayerPanel } from '../types'
@@ -27,6 +41,12 @@ import { SheetVolume } from './volume-control'
 const SHEET_SPRING = { type: 'spring', stiffness: 380, damping: 40, mass: 0.9 } as const
 /** Stage: the controls moving up for the queue card, and the card itself. */
 const STAGE_SPRING = { type: 'spring', stiffness: 420, damping: 40 } as const
+/** Stage open / close: the iOS sheet curve, a little longer to open than to close (s). */
+const STAGE_EASE = [0.32, 0.72, 0, 1] as const
+const STAGE_OPEN_S = 0.5
+const STAGE_CLOSE_S = 0.42
+/** Scale the stage's content starts from / ends at while it grows out of / into the dock. */
+const STAGE_CONTENT_SCALE = 0.92
 /** Drag distance / velocity that dismisses the sheet. */
 const DISMISS_OFFSET = 120
 const DISMISS_VELOCITY = 500
@@ -276,10 +296,108 @@ function PanelContent({ panel, track, tone }: { panel: PlayerPanel; track: Playa
 // Tablet / desktop: full-window stage
 // ---------------------------------------------------------------------------------------------
 
+/**
+ * The box a `fixed inset-0` layer such as the stage gets: the viewport less a classic scrollbar's
+ * reserved gutter (`scrollbar-gutter: stable` on <html>). `clientWidth` stops subtracting that
+ * gutter once the stage locks page scrolling, so a probe measures it the same before and after.
+ */
+function fixedLayerBox(): DOMRect {
+  const probe = document.createElement('div')
+  probe.style.cssText = 'position:fixed;inset:0;visibility:hidden;pointer-events:none'
+  document.body.append(probe)
+  const box = probe.getBoundingClientRect()
+  probe.remove()
+  return box
+}
+
+/**
+ * Where the stage grows from and collapses into: the docked player of the current layout (the
+ * floating window or the bar's pill), as a `clip-path` on the stage and its centre as a fraction
+ * of the stage. `null` when it is not on the page (an idle window): the stage slides and fades.
+ */
+function dockSurface(): { clip: string; origin: { x: number; y: number } } | null {
+  const mode = usePlayerDock.getState().mode
+  const surface = document.querySelector<HTMLElement>(`[data-player-surface="${mode}"]`)
+  const rect = surface?.getBoundingClientRect()
+  if (!surface || !rect || rect.width === 0 || rect.height === 0) return null
+  const box = fixedLayerBox()
+  const radius = Number.parseFloat(getComputedStyle(surface).borderTopLeftRadius) || 0
+  return { clip: insetClipPath(rect, box, radius), origin: rectCentreIn(rect, box) }
+}
+
+/**
+ * Opening, the stage grows out of the docked player (its clip opens from the window / pill to the
+ * whole window while the layer fades in fast); closing, it shrinks back into it and fades out at
+ * the end, uncovering the dock. Resolved when each animation starts, so the dock is measured
+ * where it is then. Reduced motion: a plain fade.
+ */
+function stageVariants(reduce: boolean): Variants {
+  return {
+    docked: () => {
+      const clip = reduce ? null : (dockSurface()?.clip ?? null)
+      const move = { duration: STAGE_CLOSE_S, ease: STAGE_EASE }
+      const fade = { duration: 0.2, delay: clip ? STAGE_CLOSE_S - 0.2 : 0, ease: 'easeIn' } as const
+      if (!clip) return { opacity: 0, y: reduce ? 0 : 40, transition: { y: move, opacity: fade } }
+      return { clipPath: clip, opacity: 0, transition: { clipPath: move, opacity: fade } }
+    },
+    open: {
+      clipPath: FULL_CLIP_PATH,
+      opacity: 1,
+      y: 0,
+      transition: {
+        clipPath: { duration: STAGE_OPEN_S, ease: STAGE_EASE },
+        y: { duration: STAGE_OPEN_S, ease: STAGE_EASE },
+        opacity: { duration: 0.16, ease: 'easeOut' },
+      },
+    },
+  }
+}
+
+/**
+ * The stage's content (not its backdrop, which keeps filling the clip) zooms with it, around the
+ * docked player's centre: up from {@link STAGE_CONTENT_SCALE} as the clip opens, back down as it
+ * closes, so it reads as growing out of the dock rather than being uncovered. Uniform, so text
+ * keeps its shape; the origin jumps while the scale is 1. Children of `stageVariants`.
+ */
+function stageContentVariants(reduce: boolean): Variants {
+  return {
+    docked: () => {
+      const dock = reduce ? null : dockSurface()
+      if (!dock) return { scale: 1 }
+      return {
+        scale: STAGE_CONTENT_SCALE,
+        originX: dock.origin.x,
+        originY: dock.origin.y,
+        transition: { scale: { duration: STAGE_CLOSE_S, ease: STAGE_EASE }, originX: { duration: 0 }, originY: { duration: 0 } },
+      }
+    },
+    open: { scale: 1, transition: { scale: { duration: STAGE_OPEN_S, ease: STAGE_EASE } } },
+  }
+}
+
+/**
+ * The cover flies from the docked player's artwork to the stage's as it opens, and back as it
+ * closes (`flyArtwork`), alongside the clip and zoom; before paint, so neither real artwork shows
+ * in its place first.
+ */
+function useArtworkFlight(reduce: boolean) {
+  const isPresent = useIsPresent()
+  useLayoutEffect(() => {
+    if (reduce) return
+    const dock = usePlayerDock.getState().mode
+    if (isPresent) flyArtwork(dock, 'stage', STAGE_OPEN_S, STAGE_EASE)
+    else flyArtwork('stage', dock, STAGE_CLOSE_S, STAGE_EASE)
+  }, [isPresent, reduce])
+}
+
 function StageNowPlaying({ track }: { track: PlayableTrack }) {
   const { t } = useTranslation('player')
   const ref = useRef<HTMLDivElement>(null)
-  const panel = usePlayer((s) => s.panel)
+  // Closing hands the side panel / window its view back (`setNowPlayingOpen`): keep the stage's
+  // layout, so it does not jump to the centred artwork while it collapses.
+  const panel = useHeldWhileExiting(usePlayer((s) => s.panel))
+  const reduceMotion = useReducedMotion() ?? false
+  useArtworkFlight(reduceMotion)
   const setPanel = usePlayer((s) => s.setPanel)
   const isPlaying = usePlayer((s) => s.isPlaying)
   const palette = useCoverColor(track.coverArt)
@@ -297,104 +415,112 @@ function StageNowPlaying({ track }: { track: PlayableTrack }) {
       aria-label={t('nowPlaying')}
       tabIndex={-1}
       className="ui-chrome fixed inset-0 z-50 flex flex-col overflow-hidden text-white outline-none"
-      initial={{ opacity: 0, y: 40 }}
-      animate={{ opacity: 1, y: 0 }}
-      exit={{ opacity: 0, y: 40 }}
-      transition={{ type: 'spring', stiffness: 420, damping: 42 }}
+      data-slot="now-playing-stage"
+      variants={stageVariants(reduceMotion)}
+      initial="docked"
+      animate="open"
+      exit="docked"
     >
       <NowPlayingBackground coverArt={track.coverArt} playing={isPlaying} />
 
-      <header className="relative flex h-16 shrink-0 items-center justify-between px-5 pt-safe">
-        <button
-          type="button"
-          onClick={close}
-          aria-label={t('close')}
-          className="grid size-10 place-items-center rounded-full bg-white/10 text-white transition-colors outline-none hover:bg-white/20 focus-visible:ring-2 focus-visible:ring-white/60"
-        >
-          <ChevronDown className="size-5" />
-        </button>
-        <div className="flex items-center gap-1">
-          <StopTimerButton tone="stage" />
-          <PipLyricsButton tone="stage" />
-          {lyricsOpen ? <TranslationToggle track={track} tone="stage" /> : null}
-          <StageToggle active={lyricsOpen} onClick={() => setPanel(lyricsOpen ? 'none' : 'lyrics')} label={t('lyrics.title')}>
-            <MessageSquareQuote className="size-[18px]" strokeWidth={1.9} />
-          </StageToggle>
-          <StageToggle active={queueOpen} onClick={() => setQueueOpen(!queueOpen)} label={t('queue.title')}>
-            <ListMusic className="size-[18px]" strokeWidth={1.9} />
-          </StageToggle>
-        </div>
-      </header>
-
-      <div
-        className={cn(
-          'relative mx-auto flex min-h-0 w-full flex-1 px-10 pb-10',
-          lyricsOpen ? 'max-w-6xl gap-14' : 'max-w-xl justify-center',
-          queueOpen ? 'items-stretch' : 'items-center',
-        )}
-      >
-        <LayoutGroup>
-          <motion.div
-            layout="position"
-            transition={STAGE_SPRING}
-            className={cn('relative flex w-full flex-col', lyricsOpen ? 'max-w-[400px] shrink-0' : 'max-w-[440px]', queueOpen && 'min-h-0 pt-4')}
+      <motion.div variants={stageContentVariants(reduceMotion)} className="relative flex min-h-0 flex-1 flex-col">
+        <header className="relative flex h-16 shrink-0 items-center justify-between px-5 pt-safe">
+          <button
+            type="button"
+            onClick={close}
+            aria-label={t('close')}
+            className="grid size-10 place-items-center rounded-full bg-white/10 text-white transition-colors outline-none hover:bg-white/20 focus-visible:ring-2 focus-visible:ring-white/60"
           >
-            {queueOpen ? (
-              <div className="flex items-center gap-4">
-                <motion.div layoutId="stage-artwork" transition={STAGE_SPRING} className="w-20 shrink-0">
-                  <NowPlayingArtwork track={track} playing />
-                </motion.div>
-                <NowPlayingTitle track={track} size="sm" className="min-w-0 flex-1" />
-              </div>
-            ) : (
-              <>
-                <motion.div layoutId="stage-artwork" transition={STAGE_SPRING} className="mx-auto w-[min(100%,calc(100dvh-380px))] min-w-40">
-                  <NowPlayingArtwork track={track} playing={isPlaying} />
-                </motion.div>
-                <NowPlayingTitle track={track} className="mt-7" />
-              </>
-            )}
-            <motion.div layout="position" transition={STAGE_SPRING} className={queueOpen ? 'mt-3' : 'mt-4'}>
-              {track.isRadio ? <LiveProgress tone="sheet" /> : <Scrubber tone="sheet" />}
-              <div className="mt-2 flex items-center justify-between">
-                <ShuffleButton tone="sheet" className="size-10" />
-                <div className="flex items-center gap-4">
-                  <PrevButton tone="sheet" />
-                  <PlayPauseButton tone="sheet" />
-                  <NextButton tone="sheet" />
-                </div>
-                <RepeatButton tone="sheet" className="size-10" />
-              </div>
-              <SheetVolume className={queueOpen ? 'mt-2' : 'mt-4'} />
-              <AirPlayButton className={cn('mx-auto', queueOpen ? 'mt-1' : 'mt-3')} />
-            </motion.div>
-
-            <AnimatePresence initial={false} mode="popLayout">
-              {queueOpen ? (
-                <motion.section
-                  key="queue"
-                  aria-label={t('queue.title')}
-                  className="relative isolate mt-4 flex min-h-0 flex-1 flex-col overflow-hidden rounded-3xl pt-4 shadow-2xl shadow-black/40 ring-1 ring-white/15"
-                  initial={{ opacity: 0, y: 48 }}
-                  animate={{ opacity: 1, y: 0 }}
-                  exit={{ opacity: 0, y: 48 }}
-                  transition={STAGE_SPRING}
-                >
-                  {/* Blur on a sibling layer: a backdrop filter on an ancestor would offset the drag overlay. */}
-                  <div aria-hidden className="absolute inset-0 -z-10 bg-black/25 backdrop-blur-2xl" />
-                  <QueueView tone="stage" className="px-2" />
-                </motion.section>
-              ) : null}
-            </AnimatePresence>
-          </motion.div>
-        </LayoutGroup>
-
-        {lyricsOpen ? (
-          <div className="flex h-full min-h-0 min-w-0 flex-1 flex-col py-4">
-            <PanelContent panel="lyrics" track={track} tone="stage" />
+            <ChevronDown className="size-5" />
+          </button>
+          <div className="flex items-center gap-1">
+            <StopTimerButton tone="stage" />
+            <PipLyricsButton tone="stage" />
+            {lyricsOpen ? <TranslationToggle track={track} tone="stage" /> : null}
+            <StageToggle active={lyricsOpen} onClick={() => setPanel(lyricsOpen ? 'none' : 'lyrics')} label={t('lyrics.title')}>
+              <MessageSquareQuote className="size-[18px]" strokeWidth={1.9} />
+            </StageToggle>
+            <StageToggle active={queueOpen} onClick={() => setQueueOpen(!queueOpen)} label={t('queue.title')}>
+              <ListMusic className="size-[18px]" strokeWidth={1.9} />
+            </StageToggle>
           </div>
-        ) : null}
-      </div>
+        </header>
+
+        <div
+          className={cn(
+            'relative mx-auto flex min-h-0 w-full flex-1 px-10 pb-10',
+            lyricsOpen ? 'max-w-6xl gap-14' : 'max-w-xl justify-center',
+            queueOpen ? 'items-stretch' : 'items-center',
+          )}
+        >
+          <LayoutGroup>
+            <motion.div
+              layout="position"
+              transition={STAGE_SPRING}
+              className={cn('relative flex w-full flex-col', lyricsOpen ? 'max-w-[400px] shrink-0' : 'max-w-[440px]', queueOpen && 'min-h-0 pt-4')}
+            >
+              {queueOpen ? (
+                <div className="flex items-center gap-4">
+                  <motion.div layoutId="stage-artwork" transition={STAGE_SPRING} data-player-artwork="stage" className="w-20 shrink-0">
+                    <NowPlayingArtwork track={track} playing />
+                  </motion.div>
+                  <NowPlayingTitle track={track} size="sm" className="min-w-0 flex-1" />
+                </div>
+              ) : (
+                <>
+                  <motion.div
+                    layoutId="stage-artwork"
+                    transition={STAGE_SPRING}
+                    data-player-artwork="stage"
+                    className="mx-auto w-[min(100%,calc(100dvh-380px))] min-w-40"
+                  >
+                    <NowPlayingArtwork track={track} playing={isPlaying} />
+                  </motion.div>
+                  <NowPlayingTitle track={track} className="mt-7" />
+                </>
+              )}
+              <motion.div layout="position" transition={STAGE_SPRING} className={queueOpen ? 'mt-3' : 'mt-4'}>
+                {track.isRadio ? <LiveProgress tone="sheet" /> : <Scrubber tone="sheet" />}
+                <div className="mt-2 flex items-center justify-between">
+                  <ShuffleButton tone="sheet" className="size-10" />
+                  <div className="flex items-center gap-4">
+                    <PrevButton tone="sheet" />
+                    <PlayPauseButton tone="sheet" />
+                    <NextButton tone="sheet" />
+                  </div>
+                  <RepeatButton tone="sheet" className="size-10" />
+                </div>
+                <SheetVolume className={queueOpen ? 'mt-2' : 'mt-4'} />
+                <AirPlayButton className={cn('mx-auto', queueOpen ? 'mt-1' : 'mt-3')} />
+              </motion.div>
+
+              <AnimatePresence initial={false} mode="popLayout">
+                {queueOpen ? (
+                  <motion.section
+                    key="queue"
+                    aria-label={t('queue.title')}
+                    className="relative isolate mt-4 flex min-h-0 flex-1 flex-col overflow-hidden rounded-3xl pt-4 shadow-2xl shadow-black/40 ring-1 ring-white/15"
+                    initial={{ opacity: 0, y: 48 }}
+                    animate={{ opacity: 1, y: 0 }}
+                    exit={{ opacity: 0, y: 48 }}
+                    transition={STAGE_SPRING}
+                  >
+                    {/* Blur on a sibling layer: a backdrop filter on an ancestor would offset the drag overlay. */}
+                    <div aria-hidden className="absolute inset-0 -z-10 bg-black/25 backdrop-blur-2xl" />
+                    <QueueView tone="stage" className="px-2" />
+                  </motion.section>
+                ) : null}
+              </AnimatePresence>
+            </motion.div>
+          </LayoutGroup>
+
+          {lyricsOpen ? (
+            <div className="flex h-full min-h-0 min-w-0 flex-1 flex-col py-4">
+              <PanelContent panel="lyrics" track={track} tone="stage" />
+            </div>
+          ) : null}
+        </div>
+      </motion.div>
     </motion.div>
   )
 }

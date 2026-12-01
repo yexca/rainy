@@ -85,6 +85,7 @@ export function CoverArt({
 
   return (
     <div
+      data-slot="cover-art"
       className={cn(
         'relative isolate aspect-square shrink-0 overflow-hidden bg-muted select-none',
         !flat && 'shadow-sm ring-1 ring-black/5 dark:ring-white/10',

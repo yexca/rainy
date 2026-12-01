@@ -1,5 +1,5 @@
 import { ChevronDown, ChevronUp, Pin } from 'lucide-react'
-import { AnimatePresence } from 'motion/react'
+import { AnimatePresence, motion } from 'motion/react'
 import { useEffect, useRef, useState, type FocusEvent, type PointerEvent as ReactPointerEvent, type RefObject } from 'react'
 import { useTranslation } from 'react-i18next'
 
@@ -13,6 +13,10 @@ import { PlayerWindow } from './player-window'
 
 /** How long the auto-hiding bar stays up after the pointer / focus leaves it (ms). */
 const HIDE_DELAY = 500
+
+/** Bar slot rising in / sinking out when the layout changes (px: past the handle tab above it). */
+const BAR_SPRING = { type: 'spring', stiffness: 380, damping: 36 } as const
+const BAR_OUT_Y = 120
 
 const HANDLE_BUTTON =
   'relative grid h-full w-9 place-items-center transition-colors outline-none hover:text-foreground focus-visible:text-foreground focus-visible:ring-2 focus-visible:ring-ring/50 before:absolute before:-top-3 before:bottom-0 before:content-[""]'
@@ -40,11 +44,16 @@ export function PlayerDock() {
     }
   }, [attribute])
 
-  if (mode === 'bar') return <BarSlot autoHide={barAutoHide} />
-
+  // One presence for both layouts, so switching plays the old one's exit: the bar sinks below the
+  // window's edge while the window grows out of the corner, and the window shrinks into the
+  // corner while the bar rises.
   return (
-    <AnimatePresence>
-      {track && !nowPlayingOpen ? <PlayerWindow key="window" track={track} /> : null}
+    <AnimatePresence initial={false}>
+      {mode === 'bar' ? (
+        <BarSlot key="bar" autoHide={barAutoHide} />
+      ) : track && !nowPlayingOpen ? (
+        <PlayerWindow key="window" track={track} />
+      ) : null}
     </AnimatePresence>
   )
 }
@@ -180,12 +189,16 @@ function BarSlot({ autoHide }: { autoHide: boolean }) {
   const pinLabel = autoHide ? t('dock.pinBar') : t('dock.unpinBar')
 
   return (
-    <div
+    <motion.div
       ref={slotRef}
       data-slot="player-bar"
       // Over the content only (Apple Music): from the sidebar's edge to the side panel's.
       className="pointer-events-none fixed right-(--player-panel-w,0px) bottom-0 z-40 transition-[right] duration-200 ease-out"
       style={{ left: sidebarWidth }}
+      // Rises once the floating window has started shrinking away; sinks right away for it.
+      initial={{ y: BAR_OUT_Y, opacity: 0 }}
+      animate={{ y: 0, opacity: 1, transition: { ...BAR_SPRING, delay: 0.08 } }}
+      exit={{ y: BAR_OUT_Y, opacity: 0, transition: { ...BAR_SPRING, opacity: { duration: 0.2 } } }}
       onPointerEnter={autoHide ? onPointerEnter : undefined}
       onPointerLeave={autoHide ? onPointerLeave : undefined}
       onFocus={autoHide ? onFocus : undefined}
@@ -231,6 +244,6 @@ function BarSlot({ autoHide }: { autoHide: boolean }) {
         </div>
         <PlayerBar onMenuOpenChange={onMenuOpenChange} />
       </div>
-    </div>
+    </motion.div>
   )
 }

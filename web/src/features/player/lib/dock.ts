@@ -52,3 +52,39 @@ export function pointerRatio(clientX: number, left: number, width: number): numb
   if (!(width > 0)) return 0
   return Math.min(1, Math.max(0, (clientX - left) / width))
 }
+
+export interface ClipRect {
+  top: number
+  right: number
+  bottom: number
+  left: number
+}
+
+/**
+ * `clip-path` that cuts a layer whose box is `box` down to `rect` (both in viewport
+ * coordinates), so full-screen Now Playing can grow out of / collapse into the docked player.
+ * The corner radius is capped at half the shorter side: `rounded-full` computes to a huge radius,
+ * which would otherwise keep the expanding layer a pill for most of the animation.
+ */
+export function insetClipPath(rect: ClipRect, box: ClipRect, radius = 0): string {
+  const px = (n: number) => `${Math.round(n * 10) / 10}px`
+  const width = Math.max(0, rect.right - rect.left)
+  const height = Math.max(0, rect.bottom - rect.top)
+  const round = Math.min(Math.max(0, radius), width / 2, height / 2)
+  return `inset(${px(rect.top - box.top)} ${px(box.right - rect.right)} ${px(box.bottom - rect.bottom)} ${px(rect.left - box.left)} round ${px(round)})`
+}
+
+/**
+ * Centre of `rect` as a fraction of `box` (`transform-origin` for content that zooms out of /
+ * into the docked player).
+ */
+export function rectCentreIn(rect: ClipRect, box: ClipRect): { x: number; y: number } {
+  const fraction = (centre: number, start: number, end: number) => (end > start ? (centre - start) / (end - start) : 0.5)
+  return {
+    x: fraction((rect.left + rect.right) / 2, box.left, box.right),
+    y: fraction((rect.top + rect.bottom) / 2, box.top, box.bottom),
+  }
+}
+
+/** The uncut layer, in the same shape as {@link insetClipPath} so the two interpolate. */
+export const FULL_CLIP_PATH = 'inset(0px 0px 0px 0px round 0px)'

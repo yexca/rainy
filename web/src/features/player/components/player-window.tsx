@@ -1,8 +1,10 @@
 import { Maximize2 } from 'lucide-react'
 import { AnimatePresence, motion } from 'motion/react'
+import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
 
 import { usePlayerDock } from '../dock'
+import { useHeldWhileExiting } from '../hooks/use-held-while-exiting'
 import { usePlayer } from '../store'
 import type { PlayableTrack } from '../types'
 import { DockModeMenu } from './dock-mode-menu'
@@ -26,21 +28,25 @@ const FLOATING_SPRING = { type: 'spring', stiffness: 420, damping: 38 } as const
  */
 export function PlayerWindow({ track }: { track: PlayableTrack }) {
   const { t } = useTranslation('player')
-  const panel = usePlayer((s) => s.panel)
+  // Opening full screen hands it the panel (lyrics): keep the window's layout while it leaves.
+  const panel = useHeldWhileExiting(usePlayer((s) => s.panel))
   const isPlaying = usePlayer((s) => s.isPlaying)
   const position = usePlayer((s) => s.index + 1)
   const total = usePlayer((s) => s.queue.length)
   const setNowPlayingOpen = usePlayer((s) => s.setNowPlayingOpen)
   const setMode = usePlayerDock((s) => s.setMode)
+  const [underStage] = useState(() => document.querySelector('[data-slot="now-playing-stage"]') !== null)
 
   return (
     <motion.section
       aria-label={t('nowPlaying')}
+      data-player-surface="window"
       className="ui-chrome fixed right-[calc(1.5rem+var(--safe-right))] bottom-[calc(1.5rem+var(--safe-bottom))] z-40 flex h-[min(640px,calc(100dvh-3rem-var(--safe-top)-var(--safe-bottom)))] w-[min(var(--player-window-w),calc(100vw-3rem))] flex-col overflow-hidden rounded-3xl text-white shadow-2xl shadow-black/40 ring-1 ring-black/10 dark:ring-white/10"
-      initial={{ opacity: 0, y: 24, scale: 0.97 }}
-      animate={{ opacity: 1, y: 0, scale: 1 }}
-      exit={{ opacity: 0, y: 24, scale: 0.97 }}
-      transition={FLOATING_SPRING}
+      // Grows out of / shrinks into its corner; arriving, it waits a beat for the bar to sink.
+      // Under a closing full-screen stage, which collapses onto it, it is already in place.
+      initial={underStage ? false : { opacity: 0, y: 32, scale: 0.9 }}
+      animate={{ opacity: 1, y: 0, scale: 1, transition: { ...FLOATING_SPRING, delay: 0.06 } }}
+      exit={{ opacity: 0, y: 32, scale: 0.9, transition: { ...FLOATING_SPRING, opacity: { duration: 0.18 } } }}
       style={{ transformOrigin: 'bottom right' }}
     >
       <NowPlayingBackground coverArt={track.coverArt} playing={isPlaying} />
@@ -75,12 +81,12 @@ export function PlayerWindow({ track }: { track: PlayableTrack }) {
 
       <div className="relative flex min-h-0 flex-1 flex-col">
         {panel === 'none' ? (
-          <div className="flex min-h-0 flex-1 items-center justify-center px-8 py-2 [container-type:size]">
+          <div data-player-artwork="window" className="flex min-h-0 flex-1 items-center justify-center px-8 py-2 [container-type:size]">
             <NowPlayingArtwork track={track} playing={isPlaying} className="w-[min(100cqw,100cqh)]" />
           </div>
         ) : (
           <>
-            <div className="flex shrink-0 items-center gap-3 px-6 pb-2">
+            <div data-player-artwork="window" className="flex shrink-0 items-center gap-3 px-6 pb-2">
               <NowPlayingArtwork track={track} playing className="w-14 shrink-0" />
               <NowPlayingTitle track={track} size="sm" className="min-w-0 flex-1" />
             </div>

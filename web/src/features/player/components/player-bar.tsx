@@ -46,6 +46,7 @@ export function PlayerBar({ onMenuOpenChange }: { onMenuOpenChange?: (open: bool
     <div
       role="region"
       aria-label={t('region')}
+      data-player-surface="bar"
       className="ui-chrome glass mx-auto grid h-(--playerbar-h) w-full max-w-[880px] grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-3 rounded-full border border-border/60 px-4 shadow-xl shadow-black/10 lg:gap-5 dark:shadow-black/40"
     >
       <div className="flex items-center gap-0.5 lg:gap-1.5">
@@ -142,6 +143,7 @@ function BarNowPlaying({
               type="button"
               onClick={() => setNowPlayingOpen(true)}
               aria-label={t('openNowPlaying')}
+              data-player-artwork="bar"
               className="group/art relative shrink-0 rounded-md outline-none focus-visible:ring-2 focus-visible:ring-ring/60"
             >
               <CoverArt coverArt={track.coverArt} size={34} rounded="md" keepPrevious icon={track.isRadio ? Radio : undefined} />
