@@ -21,6 +21,7 @@ import (
 
 	"rainy/internal/app"
 	"rainy/internal/config"
+	"rainy/internal/db/dbtest"
 	"rainy/internal/model"
 	"rainy/internal/util"
 )
@@ -53,6 +54,7 @@ func newNativeApp(t *testing.T) (*app.App, string) {
 	cfg := config.Default()
 	cfg.DataDir = filepath.Join(t.TempDir(), "data")
 	cfg.MusicDir = music
+	dbtest.SeedFile(t, cfg.DBPath())
 	a, err := app.New(context.Background(), cfg)
 	if err != nil {
 		t.Fatal(err)

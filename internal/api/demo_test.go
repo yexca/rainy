@@ -16,6 +16,7 @@ import (
 	"rainy/internal/app"
 	"rainy/internal/auth"
 	"rainy/internal/config"
+	"rainy/internal/db/dbtest"
 	"rainy/internal/demo"
 	"rainy/internal/model"
 	"rainy/internal/scanner"
@@ -49,6 +50,7 @@ func newDemoEnv(t *testing.T) *demoEnv {
 	if err := os.WriteFile(filepath.Join(cfg.DataDir, demo.CreditsFile), []byte(testCredits), 0o600); err != nil {
 		t.Fatal(err)
 	}
+	dbtest.SeedFile(t, cfg.DBPath())
 	a, err := app.New(context.Background(), cfg)
 	if err != nil {
 		t.Fatal(err)

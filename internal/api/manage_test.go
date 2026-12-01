@@ -19,6 +19,7 @@ import (
 
 	"rainy/internal/app"
 	"rainy/internal/config"
+	"rainy/internal/db/dbtest"
 	"rainy/internal/manage"
 	"rainy/internal/model"
 )
@@ -45,6 +46,7 @@ func newMgEnv(t *testing.T) *mgEnv {
 	cfg := config.Default()
 	cfg.DataDir = filepath.Join(t.TempDir(), "data")
 	cfg.MusicDir = music
+	dbtest.SeedFile(t, cfg.DBPath())
 	a, err := app.New(ctx, cfg)
 	if err != nil {
 		t.Fatal(err)
