@@ -2,6 +2,7 @@ package store
 
 import (
 	"context"
+	"encoding/json"
 	"slices"
 	"strconv"
 	"strings"
@@ -123,6 +124,11 @@ func libraryCond(ctx context.Context, col string) string {
 	return inList(col, ids)
 }
 
+// folderListThreshold is the per-library folder count above which folder conditions use
+// json_each instead of per-folder OR branches. Small grants keep direct (library_id, dir)
+// index OR-seeks; large grants avoid exploding SQLite's parser and OR query planner.
+const folderListThreshold = 16
+
 // trackCond returns the condition on the tracks columns <prefix>library_id and <prefix>dir
 // for a scoped context ("0" when nothing is readable) and "" otherwise. Folders match as
 // folderTerm describes.
@@ -131,17 +137,7 @@ func trackCond(ctx context.Context, prefix string) string {
 	if !restricted {
 		return ""
 	}
-	var parts []string
-	if len(sc.libraries) > 0 {
-		parts = append(parts, inList(prefix+"library_id", sc.libraries))
-	}
-	for _, f := range sc.folders {
-		parts = append(parts, folderTerm(prefix, f.LibraryID, f.Path))
-	}
-	if len(parts) == 0 {
-		return "0"
-	}
-	return orTree(parts)
+	return scopeCond(prefix, sc.libraries, sc.folders)
 }
 
 // folderTerm returns the condition that the tracks columns <prefix>library_id and
@@ -154,25 +150,70 @@ func folderTerm(prefix string, id int64, path string) string {
 		" OR (" + dir + " >= " + sqlString(path+"/") + " AND " + dir + " < " + sqlString(path+"0") + ")))"
 }
 
-// programsCond returns the condition that the tracks columns <prefix>library_id and
-// <prefix>dir lie in one of p's libraries or folders ("0" for none); folders of those
-// libraries add nothing and are left out. The terms are joined as a balanced OR tree, since
-// SQLite rejects expressions nested deeper than 1000 levels and a flat chain nests one per
-// folder.
-func programsCond(prefix string, p Programs) string {
-	var parts []string
-	if len(p.Libraries) > 0 {
-		parts = append(parts, inList(prefix+"library_id", p.Libraries))
+// folderSetTerm matches any of paths (all in library id) via json_each so large folder
+// lists stay a single flat expression for SQLite to parse and plan.
+func folderSetTerm(prefix string, id int64, paths []string) string {
+	raw, err := json.Marshal(paths)
+	if err != nil {
+		// []string marshalling cannot fail; fall back to OR terms if it ever did.
+		terms := make([]string, len(paths))
+		for i, p := range paths {
+			terms[i] = folderTerm(prefix, id, p)
+		}
+		return orTree(terms)
 	}
-	for _, f := range p.Folders {
-		if !slices.Contains(p.Libraries, f.LibraryID) {
-			parts = append(parts, folderTerm(prefix, f.LibraryID, f.Path))
+	lib, dir := prefix+"library_id", prefix+"dir"
+	return "(" + lib + " = " + strconv.FormatInt(id, 10) +
+		" AND EXISTS (SELECT 1 FROM json_each(" + sqlString(string(raw)) + ") _f" +
+		" WHERE " + dir + " = _f.value OR (" + dir + " >= _f.value || '/' AND " + dir + " < _f.value || '0')))"
+}
+
+// scopeCond joins whole-library and per-folder conditions for <prefix>library_id and
+// <prefix>dir ("0" for none). Folders of libraries already granted in full are omitted.
+func scopeCond(prefix string, libraries []int64, folders []model.LibraryFolder) string {
+	var parts []string
+	if len(libraries) > 0 {
+		parts = append(parts, inList(prefix+"library_id", libraries))
+	}
+	byLib := map[int64][]string{}
+	var libIDs []int64
+	for _, f := range folders {
+		if slices.Contains(libraries, f.LibraryID) {
+			continue
+		}
+		if _, ok := byLib[f.LibraryID]; !ok {
+			libIDs = append(libIDs, f.LibraryID)
+		}
+		byLib[f.LibraryID] = append(byLib[f.LibraryID], f.Path)
+	}
+	slices.Sort(libIDs)
+	for _, lid := range libIDs {
+		ps := byLib[lid]
+		slices.Sort(ps)
+		ps = slices.Compact(ps)
+		if len(ps) > folderListThreshold {
+			parts = append(parts, folderSetTerm(prefix, lid, ps))
+			continue
+		}
+		for _, p := range ps {
+			parts = append(parts, folderTerm(prefix, lid, p))
 		}
 	}
 	if len(parts) == 0 {
 		return "0"
 	}
 	return orTree(parts)
+}
+
+// programsCond returns the condition that the tracks columns <prefix>library_id and
+// <prefix>dir lie in one of p's libraries or folders ("0" for none); folders of those
+// libraries add nothing and are left out.
+func programsCond(prefix string, p Programs) string {
+	folders := make([]model.LibraryFolder, len(p.Folders))
+	for i, f := range p.Folders {
+		folders[i] = model.LibraryFolder{LibraryID: f.LibraryID, Path: f.Path}
+	}
+	return scopeCond(prefix, p.Libraries, folders)
 }
 
 // orTree joins non-empty parts with OR, nesting the halves so the expression is only

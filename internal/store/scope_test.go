@@ -219,20 +219,27 @@ func TestLibraryFolderScopeReads(t *testing.T) {
 }
 
 // A listener may hold as many folders as the admin API accepts (1000): every scoped read
-// still works and still sees only the granted folders.
+// still works and still sees only the granted folders (including nested subfolders and
+// paths containing SQL quotes, while excluding similarly-prefixed siblings).
 func TestLibraryFolderScopeManyFolders(t *testing.T) {
 	s := newStore(t)
 	a := newLibrary(t, s, "/path/to/a")
 	upsert(t, s, a.ID,
 		trk{path: "F0500/1.mp3", title: "Granted", artist: "In", album: "Kept"},
-		trk{path: "Other/1.mp3", title: "Hidden", artist: "Out", album: "Away"},
+		trk{path: "F0500/Sub/2.mp3", title: "Nested", artist: "In", album: "Kept"},
+		trk{path: "O'Hara/3.mp3", title: "Quoted", artist: "In", album: "Kept"},
+		trk{path: "F0500x/4.mp3", title: "Sibling", artist: "Out", album: "Away"},
+		trk{path: "F0500 Extra/5.mp3", title: "SiblingSpace", artist: "Out", album: "Away"},
+		trk{path: "Other/6.mp3", title: "Hidden", artist: "Out", album: "Away"},
 	)
 	folders := make([]model.LibraryFolder, 1000)
 	for i := range folders {
 		folders[i] = model.LibraryFolder{LibraryID: a.ID, Path: fmt.Sprintf("F%04d", i)}
 	}
+	folders[999] = model.LibraryFolder{LibraryID: a.ID, Path: "O'Hara"}
 	scoped := store.WithLibraryScope(ctx, nil, folders...)
-	if ts, n, err := s.ListTracks(scoped, store.TrackQuery{}); err != nil || n != 1 || ts[0].Title != "Granted" {
+	if ts, n, err := s.ListTracks(scoped, store.TrackQuery{Sort: "title"}); err != nil || n != 3 ||
+		ts[0].Title != "Granted" || ts[1].Title != "Nested" || ts[2].Title != "Quoted" {
 		t.Errorf("tracks = %d %+v, %v", n, ts, err)
 	}
 	if albums, n, err := s.ListAlbums(scoped, store.AlbumQuery{}); err != nil || n != 1 || albums[0].Name != "Kept" {
