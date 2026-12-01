@@ -165,7 +165,7 @@ func TestAlbumTrackArtistCovers(t *testing.T) {
 		t.Fatalf("track cover %q: %v", mp3.CoverArt, err)
 	}
 	flac := f.track(t, "示例歌手1/测试专辑2 (2019)/02 测试歌曲6.flac")
-	if img, err := f.art.Get(ctx, util.CoverArtID("tr", flac.ID, 1), 0); err != nil || !bytes.Equal(img.Data, orig) {
+	if img, err := f.art.Get(ctx, util.CoverArtID("tr", flac.ID, flac.UpdatedAt), 0); err != nil || !bytes.Equal(img.Data, orig) {
 		t.Fatalf("track → album fallback: %v", err)
 	}
 	if img, err := f.art.Get(ctx, flac.ID, 0); err != nil || !bytes.Equal(img.Data, orig) {
@@ -578,5 +578,121 @@ func TestDiscArt(t *testing.T) {
 	covered = f.album(t, "Synthetic Album 3")
 	if img, err := f.art.Get(ctx, covered.CoverArt, 0); err != nil || !bytes.Equal(img.Data, folder) {
 		t.Fatalf("album with a cover: %v", err)
+	}
+}
+
+// Replacing only the embedded picture (same file size and mtime) is found by a full scan:
+// the new cover-art id serves the new picture at every size, and the shared id the other
+// tracks were given keeps showing their picture, or is not found once no track has it.
+func TestReplacedPictureKeepsIDsHonest(t *testing.T) {
+	f := setup(t)
+	ctx := f.ctx
+	dir := "示例歌手1/测试专辑2 (2019)"
+	rels := []string{dir + "/01 测试专辑2.flac", dir + "/02 测试歌曲6.flac"}
+	stamp := time.Date(2020, 1, 2, 3, 4, 5, 0, time.UTC)
+	solid := func(c color.RGBA) []byte {
+		img := image.NewRGBA(image.Rect(0, 0, 64, 64))
+		for i := 0; i < len(img.Pix); i += 4 {
+			img.Pix[i], img.Pix[i+1], img.Pix[i+2], img.Pix[i+3] = c.R, c.G, c.B, 0xff
+		}
+		var buf bytes.Buffer
+		// Uncompressed, so every colour encodes to the same length.
+		if err := (&png.Encoder{CompressionLevel: png.NoCompression}).Encode(&buf, img); err != nil {
+			t.Fatal(err)
+		}
+		return buf.Bytes()
+	}
+	red, green := solid(color.RGBA{R: 0xff}), solid(color.RGBA{G: 0xff})
+	embed := func(rel string, pic []byte) {
+		t.Helper()
+		abs := filepath.Join(f.root, filepath.FromSlash(rel))
+		if err := tags.WritePicture(abs, pic); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.Chtimes(abs, stamp, stamp); err != nil {
+			t.Fatal(err)
+		}
+	}
+	sc := scanner.New(f.st, events.NewBus(), config.Default())
+	scan := func() {
+		t.Helper()
+		if err := sc.Run(ctx, scanner.Options{Full: true}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	color64 := func(id string) color.RGBA {
+		t.Helper()
+		img, err := f.art.Get(ctx, id, 64)
+		if err != nil {
+			t.Fatalf("cover %s: %v", id, err)
+		}
+		decoded, _, err := image.Decode(bytes.NewReader(img.Data))
+		if err != nil {
+			t.Fatal(err)
+		}
+		return color.RGBAModel.Convert(decoded.At(32, 32)).(color.RGBA)
+	}
+	isRed := func(c color.RGBA) bool { return c.R > 0xc0 && c.G < 0x40 }
+	isGreen := func(c color.RGBA) bool { return c.G > 0xc0 && c.R < 0x40 }
+
+	for _, rel := range rels {
+		embed(rel, red)
+	}
+	scan()
+	a, b := f.track(t, rels[0]), f.track(t, rels[1])
+	if a.CoverArt != b.CoverArt {
+		t.Fatalf("same picture, different ids: %s, %s", a.CoverArt, b.CoverArt)
+	}
+	shared := a.CoverArt
+	if c := color64(shared); !isRed(c) { // fills the thumbnail cache
+		t.Fatalf("shared id before the change: %v", c)
+	}
+
+	// Replace the picture of the track the shared id is named after.
+	_, refID, _ := util.SplitCoverArtID(shared)
+	named, other := rels[0], rels[1]
+	if refID == b.ID {
+		named, other = other, named
+	}
+	before, err := os.Stat(filepath.Join(f.root, filepath.FromSlash(named)))
+	if err != nil {
+		t.Fatal(err)
+	}
+	embed(named, green)
+	after, err := os.Stat(filepath.Join(f.root, filepath.FromSlash(named)))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if before.Size() != after.Size() {
+		t.Fatalf("test setup: size changed %d → %d", before.Size(), after.Size())
+	}
+	scan()
+	changed, kept := f.track(t, named), f.track(t, other)
+	if changed.CoverArt == shared {
+		t.Fatal("the changed picture kept its id")
+	}
+	if c := color64(changed.CoverArt); !isGreen(c) {
+		t.Fatalf("new id serves a stale thumbnail: %v", c)
+	}
+	if c := color64(kept.CoverArt); !isRed(c) {
+		t.Fatalf("unchanged track's new id: %v", c)
+	}
+	if c := color64(shared); !isRed(c) {
+		t.Fatalf("old shared id shows another track's new picture: %v", c)
+	}
+
+	// Once no track has the old picture, its id is not found.
+	embed(other, green)
+	scan()
+	if _, err := f.art.Get(ctx, shared, 64); !errors.Is(err, artwork.ErrNotFound) {
+		t.Fatalf("old id without its picture: %v", err)
+	}
+	// An id of the current picture still works, also versioned by updated_at.
+	cur := f.track(t, other)
+	if c := color64(cur.CoverArt); !isGreen(c) {
+		t.Fatalf("current id: %v", c)
+	}
+	if c := color64(util.CoverArtID(util.CoverKindTrack, cur.ID, cur.UpdatedAt)); !isGreen(c) {
+		t.Fatalf("updated_at version: %v", c)
 	}
 }

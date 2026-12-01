@@ -38,7 +38,10 @@ Cover-art IDs name the item whose picture they serve plus a version. Scans
 store a hash of each embedded picture (`tracks.cover_hash`), and every track
 whose picture has the same hash gets one cover-art ID, so the songs of an
 album that all embed the same picture are fetched and cached once
-([contract §5.2](contract.md#52-models-internalmodel)).
+([contract §5.2](contract.md#52-models-internalmodel)). A shared ID keeps
+serving its picture from another track that still has it when the track it
+is named after changes picture, and is not found once none does
+([contract §5.9](contract.md#59-artwork)).
 
 ## Tables
 

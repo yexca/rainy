@@ -486,7 +486,12 @@ UpsertTracks(ctx, tracks []model.Track) error      // one tx; INSERT ... ON CONF
                                                    // (or SplitMulti(Genre,";")); upserts genres; rewrites track_artists
                                                    // from t.Artists / t.AlbumArtists (ids from the names; empty: one artist
                                                    // from Artist / AlbumArtist) and sets ArtistID / AlbumArtistID to the first
-SetCoverHashes(ctx, hashes map[string]string) error // track id → cover_hash for rows that are otherwise unchanged; updated_at stays
+SetCoverHashes(ctx, hashes map[string]string) error // track id → cover_hash for rows that are otherwise unchanged; updated_at stays;
+                                                   // a changed (not first) hash bumps updated_at of the albums whose
+                                                   // cover_track_id it is and of their album artists
+TrackIDByCoverVersion(ctx, v int64) (string, error) // smallest id of the live tracks readable by ctx whose cover_hash has
+                                                   // version v (first 12 hex digits); ErrNotFound when none
+func CoverVersionMatches(t *model.Track, v int64) bool // v is t's cover_hash version (has_cover, live) or its updated_at
 MarkTracksMissing(ctx, ids []string, missing bool) error
 DeleteTracks(ctx, ids []string) error               // purge rows + track annotations + bookmarks; playlist entries stay
 UpdateTrackPath(ctx, id string, path string) error  // sets path, dir, filename, suffix, search_text, updated_at; ErrConflict if taken
@@ -1000,6 +1005,8 @@ func (s *Service) Get(ctx context.Context, coverArtID string, size int) (*Image,
     // kinds: "al" (cover_path → embedded of cover_track_id → disc art of its lowest disc), "tr" (embedded → its album),
     // "ar" (image_path → latest album cover), "pl" (2x2 mosaic of first 4 distinct album covers, or single),
     // "dc" (one disc's art, no fallback), "" (try track, album, artist, playlist ids).
+    // A "tr" id whose version no longer names the track's picture (store.CoverVersionMatches) is served from
+    // TrackIDByCoverVersion, else ErrNotFound: a shared id never serves a different picture under its URL.
     // An unusable candidate (file gone, corrupt image) falls back to the next one.
     // size>0 → fit within size×size (clamped to MinSize..MaxSize, never upscaled), JPEG q85, cached on disk;
     // size=0 → original bytes (a playlist mosaic renders at 600px).
@@ -1011,7 +1018,7 @@ func MatchFolderImage(names []string, patterns []string) string
 func EncodeJPEG(img image.Image, quality int) ([]byte, error) // q85 for the cache; manage writes covers at q90
 ```
 The disk cache (`<cacheDir>/<k[0:2]>/<k>.img`) is keyed by the identity of the source image (file path + mtime +
-size, or track id + `updated_at` for embedded pictures) and the size, so edited covers never serve stale bytes and
+size, or track id + `updated_at` + mtime + `cover_hash` for embedded pictures) and the size, so edited covers never serve stale bytes and
 a mosaic follows its albums' versions; it is pruned in the background to `MaxCacheBytes`, oldest first. Folder and
 artist images outside every library root are refused.
 

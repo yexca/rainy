@@ -391,23 +391,55 @@ func (s *Store) UpsertTracks(ctx context.Context, tracks []model.Track) error {
 
 // SetCoverHashes stores the embedded-picture hash of tracks whose other columns did not
 // change (track id → hash). updated_at stays: the hash versions the cover-art id itself.
+// When a stored hash changes (a new picture, not the first hash of an indexed one), the
+// albums showing that track's picture and their album artists get a new version, since
+// their cover-art ids are versioned by updated_at.
 func (s *Store) SetCoverHashes(ctx context.Context, hashes map[string]string) error {
 	if len(hashes) == 0 {
 		return nil
 	}
+	now := util.NowMs()
+	const changed = `EXISTS (SELECT 1 FROM tracks WHERE id = ? AND cover_hash != '' AND cover_hash != ?)`
 	return s.db.Tx(ctx, func(tx *sqlx.Tx) error {
-		stmt, err := tx.PrepareContext(ctx, `UPDATE tracks SET cover_hash = ? WHERE id = ?`)
-		if err != nil {
-			return err
-		}
-		defer func() { _ = stmt.Close() }()
 		for id, hash := range hashes {
-			if _, err := stmt.ExecContext(ctx, hash, id); err != nil {
+			if _, err := tx.ExecContext(ctx, `UPDATE artists SET updated_at = `+bumpVersion+`
+				WHERE id IN (SELECT album_artist_id FROM albums WHERE cover_track_id = ?) AND `+changed,
+				now, now, id, id, hash); err != nil {
+				return fmt.Errorf("versioning artists of %s: %w", id, err)
+			}
+			if _, err := tx.ExecContext(ctx, `UPDATE albums SET updated_at = `+bumpVersion+`
+				WHERE cover_track_id = ? AND `+changed, now, now, id, id, hash); err != nil {
+				return fmt.Errorf("versioning albums of %s: %w", id, err)
+			}
+			if _, err := tx.ExecContext(ctx, `UPDATE tracks SET cover_hash = ? WHERE id = ?`, hash, id); err != nil {
 				return fmt.Errorf("saving cover hash of %s: %w", id, err)
 			}
 		}
 		return nil
 	})
+}
+
+// TrackIDByCoverVersion returns the smallest id of the live tracks readable by ctx whose
+// embedded picture has cover-art version v (CoverVersionMatches), or ErrNotFound: the track
+// a shared "tr-" id still names once its own track changed picture.
+func (s *Store) TrackIDByCoverVersion(ctx context.Context, v int64) (string, error) {
+	if v < 0 || v >= 1<<48 {
+		return "", ErrNotFound
+	}
+	prefix := fmt.Sprintf("%012x", v)
+	q := `SELECT MIN(c.id) FROM tracks c WHERE c.cover_hash >= ? AND c.cover_hash < ?
+		AND length(c.cover_hash) = ` + strconv.Itoa(coverHashLen) + ` AND c.missing = 0 AND c.has_cover = 1`
+	if c := trackCond(ctx, "c."); c != "" {
+		q += ` AND (` + c + `)`
+	}
+	var id *string
+	if err := s.db.R.GetContext(ctx, &id, q, prefix, prefix+"g"); err != nil {
+		return "", err
+	}
+	if id == nil {
+		return "", ErrNotFound
+	}
+	return *id, nil
 }
 
 // MarkTracksMissing sets or clears the missing flag (bumping updated_at).

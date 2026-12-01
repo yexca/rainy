@@ -253,6 +253,22 @@ func annotationJoin(itemType, idCol string) string {
 // tags.PictureHashUnreadable) are never shared.
 const coverHashLen = 64
 
+// coverHashVersion is the cover-art id version of a picture hash: its first 12 hex digits.
+func coverHashVersion(hash string) int64 {
+	v, _ := strconv.ParseInt(hash[:12], 16, 64)
+	return v
+}
+
+// CoverVersionMatches reports whether version v of a "tr-<t.ID>" cover-art id names t's
+// current picture: the version of its picture hash, or its updated_at (the id of a picture
+// that is not shared, or one issued before pictures were hashed).
+func CoverVersionMatches(t *model.Track, v int64) bool {
+	if v == t.UpdatedAt {
+		return true
+	}
+	return t.HasCover && !t.Missing && len(t.CoverHash) == coverHashLen && coverHashVersion(t.CoverHash) == v
+}
+
 // fillTrack computes a track's derived fields.
 func fillTrack(t *model.Track) {
 	fillTrackArtists(t)
@@ -262,8 +278,7 @@ func fillTrack(t *model.Track) {
 	case t.HasCover && t.CoverRef != "" && len(t.CoverHash) == coverHashLen:
 		// One id per picture: tracks sharing it (an album's songs) load and cache it once. The
 		// hash versions it, so a changed picture is a new id.
-		v, _ := strconv.ParseInt(t.CoverHash[:12], 16, 64)
-		t.CoverArt = util.CoverArtID(util.CoverKindTrack, t.CoverRef, v)
+		t.CoverArt = util.CoverArtID(util.CoverKindTrack, t.CoverRef, coverHashVersion(t.CoverHash))
 	case t.HasCover:
 		t.CoverArt = util.CoverArtID(util.CoverKindTrack, t.ID, t.UpdatedAt)
 	default:

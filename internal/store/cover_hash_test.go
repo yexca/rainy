@@ -111,3 +111,55 @@ func TestSharedCoverArtIDs(t *testing.T) {
 		t.Errorf("SetCoverHashes: updated %d → %d, hash %q, cover %q, want %q", before.UpdatedAt, after.UpdatedAt, after.CoverHash, after.CoverArt, joined)
 	}
 }
+
+// A changed picture gives the albums showing it, and their album artists, a new cover-art
+// id; hashing an already indexed picture for the first time does not. A shared id's
+// version finds a readable track that still has the picture.
+func TestCoverHashChangeVersionsAlbums(t *testing.T) {
+	s := newStore(t)
+	lib := newLibrary(t, s, t.TempDir())
+	red, green := strings.Repeat("ab", 32), strings.Repeat("cd", 32)
+	ts := upsert(t, s, lib.ID,
+		trk{path: "A/1.flac", title: "One", artist: "X", album: "A", track: 1, cover: true},
+		trk{path: "A/2.flac", title: "Two", artist: "X", album: "A", track: 2, cover: true},
+	)
+	versions := func() (int64, int64) {
+		t.Helper()
+		tr, err := s.GetTrack(ctx, ts[0].ID, "")
+		if err != nil {
+			t.Fatal(err)
+		}
+		al, err := s.GetAlbum(ctx, tr.AlbumID, "")
+		if err != nil {
+			t.Fatal(err)
+		}
+		ar, err := s.GetArtist(ctx, al.AlbumArtistID, "")
+		if err != nil {
+			t.Fatal(err)
+		}
+		return al.UpdatedAt, ar.UpdatedAt
+	}
+	al0, ar0 := versions()
+	if err := s.SetCoverHashes(ctx, map[string]string{ts[0].ID: red, ts[1].ID: red}); err != nil {
+		t.Fatal(err)
+	}
+	if al, ar := versions(); al != al0 || ar != ar0 {
+		t.Errorf("first hash bumped versions: album %d → %d, artist %d → %d", al0, al, ar0, ar)
+	}
+	if err := s.SetCoverHashes(ctx, map[string]string{ts[0].ID: green}); err != nil {
+		t.Fatal(err)
+	}
+	if al, ar := versions(); al <= al0 || ar <= ar0 {
+		t.Errorf("changed picture kept versions: album %d → %d, artist %d → %d", al0, al, ar0, ar)
+	}
+
+	if id, err := s.TrackIDByCoverVersion(ctx, 0xabababababab); err != nil || id != ts[1].ID {
+		t.Errorf("red version: %q, %v", id, err)
+	}
+	if _, err := s.TrackIDByCoverVersion(store.WithLibraryScope(ctx, []int64{lib.ID + 1}), 0xabababababab); err != store.ErrNotFound {
+		t.Errorf("unreadable track found: %v", err)
+	}
+	if _, err := s.TrackIDByCoverVersion(ctx, 0x123456789abc); err != store.ErrNotFound {
+		t.Errorf("unknown version: %v", err)
+	}
+}

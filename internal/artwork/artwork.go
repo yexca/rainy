@@ -96,11 +96,11 @@ type source struct {
 // cached on disk); 0 returns the original bytes (a playlist mosaic is rendered at 600px).
 // ErrNotFound when the item does not exist or has no artwork.
 func (s *Service) Get(ctx context.Context, coverArtID string, size int) (*Image, error) {
-	kind, id, _ := util.SplitCoverArtID(coverArtID)
+	kind, id, version := util.SplitCoverArtID(coverArtID)
 	if id == "" {
 		return nil, ErrNotFound
 	}
-	srcs, err := s.resolve(ctx, kind, id)
+	srcs, err := s.resolve(ctx, kind, id, version)
 	if err != nil {
 		return nil, err
 	}
@@ -156,8 +156,9 @@ func unusable(err error) bool {
 	return errors.Is(err, ErrNotFound) || errors.Is(err, errBadImage) || errors.Is(err, tags.ErrUnsupported)
 }
 
-// resolve returns the source image(s) for an id: one source, or four for a mosaic.
-func (s *Service) resolve(ctx context.Context, kind, id string) ([]*source, error) {
+// resolve returns the source image(s) for an id: one source, or four for a mosaic. version
+// is the id's "_<version>" suffix ("" without one).
+func (s *Service) resolve(ctx context.Context, kind, id, version string) ([]*source, error) {
 	one := func(src *source, err error) ([]*source, error) {
 		if err != nil {
 			return nil, err
@@ -168,7 +169,7 @@ func (s *Service) resolve(ctx context.Context, kind, id string) ([]*source, erro
 	case util.CoverKindAlbum:
 		return one(s.albumSourceByID(ctx, id))
 	case util.CoverKindTrack:
-		return one(s.trackSource(ctx, id))
+		return one(s.trackSource(ctx, id, version))
 	case util.CoverKindArtist:
 		return one(s.artistSource(ctx, id))
 	case util.CoverKindPlaylist:
@@ -178,7 +179,7 @@ func (s *Service) resolve(ctx context.Context, kind, id string) ([]*source, erro
 	}
 	// Bare id (Subsonic clients): try every kind.
 	for _, k := range []string{util.CoverKindTrack, util.CoverKindAlbum, util.CoverKindArtist, util.CoverKindPlaylist} {
-		srcs, err := s.resolve(ctx, k, id)
+		srcs, err := s.resolve(ctx, k, id, version)
 		if err == nil {
 			return srcs, nil
 		}
@@ -279,10 +280,24 @@ func (s *Service) discSourceByID(ctx context.Context, id string) (*source, error
 }
 
 // trackSource: the track's embedded picture, else its album's cover.
-func (s *Service) trackSource(ctx context.Context, id string) (*source, error) {
+//
+// Tracks showing the same picture share one id, named after one of them. When version no
+// longer names that track's picture (store.CoverVersionMatches), the id is served from a
+// readable track that still has the picture, and is not found when none does: an old id
+// never shows another picture under a URL cached as immutable.
+func (s *Service) trackSource(ctx context.Context, id, version string) (*source, error) {
 	t, err := s.st.GetTrack(ctx, id, "")
 	if err != nil {
 		return nil, lookupErr(err)
+	}
+	if v, perr := strconv.ParseInt(version, 36, 64); version != "" && perr == nil && !store.CoverVersionMatches(t, v) {
+		ref, err := s.st.TrackIDByCoverVersion(ctx, v)
+		if err != nil {
+			return nil, lookupErr(err)
+		}
+		if t, err = s.st.GetTrack(ctx, ref, ""); err != nil {
+			return nil, lookupErr(err)
+		}
 	}
 	album := func() (*source, error) {
 		if t.AlbumID == "" {
@@ -454,7 +469,9 @@ func (s *Service) embeddedSource(ctx context.Context, t *model.Track) (*source, 
 		return nil, ErrNotFound
 	}
 	return &source{
-		key:     "embedded\x00" + t.ID + "\x00" + strconv.FormatInt(t.UpdatedAt, 10) + "\x00" + strconv.FormatInt(t.Mtime, 10),
+		// The hash alone changes when only the picture was replaced (same size and mtime).
+		key: "embedded\x00" + t.ID + "\x00" + strconv.FormatInt(t.UpdatedAt, 10) + "\x00" + strconv.FormatInt(t.Mtime, 10) +
+			"\x00" + t.CoverHash,
 		modTime: time.UnixMilli(t.Mtime),
 		load: func() ([]byte, error) {
 			data, err := tags.ReadPicture(abs)
