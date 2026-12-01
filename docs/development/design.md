@@ -296,8 +296,11 @@ rain-blue tile.
 - **Corner companion.** She sits on top of the player chrome (on the floating bottom
   bar near its right end, beside the floating window) and follows playback: listening
   while music plays, waving when paused, asleep after two minutes. Clicking her
-  shows a short line; the × hides her. She never appears on phones, where the
-  tab bar and mini player already fill the bottom edge.
+  shows a short line; the × hides her. While she shows, the end of every page
+  and the sticky action bars keep her height clear, so the last rows scroll
+  out from under her, and only her outline takes clicks: the empty corners
+  beside her head pass them to the page. She never appears on phones, where
+  the tab bar and mini player already fill the bottom edge.
 - **Off switches.** Settings › Mascot turns the illustrations and the
   companion off separately; with illustrations off, empty and error states fall
   back to their icons.

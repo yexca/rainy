@@ -47,7 +47,8 @@ albums, artists, and playlists right away, controls playback, or jumps to a
 page.
 
 Rainy's mascot appears on empty, error, and sign-in pages and keeps you company
-in the bottom-right corner on tablets and desktops. The **Mascot** section of
+in the bottom-right corner on tablets and desktops; the end of each page
+leaves room for her, so she never covers the last rows. The **Mascot** section of
 **Settings → Appearance** turns the **Illustrations** and the **Corner
 companion** off separately.
 

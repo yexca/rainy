@@ -382,7 +382,7 @@ function OnlineSearch() {
 
       <div
         className={cn(
-          'sticky bottom-[calc(var(--tabbar-h)+var(--miniplayer-h)+var(--safe-bottom)+1rem)] z-20 flex justify-center transition-opacity md:bottom-[calc(var(--player-clearance)+1rem)]',
+          'sticky bottom-[calc(var(--tabbar-h)+var(--miniplayer-h)+var(--safe-bottom)+1rem)] z-20 flex justify-center transition-opacity md:bottom-[calc(var(--player-clearance)+max(1rem,var(--mascot-reserve)))]',
           selected.size > 0 ? 'opacity-100' : 'pointer-events-none opacity-0',
         )}
         aria-hidden={selected.size === 0}

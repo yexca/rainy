@@ -78,8 +78,10 @@
   --player-clearance: calc(var(--playerbar-h) + var(--playerbar-gap) + var(--safe-bottom));
   --player-toast-bottom: calc(var(--player-clearance) + 12px);
   --player-toast-right: 16px;
-  /* Mascot companion: right offset (bottom = --player-clearance). */
+  /* Mascot companion: right offset (bottom = --player-clearance), and the space above the player
+     chrome that page ends and sticky action bars keep clear of her (0 while she is hidden). */
   --mascot-right: calc(1rem + var(--safe-right));
+  --mascot-reserve: 0px;
   /* App header (every width): page top bars stick below it. */
   --app-header-h: calc(3rem + var(--safe-top));
   /* A page's own top bar (PageHeader): it sticks below the app header; the folder rail below it. */
@@ -317,6 +319,16 @@
   --mascot-right: calc(var(--player-window-w) + 2.5rem + var(--safe-right));
   /* Beside the window; overlapping it only when the viewport is too narrow for a toast. */
   --player-toast-right: min(calc(var(--player-window-w) + 3rem + var(--safe-right)), calc(100vw - 372px));
+}
+/* <html data-mascot-companion> while the companion shows (≥ 768px): her height (h-28, h-32 from
+   lg; mascot-companion.tsx) plus a 1rem gap, so the end of a page can scroll clear of her. */
+:root[data-mascot-companion] {
+  --mascot-reserve: 8rem;
+}
+@media (width >= 64rem) {
+  :root[data-mascot-companion] {
+    --mascot-reserve: 9rem;
+  }
 }
 
 /* ------------------------------------------------------------------------------------------ */
@@ -786,8 +798,20 @@
   padding-bottom: calc(var(--tabbar-h) + var(--miniplayer-h) + var(--safe-bottom) + 2rem);
 
   @media (width >= 48rem) {
-    /* tablet + desktop: bottom player bar, or the floating player (see data-player-dock) */
-    padding-bottom: calc(var(--player-clearance) + 2rem);
+    /* tablet + desktop: bottom player bar, or the floating player (see data-player-dock), and the
+       mascot companion standing on it (--mascot-reserve) */
+    padding-bottom: calc(var(--player-clearance) + max(2rem, var(--mascot-reserve)));
+  }
+}
+
+/* Click area of the mascot companion: her upper-body outline (the union of the idle, listening
+   and sleeping poses), so the empty corners beside her head pass clicks through to the page.
+   Keyboard focus drops the clip so the focus ring shows whole. */
+@utility mascot-hit {
+  clip-path: polygon(15% 0, 70% 0, 90% 20%, 100% 65%, 100% 100%, 0 100%, 0 25%);
+
+  &:focus-visible {
+    clip-path: none;
   }
 }
 

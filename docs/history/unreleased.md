@@ -47,6 +47,9 @@ Changes through v0.3.0 are summarized in [v0.3.0](v0.3.0.md).
   moment, and the next song's cover is fetched ahead so it is ready when the
   track changes. Songs that embed the same picture share one cover, so the
   songs of an album load it once.
+- While the corner mascot shows, the end of every page and the sticky action
+  bars leave room for her, so she no longer covers the last rows or their
+  buttons, and clicks on the empty corners beside her head reach the page.
 
 </details>
 

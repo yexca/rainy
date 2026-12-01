@@ -21,7 +21,10 @@ const POSES: MascotPose[] = ['idle', 'listening', 'sleeping']
  *
  * Sits on top of the player chrome: on the floating bottom bar near its right end (`--player-clearance`,
  * `--playerbar-inset-right`),
- * and beside the floating window (`--mascot-right`, index.css).
+ * and beside the floating window (`--mascot-right`, index.css). While shown she publishes
+ * `<html data-mascot-companion>`, which reserves her height (`--mascot-reserve`) at the end of
+ * pages and under sticky action bars; only her outline (`mascot-hit`) takes clicks, and the ×
+ * only while it shows (she is hovered or it has focus).
  */
 export function MascotCompanion() {
   const { t } = useTranslation()
@@ -42,6 +45,14 @@ export function MascotCompanion() {
   }, [isPlaying])
 
   useEffect(() => () => window.clearTimeout(bubbleTimer.current), [])
+
+  useEffect(() => {
+    const root = document.documentElement
+    root.dataset.mascotCompanion = ''
+    return () => {
+      delete root.dataset.mascotCompanion
+    }
+  }, [])
 
   const pose: MascotPose = isPlaying ? 'listening' : sleepy ? 'sleeping' : 'idle'
 
@@ -80,7 +91,7 @@ export function MascotCompanion() {
         type="button"
         onClick={speak}
         aria-label={t('mascot.companionLabel')}
-        className="pointer-events-auto relative block h-28 w-[7.25rem] rounded-xl outline-none focus-visible:ring-2 focus-visible:ring-ring lg:h-32 lg:w-[8.25rem]"
+        className="mascot-hit pointer-events-auto relative block h-28 w-[7.25rem] rounded-xl outline-none focus-visible:ring-2 focus-visible:ring-ring lg:h-32 lg:w-[8.25rem]"
       >
         {POSES.map((p) => (
           <MascotArt
@@ -99,7 +110,7 @@ export function MascotCompanion() {
         onClick={hide}
         aria-label={t('mascot.hide')}
         title={t('mascot.hide')}
-        className="pointer-events-auto absolute top-0 left-0 grid size-7 place-items-center rounded-full border bg-background/90 text-muted-foreground opacity-0 shadow-sm backdrop-blur transition-opacity group-hover:opacity-100 hover:text-foreground focus-visible:opacity-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+        className="pointer-events-none absolute top-0 left-0 grid size-7 place-items-center rounded-full border bg-background/90 text-muted-foreground opacity-0 shadow-sm backdrop-blur transition-opacity group-hover:pointer-events-auto group-hover:opacity-100 hover:text-foreground focus-visible:pointer-events-auto focus-visible:opacity-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
       >
         <X className="size-3.5" aria-hidden />
       </button>
