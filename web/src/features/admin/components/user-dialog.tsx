@@ -2,8 +2,8 @@ import { zodResolver } from '@hookform/resolvers/zod'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { ChevronLeft, ChevronRight, KeyRound, Trash2, X } from 'lucide-react'
 import { useCallback, useEffect, useState } from 'react'
-import { createPortal } from 'react-dom'
-import { Controller, useController, useForm, useWatch, type Control } from 'react-hook-form'
+import { createPortal, flushSync } from 'react-dom'
+import { Controller, useController, useForm, useWatch, type Control, type FieldErrors } from 'react-hook-form'
 import { useTranslation } from 'react-i18next'
 import { toast } from 'sonner'
 import { z } from 'zod'
@@ -51,6 +51,9 @@ const schema = z.object({
   libraryFolders: z.array(z.object({ libraryId: z.number(), path: z.string() })),
 })
 type Values = z.infer<typeof schema>
+
+/** The account page's validated fields, in the order they are shown. */
+const ACCOUNT_FIELDS = ['username', 'displayName', 'email', 'password'] as const
 
 /** A listener limited to some libraries or folders (administrators and managers see all). */
 const isRestricted = (user: User | null) => !!user?.restrictLibraries && !user.isAdmin && !user.canManage
@@ -145,6 +148,7 @@ function UserForm({
     control,
     handleSubmit,
     setError,
+    setFocus,
     formState: { errors, isDirty },
   } = useForm<Values>({
     resolver: zodResolver(
@@ -238,6 +242,15 @@ function UserForm({
     save.mutate(values)
   }
 
+  // A phone submitting from the folders page: the invalid fields are on the account page, so show it and focus
+  // the first one (while the page is visible, the form focuses it itself).
+  const invalid = (fieldErrors: FieldErrors<Values>) => {
+    if (!foldersPage) return
+    flushSync(() => setPage('account'))
+    const first = ACCOUNT_FIELDS.find((name) => fieldErrors[name])
+    if (first) setFocus(first)
+  }
+
   const tree = libraries.isPending ? (
     <div className="flex min-h-11 items-center px-3">
       <Spinner size="sm" />
@@ -252,7 +265,7 @@ function UserForm({
     <>
       <form
         id={FORM_ID}
-        onSubmit={handleSubmit(submit)}
+        onSubmit={handleSubmit(submit, invalid)}
         noValidate
         className={cn(twoPane ? 'grid min-h-0 flex-1 grid-cols-[minmax(0,5fr)_minmax(0,6fr)]' : 'grid')}
       >
