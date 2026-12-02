@@ -54,10 +54,10 @@ listing both sides of renames and deleted paths:
 
 | Changed area | Planned jobs beside Plan, Policy, and Gate |
 | --- | --- |
-| Only public docs, root and area agent guides, skills in `.claude/skills/`, the pull request template, or license | None |
+| Only public docs, root and area agent guides, skills in `.claude/skills/`, the contributing guide, security policy, pull request template, or license | None |
 | `cmd/`, `internal/`, or `web/embed.go` | Backend and Smoke |
 | Other `web/` files | Style, Frontend, and Smoke |
-| Dockerfile, entrypoint, Compose, deployment examples | Smoke |
+| `Dockerfile`, `.dockerignore`, `docker/`, `docker-compose.yml`, `.env.example` | Smoke |
 | Makefile, scripts, workflows, composite actions, versions, dependencies, unknown paths | All |
 
 Combined changes select the union. The advisory audits follow the dependency
@@ -128,8 +128,12 @@ The lint configurations (`scripts/golangci-lint.yml`, `web/eslint.config.js`),
 the workflows and composite actions in `.github/`, and the outbound guard test
 (`internal/outbound/guard_test.go`) define what CI enforces. The deny rules in
 `.claude/settings.json` stop Claude Code's file tools from editing them, so an
-agent reports a failing check instead of relaxing it. A person changes these
-files directly and reviews that diff separately from feature changes.
+agent reports a failing check instead of relaxing it. A `PreToolUse` hook there
+runs `scripts/explain-denied-edit.mjs`, which reads the same rules and tells the
+agent why a shell command that writes to these files was denied; the Edit tool
+reports its own message. The rules, not the hook, are the enforcement. A person
+changes these files directly and reviews that diff separately from feature
+changes.
 
 ## Releases
 

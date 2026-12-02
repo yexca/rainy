@@ -32,5 +32,7 @@ Changes through v0.3.1 are summarized in [v0.3.1](v0.3.1.md).
 - The security and contributing guides are in `.github/`, the privacy notice is
   `docs/privacy.md`, the development Compose file is `docker/dev.yml`, and the
   Node version file is `web/.nvmrc`.
+- Claude Code explains why a shell command that writes to a guardrail file is
+  denied.
 
 </details>
