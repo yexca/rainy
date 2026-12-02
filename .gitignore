@@ -43,6 +43,7 @@ Thumbs.db
 /ref/
 
 # Local agent/runtime state
+/AGENTS.local.md
 # CodeGraph keeps its machine-local index and daemon state here.
 .codegraph/
 .claude/*

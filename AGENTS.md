@@ -6,6 +6,8 @@ Subsonic/OpenSubsonic API, embedding a React web player and library manager
 
 ## Where To Read Next
 
+If `AGENTS.local.md` exists, read it first.
+
 Before changing files under a path, read its guide, then open only the doc
 pages it names.
 
