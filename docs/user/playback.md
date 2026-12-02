@@ -21,9 +21,9 @@ installed as an app (PWA).
     speaker to slide out the volume slider.
     Click anywhere on the thin progress line under the title to jump there;
     hovering shows the time at the pointer. Open the queue or lyrics in a
-    side panel. **Player options** also holds picture-in-picture lyrics and
-    the auto-stop timer; while either is on, its highlighted button sits next
-    to the menu. The tab above the bar hides it, and its pin chooses between
+    side panel. **Player options** also holds [lyrics in the bar](#lyrics),
+    picture-in-picture lyrics, and the auto-stop timer; while picture-in-picture
+    lyrics or the timer is on, its highlighted button sits next to the menu. The tab above the bar hides it, and its pin chooses between
     keeping the bar open and hiding it until the pointer reaches the bottom
     edge.
   - **Floating window** is a small Now Playing window in the bottom-right
@@ -127,6 +127,12 @@ Japanese and Korean lines use matching Japanese or Korean fonts. The translation
 button next to the lyrics button hides or shows translations; the choice is
 remembered in this browser and is also under **Settings → Playback**. Managers can edit
 lyrics; see [Management](management.md#lyrics).
+
+On a computer, **Lyrics in the bar** under **Player options** shows the line
+being sung in the bottom bar, with its translation, in place of the song. Hover
+over it to see the song. It needs synced lyrics, shows each new song's title
+first, and stays off while the lyrics show elsewhere. The choice is saved in this
+browser.
 
 ### Picture-in-Picture Lyrics
 

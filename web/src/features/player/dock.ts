@@ -14,6 +14,7 @@ export type { DockMode } from './lib/dock'
 export interface PlayerDockState extends DockPrefs {
   setMode(mode: DockMode): void
   setBarAutoHide(autoHide: boolean): void
+  setBarLyrics(barLyrics: boolean): void
 }
 
 export const usePlayerDock = create<PlayerDockState>()(
@@ -22,12 +23,13 @@ export const usePlayerDock = create<PlayerDockState>()(
       ...DEFAULT_DOCK_PREFS,
       setMode: (mode) => set((s) => sanitizeDockPrefs({ ...s, mode })),
       setBarAutoHide: (barAutoHide) => set((s) => sanitizeDockPrefs({ ...s, barAutoHide })),
+      setBarLyrics: (barLyrics) => set((s) => sanitizeDockPrefs({ ...s, barLyrics })),
     }),
     {
       name: 'rainy.player-dock',
       version: 1,
       storage: createJSONStorage(() => localStorage),
-      partialize: (s): DockPrefs => ({ mode: s.mode, barAutoHide: s.barAutoHide }),
+      partialize: (s): DockPrefs => ({ mode: s.mode, barAutoHide: s.barAutoHide, barLyrics: s.barLyrics }),
       merge: (persisted, current) => ({ ...current, ...sanitizeDockPrefs(persisted as Partial<DockPrefs>) }),
     },
   ),

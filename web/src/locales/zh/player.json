@@ -68,7 +68,8 @@
     "radio": "网络电台不支持歌词",
     "instrumental": "间奏",
     "showTranslation": "显示翻译",
-    "hideTranslation": "隐藏翻译"
+    "hideTranslation": "隐藏翻译",
+    "inBar": "在播放栏显示歌词"
   },
   "pip": {
     "title": "Rainy · 歌词",

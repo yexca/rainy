@@ -19,9 +19,11 @@ export interface DockPrefs {
   mode: DockMode
   /** Bottom bar is unpinned: it hides itself until hovered (only meaningful in `bar` mode). */
   barAutoHide: boolean
+  /** The bottom bar shows synced lyrics in place of the song. */
+  barLyrics: boolean
 }
 
-export const DEFAULT_DOCK_PREFS: DockPrefs = { mode: 'bar', barAutoHide: false }
+export const DEFAULT_DOCK_PREFS: DockPrefs = { mode: 'bar', barAutoHide: false, barLyrics: false }
 
 /** Unknown layouts (including the retired floating mini bar, `compact`) fall back to the bar. */
 export function sanitizeDockPrefs(input: Partial<DockPrefs> | null | undefined): DockPrefs {
@@ -29,6 +31,7 @@ export function sanitizeDockPrefs(input: Partial<DockPrefs> | null | undefined):
   return {
     mode: (DOCK_MODES as readonly string[]).includes(p.mode ?? '') ? (p.mode as DockMode) : DEFAULT_DOCK_PREFS.mode,
     barAutoHide: typeof p.barAutoHide === 'boolean' ? p.barAutoHide : DEFAULT_DOCK_PREFS.barAutoHide,
+    barLyrics: typeof p.barLyrics === 'boolean' ? p.barLyrics : DEFAULT_DOCK_PREFS.barLyrics,
   }
 }
 
@@ -39,7 +42,7 @@ export function sanitizeDockPrefs(input: Partial<DockPrefs> | null | undefined):
  */
 export type DockAttribute = 'bar' | 'collapsed' | 'window' | 'idle'
 
-export function dockAttribute(prefs: DockPrefs, hasTrack: boolean): DockAttribute {
+export function dockAttribute(prefs: Pick<DockPrefs, 'mode' | 'barAutoHide'>, hasTrack: boolean): DockAttribute {
   if (prefs.mode === 'bar') return prefs.barAutoHide ? 'collapsed' : 'bar'
   return hasTrack ? prefs.mode : 'idle'
 }

@@ -12,16 +12,22 @@ describe('DOCK_MODES', () => {
 
 describe('sanitizeDockPrefs', () => {
   it('keeps valid layouts and falls back to the bottom bar otherwise', () => {
-    assert.deepEqual(sanitizeDockPrefs({ mode: 'window', barAutoHide: true }), { mode: 'window', barAutoHide: true })
-    assert.deepEqual(sanitizeDockPrefs({ mode: 'mini' as never, barAutoHide: 'yes' as never }), {
-      mode: 'bar',
-      barAutoHide: false,
-    })
-    assert.deepEqual(sanitizeDockPrefs(null), { mode: 'bar', barAutoHide: false })
+    const saved = { mode: 'window', barAutoHide: true, barLyrics: true } as const
+    assert.deepEqual(sanitizeDockPrefs(saved), saved)
+    const defaults = { mode: 'bar', barAutoHide: false, barLyrics: false }
+    assert.deepEqual(
+      sanitizeDockPrefs({ mode: 'mini' as never, barAutoHide: 'yes' as never, barLyrics: 'yes' as never }),
+      defaults,
+    )
+    assert.deepEqual(sanitizeDockPrefs(null), defaults)
   })
 
   it('moves the retired floating mini bar to the bottom bar and keeps its pin', () => {
-    assert.deepEqual(sanitizeDockPrefs({ mode: 'compact' as never, barAutoHide: true }), { mode: 'bar', barAutoHide: true })
+    assert.deepEqual(sanitizeDockPrefs({ mode: 'compact' as never, barAutoHide: true }), {
+      mode: 'bar',
+      barAutoHide: true,
+      barLyrics: false,
+    })
   })
 })
 

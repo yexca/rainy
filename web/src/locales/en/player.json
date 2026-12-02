@@ -68,7 +68,8 @@
     "radio": "Lyrics aren't available for live radio",
     "instrumental": "Instrumental",
     "showTranslation": "Show translation",
-    "hideTranslation": "Hide translation"
+    "hideTranslation": "Hide translation",
+    "inBar": "Lyrics in the bar"
   },
   "pip": {
     "title": "Rainy · Lyrics",

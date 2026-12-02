@@ -1,4 +1,5 @@
 import { ListMusic, Maximize2, MessageSquareQuote, Music, Radio } from 'lucide-react'
+import { AnimatePresence, motion } from 'motion/react'
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type PointerEvent as ReactPointerEvent, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Link } from 'react-router'
@@ -8,13 +9,16 @@ import { CoverArt } from '@/components/cover-art'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { TrackActionsMenu } from '@/features/library/components/track-actions'
 import { formatDuration } from '@/lib/format'
+import { guessLang } from '@/lib/lyrics/bilingual'
 import { albumPath } from '@/lib/paths'
 import { cn } from '@/lib/utils'
 
 import { usePlayerDock } from '../dock'
+import { useBarLyric } from '../hooks/use-bar-lyric'
 import { seekByKey } from '../hooks/seek-by-key'
 import { useSliderDrag } from '../hooks/use-slider-drag'
 import { pointerRatio } from '../lib/dock'
+import { usePlaybackPrefs } from '../prefs'
 import { useCurrentTrack, usePlayback, usePlayer, type PlaybackState } from '../store'
 import type { PlayableTrack, PlayerPanel } from '../types'
 import { BarOptions } from './bar-options'
@@ -187,10 +191,12 @@ const NP_FADE = 'group-hover/np:[mask-image:var(--np-fade)] group-has-[:focus-vi
  * that is not starred (or below `lg`, where the starred star is hidden), the star sit over the
  * end of the title instead of beside it: they appear while the song area is hovered or focused,
  * and the title fades out beneath them, so the title gets the whole width the rest of the time.
+ * With lyrics in the bar on, the line being sung takes the song's place until it is hovered.
  */
 function BarTitle({ track }: { track: PlayableTrack }) {
   const { t } = useTranslation('player')
   const setMode = usePlayerDock((s) => s.setMode)
+  const lyric = useBarLyric(track)
   const titleRef = useRef<HTMLButtonElement>(null)
   const extrasRef = useRef<HTMLDivElement>(null)
 
@@ -219,50 +225,107 @@ function BarTitle({ track }: { track: PlayableTrack }) {
 
   return (
     <div className="relative min-w-0 flex-1 leading-tight">
-      <Tooltip>
-        <TooltipTrigger asChild>
-          <button
-            ref={titleRef}
-            type="button"
-            onClick={() => setMode('window')}
-            aria-label={t('dock.openWindow')}
-            className="block w-full text-left outline-none after:absolute after:inset-0 after:rounded-md focus-visible:after:ring-2 focus-visible:after:ring-ring/60"
-          >
-            {/* The fade sits on an unrounded box: a mask clips to its element's rounded corners. */}
-            <span className={cn('block min-w-0', NP_FADE)}>
-              <Marquee className="text-[13px] font-medium">{track.title}</Marquee>
-            </span>
-          </button>
-        </TooltipTrigger>
-        <TooltipContent side="top">{t('dock.openWindow')}</TooltipContent>
-      </Tooltip>
+      <div data-slot="bar-song" className={cn('transition-opacity duration-150', lyric && SONG_HIDDEN)}>
+        <Tooltip>
+          <TooltipTrigger asChild>
+            <button
+              ref={titleRef}
+              type="button"
+              onClick={() => setMode('window')}
+              aria-label={t('dock.openWindow')}
+              className="block w-full text-left outline-none after:absolute after:inset-0 after:rounded-md focus-visible:after:ring-2 focus-visible:after:ring-ring/60"
+            >
+              {/* The fade sits on an unrounded box: a mask clips to its element's rounded corners. */}
+              <span className={cn('block min-w-0', NP_FADE)}>
+                <Marquee className="text-[13px] font-medium">{track.title}</Marquee>
+              </span>
+            </button>
+          </TooltipTrigger>
+          <TooltipContent side="top">{t('dock.openWindow')}</TooltipContent>
+        </Tooltip>
 
-      {track.isRadio ? null : (
-        // Clicks pass through to the title, except on the star while it shows (touch never shows it).
-        <div
-          ref={extrasRef}
-          className={cn(
-            'pointer-events-none absolute top-0 right-0 flex h-4 items-center gap-1 opacity-0 transition-opacity',
-            NP_REVEAL,
-          )}
-        >
-          <BarTimes />
-          <StarButton
-            track={track}
-            tone="bar"
-            className={cn('size-6 group-hover/np:pointer-events-auto', track.starred && 'lg:hidden')}
-          />
-        </div>
-      )}
-      {track.isRadio ? (
-        <span className="pointer-events-none flex min-w-0 items-center gap-1.5 text-xs font-medium text-muted-foreground">
-          <LiveBadge tone="bar" className="px-1.5 py-0 text-[9px]" />
-          <span className="truncate">{t('live.radio')}</span>
-        </span>
-      ) : (
-        <BarByline track={track} />
-      )}
+        {track.isRadio ? null : (
+          // Clicks pass through to the title, except on the star while it shows (touch never shows it).
+          <div
+            ref={extrasRef}
+            className={cn(
+              'pointer-events-none absolute top-0 right-0 flex h-4 items-center gap-1 opacity-0 transition-opacity',
+              NP_REVEAL,
+            )}
+          >
+            <BarTimes />
+            <StarButton
+              track={track}
+              tone="bar"
+              className={cn('size-6 group-hover/np:pointer-events-auto', track.starred && 'lg:hidden')}
+            />
+          </div>
+        )}
+        {track.isRadio ? (
+          <span className="pointer-events-none flex min-w-0 items-center gap-1.5 text-xs font-medium text-muted-foreground">
+            <LiveBadge tone="bar" className="px-1.5 py-0 text-[9px]" />
+            <span className="truncate">{t('live.radio')}</span>
+          </span>
+        ) : (
+          <BarByline track={track} />
+        )}
+      </div>
+      <BarLyric lyric={lyric} />
     </div>
+  )
+}
+
+/**
+ * While the bar shows a lyric line the song is transparent, and back at once while the song area
+ * is hovered or has its "…" menu open, or something in the song has keyboard focus (not the "…"
+ * button, which gets visible focus back when the mouse closes its menu). It goes a moment after.
+ */
+const SONG_HIDDEN =
+  'opacity-0 delay-400 group-[:is(:hover,:has([data-slot=bar-song]_:focus-visible),:has([aria-expanded=true]))]/np:opacity-100 group-[:is(:hover,:has([data-slot=bar-song]_:focus-visible),:has([aria-expanded=true]))]/np:delay-0'
+/** The reverse for the lyric line; it takes the pointer (and touches) off the transparent song. */
+const LYRIC_HIDDEN =
+  'transition-opacity duration-150 delay-400 group-[:is(:hover,:has([data-slot=bar-song]_:focus-visible),:has([aria-expanded=true]))]/np:pointer-events-none group-[:is(:hover,:has([data-slot=bar-song]_:focus-visible),:has([aria-expanded=true]))]/np:opacity-0 group-[:is(:hover,:has([data-slot=bar-song]_:focus-visible),:has([aria-expanded=true]))]/np:delay-0'
+
+/** The line being sung over its translation (or alone), in place of the song. Hidden from screen readers. */
+function BarLyric({ lyric }: { lyric: ReturnType<typeof useBarLyric> }) {
+  const translate = usePlaybackPrefs((s) => s.lyricsTranslation)
+  const translation = translate ? lyric?.line.translations[0] : undefined
+  return (
+    <AnimatePresence>
+      {lyric ? (
+        <motion.div
+          key="lyric"
+          aria-hidden
+          className="pointer-events-none absolute inset-x-0 -inset-y-0.5"
+          initial={{ opacity: 0 }}
+          // Comes in as the song goes (its `delay-400`).
+          animate={{ opacity: 1, transition: { duration: 0.15, delay: 0.4 } }}
+          exit={{ opacity: 0, transition: { duration: 0.15 } }}
+        >
+          <div data-slot="bar-lyric" className={cn('pointer-events-auto relative h-full overflow-hidden', LYRIC_HIDDEN)}>
+            <AnimatePresence initial={false}>
+              <motion.div
+                key={lyric.key}
+                className="absolute inset-0 flex flex-col justify-center"
+                initial={{ opacity: 0, y: 10 }}
+                animate={{ opacity: 1, y: 0 }}
+                exit={{ opacity: 0, y: -10 }}
+                transition={{ duration: 0.2, ease: 'easeOut' }}
+              >
+                <span lang={guessLang(lyric.line.text)} className={cn('truncate font-medium', translation ? 'text-[13px]' : 'text-sm')}>
+                  {lyric.line.text}
+                </span>
+                {translation ? (
+                  <span lang={guessLang(translation)} className="truncate text-xs font-medium text-muted-foreground">
+                    {translation}
+                  </span>
+                ) : null}
+              </motion.div>
+            </AnimatePresence>
+          </div>
+        </motion.div>
+      ) : null}
+    </AnimatePresence>
   )
 }
 

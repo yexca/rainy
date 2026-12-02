@@ -1,4 +1,4 @@
-import { PictureInPicture, Settings2, Timer } from 'lucide-react'
+import { MessageSquareQuote, PictureInPicture, Settings2, Timer } from 'lucide-react'
 import { useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { toast } from 'sonner'
@@ -14,6 +14,8 @@ import {
 import { Popover, PopoverAnchor, PopoverTrigger } from '@/components/ui/popover'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 
+import { usePlayerDock } from '../dock'
+import { useBarLyricsSupported } from '../hooks/use-bar-lyric'
 import { STOP_TOAST_ID } from '../lib/stop-timer'
 import { pipLyricsSupport, togglePipLyrics, usePipLyrics } from '../pip/pip-lyrics'
 import { useStopTimer } from '../stop-timer'
@@ -40,8 +42,9 @@ function useQuietTooltip() {
 }
 
 /**
- * Right end of the bottom bar: the "Player options" menu (layout, picture-in-picture lyrics,
- * auto-stop timer) and, while picture-in-picture lyrics or a timer is on, a tinted button for
+ * Right end of the bottom bar: the "Player options" menu (layout, lyrics in the bar,
+ * picture-in-picture lyrics, auto-stop timer) and, while picture-in-picture lyrics or a timer is
+ * on, a tinted button for
  * each beside it, so a running mode stays in view and one press away. The timer panel opens
  * above this group, from the menu or from the timer button. `onMenuOpenChange` keeps the
  * auto-hiding bar up while the menu or the panel is open.
@@ -50,6 +53,9 @@ export function BarOptions({ onMenuOpenChange }: { onMenuOpenChange?: (open: boo
   const { t } = useTranslation('player')
   const [pipSupported] = useState(() => pipLyricsSupport() !== null)
   const pipOpen = usePipLyrics((s) => s.mode !== null)
+  const barLyricsSupported = useBarLyricsSupported()
+  const barLyrics = usePlayerDock((s) => s.barLyrics)
+  const setBarLyrics = usePlayerDock((s) => s.setBarLyrics)
   const timerOn = useStopTimer((s) => s.mode !== null)
   const hasTrack = !!useCurrentTrack()
   const [panelOpen, setPanelOpen] = useState(false)
@@ -154,6 +160,12 @@ export function BarOptions({ onMenuOpenChange }: { onMenuOpenChange?: (open: boo
             >
               <DockModeItems />
               <DropdownMenuSeparator />
+              {barLyricsSupported ? (
+                <DropdownMenuCheckboxItem checked={barLyrics} onCheckedChange={setBarLyrics}>
+                  <MessageSquareQuote className="text-muted-foreground" strokeWidth={1.75} />
+                  {t('lyrics.inBar')}
+                </DropdownMenuCheckboxItem>
+              ) : null}
               {pipSupported ? (
                 <DropdownMenuCheckboxItem
                   checked={pipOpen}

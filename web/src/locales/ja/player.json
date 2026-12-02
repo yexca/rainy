@@ -68,7 +68,8 @@
     "radio": "ライブラジオでは歌詞を利用できません",
     "instrumental": "間奏",
     "showTranslation": "翻訳を表示",
-    "hideTranslation": "翻訳を非表示"
+    "hideTranslation": "翻訳を非表示",
+    "inBar": "バーに歌詞を表示"
   },
   "pip": {
     "title": "Rainy · 歌詞",
