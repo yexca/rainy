@@ -80,7 +80,7 @@ rainy/
 │                                gen-testdata.sh, which generates a small tagged test library into testdata/music (gitignored)
 ├── docs/                        public documentation (docs/README.md); docs/architecture/contract.md is this file
 ├── docker/entrypoint.sh, Dockerfile, docker-compose.yml, deploy/compose/dev.yml, .dockerignore, Makefile, VERSION
-└── README.md (English) + docs/readme/README.{zh-Hans,zh-Hant,ja}.md
+└── README.md (English) + docs/readme/README.{zh-Hans,ja}.md
 ```
 
 ## 3. Conventions

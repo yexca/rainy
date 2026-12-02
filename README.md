@@ -1,19 +1,19 @@
 <p align="center">
-  <img src="docs/assets/rainy-readme-icon.png" width="128" height="128" alt="Rainy logo">
+  <img src="docs/assets/rainy-readme-icon.png" width="112" height="112" alt="Rainy logo">
 </p>
 
 <h1 align="center">Rainy</h1>
 
 <p align="center">
-  A self-hosted music server for your NAS, with a Subsonic API, an installable
-  web player, and library management built in.
+  <strong>Stream your music. Fix your library. All in the browser.</strong><br>
+  A self-hosted music server for your NAS, with Subsonic support and built-in library management.
 </p>
 
 <p align="center">
-  <a href="README.md">English</a> ·
-  <a href="docs/readme/README.zh-Hans.md">简体中文</a> ·
-  <a href="docs/readme/README.zh-Hant.md">繁體中文</a> ·
-  <a href="docs/readme/README.ja.md">日本語</a>
+  <a href="https://rainy.yexca.net"><strong>Try the demo</strong></a> ·
+  <a href="#quick-start"><strong>Quick start</strong></a> ·
+  <a href="docs/user/index.md"><strong>User guide</strong></a> ·
+  <a href="docs/README.md"><strong>Docs</strong></a>
 </p>
 
 <p align="center">
@@ -23,177 +23,149 @@
 </p>
 
 <p align="center">
-  <img src="docs/assets/rainy-showcase.png" width="1200" alt="Rainy home page with album shelves, the player bar, a Now Playing card, and the mascot listening in the corner">
+  <a href="README.md">English</a> ·
+  <a href="docs/readme/README.zh-Hans.md">简体中文</a> ·
+  <a href="docs/readme/README.ja.md">日本語</a>
+</p>
+
+<p align="center">
+  <a href="https://rainy.yexca.net"><img src="docs/assets/readme-home.webp" width="1000" alt="Rainy home page with daily and weekly mixes, song picks, album covers, the player bar, and the mascot listening in the corner"></a>
 </p>
 
 Rainy turns the music folder on your NAS into a private streaming service, much
 like [Navidrome](https://www.navidrome.org/). The difference is that library
-management is a first-class feature: editing tags, replacing covers, adding
-lyrics, renaming files by pattern, uploading, deleting, and finding broken
-files all happen in the browser, without a desktop tagger.
+management is a first-class feature: edit tags, replace covers, add lyrics,
+rename files, upload, and find broken files in the browser, without a desktop
+tagger. It ships as one Docker image for `linux/amd64` and `linux/arm64`.
 
-Rainy is a single Go binary with an embedded React web app, shipped as one
-Docker image for `linux/amd64` and `linux/arm64`.
+## Live Demo
 
-> [!IMPORTANT]
-> Rainy is under active development. Back up the data directory (`/config`) before
-> an upgrade, and back up your music before enabling write access for tag
-> editing. Review the [deployment security guide](docs/operations/security.md)
-> before exposing an instance outside your home network.
+[**rainy.yexca.net**](https://rainy.yexca.net) needs no account and plays openly
+licensed music. Every page is open, administration included, and nothing you
+change is saved.
+
+To try it from a Subsonic app, sign in with:
+
+| Server | Username | Password |
+| --- | --- | --- |
+| `https://rainy.yexca.net` | `demo` | anything |
+
+## Screenshots
+
+<table>
+  <tr>
+    <td width="50%" valign="top"><img src="docs/assets/readme-mobile.webp" alt="Three phone screens: an album, the Now Playing screen, and synced lyrics"><br><strong>A player for your phone</strong>: installable, with synced lyrics</td>
+    <td width="50%" valign="top"><img src="docs/assets/readme-tags.webp" alt="The tag editor open beside eight selected tracks of one album"><br><strong>Tag editor</strong>: one track or a whole album at once</td>
+  </tr>
+  <tr>
+    <td width="50%" valign="top"><img src="docs/assets/readme-doctor.webp" alt="The library doctor listing two tracks with garbled GBK tags and a button to fix them"><br><strong>Library doctor</strong>: find garbled tags and duplicates</td>
+    <td width="50%" valign="top"><img src="docs/assets/readme-listening.webp" alt="The listening report with totals for the last 30 days and a chart of plays per day"><br><strong>Listening report</strong>: your plays, kept on your server</td>
+  </tr>
+</table>
 
 ## Key Features
 
-- **Plays what you have.** MP3, FLAC, AAC/M4A/ALAC, Ogg Vorbis, Opus, WAV, AIFF,
-  APE, WavPack, WMA, DSD (DSF/DFF), and more. Originals stream with seeking
-  support; ffmpeg transcodes to MP3, Opus, or AAC on demand.
-- **Works with your apps.** Subsonic API 1.16.1 plus OpenSubsonic extensions, so
-  Symfonium, Amperfy, play:Sub, Feishin, Tempo, DSub, and many other clients
-  connect directly. Password, token, and API-key authentication are supported.
-- **A player worth installing.** The web app installs as a PWA and offers an
-  iOS-style Now Playing screen, synced lyrics, a draggable queue, lock-screen
-  controls through Media Session, AirPlay on iOS, light and dark themes in four
-  styles, and English, Simplified Chinese, and Japanese.
-- **Library management in the browser.** Single and batch tag editing with
-  preview-before-apply tools, cover art, embedded or `.lrc` lyrics,
-  rename/organize by pattern, uploads, optional downloads from YouTube and
-  bilibili links through yt-dlp, optional online music search and downloads
-  through lx-music compatible music sources (optionally held for review before
-  they are imported), a restorable trash, a library
-  doctor, and a complete edit history.
-- **Friendly to CJK libraries.** Mojibake from legacy GBK, Big5, and Shift-JIS
-  tags is repaired when reading and can be written back as UTF-8. Chinese artist
-  names are indexed by pinyin initial.
-- **Your listening, in numbers.** A personal listening report and play
-  history, like Last.fm, with monthly and yearly recaps, and optional
-  scrobbling to Last.fm and ListenBrainz from the web app and your Subsonic
-  apps.
-- **Music picked for you.** A daily and a weekly mix, song picks on the home
-  page, and an infinite mode that keeps playing similar songs, chosen from
-  your own library and plays on your server; nothing is sent anywhere.
-- **Recorded shows as programs.** Mark a folder of recorded radio shows as a
-  program folder: its episodes stay out of the music mixes and lists, play in
-  order, and resume where you stopped.
-- **Multi-user.** Administrator, manager, and listener roles with a separate
-  download permission; a listener can be limited to chosen libraries.
-  Favorites, ratings, play counts, playlists, and the play queue are per user,
-  and the queue follows you between the web app and Subsonic clients.
+### Listen
+
+- **Plays what you have:** MP3, FLAC, AAC, ALAC, Ogg Vorbis, Opus, WAV, AIFF,
+  APE, WavPack, WMA, DSD, and more, with on-demand transcoding.
+- **An installable player:** synced lyrics, a draggable queue, lock-screen
+  controls, AirPlay on iOS, and light and dark themes in four styles.
+- **Music picked for you:** daily and weekly mixes and an infinite mode,
+  computed on your server from your own library.
+- **Recorded shows:** program folders play in order and resume where you
+  stopped.
+
+### Manage
+
+- **Edit in the browser:** tags one by one or in batches, covers, lyrics, and
+  file names by pattern, with preview-before-apply tools.
+- **Recover from mistakes:** a restorable trash and a complete edit history.
+- **Made for CJK libraries:** garbled GBK, Big5, and Shift-JIS tags are repaired
+  when read and can be written back as UTF-8.
+- **Add music:** uploads and, when an administrator enables them, YouTube and
+  bilibili links through yt-dlp and lx-music compatible music sources.
+
+### Connect
+
+- **Your Subsonic apps:** Subsonic API 1.16.1 with OpenSubsonic extensions, for
+  Symfonium, Amperfy, play:Sub, Feishin, Tempo, DSub, and many other clients.
+- **Your listening history:** a personal report with monthly and yearly recaps,
+  and optional scrobbling to Last.fm and ListenBrainz.
+
+### Share
+
+- **Accounts for everyone:** administrator, manager, and listener roles, with
+  downloads and libraries granted per user.
+- **Personal by default:** favorites, ratings, playlists, and the play queue
+  belong to each user and follow them between devices.
+- **Three languages:** English, Simplified Chinese, and Japanese.
 
 ## Quick Start
 
 You need a NAS or Linux host with Docker and the Compose plugin.
 
-### 1. Prepare the deployment directory
+1. Download [`docker-compose.yml`](docker-compose.yml) into an empty directory:
 
-Place [`docker-compose.yml`](docker-compose.yml) in an empty directory. Create a
-`.env` file beside it that points Rainy at your music:
+   ```sh
+   curl -O https://raw.githubusercontent.com/yexca/rainy/main/docker-compose.yml
+   ```
 
-```dotenv
-RAINY_MUSIC_PATH=/path/to/music
-PUID=0
-PGID=0
-TZ=Asia/Tokyo
-```
+2. Create a `.env` file beside it that points Rainy at your music:
 
-The container runs as root by default (`PUID=0`, `PGID=0`). To use a non-root
-user, set `PUID` and `PGID` to a user that can read your music folder, and write to it
-if you want to edit tags, covers, or file names in Rainy. See
-[Docker](docs/operations/docker.md#permissions-puid-and-pgid) for how to find
-these values on Synology, QNAP, Unraid, TrueNAS SCALE, and OpenMediaVault.
+   ```dotenv
+   RAINY_MUSIC_PATH=/path/to/music
+   PUID=0
+   PGID=0
+   TZ=Asia/Tokyo
+   ```
 
-[`.env.example`](.env.example) lists the other Compose settings: the image,
-data path, host port, file-creation mask, scan schedule, log level, proxy
-trust, and session lifetime. See
-[Configuration](docs/operations/configuration.md) for every variable.
+3. Start Rainy:
 
-### 2. Start Rainy
+   ```sh
+   docker compose up -d --pull always
+   ```
 
-```sh
-docker compose up -d --pull always
-docker compose logs -f rainy
-```
+4. Open `http://<host>:7650`, create the administrator account, and Rainy
+   starts scanning.
 
-Open `http://<host>:7650` and create the administrator account on the first
-visit. Rainy adds `/data` as the first library and starts scanning.
+To upgrade, run step 3 again. Rainy runs as root unless you set `PUID` and
+`PGID`; the [NAS guides](docs/operations/docker.md#nas-guides) have values and
+steps for Synology, QNAP, Unraid, TrueNAS SCALE, and OpenMediaVault.
 
-`docker compose restart` reuses the current image and does not apply `.env`
-changes. For reproducible deployments, set `RAINY_IMAGE` in `.env` to a reviewed
-release tag or image digest and change it deliberately when upgrading. Existing
-databases are migrated on startup.
-
-The default port mapping listens on every host interface. Keep the instance on
-a trusted network, or put it behind an HTTPS reverse proxy as described in
-[Reverse proxy](docs/operations/reverse-proxy.md). HTTPS is also required to
-install the web app as a PWA.
-
-## Runtime Data
-
-| Host path | Container path | Purpose | Back up? |
-| --- | --- | --- | --- |
-| `RAINY_DATA_PATH` (default `./config`) | `/config` | SQLite database, `secret.key`, cover cache, trash, upload staging, downloads waiting for review, and yt-dlp with its encrypted cookies | Yes |
-| `RAINY_MUSIC_PATH` (default `./data`) | `/data` | Your music library; writable when you use management features | Yes, with your NAS backup tools |
-
-`secret.key` encrypts stored passwords, scrobbling credentials, and yt-dlp
-cookies. Losing it means every user must have their password reset and those
-credentials entered again. Do not commit either directory: they contain account
-data, listening history, and your media.
-
-By default the server snapshots the database and `secret.key` into
-`/config/backups` once a day and keeps the newest seven, and takes another
-before an upgrade migrates the database. Those snapshots share
-a disk with the originals, so copy them elsewhere as well; see
-[Database backups](docs/operations/database.md#backups).
-
-An installation that keeps application state at `/data` and music at
-`/music` sets `RAINY_DATA_DIR` and `RAINY_MUSIC_DIR` to those paths, or moves
-to these mounts with
-[the mount layout guide](docs/operations/docker.md#upgrading-the-mount-layout).
-
-## User documentation
-
-The [User Guide](docs/user/index.md) covers getting started, the library and
-scanning, playback and the PWA, the listening report and scrobbling, library
-management, and Subsonic clients. The [Operations
-docs](docs/operations/index.md) cover Docker and NAS deployment,
-configuration, reverse proxies, the database and backups, and troubleshooting.
+> [!IMPORTANT]
+> Rainy is under active development. Back up the data directory (`./config`,
+> including `secret.key`) before an upgrade, and back up your music before
+> editing it in Rainy. Port 7650 listens on every host interface: read the
+> [deployment security guide](docs/operations/security.md) before exposing it
+> outside your home network. Installing the web app needs
+> [HTTPS](docs/operations/reverse-proxy.md).
 
 ## Documentation
 
 | Goal | Start here |
 | --- | --- |
-| Use Rainy | [User Guide](docs/user/index.md) |
-| Install and scan a first library | [Getting Started](docs/user/getting-started.md) |
+| Take the first steps | [Getting Started](docs/user/getting-started.md) · [User Guide](docs/user/index.md) |
 | Connect a Subsonic app | [Clients](docs/user/clients.md) |
-| Deploy on a NAS | [Docker](docs/operations/docker.md) |
-| Configure and operate an instance | [Operations](docs/operations/index.md) · [Reliability](docs/operations/reliability.md) |
+| Deploy on a NAS | [Docker](docs/operations/docker.md) · [Reverse proxy](docs/operations/reverse-proxy.md) |
+| Configure and back up | [Configuration](docs/operations/configuration.md) · [Database and backups](docs/operations/database.md) |
+| Fix a problem | [Troubleshooting](docs/operations/troubleshooting.md) |
 | Understand the system | [Architecture](docs/architecture/index.md) |
-| Review design and security contracts | [Design](docs/development/design.md) · [Security](SECURITY.md) · [Privacy](PRIVACY.md) |
 | Find every public document | [Documentation Index](docs/README.md) |
-
-## Development and Contributing
-
-Development setup, validation commands, migrations, and release procedures live
-under `docs/development/` so this README can stay focused on installation and
-use.
-
-- [Local Development](docs/development/local-dev.md)
-- [Development Guide](docs/development/index.md)
-- [CI and Release Automation](docs/development/ci.md)
-- [Testing](docs/development/testing.md)
-- [Contributing](CONTRIBUTING.md)
-- [Agent Guide](AGENTS.md)
 
 ## Security and Privacy
 
-Library data and media require sign-in. Without an account, a client can reach
-only the app shell, the health check, sign-in, and the first-run setup, which
-closes once the first account exists. All file operations are confined to the
-configured library roots and the data directory. Rainy does not send
-telemetry and makes no outbound requests of its own unless an administrator
-enables the optional online metadata lookup, downloads from YouTube and
-bilibili, online music, or scrobbling to Last.fm and ListenBrainz. Report a
-suspected
-vulnerability through the private process in [SECURITY.md](SECURITY.md), and
-read [PRIVACY.md](PRIVACY.md) before sharing logs or diagnostics.
+Library data and media require sign-in, and file operations stay inside the
+library roots and the data directory. Rainy sends no telemetry and contacts no
+other service unless an administrator turns on an optional online feature; see
+[PRIVACY.md](PRIVACY.md). Report vulnerabilities privately through
+[SECURITY.md](SECURITY.md).
+
+## Contributing
+
+Read [CONTRIBUTING.md](CONTRIBUTING.md), then set up
+[local development](docs/development/local-dev.md). The
+[development guide](docs/development/index.md) covers testing, CI, and releases.
 
 ## Acknowledgements
 

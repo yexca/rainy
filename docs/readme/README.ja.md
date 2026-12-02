@@ -1,18 +1,19 @@
 <p align="center">
-  <img src="../assets/rainy-readme-icon.png" width="128" height="128" alt="Rainy のアイコン">
+  <img src="../assets/rainy-readme-icon.png" width="112" height="112" alt="Rainy のロゴ">
 </p>
 
 <h1 align="center">Rainy</h1>
 
 <p align="center">
-  NAS 向けのセルフホスト型音楽サーバーです。Subsonic 互換で、インストールできる Web プレーヤーとライブラリ管理機能を備えています。
+  <strong>音楽を聴く。ライブラリを整える。すべてブラウザで。</strong><br>
+  Subsonic に対応し、ライブラリ管理機能も内蔵した、NAS 向けのセルフホスト型音楽サーバーです。
 </p>
 
 <p align="center">
-  <a href="../../README.md">English</a> ·
-  <a href="README.zh-Hans.md">简体中文</a> ·
-  <a href="README.zh-Hant.md">繁體中文</a> ·
-  <a href="README.ja.md">日本語</a>
+  <a href="https://rainy.yexca.net"><strong>デモを試す</strong></a> ·
+  <a href="#クイックスタート"><strong>クイックスタート</strong></a> ·
+  <a href="../user/index.md"><strong>ユーザーガイド</strong></a> ·
+  <a href="../README.md"><strong>ドキュメント</strong></a>
 </p>
 
 <p align="center">
@@ -22,32 +23,79 @@
 </p>
 
 <p align="center">
-  <img src="../assets/rainy-showcase.png" width="1200" alt="アルバムの棚、プレーヤーバー、再生中カード、隅で音楽を聴くマスコットが並ぶ Rainy のホーム画面">
+  <a href="../../README.md">English</a> ·
+  <a href="README.zh-Hans.md">简体中文</a> ·
+  <a href="README.ja.md">日本語</a>
 </p>
 
-Rainy は [Navidrome](https://www.navidrome.org/) と同じく、NAS 上の音楽フォルダをどこからでも聴けるプライベートなストリーミングサービスにします。違いはライブラリ管理を中心機能として扱う点で、タグ編集、カバー画像、歌詞、パターンによるリネーム、アップロード、削除、問題のあるファイルの検出をすべてブラウザ上で行えます。
+<p align="center">
+  <a href="https://rainy.yexca.net"><img src="../assets/readme-home.webp" width="1000" alt="デイリーミックスとウィークリーミックス、おすすめ曲、アルバムカバー、プレーヤーバー、隅で音楽を聴くマスコットが並ぶ Rainy のホーム画面"></a>
+</p>
 
-> [!IMPORTANT]
-> Rainy は開発中です。アップグレード前にデータディレクトリ（`/config`）をバックアップしてください。Web 上でタグ編集やリネームを行う前には、音楽ファイルもバックアップしてください。家庭内ネットワークの外に公開する前に[デプロイのセキュリティ](../operations/security.md)をお読みください。
+Rainy は、NAS にある音楽フォルダーをプライベートなストリーミングサービスに変えます。
+[Navidrome](https://www.navidrome.org/) とよく似ていますが、ライブラリ管理を中心機能として備えているのが違いです。タグの編集、カバーの差し替え、歌詞の追加、ファイル名の変更、アップロード、壊れたファイルの検出まで、デスクトップ用のタグエディターなしでブラウザだけで行えます。`linux/amd64` と `linux/arm64` に対応した 1 つの Docker イメージで提供しています。
+
+## ライブデモ
+
+[**rainy.yexca.net**](https://rainy.yexca.net) はアカウント不要で、オープンライセンスの音楽を再生します。管理画面を含むすべてのページを自由に開けます。変更内容は保存されません。
+
+Subsonic アプリで試す場合は、次の情報でサインインしてください。
+
+| サーバー | ユーザー名 | パスワード |
+| --- | --- | --- |
+| `https://rainy.yexca.net` | `demo` | 何でも可 |
+
+## スクリーンショット
+
+<table>
+  <tr>
+    <td width="50%" valign="top"><img src="../assets/readme-mobile.webp" alt="スマートフォンの 3 つの画面: アルバム、再生中の画面、同期歌詞"><br><strong>スマートフォン向けのプレーヤー</strong>: インストール可能で、同期歌詞に対応</td>
+    <td width="50%" valign="top"><img src="../assets/readme-tags.webp" alt="同じアルバムの 8 曲を選択した状態で、横にタグエディターを開いた画面"><br><strong>タグエディター</strong>: 1 曲ずつでも、アルバム全体でも編集</td>
+  </tr>
+  <tr>
+    <td width="50%" valign="top"><img src="../assets/readme-doctor.webp" alt="GBK の文字化けタグがある 2 曲を一覧表示し、修復ボタンを備えたライブラリ診断の画面"><br><strong>ライブラリ診断</strong>: 文字化けしたタグや重複を検出</td>
+    <td width="50%" valign="top"><img src="../assets/readme-listening.webp" alt="過去 30 日間の合計と、1 日ごとの再生数のグラフを表示した再生統計"><br><strong>再生統計</strong>: 再生履歴はあなたのサーバーに保存</td>
+  </tr>
+</table>
 
 ## 主な機能
 
-- MP3、FLAC、AAC/M4A/ALAC、Ogg Vorbis、Opus、WAV、AIFF、APE、WavPack、WMA、DSD などに対応。元ファイルをそのまま配信するほか、ffmpeg によるリアルタイム変換も可能です。
-- Subsonic API 1.16.1 と OpenSubsonic 拡張を実装しており、Symfonium、Amperfy、play:Sub、Feishin などのクライアントをそのまま使えます。
-- PWA としてインストールできる Web プレーヤー。iOS 風の再生画面、同期歌詞、ドラッグで並べ替えられるキュー、ロック画面操作、AirPlay に対応します。
-- ブラウザでのライブラリ管理。一括タグ編集、カバー、歌詞、リネームと整理、アップロード、yt-dlp による YouTube と bilibili のリンクからのダウンロード（任意）、lx music 互換の音源によるオンライン検索とダウンロード（任意）、復元できるゴミ箱、ライブラリ診断、編集履歴。
-- GBK、Big5、Shift-JIS の文字化けを読み込み時に修復し、UTF-8 でファイルに書き戻すこともできます。
-- 個人の再生統計と再生履歴（月間・年間のまとめ付き）。Last.fm と ListenBrainz への再生記録の送信（Scrobble、任意）。
-- デイリーミックス、ウィークリーミックス、ホーム画面のおすすめ曲と、似た曲を自動で追加し続ける無限モード。どちらも自分のライブラリと再生履歴からサーバー上で選びます。
-- 録音したラジオ番組などのフォルダーを番組フォルダーに指定すると、エピソードは音楽のミックスや一覧から外れ、順番に再生され、止めた位置から再開できます。
-- 複数ユーザー。管理者、ライブラリ管理者、一般ユーザーの役割と、個別のダウンロード権限。
+### 聴く
 
-Web インターフェースは英語、簡体字中国語、日本語に対応しています。
+- **手持ちの音楽をそのまま再生:** MP3、FLAC、AAC、ALAC、Ogg Vorbis、Opus、WAV、AIFF、APE、WavPack、WMA、DSD などに対応し、必要に応じてトランスコードも行います。
+- **インストールできるプレーヤー:** 同期歌詞、ドラッグで並べ替えられるキュー、ロック画面での操作、iOS の AirPlay、4 種類のスタイルから選べるライトテーマとダークテーマを備えています。
+- **あなたのための選曲:** デイリーミックス、ウィークリーミックス、無限モードを、自分のライブラリからサーバー上で作成します。
+- **録音した番組:** 番組フォルダーはエピソードを順番に再生し、止めた位置から再開できます。
+
+### 管理する
+
+- **ブラウザで編集:** タグの個別編集と一括編集、カバー、歌詞、パターンによるファイル名の変更に対応し、適用前にプレビューして確認できます。
+- **間違いから復旧:** 復元できるゴミ箱と、すべての編集履歴があります。
+- **CJK のライブラリ向け:** 文字化けした GBK、Big5、Shift-JIS のタグは読み込み時に修復され、UTF-8 で書き戻すこともできます。
+- **音楽を追加:** アップロードに加えて、管理者が有効にすると、yt-dlp による YouTube と bilibili のリンクや、lx-music 互換の音源からも追加できます。
+
+### つなぐ
+
+- **お使いの Subsonic アプリ:** Subsonic API 1.16.1 と OpenSubsonic 拡張に対応し、Symfonium、Amperfy、play:Sub、Feishin、Tempo、DSub など多くのクライアントで使えます。
+- **再生履歴:** 月間・年間のまとめを含む個人用の統計を確認でき、必要に応じて Last.fm と ListenBrainz への Scrobble も行えます。
+
+### 共有する
+
+- **一人ひとりのアカウント:** 管理者、ライブラリ管理者、リスナーの 3 つの役割があり、ダウンロードとライブラリのアクセス権はユーザーごとに付与できます。
+- **データはユーザーごと:** お気に入り、評価、プレイリスト、再生キューはユーザーごとに保存され、デバイス間で引き継がれます。
+- **3 つの言語:** 英語、簡体字中国語、日本語に対応しています。
 
 ## クイックスタート
 
-1. 空のディレクトリに [`docker-compose.yml`](../../docker-compose.yml) を置きます。
-2. 同じディレクトリに `.env` を作成します。
+Docker と Compose プラグインが動作する NAS または Linux ホストが必要です。
+
+1. 空のディレクトリに [`docker-compose.yml`](../../docker-compose.yml) をダウンロードします。
+
+   ```sh
+   curl -O https://raw.githubusercontent.com/yexca/rainy/main/docker-compose.yml
+   ```
+
+2. 同じ場所に `.env` ファイルを作成し、Rainy に音楽の場所を指定します。
 
    ```dotenv
    RAINY_MUSIC_PATH=/path/to/music
@@ -56,42 +104,40 @@ Web インターフェースは英語、簡体字中国語、日本語に対応�
    TZ=Asia/Tokyo
    ```
 
-3. 起動します。
+3. Rainy を起動します。
 
    ```sh
    docker compose up -d --pull always
    ```
 
-4. `http://<NAS の IP>:7650` を開き、初回アクセス時に管理者アカウントを作成します。Rainy は `/data` を最初のライブラリとして追加し、スキャンを開始します。
+4. `http://<host>:7650` を開いて管理者アカウントを作成すると、Rainy がスキャンを始めます。
 
-コンテナは既定で root（`PUID=0`、`PGID=0`）として実行します。非ゼロの `PUID`/`PGID` を指定する場合、そのユーザーには音楽フォルダの読み取り権限と、編集時の書き込み権限が必要です。音楽ファイルの編集保存と削除には 2 段階の確認が必要です。NAS ごとの設定は [Docker と NAS ガイド](../operations/docker.md)、すべての設定項目は [`.env.example`](../../.env.example) と[設定](../operations/configuration.md)を参照してください。
+アップグレードするには、手順 3 をもう一度実行します。`PUID` と `PGID` を設定しない場合、Rainy は root として動作します。Synology、QNAP、Unraid、TrueNAS SCALE、OpenMediaVault の設定値と手順は [NAS ガイド](../operations/docker.md#nas-guides)にあります。
 
-## ランタイムデータ
-
-| ホストのパス | コンテナのパス | 内容 |
-| --- | --- | --- |
-| `RAINY_DATA_PATH`（既定 `./config`） | `/config` | データベース、`secret.key`、カバーキャッシュ、ゴミ箱 |
-| `RAINY_MUSIC_PATH`（既定 `./data`） | `/data` | 音楽ファイル |
-
-アプリのデータを `/data`、音楽を `/music` に置く環境では、`RAINY_DATA_DIR` と `RAINY_MUSIC_DIR` をそれらのパスに設定するか、[マウント構成ガイド](../operations/docker.md#upgrading-the-mount-layout)に従って上記のマウントに移行してください。
-
-`secret.key` は保存されたパスワード、Scrobble の認証情報、yt-dlp の Cookie の暗号化に使われます。`rainy.db` と一緒にバックアップし、厳重に保管してください。これらのディレクトリはリポジトリにコミットしないでください。
-
-## ユーザー文書
-
-[ユーザーガイド](../user/index.md)では、はじめに、ライブラリとスキャン、再生と PWA、再生レポートと Scrobble、ライブラリ管理、Subsonic クライアントを扱います。[運用ドキュメント](../operations/index.md)では、Docker と NAS へのデプロイ、設定、リバースプロキシ、データベースとバックアップ、トラブルシューティングを扱います（英語）。
+> [!IMPORTANT]
+> Rainy は活発に開発中です。アップグレード前に、データディレクトリ（`./config`、`secret.key` を含む）をバックアップしてください。Rainy で音楽ファイルを編集する前には、音楽もバックアップしてください。ポート 7650 はすべてのホストインターフェースで待ち受けます。家庭内ネットワークの外に公開する前に、[デプロイのセキュリティガイド](../operations/security.md)をお読みください。Web アプリをインストールするには [HTTPS](../operations/reverse-proxy.md) が必要です。
 
 ## ドキュメント
 
-詳しいドキュメント（英語）は[ドキュメント索引](../README.md)にあります。[ユーザーガイド](../user/index.md)、[リバースプロキシ](../operations/reverse-proxy.md)、[トラブルシューティング](../operations/troubleshooting.md)もご覧ください。
+詳しいドキュメントは英語です。
+
+| 目的 | 参照先 |
+| --- | --- |
+| 最初の一歩 | [Getting Started](../user/getting-started.md) · [User Guide](../user/index.md) |
+| Subsonic アプリを接続する | [Clients](../user/clients.md) |
+| NAS にデプロイする | [Docker](../operations/docker.md) · [Reverse proxy](../operations/reverse-proxy.md) |
+| 設定とバックアップ | [Configuration](../operations/configuration.md) · [Database and backups](../operations/database.md) |
+| 問題を解決する | [Troubleshooting](../operations/troubleshooting.md) |
+| システムを理解する | [Architecture](../architecture/index.md) |
+| 公開ドキュメントを探す | [Documentation Index](../README.md) |
 
 ## セキュリティとプライバシー
 
-ライブラリのデータと音声の利用にはサインインが必要です。Rainy はテレメトリを収集しません。脆弱性は [SECURITY.md](../../SECURITY.md) の手順で非公開に報告し、ログを共有する前に [PRIVACY.md](../../PRIVACY.md) をお読みください。
+ライブラリのデータとメディアの利用にはサインインが必要で、ファイル操作はライブラリのルートとデータディレクトリの内側に限られます。Rainy はテレメトリを送信せず、管理者が任意のオンライン機能を有効にしない限り、ほかのサービスには接続しません。詳しくは [PRIVACY.md](../../PRIVACY.md) をご覧ください。脆弱性は [SECURITY.md](../../SECURITY.md) の手順で非公開に報告してください。
 
 ## 開発と貢献
 
-[CONTRIBUTING.md](../../CONTRIBUTING.md)、[AGENTS.md](../../AGENTS.md)、[ローカル開発](../development/local-dev.md)をお読みください。
+[CONTRIBUTING.md](../../CONTRIBUTING.md) をお読みのうえ、[ローカル開発](../development/local-dev.md)の環境を整えてください。テスト、CI、リリースについては[開発ガイド](../development/index.md)にまとめています。
 
 ## 謝辞
 
@@ -99,4 +145,4 @@ Rainy は TagLib（WebAssembly にコンパイルした go-taglib 経由）、FF
 
 ## ライセンス
 
-Rainy は [GNU Affero General Public License v3.0](../../LICENSE) の下で提供されます。
+Copyright (C) 2026 yexca. Rainy は自由ソフトウェアであり、[GNU Affero General Public License v3.0](../../LICENSE) の下で提供されます。保証はありません。

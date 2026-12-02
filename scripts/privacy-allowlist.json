@@ -52,6 +52,22 @@
       "reason": "Rainy's public Docker Hub image page."
     },
     {
+      "url": "https://rainy.yexca.net",
+      "files": [
+        "README.md",
+        "docs/readme/*.md"
+      ],
+      "reason": "Rainy's public read-only demo site, linked from the README."
+    },
+    {
+      "url": "https://raw.githubusercontent.com/yexca/rainy/main/docker-compose.yml",
+      "files": [
+        "README.md",
+        "docs/readme/*.md"
+      ],
+      "reason": "Rainy's own Compose file, downloaded in the README quick start."
+    },
+    {
       "url": "https://img.shields.io/github/**",
       "files": [
         "README.md",

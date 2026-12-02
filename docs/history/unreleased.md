@@ -21,3 +21,12 @@ Changes through v0.3.1 are summarized in [v0.3.1](v0.3.1.md).
 - Compose defaults `TZ` to `Asia/Tokyo`.
 
 </details>
+
+<details>
+<summary><strong>Development And Docs</strong></summary>
+
+- The README links the public demo, shows screenshots of the web app, and groups
+  its features by task. Translated READMEs are in Simplified Chinese and Japanese;
+  the Traditional Chinese README is removed.
+
+</details>
