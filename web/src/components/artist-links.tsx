@@ -2,8 +2,7 @@ import { Fragment, type MouseEvent } from 'react'
 import { Link } from 'react-router'
 
 import type { ArtistRef } from '@/lib/api/types'
-
-import { artistParts } from '../lib/artist-parts'
+import { artistParts } from '@/lib/artist-parts'
 
 const stop = (event: MouseEvent) => event.stopPropagation()
 

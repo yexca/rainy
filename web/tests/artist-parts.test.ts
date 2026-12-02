@@ -2,7 +2,7 @@
 import assert from 'node:assert/strict'
 import { describe, it } from 'node:test'
 
-import { artistParts } from '../src/features/library/lib/artist-parts.ts'
+import { artistParts } from '../src/lib/artist-parts.ts'
 
 const a = { id: 'a', name: 'Artist A' }
 const b = { id: 'b', name: 'Artist B' }

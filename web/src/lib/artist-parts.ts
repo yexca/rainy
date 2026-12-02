@@ -1,4 +1,4 @@
-import type { ArtistRef } from '../../../lib/api/types.ts'
+import type { ArtistRef } from './api/types.ts'
 
 export type ArtistPart = { text: string; artist?: ArtistRef }
 

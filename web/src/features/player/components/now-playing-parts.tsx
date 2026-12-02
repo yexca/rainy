@@ -1,6 +1,6 @@
 import { Airplay, ListMusic, MessageSquareQuote, Radio } from 'lucide-react'
-import { motion } from 'motion/react'
-import { useLayoutEffect, useRef, useState, type PointerEventHandler, type ReactNode } from 'react'
+import { animate, motion, useReducedMotionConfig, type AnimationPlaybackControls } from 'motion/react'
+import { useEffect, useLayoutEffect, useRef, useState, type FocusEvent, type PointerEventHandler, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 import { useNavigate } from 'react-router'
 
@@ -17,11 +17,18 @@ import { PipLyricsButton } from './pip-lyrics-button'
 import { TranslationToggle } from './translation-toggle'
 import { ModeToggle } from './transport'
 
-/** Scrolls text back and forth when it doesn't fit (Apple Music style); static otherwise. */
+/**
+ * Scrolls text back and forth when it doesn't fit (Apple Music style); static otherwise. Links
+ * inside hold it: a hovered link pauses the scroll, and a link with keyboard focus rewinds it, so
+ * the browser can bring the link into view.
+ */
 export function Marquee({ children, className }: { children: ReactNode; className?: string }) {
   const outerRef = useRef<HTMLDivElement>(null)
   const innerRef = useRef<HTMLSpanElement>(null)
+  const scroll = useRef<AnimationPlaybackControls>(undefined)
+  const reduceMotion = useReducedMotionConfig()
   const [overflow, setOverflow] = useState(0)
+  const [focused, setFocused] = useState(false)
 
   useLayoutEffect(() => {
     const outer = outerRef.current
@@ -29,34 +36,59 @@ export function Marquee({ children, className }: { children: ReactNode; classNam
     if (!outer || !inner) return
     const measure = () => setOverflow(Math.max(0, Math.ceil(inner.scrollWidth - outer.clientWidth)))
     measure()
+    // A focused link that new children removed never blurs.
+    setFocused((was) => was && outer.contains(document.activeElement))
     const observer = new ResizeObserver(measure)
     observer.observe(outer)
     return () => observer.disconnect()
   }, [children])
 
-  const travel = overflow / 28
-  const total = 2.5 + travel + 2.5 + travel
+  useEffect(() => {
+    const inner = innerRef.current
+    if (!inner || overflow === 0 || focused || reduceMotion) return
+    const travel = overflow / 28
+    const total = 2.5 + travel + 2.5 + travel
+    const controls = animate(
+      inner,
+      { x: [0, 0, -overflow, -overflow, 0] },
+      {
+        duration: total,
+        times: [0, 2.5 / total, (2.5 + travel) / total, (5 + travel) / total, 1],
+        ease: 'easeInOut',
+        repeat: Number.POSITIVE_INFINITY,
+      },
+    )
+    scroll.current = controls
+    return () => {
+      controls.stop()
+      scroll.current = undefined
+      animate(inner, { x: 0 }, { duration: 0 })
+    }
+  }, [overflow, focused, reduceMotion])
+
+  const onLink = (target: EventTarget) => target instanceof Element && target.closest('a') !== null
+  const onBlur = (event: FocusEvent<HTMLDivElement>) => {
+    if (event.currentTarget.contains(event.relatedTarget)) return
+    event.currentTarget.scrollLeft = 0
+    setFocused(false)
+  }
+
   return (
-    <div ref={outerRef} className={cn('overflow-hidden whitespace-nowrap', className)}>
-      <motion.span
-        key={overflow}
-        ref={innerRef}
-        className="inline-block pr-px"
-        initial={{ x: 0 }}
-        animate={overflow > 0 ? { x: [0, 0, -overflow, -overflow, 0] } : { x: 0 }}
-        transition={
-          overflow > 0
-            ? {
-                duration: total,
-                times: [0, 2.5 / total, (2.5 + travel) / total, (5 + travel) / total, 1],
-                ease: 'easeInOut',
-                repeat: Number.POSITIVE_INFINITY,
-              }
-            : { duration: 0 }
-        }
-      >
+    <div
+      ref={outerRef}
+      className={cn('overflow-hidden whitespace-nowrap', className)}
+      onPointerOver={(event) => {
+        if (onLink(event.target)) scroll.current?.pause()
+      }}
+      onPointerOut={() => scroll.current?.play()}
+      onFocus={(event) => {
+        if (event.target.matches(':focus-visible')) setFocused(true)
+      }}
+      onBlur={onBlur}
+    >
+      <span ref={innerRef} className="inline-block pr-px">
         {children}
-      </motion.span>
+      </span>
     </div>
   )
 }

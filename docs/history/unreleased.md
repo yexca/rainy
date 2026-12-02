@@ -8,6 +8,7 @@ Changes through v0.3.1 are summarized in [v0.3.1](v0.3.1.md).
 - The web app is available in Japanese (`日本語`), with automatic browser
   language detection, Japanese typography fallbacks, and a language menu on the
   sign-in and setup pages.
+- The artists and the album in the bottom bar link to their pages.
 
 </details>
 

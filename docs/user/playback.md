@@ -14,10 +14,11 @@ installed as an app (PWA).
   - **Bottom bar** (the default) spans the bottom of the window, laid out like
     the Apple Music web player: playback controls on the left, the current
     song in the middle, and lyrics, queue, volume, and **Player options** on
-    the right. Click the artwork to open the full-screen player, or the title to
-    switch to the floating window. Hover over the song to see the elapsed and
-    remaining time and a star to add it to your favorites; a favorite keeps
-    its star in view. Hover over the speaker to slide out the volume slider.
+    the right. Click the artwork to open the full-screen player, the title to
+    switch to the floating window, or an artist or the album to open its page.
+    Hover over the song to see the elapsed and remaining time and a star to add
+    it to your favorites; a favorite keeps its star in view. Hover over the
+    speaker to slide out the volume slider.
     Click anywhere on the thin progress line under the title to jump there;
     hovering shows the time at the pointer. Open the queue or lyrics in a
     side panel. **Player options** also holds picture-in-picture lyrics and
