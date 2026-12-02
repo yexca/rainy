@@ -5,9 +5,9 @@ describes which versions receive security fixes and how to report a
 vulnerability privately.
 
 Deployment hardening guidance is in
-[docs/operations/security.md](docs/operations/security.md). For a factual
-description of stored data, see [PRIVACY.md](PRIVACY.md). The
-[security documentation map](docs/security/index.md) explains which document
+[docs/operations/security.md](../docs/operations/security.md). For a factual
+description of stored data, see [Privacy](../docs/privacy.md). The
+[security documentation map](../docs/security/index.md) explains which document
 to use for reporting, deployment, development, and privacy questions.
 
 ## Supported Versions
@@ -94,7 +94,7 @@ test.
 - Behavior of lx-music source scripts or Subsonic apps that an operator chose
   to trust, beyond Rainy's own sandbox and address checks.
 - The limitations documented in
-  [Deployment security](docs/operations/security.md#known-limitations).
+  [Deployment security](../docs/operations/security.md#known-limitations).
 - Denial-of-service testing, social engineering, physical attacks, or automated
   scanner output without a demonstrated impact.
 

@@ -2,13 +2,13 @@
 
 Rainy has direct write access to an operator's music collection. Security work
 must therefore protect both the usual web boundaries and the files themselves.
-Read the repository [Security Policy](../../SECURITY.md) and
+Read the repository [Security Policy](../../.github/SECURITY.md) and
 [Deployment security](../operations/security.md) before changing
 authentication, file handling, or anything reachable without sign-in.
 
 This document is for contributors changing the codebase. Operators should use
 [Deployment security](../operations/security.md), and vulnerability reporters
-should use the [Security Policy](../../SECURITY.md).
+should use the [Security Policy](../../.github/SECURITY.md).
 
 ## Trust Boundaries
 
@@ -61,7 +61,7 @@ Every outbound client keeps these rules:
 - Report failures by host. Errors drop Go's `*url.Error` wrapper, whose
   message repeats the full URL and may carry tokens.
 - Treat every response as untrusted text.
-- Add any new outbound host to [PRIVACY.md](../../PRIVACY.md) and, when it
+- Add any new outbound host to [Privacy](../privacy.md) and, when it
   appears in tracked files, to `scripts/privacy-allowlist.json`.
 
 yt-dlp runs with a fixed argument list (`--ignore-config`,
@@ -194,8 +194,8 @@ For a security-relevant change, record:
 2. Which roles may perform the action and which must be refused.
 3. The failure behavior and whether it fails closed.
 4. The smallest regression tests for the boundary.
-5. Whether [SECURITY.md](../../SECURITY.md), deployment guidance, or
-   [PRIVACY.md](../../PRIVACY.md) must change.
+5. Whether [SECURITY.md](../../.github/SECURITY.md), deployment guidance, or
+   [Privacy](../privacy.md) must change.
 
 Do not publish exploit details for an undisclosed vulnerability in a normal
 issue or pull request. Use GitHub Private Vulnerability Reporting as described
@@ -205,4 +205,4 @@ in the Security Policy.
 
 - [Backend](../architecture/backend.md)
 - [Testing](testing.md)
-- [Privacy and data handling](../../PRIVACY.md)
+- [Privacy and data handling](../privacy.md)

@@ -231,7 +231,7 @@ library paths, and storage sizes.
 
 Before sharing logs or screenshots, redact them. Do not post databases,
 `secret.key`, passwords, session cookies, API keys, personal paths, or music
-files in a public issue. Follow [SECURITY.md](SECURITY.md) for a suspected
+files in a public issue. Follow [SECURITY.md](../.github/SECURITY.md) for a suspected
 vulnerability.
 
 ## Backup and Removal
@@ -258,7 +258,7 @@ apps; operators are responsible for those systems.
 
 ## Related Documentation
 
-- [Security policy](SECURITY.md)
-- [Deployment security](docs/operations/security.md)
-- [Database operations](docs/operations/database.md)
-- [Configuration](docs/operations/configuration.md)
+- [Security policy](../.github/SECURITY.md)
+- [Deployment security](operations/security.md)
+- [Database operations](operations/database.md)
+- [Configuration](operations/configuration.md)

@@ -251,11 +251,11 @@ docker compose exec rainy rainy version
 
 ## 安全与隐私
 
-曲库数据和音频都需要登录才能访问，文件操作只会发生在曲库根目录和数据目录之内。Rainy 不发送任何遥测数据；除非管理员开启某项可选的在线功能，否则不会联系任何其他服务，详见 [PRIVACY.md](../../PRIVACY.md)。发现漏洞请通过 [SECURITY.md](../../SECURITY.md) 私下报告。
+曲库数据和音频都需要登录才能访问，文件操作只会发生在曲库根目录和数据目录之内。Rainy 不发送任何遥测数据；除非管理员开启某项可选的在线功能，否则不会联系任何其他服务，详见 [隐私说明](../privacy.md)。发现漏洞请通过 [SECURITY.md](../../.github/SECURITY.md) 私下报告。
 
 ## 参与贡献
 
-请先阅读 [CONTRIBUTING.md](../../CONTRIBUTING.md)，再搭建[本地开发环境](../development/local-dev.md)。[开发指南](../development/index.md)涵盖测试、CI 和发布。
+请先阅读 [CONTRIBUTING.md](../../.github/CONTRIBUTING.md)，再搭建[本地开发环境](../development/local-dev.md)。[开发指南](../development/index.md)涵盖测试、CI 和发布。
 
 ## 致谢
 

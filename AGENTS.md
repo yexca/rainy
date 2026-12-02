@@ -13,8 +13,8 @@ pages it names.
 | --- | --- |
 | `cmd/`, `internal/` (services, handlers, schema, scanning, files, outbound requests) | [internal/AGENTS.md](internal/AGENTS.md) |
 | `web/` (player, UI, i18n, shared types) | [web/AGENTS.md](web/AGENTS.md) |
-| `docs/`, `README.md`, `PRIVACY.md`, any Markdown, agent guides and skills | [docs/AGENTS.md](docs/AGENTS.md) |
-| `Dockerfile`, `docker/`, `deploy/`, `.env.example` | [Docker](docs/operations/docker.md), [Configuration](docs/operations/configuration.md), [Deployment security](docs/operations/security.md) |
+| `docs/`, `README.md`, any Markdown, agent guides and skills | [docs/AGENTS.md](docs/AGENTS.md) |
+| `Dockerfile`, `docker/`, `docker-compose.yml`, `.env.example` | [Docker](docs/operations/docker.md), [Configuration](docs/operations/configuration.md), [Deployment security](docs/operations/security.md) |
 | `Makefile`, `scripts/`, `.github/` | [CI and release automation](docs/development/ci.md) |
 | A database migration or a release | the `migration` and `release` skills in [.claude/skills/](.claude/skills/) |
 
@@ -59,7 +59,7 @@ The Makefile is the CI contract; run the smallest sufficient target.
 | Image and runtime | `make ci-production` |
 | Everything | `make ci-local` or `make ci` |
 
-- Toolchain versions come from `.nvmrc` and `go.mod` through
+- Toolchain versions come from `web/.nvmrc` and `go.mod` through
   `.github/actions/setup-node` and `.github/actions/setup-go`.
 - Tests protect a user-visible behavior, public contract, state transition,
   security boundary, or regression at the lowest sufficient layer; see the

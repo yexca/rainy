@@ -44,7 +44,7 @@ Operators should read:
 - [Database and backups](operations/database.md)
 - [Reliability and recovery limits](operations/reliability.md)
 - [Deployment security](operations/security.md)
-- [Privacy and data handling](../PRIVACY.md)
+- [Privacy and data handling](privacy.md)
 
 Developers should read:
 
@@ -62,7 +62,7 @@ Developers should read:
 
 Security reporters should read:
 
-- [Security policy](../SECURITY.md)
+- [Security policy](../.github/SECURITY.md)
 - [Security documentation map](security/index.md)
 
 ## Documentation Rules

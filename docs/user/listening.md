@@ -143,4 +143,4 @@ or the service receives each play twice.
 
 - [Playback](playback.md)
 - [Clients](clients.md)
-- [Privacy](../../PRIVACY.md#scrobbling-to-lastfm-and-listenbrainz)
+- [Privacy](../privacy.md#scrobbling-to-lastfm-and-listenbrainz)

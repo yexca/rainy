@@ -6,7 +6,7 @@ designed for home and small-group use: keep it on a trusted network or behind
 HTTPS, and limit who can reach it.
 
 This document is for operators. For vulnerability reporting, use the
-[Security Policy](../../SECURITY.md); for implementation rules, use
+[Security Policy](../../.github/SECURITY.md); for implementation rules, use
 [Secure development](../development/security.md).
 
 ## Network Exposure
@@ -102,7 +102,7 @@ them: each user has at most one key, which can be regenerated or revoked in
 Rainy makes no outbound requests by default. Online metadata lookup, yt-dlp
 downloads, online music, and scrobbling are administrator settings that are
 off by default; each sends data only as described in
-[Privacy](../../PRIVACY.md). Music source scripts run on the server and may
+[Privacy](../privacy.md). Music source scripts run on the server and may
 reach only public internet addresses, never loopback, private, or reserved
 ones. Import only scripts you trust.
 
@@ -115,11 +115,11 @@ ones. Import only scripts you trust.
 
 Logs may contain usernames, client addresses, library paths, and file names.
 Redact them before sharing, and never post a database, `secret.key`, session
-cookie, or API key in an issue. See [PRIVACY.md](../../PRIVACY.md).
+cookie, or API key in an issue. See [Privacy](../privacy.md).
 
 ## Related Docs
 
 - [Configuration](configuration.md)
 - [Reverse proxy](reverse-proxy.md)
-- [Security Policy](../../SECURITY.md)
+- [Security Policy](../../.github/SECURITY.md)
 - [Security documentation map](../security/index.md)

@@ -79,7 +79,7 @@ rainy/
 ├── scripts/                     repository checks (docs links, sensitive data, releases, CI plan) and
 │                                gen-testdata.sh, which generates a small tagged test library into testdata/music (gitignored)
 ├── docs/                        public documentation (docs/README.md); docs/architecture/contract.md is this file
-├── docker/entrypoint.sh, Dockerfile, docker-compose.yml, deploy/compose/dev.yml, .dockerignore, Makefile, VERSION
+├── docker/entrypoint.sh, docker/dev.yml, Dockerfile, docker-compose.yml, .dockerignore, Makefile, VERSION
 └── README.md (English) + docs/readme/README.{zh-Hans,ja}.md
 ```
 
@@ -144,7 +144,7 @@ Environment variables (all optional):
 | `RAINY_SESSION_TTL` | `720h` | web session lifetime (sliding; at least `1m`) |
 | `RAINY_TRUST_PROXY` | `false` | honour the last X-Forwarded-For hop (else X-Real-IP) and X-Forwarded-Proto |
 | `RAINY_DEV_CORS` | `` | extra allowed origin for /api during development (e.g. `http://localhost:5173`) |
-| `RAINY_MODE` | `production` | `production` \| `development` \| `demo`; development: `/api` requests without a valid session or API key are signed in as `RAINY_DEV_USER` (`auth.DevelopmentMiddleware` after `auth.Middleware`; a valid session still wins); `/rest` is unchanged. Local preview only (`deploy/compose/dev.yml` defaults to it). demo: read-only showcase, see [Demo mode](../operations/configuration.md#demo-mode) — `/api` uses `auth.DemoMiddleware` instead of `auth.Middleware`, then `demoReadOnly` (§7); `/rest` signs `u=demo` in with any password and refuses write methods (§6); `app.Settings` applies `app.DemoSettings`; `cmd/rainy` scans once at startup and skips `Scanner.Schedule` and `backup.Schedule`; `app.New` refuses to start without a valid `<data>/credits.json` (`demo.LoadCredits`, §5.21) |
+| `RAINY_MODE` | `production` | `production` \| `development` \| `demo`; development: `/api` requests without a valid session or API key are signed in as `RAINY_DEV_USER` (`auth.DevelopmentMiddleware` after `auth.Middleware`; a valid session still wins); `/rest` is unchanged. Local preview only (`docker/dev.yml` defaults to it). demo: read-only showcase, see [Demo mode](../operations/configuration.md#demo-mode) — `/api` uses `auth.DemoMiddleware` instead of `auth.Middleware`, then `demoReadOnly` (§7); `/rest` signs `u=demo` in with any password and refuses write methods (§6); `app.Settings` applies `app.DemoSettings`; `cmd/rainy` scans once at startup and skips `Scanner.Schedule` and `backup.Schedule`; `app.New` refuses to start without a valid `<data>/credits.json` (`demo.LoadCredits`, §5.21) |
 | `RAINY_DEV_USER` | `dev` | development-mode account; `app.New` calls `Auth.EnsureDevelopmentUser`, which creates a missing account as an administrator with a random password and uses an existing one unchanged (`App.DevUserID`) |
 | `RAINY_DEMO_CONTACT` | `` | demo mode's copyright contact, returned by `GET /api/demo` (§7.1): a bare email address or an `http(s)` link without credentials, anything else stops the server; empty = none (demo mode logs a warning) |
 

@@ -29,11 +29,11 @@ export const plannedJobs = {
 };
 
 const docsPattern =
-  /^(README(?:\.[\w-]+)?\.md|(?:[\w.-]+\/)*AGENTS\.md|\.claude\/skills\/.+\.md|CONTRIBUTING\.md|SECURITY\.md|PRIVACY\.md|LICENSE|\.github\/pull_request_template\.md)$/;
+  /^(README(?:\.[\w-]+)?\.md|(?:[\w.-]+\/)*AGENTS\.md|\.claude\/skills\/.+\.md|LICENSE|\.github\/(?:CONTRIBUTING|SECURITY|pull_request_template)\.md)$/;
 const globalPattern =
-  /^(Makefile|VERSION|\.nvmrc|\.github\/|scripts\/|go\.(mod|sum)$|web\/(package\.json|pnpm-lock\.yaml|pnpm-workspace\.yaml)$)/;
+  /^(Makefile|VERSION|\.github\/|scripts\/|go\.(mod|sum)$|web\/(\.nvmrc|package\.json|pnpm-lock\.yaml|pnpm-workspace\.yaml)$)/;
 const productionPattern =
-  /^(Dockerfile|\.dockerignore|docker\/|docker-compose\.yml|\.env\.example|deploy\/)/;
+  /^(Dockerfile|\.dockerignore|docker\/|docker-compose\.yml|\.env\.example)/;
 const goManifestPattern = /^go\.(mod|sum)$/;
 const webManifestPattern =
   /^web\/(package\.json|pnpm-lock\.yaml|pnpm-workspace\.yaml)$/;

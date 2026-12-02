@@ -35,6 +35,8 @@ test("documentation-only PRs skip expensive jobs while unknown paths require ful
         "web/AGENTS.md",
         ".claude/skills/release/SKILL.md",
         ".github/pull_request_template.md",
+        ".github/CONTRIBUTING.md",
+        ".github/SECURITY.md",
       ]),
     ).every((value) => value === false),
   );
@@ -50,6 +52,7 @@ test("documentation-only PRs skip expensive jobs while unknown paths require ful
     [".github/workflows/pr.yml"],
     [".github/actions/setup-go/action.yml"],
     ["scripts/ci-plan.mjs"],
+    ["web/.nvmrc"],
     ["web/pnpm-lock.yaml"],
     ["web/package.json"],
     ["go.sum"],

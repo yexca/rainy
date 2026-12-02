@@ -79,7 +79,7 @@ genre) are offered. You can also take the result's cover and, for a single
 track, its lyrics, optionally with the translation paired line by line.
 **Fill in editor** only changes the editor's draft: review it and save as
 usual. The search terms are sent to the chosen service from the server; see
-[Privacy](../../PRIVACY.md#online-metadata-lookup). If the Chinese catalogues
+[Privacy](../privacy.md#online-metadata-lookup). If the Chinese catalogues
 return few results because the server is outside mainland China, an
 administrator can also turn on **Pretend to search from mainland China**.
 
@@ -245,7 +245,7 @@ known, and a square cover cut from the thumbnail; fix the rest in the tag
 editor. Downloads run on the server, so you can leave the page; a server
 restart cancels unfinished downloads, and live streams are skipped. Only
 download what you have the right to keep; what the server sends where is in
-[Privacy](../../PRIVACY.md#downloads-from-youtube-and-bilibili).
+[Privacy](../privacy.md#downloads-from-youtube-and-bilibili).
 
 An administrator sets this up in **Admin → Settings → yt-dlp**:
 
@@ -282,7 +282,7 @@ cover, organizes files by tags like uploads (or names them
 `Title - Artists.ext` when organizing is off), and records each download in
 the edit history. Downloads run on the server, so you can leave the page. Only
 download what you have the right to keep; what the server sends where is in
-[Privacy](../../PRIVACY.md#online-music-and-music-sources).
+[Privacy](../privacy.md#online-music-and-music-sources).
 
 Rainy cannot obtain songs by itself: the download link comes from a **music
 source**, an lx-music custom source script that an administrator imports.

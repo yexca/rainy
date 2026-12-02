@@ -9,7 +9,7 @@ and lint.
 
 - Docker with the Compose plugin.
 - GNU Make; a Bash-compatible shell and ffmpeg for synthetic media generation.
-- Node.js from [`.nvmrc`](../../.nvmrc) with Corepack enabled; use the pnpm
+- Node.js from [`web/.nvmrc`](../../web/.nvmrc) with Corepack enabled; use the pnpm
   version pinned in `web/package.json`.
 - Go 1.26 for host-side backend tests and static checks; `go.mod` selects the
   `go1.26.11` toolchain.
@@ -42,7 +42,7 @@ make docker-down
 ```
 
 The development stack in
-[`deploy/compose/dev.yml`](../../deploy/compose/dev.yml) builds from this
+[`docker/dev.yml`](../../docker/dev.yml) builds from this
 checkout. It publishes on loopback only (`RAINY_DEV_PORT`, default 7650),
 keeps its database and application state in `testdata/dev-data` mounted at
 `/config` (override with `RAINY_DEV_DATA_PATH`), and mounts `testdata/music`

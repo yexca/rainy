@@ -32,7 +32,7 @@ internal. `depguard` enforces this. Style:
   URLs use `internal/lxmusic`'s guarded transport.
 - Test redirects, private addresses, response limits, and cancellation for
   every new outbound path.
-- Add a new destination to [PRIVACY.md](../PRIVACY.md) and, with a reason, to
+- Add a new destination to [Privacy](../docs/privacy.md) and, with a reason, to
   `scripts/privacy-allowlist.json`; listing it does not make it safe.
 - Rules: [Outbound requests](../docs/development/security.md#outbound-requests).
 
@@ -60,7 +60,7 @@ see [Backend tests](../docs/development/testing.md#backend).
 | Sessions, API keys, roles | [contract §5.5](../docs/architecture/contract.md#55-auth), [Authentication](../docs/development/security.md#authentication-and-authorization) |
 | Scanner | [contract §5.8](../docs/architecture/contract.md#58-scanner), [Storage and scans](../docs/operations/reliability.md#storage-and-scans) |
 | Tags, moves, downloads, uploads, trash | [Library management](../docs/architecture/library-management.md), [contract §5.11](../docs/architecture/contract.md#511-manage) |
-| Metadata, yt-dlp, music sources, scrobbling | contract [§5.13](../docs/architecture/contract.md#513-metasearch)–[§5.16](../docs/architecture/contract.md#516-scrobble), [PRIVACY.md](../PRIVACY.md) |
+| Metadata, yt-dlp, music sources, scrobbling | contract [§5.13](../docs/architecture/contract.md#513-metasearch)–[§5.16](../docs/architecture/contract.md#516-scrobble), [Privacy](../docs/privacy.md) |
 | `/api` endpoints | [Native API](../docs/architecture/native-api.md), [contract §7](../docs/architecture/contract.md#7-native-api-api--json-contract) |
 | `/rest` endpoints | [Subsonic](../docs/architecture/subsonic.md), [contract §6](../docs/architecture/contract.md#6-subsonic--opensubsonic-rest) |
 | Configuration variables | [Configuration](../docs/operations/configuration.md) |

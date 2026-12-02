@@ -20,6 +20,6 @@ and the relevant sections of the [contract](../architecture/contract.md).
 Update those sections with the code and explain observable behavior in the
 [User guide](../user/index.md) or [Operations](../operations/index.md).
 
-Contributor rules live in [CONTRIBUTING.md](../../CONTRIBUTING.md); agent
+Contributor rules live in [CONTRIBUTING.md](../../.github/CONTRIBUTING.md); agent
 instructions live in [AGENTS.md](../../AGENTS.md). Release notes record changes,
 while these guides describe the current workflow.

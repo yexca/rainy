@@ -343,7 +343,7 @@ services:
 
 ## Development Stack
 
-[`deploy/compose/dev.yml`](../../deploy/compose/dev.yml) builds the image from
+[`docker/dev.yml`](../../docker/dev.yml) builds the image from
 source and mounts the generated test library. Use it from the repository root
 through the Makefile:
 

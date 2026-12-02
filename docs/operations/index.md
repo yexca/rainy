@@ -18,5 +18,5 @@ file management. Keep the database on local storage and run only one Rainy
 process per data directory. The trash and edit history support recovery from
 mistakes; NAS backups protect against disk failure.
 
-Use [Privacy](../../PRIVACY.md) before sharing diagnostics, and the private
-process in [SECURITY.md](../../SECURITY.md) for vulnerability reports.
+Use [Privacy](../privacy.md) before sharing diagnostics, and the private
+process in [SECURITY.md](../../.github/SECURITY.md) for vulnerability reports.

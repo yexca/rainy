@@ -16,7 +16,7 @@
       "files": [
         "Dockerfile",
         "README.md",
-        "SECURITY.md",
+        ".github/SECURITY.md",
         "docs/**",
         "web/src/features/settings/pages/about-page.tsx"
       ],

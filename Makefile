@@ -23,7 +23,7 @@ ACTIONLINT_VERSION ?= v1.7.12
 ACTIONLINT_PACKAGE := github.com/rhysd/actionlint/cmd/actionlint@$(ACTIONLINT_VERSION)
 BUILDINFO := rainy/internal/buildinfo
 # Keep build contexts, mounts, and the project name rooted here.
-DOCKER_COMPOSE_DEV = $(DOCKER) compose --project-directory "$(CURDIR)" -f deploy/compose/dev.yml
+DOCKER_COMPOSE_DEV = $(DOCKER) compose --project-directory "$(CURDIR)" -f docker/dev.yml
 
 ifeq ($(OS),Windows_NT)
 APP_VERSION := $(shell powershell -NoProfile -Command "(Get-Content -Raw VERSION).Trim()")

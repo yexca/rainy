@@ -28,5 +28,8 @@ Changes through v0.3.1 are summarized in [v0.3.1](v0.3.1.md).
 - The README links the public demo, shows screenshots of the web app, and groups
   its features by task. Translated READMEs are in Simplified Chinese and Japanese;
   the Traditional Chinese README is removed.
+- The security and contributing guides are in `.github/`, the privacy notice is
+  `docs/privacy.md`, the development Compose file is `docker/dev.yml`, and the
+  Node version file is `web/.nvmrc`.
 
 </details>

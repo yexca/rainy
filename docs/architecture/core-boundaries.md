@@ -67,7 +67,7 @@ online music, and scrobbling are the only features that cross an outbound
 boundary, and only when enabled (see
 [Runtime topology](index.md#runtime-topology)); follow
 [Secure development](../development/security.md) and
-[Privacy](../../PRIVACY.md) when changing them.
+[Privacy](../privacy.md) when changing them.
 
 ## Process Boundary
 

@@ -1,7 +1,7 @@
 # CI and Release Automation
 
 The [Makefile](../../Makefile) defines validation commands. Actions provisions
-the Node and Go versions declared by `.nvmrc` and `go.mod` through the local
+the Node and Go versions declared by `web/.nvmrc` and `go.mod` through the local
 composite actions in `.github/actions/`, selects the required phases, runs those
 targets, and records results.
 The working-tree privacy scan (`make sensitive-check`) is a separate pre-commit

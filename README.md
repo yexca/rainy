@@ -158,12 +158,12 @@ steps for Synology, QNAP, Unraid, TrueNAS SCALE, and OpenMediaVault.
 Library data and media require sign-in, and file operations stay inside the
 library roots and the data directory. Rainy sends no telemetry and contacts no
 other service unless an administrator turns on an optional online feature; see
-[PRIVACY.md](PRIVACY.md). Report vulnerabilities privately through
-[SECURITY.md](SECURITY.md).
+[Privacy](docs/privacy.md). Report vulnerabilities privately through
+[SECURITY.md](.github/SECURITY.md).
 
 ## Contributing
 
-Read [CONTRIBUTING.md](CONTRIBUTING.md), then set up
+Read [CONTRIBUTING.md](.github/CONTRIBUTING.md), then set up
 [local development](docs/development/local-dev.md). The
 [development guide](docs/development/index.md) covers testing, CI, and releases.
 

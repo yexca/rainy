@@ -7,9 +7,8 @@ const repositoryRoot = path.resolve(scriptDirectory, "..");
 const publicRootFiles = [
   "README.md",
   "AGENTS.md",
-  "CONTRIBUTING.md",
-  "SECURITY.md",
-  "PRIVACY.md",
+  ".github/CONTRIBUTING.md",
+  ".github/SECURITY.md",
 ];
 // Area agent guides outside docs/. docs/AGENTS.md is covered by the docs walk.
 const agentGuideFiles = ["internal/AGENTS.md", "web/AGENTS.md"];
