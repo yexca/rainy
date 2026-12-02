@@ -16,7 +16,7 @@ need that file and a `.env` beside it:
 RAINY_MUSIC_PATH=/path/to/music
 PUID=0
 PGID=0
-TZ=Asia/Shanghai
+TZ=Asia/Tokyo
 ```
 
 ```sh
@@ -57,7 +57,7 @@ services:
     environment:
       PUID: "0"
       PGID: "0"
-      TZ: Asia/Shanghai
+      TZ: Asia/Tokyo
     volumes:
       - /path/to/rainy/config:/config
       - /path/to/music:/data
@@ -155,7 +155,7 @@ automatically. For HTTPS, use the built-in reverse proxy described in
 - Path: container `/config` to `/mnt/user/appdata/rainy`
 - Path: container `/data` to `/mnt/user/music` (Read/Write, or Read Only for
   playback only)
-- Variables: `PUID=99`, `PGID=100`, `TZ=Asia/Shanghai`
+- Variables: `PUID=99`, `PGID=100`, `TZ=Asia/Tokyo`
 
 Unraid shares belong to `nobody:users` (99:100) by default, which is why
 `PUID=99` and `PGID=100` work.
@@ -182,7 +182,7 @@ stack, and paste the standalone example with the paths and IDs above.
        environment:
          PUID: "568"
          PGID: "568"
-         TZ: Asia/Shanghai
+         TZ: Asia/Tokyo
        volumes:
          - /mnt/tank/apps/rainy:/config
          - /mnt/tank/media/music:/data

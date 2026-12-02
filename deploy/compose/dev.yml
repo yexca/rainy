@@ -14,7 +14,7 @@ services:
     environment:
       PUID: ${PUID:-0}
       PGID: ${PGID:-0}
-      TZ: ${TZ:-Asia/Shanghai}
+      TZ: ${TZ:-Asia/Tokyo}
       RAINY_LOG_LEVEL: ${RAINY_LOG_LEVEL:-debug}
       RAINY_SCAN_INTERVAL: ${RAINY_SCAN_INTERVAL:-0}
       RAINY_BACKUP_INTERVAL: ${RAINY_BACKUP_INTERVAL:-0}

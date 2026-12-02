@@ -91,7 +91,7 @@ Place [`docker-compose.yml`](docker-compose.yml) in an empty directory. Create a
 RAINY_MUSIC_PATH=/path/to/music
 PUID=0
 PGID=0
-TZ=Asia/Shanghai
+TZ=Asia/Tokyo
 ```
 
 The container runs as root by default (`PUID=0`, `PGID=0`). To use a non-root

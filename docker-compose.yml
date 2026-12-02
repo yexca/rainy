@@ -8,7 +8,7 @@ services:
       PUID: ${PUID:-0}
       PGID: ${PGID:-0}
       UMASK: ${UMASK:-022}
-      TZ: ${TZ:-Asia/Shanghai}
+      TZ: ${TZ:-Asia/Tokyo}
       # Soft Go heap limit, kept below RAINY_MEM_LIMIT to leave headroom for SQLite, WASM tags, ffmpeg, and yt-dlp.
       GOMEMLIMIT: ${GOMEMLIMIT:-700MiB}
       RAINY_SCAN_INTERVAL: ${RAINY_SCAN_INTERVAL:-1h}

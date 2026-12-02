@@ -86,7 +86,7 @@ or play:Sub are more robust for long sessions.
 
 ## Log Times Are Wrong
 
-Set `TZ`, for example `TZ=Asia/Shanghai`. The web app always shows times in the
+Set `TZ`, for example `TZ=Asia/Tokyo`. The web app always shows times in the
 browser's time zone.
 
 ## A Forgotten Password
