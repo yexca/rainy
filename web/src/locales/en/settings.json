@@ -64,7 +64,7 @@
     "formatHint": "Used whenever a song is converted. Opus sounds best at low bit rates; AAC and MP3 play everywhere.",
     "opusUnsupported": "This browser can't play Opus, so AAC or MP3 is used instead.",
     "replayGain": "Volume normalization",
-    "replayGainHint": "Uses ReplayGain tags to even out loudness between songs or albums.",
+    "replayGainHint": "Evens out loudness between songs or albums, using ReplayGain tags or, without them, the loudness the server measures.",
     "replayGainUnsupported": "Not available on this device — the system controls the volume.",
     "rgOff": "Off",
     "rgTrack": "Song",

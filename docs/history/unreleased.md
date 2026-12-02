@@ -2,12 +2,19 @@
 
 Changes through v0.3.1 are summarized in [v0.3.1](v0.3.1.md).
 
+> [!IMPORTANT]
+> This release adds a database migration (`0018_track_loudness`). Back up
+> the application-state directory (`/config`) before upgrading.
+
 <details>
 <summary><strong>Playback And The Web Player</strong></summary>
 
 - The web app is available in Japanese (`日本語`), with automatic browser
   language detection, Japanese typography fallbacks, and a language menu on the
   sign-in and setup pages.
+- **Volume normalization** also works for songs without ReplayGain tags: the
+  server measures their loudness with ffmpeg when they are first played, and
+  Subsonic clients receive it as `replayGain`.
 - The artists and the album in the bottom bar link to their pages.
 - **Lyrics in the bar** (off by default) shows the synced lyric line and its
   translation in the bottom bar; hovering shows the song.

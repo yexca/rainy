@@ -44,6 +44,7 @@ import type {
   ListeningReport,
   LxSource,
   LxSourcesInfo,
+  Loudness,
   Lyrics,
   MetadataLyrics,
   MetadataProviderId,
@@ -471,6 +472,8 @@ export const api = {
 
   // ---- §7.5 media
   lyrics: (trackId: string, opts?: CallOptions) => request<Lyrics>(`/lyrics/${seg(trackId)}`, opts),
+  /** Loudness of the track's file; the server measures it the first time. */
+  loudness: (trackId: string, opts?: CallOptions) => request<Loudness>(`/loudness/${seg(trackId)}`, opts),
   /** Audio stream URL (`raw` → original file with Range support). */
   streamUrl: (trackId: string, opts: StreamOptions = {}) =>
     apiUrl(`/stream/${seg(trackId)}`, {

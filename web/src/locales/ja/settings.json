@@ -64,7 +64,7 @@
     "formatHint": "曲の変換時に使用されます。低ビットレートでは Opus が最も高音質で、AAC と MP3 は幅広い環境で再生できます。",
     "opusUnsupported": "このブラウザーは Opus に対応していないため、代わりに AAC または MP3 が使用されます。",
     "replayGain": "音量ノーマライズ",
-    "replayGainHint": "ReplayGain タグを使用して、曲やアルバム間の音量を均一化します。",
+    "replayGainHint": "曲やアルバム間の音量を均一化します。ReplayGain タグを使い、タグがない曲はサーバーが測定した音量を使います。",
     "replayGainUnsupported": "このデバイスでは利用できません（音量はシステム側で制御されます）。",
     "rgOff": "オフ",
     "rgTrack": "曲ごと",

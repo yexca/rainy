@@ -23,6 +23,7 @@ import (
 	"rainy/internal/demo"
 	"rainy/internal/events"
 	"rainy/internal/listening"
+	"rainy/internal/loudness"
 	"rainy/internal/lxmusic"
 	"rainy/internal/manage"
 	"rainy/internal/metasearch"
@@ -49,6 +50,7 @@ type App struct {
 	Scanner    *scanner.Scanner
 	Artwork    *artwork.Service
 	Transcoder *transcode.Service
+	Loudness   *loudness.Service // measured loudness of files, for players
 	Manage     *manage.Service
 	Metadata   *metasearch.Service // online metadata lookup; only used when settings.onlineMetadata is on
 	Ytdlp      *ytdlp.Service      // downloads from YouTube / bilibili; only used when settings.ytdlpEnabled is on
@@ -148,6 +150,7 @@ func build(ctx context.Context, cfg *config.Config, d *db.DB) (*App, error) {
 		StartedAt: time.Now(),
 	}
 	a.Online = lxmusic.New(lxmusic.Options{Store: st, Metadata: a.Metadata})
+	a.Loudness = loudness.New(loudness.Options{Store: st, Transcoder: a.Transcoder, ReadOnly: cfg.Demo()})
 	a.Listening = listening.New(st)
 	a.Recommend = recommend.New(st)
 	a.Scrobble = scrobble.New(scrobble.Options{

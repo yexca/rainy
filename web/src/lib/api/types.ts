@@ -119,6 +119,9 @@ export interface LyricsLine { start: number; text: string }   // start ms, -1 un
 export type LyricsPriority = 'lrc' | 'embedded'
 export interface Lyrics { synced: boolean; lines: LyricsLine[]; source: 'lrc' | 'embedded' | 'none'; raw: string; offset: number; lang: string }
 
+/** Measured loudness of a track's file, in ReplayGain terms: dB to -18 LUFS, and the true peak (1 = full scale). */
+export interface Loudness { gain: number; peak: number }
+
 export type StarType = 'track' | 'album' | 'artist'
 
 // ---- manage

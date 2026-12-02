@@ -160,10 +160,18 @@ only.
 | --- | --- |
 | Streaming quality | Original, or at most 320, 192, or 128 kbps. Lossless files and files above the limit are converted on the server |
 | Conversion format | MP3, AAC, or Opus (Opus is replaced by AAC or MP3 where the browser cannot play it) |
-| Volume normalization | Off, Song, or Album, using ReplayGain tags. Not available on iPhone and iPad, where the system controls volume |
+| Volume normalization | Off, Song, or Album. Uses ReplayGain tags or, for a song without them, the loudness the server measures. Not available on iPhone and iPad, where the system controls volume |
 | Preload next song | Buffers the next song for near-gapless playback. Not available on iPhone and iPad |
 | Skip long songs | On by default. Leaves songs of the chosen length (1–600 minutes, 10 by default) or longer out of the queue and out of infinite mode's suggestions |
 | Skip instrumental versions | On by default. Leaves songs marked Instrumental, Off Vocal, Karaoke, 伴奏, and the like in their title out of the queue and out of infinite mode's suggestions |
+
+The server measures a song without ReplayGain tags with ffmpeg when it is
+first played with **Volume normalization** on, and the next song in the queue
+ahead of time, and keeps the result until the file changes. Until then the
+song plays at its own level, then moves to the new one smoothly. Loud songs
+are turned down to the ReplayGain level (-18 LUFS); quiet songs are not turned
+up. **Album** uses the song's own loudness when there is no album tag. Nothing
+is measured on a demo server or without ffmpeg.
 
 Formats the browser cannot play, such as APE or DSD, are converted
 automatically even at **Original** quality (at 320 kbps). Conversion needs

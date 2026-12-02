@@ -73,7 +73,9 @@ produces this layout automatically; see
   (default `;`, `/`, and `,`) are configurable in **Admin → Settings**.
 - **Sort tags** (`ARTISTSORT`, `ALBUMSORT`, `ALBUMARTISTSORT`, `TITLESORT`)
   and MusicBrainz IDs are used when present.
-- **ReplayGain** tags enable volume normalization in the player.
+- **ReplayGain** tags set the loudness for
+  [volume normalization](playback.md#playback-settings); the server measures
+  songs without them.
 
 When a tag is missing, Rainy falls back to the file name for the title,
 `[Unknown Album]`, and `[Unknown Artist]`.

@@ -62,8 +62,10 @@ func (s *Store) trackSelect(ctx context.Context, from string, withLyrics bool) s
 	}
 	return `SELECT ` + cols + `, t.segment_count, (t.lyrics != '') AS has_embedded_lyrics, ` + trackArtistLinks + `,
 		COALESCE(al.updated_at, t.updated_at) AS album_updated_at, ` + coverRefCol(ctx) + ` AS cover_ref,
+		tl.gain AS measured_gain, tl.peak AS measured_peak,
 		(` + s.programCond(ctx, "t.") + `) AS program, ` + annotationCols + `
 		FROM ` + from + `
+		LEFT JOIN track_loudness tl ON tl.track_id = t.id AND tl.size = t.size AND tl.mtime = t.mtime
 		LEFT JOIN albums al ON al.id = t.album_id` + annotationJoin("track", "t.id")
 }
 

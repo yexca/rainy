@@ -45,7 +45,8 @@ are documented in [Database](../operations/database.md#backups).
 | `tags` | TagLib wrapper for reading and writing tags and pictures, the read-only ffprobe fallback, and mojibake repair |
 | `scanner` | Library walks, scheduling, targeted rescans, and the library lock |
 | `artwork` | Cover resolution, resizing, and the disk cache |
-| `transcode`, `lyrics` | ffmpeg streaming and LRC parsing |
+| `transcode`, `lyrics` | ffmpeg streaming and loudness measurement, and LRC parsing |
+| `loudness` | On-demand loudness of files without ReplayGain tags, stored per file version |
 | `manage` | Tag editing, covers, lyrics, rename, upload, trash, the library doctor, and the edit log |
 | `metasearch` | Opt-in online metadata lookup for the tag editor, and the cover proxy for its providers' image hosts |
 | `ytdlp` | Opt-in downloads from YouTube and bilibili: the yt-dlp binary (install, update), encrypted sign-in cookies, and yt-dlp runs |
@@ -70,7 +71,7 @@ api, subsonic
 app
 manage, scrobble, backup
 scanner
-artwork, auth, listening, recommend, lxmusic
+artwork, auth, listening, loudness, recommend, lxmusic
 store, metasearch, transcode, lyrics, ytdlp, demo
 db, model, util, config, buildinfo, events, nowplaying, tags, outbound
 ```

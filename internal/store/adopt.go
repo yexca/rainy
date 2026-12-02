@@ -152,14 +152,16 @@ func adopt(ctx context.Context, tx *sqlx.Tx, keepID, fromID string) ([]string, e
 		{`UPDATE scrobble_queue SET track_id = ? WHERE track_id = ?`, []any{keepID, fromID}},
 		{`UPDATE edit_log SET track_id = ? WHERE track_id = ?`, []any{keepID, fromID}},
 		{`UPDATE play_queues SET current_id = ? WHERE current_id = ?`, []any{keepID, fromID}},
-		// Genres and artists follow the file's tags, segments its cue sheet (all before fromID's
-		// row goes, whose delete would cascade them).
+		// Genres and artists follow the file's tags, segments its cue sheet, loudness its audio (all
+		// before fromID's row goes, whose delete would cascade them).
 		{`DELETE FROM track_artists WHERE track_id = ?`, []any{keepID}},
 		{`UPDATE track_artists SET track_id = ? WHERE track_id = ?`, []any{keepID, fromID}},
 		{`DELETE FROM track_genres WHERE track_id = ?`, []any{keepID}},
 		{`UPDATE track_genres SET track_id = ? WHERE track_id = ?`, []any{keepID, fromID}},
 		{`DELETE FROM track_segments WHERE track_id = ?`, []any{keepID}},
 		{`UPDATE track_segments SET track_id = ? WHERE track_id = ?`, []any{keepID, fromID}},
+		{`DELETE FROM track_loudness WHERE track_id = ?`, []any{keepID}},
+		{`UPDATE track_loudness SET track_id = ? WHERE track_id = ?`, []any{keepID, fromID}},
 	}
 	for _, st := range steps {
 		if _, err := tx.ExecContext(ctx, st.q, st.args...); err != nil {

@@ -121,16 +121,26 @@ func (q *request) child(t *model.Track) Child {
 		DisplayAlbumArtist: t.AlbumArtist,
 		DisplayComposer:    t.Composer,
 		Moods:              []string{},
-		ReplayGain: &ReplayGain{
-			TrackGain: t.RGTrackGain, AlbumGain: t.RGAlbumGain,
-			TrackPeak: t.RGTrackPeak, AlbumPeak: t.RGAlbumPeak,
-		},
+		ReplayGain:         replayGain(t),
 	}
 	if f := q.defaultTranscode(t); f != "" {
 		c.TranscodedContentType = transcode.ContentType(f)
 		c.TranscodedSuffix = transcode.Suffix(f)
 	}
 	return c
+}
+
+// replayGain returns the ReplayGain tags of a track; a file with no gain tag has its measured
+// loudness as the track gain, once the web player had it measured.
+func replayGain(t *model.Track) *ReplayGain {
+	rg := &ReplayGain{
+		TrackGain: t.RGTrackGain, AlbumGain: t.RGAlbumGain,
+		TrackPeak: t.RGTrackPeak, AlbumPeak: t.RGAlbumPeak,
+	}
+	if rg.TrackGain == nil && rg.AlbumGain == nil {
+		rg.TrackGain, rg.TrackPeak = t.MeasuredGain, t.MeasuredPeak
+	}
+	return rg
 }
 
 // children converts tracks to songs (never nil).

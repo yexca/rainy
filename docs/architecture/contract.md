@@ -61,7 +61,8 @@ rainy/
 │   ├── tags/                    taglib wrapper: read/write tags, pictures, mojibake repair
 │   ├── scanner/                 library scanner + scheduler + targeted rescans
 │   ├── artwork/                 cover art resolution, resizing, disk cache
-│   ├── transcode/               ffmpeg streaming
+│   ├── transcode/               ffmpeg streaming and loudness measurement
+│   ├── loudness/                measured loudness of files without ReplayGain tags (§5.22)
 │   ├── lyrics/                  LRC parsing, sidecar/embedded lyrics loading
 │   ├── manage/                  tag editing, covers, lyrics, rename, upload, trash, doctor, edit log
 │   ├── metasearch/              opt-in online metadata lookup (NetEase, QQ Music, Kugou, Kuwo, iTunes)
@@ -174,7 +175,7 @@ Runtime-editable settings live in the `settings` table (see `model.Settings`, §
 ## 5. Backend contracts
 
 ### 5.1 Database
-The schema is the numbered migrations `internal/db/migrations/0001_init.sql` … `0017_track_cover_hash.sql`; read them,
+The schema is the numbered migrations `internal/db/migrations/0001_init.sql` … `0018_track_loudness.sql`; read them,
 their column comments are part of this contract. Migrations are embedded, applied in lexical order, each in its own
 transaction, and tracked in `schema_migrations(version TEXT PK, applied_at INTEGER)`. Released migrations are immutable;
 a schema change adds the next number (see [Migrations](../development/migrations.md)).
@@ -194,6 +195,7 @@ with `/`, text columns `NOT NULL DEFAULT ''` unless NULL carries meaning.
 | `album_discs` | `(album_id, disc)` | disc art (§5.8): the absolute `path` of the picture of each disc's printed face, `disc` ≥ 1 (tracks without a disc number are disc 1); cascade on album delete |
 | `tracks` | random id | one audio file; `UNIQUE (library_id, path)`; tag, property and sort columns, the effective `album_artist` and the raw `album_artist_tag` (§5.8), `cover_hash` (the embedded picture's hash, indexed; tracks with the same one share a cover-art id, §5.2), `search_text`, `missing`, `segment_count` and `segments_sig` (size and mtime of the indexed `.cue` and the file's duration) |
 | `track_segments` | `(track_id, position)` | the songs inside a track's file, indexed from its sidecar `.cue` (§5.8): 1-based `position`, `start_ms` < `end_ms` ≤ duration, `title`, `artist`; cascade on track delete |
+| `track_loudness` | `track_id` | the measured loudness of one version of a track's file (§5.22): `size` and `mtime` of that version, `gain`, `peak`; written on demand, used only while they match the file; cascade on track delete |
 | `genres`, `track_genres` | hash id; `(track_id, genre_id)` | genre names (unique, NOCASE) and their tracks |
 | `track_artists` | `(track_id, role, position)` | every artist of a track (§5.8): one row per artist of its ARTIST tag (`role` `'artist'`) and of its effective album artist (`'album_artist'`), 0-based `position` in tag order, `artist_id` = `util.ArtistID` of the single name, `name` as spelled on the track; indexed by `(artist_id, role)`; cascade on track delete. `tracks.artist` / `album_artist` keep the joined display strings and `tracks.artist_id` / `album_artist_id` the first ids |
 | `annotations` | `(user_id, item_type, item_id)` | stars, ratings, play counts and last play per user for tracks, albums, artists |
@@ -281,6 +283,7 @@ type Track struct {
     HasEmbeddedLyrics bool /*(lyrics != '')*/; AlbumUpdatedAt int64 /*albums.updated_at, for CoverArt*/
     CoverRef string /*smallest id of the live tracks readable by the context whose 64-character cover_hash equals this one, for CoverArt*/
     Program bool /*selected by the store, never stored: the track lies in a program folder*/
+    MeasuredGain, MeasuredPeak *float64 /*json:"-" — the stored loudness of the indexed file version (§5.22), nil when not measured; selected by the store, never written with the track*/
     SegmentCount int /*songs its sidecar .cue marks in the file*/; SegmentsSig string /*json:"-" — the indexed sheet, for the scanner*/
     // computed
     Starred bool; CoverArt string; ContentType string; HasLyrics bool
@@ -294,6 +297,7 @@ type Segment struct { Position int; StartMs, EndMs int64; Title, Artist string }
 // rgTrackPeak, rgAlbumGain, rgAlbumPeak, mbzTrackId, mbzAlbumId, mbzArtistId, mbzAlbumArtistId,
 // sortTitle, sortAlbum, sortArtist, sortAlbumArtist, missing, createdAt, updatedAt, starredAt,
 // rating, playCount, playedAt, starred, coverArt, contentType, hasLyrics, program, segmentCount, artists, albumArtists
+type Loudness struct { Gain, Peak float64 } // json: gain, peak — measured loudness in ReplayGain terms: dB to -18 LUFS (0 for silence), true peak (1 = full scale)
 type ArtistRef struct { ID, Name string } // json: id, name — one artist of a track or album
 
 type Album struct {
@@ -503,7 +507,7 @@ AdoptFile(ctx, keepID, fromID string) error // the missing track keepID takes ov
                                          // song keeps the id that existed first. One tx: fromID's track annotations merge into
                                          // keepID's per user (earliest star, keepID's rating unless 0, plays summed, latest play),
                                          // bookmarks keep the later updated_at, play_history / playlist_tracks / scrobble_queue /
-                                         // edit_log / track_genres / track_artists / track_segments and the JSON ids of play_queues, daily_mixes,
+                                         // edit_log / track_genres / track_artists / track_segments / track_loudness and the JSON ids of play_queues, daily_mixes,
                                          // weekly_mixes (deduplicated in mixes) move to keepID; fromID's row is deleted and keepID
                                          // gets its file, tag and segment columns (created_at stays), missing = 0; then albums,
                                          // artists and genres
@@ -649,6 +653,8 @@ SavePlayQueue(ctx, userID string, q *model.PlayQueue) error // Segments of anoth
 ListSegments(ctx, trackID) ([]model.Segment, error)  // in time order, [] without a sheet (no scope check: callers read the track first)
 SetSegments(ctx, trackID, sig string, segs []model.Segment) error // scanner only: replaces the rows (positions renumbered 1…n),
                                      // segment_count and segments_sig; bumps updated_at when the segments change
+TrackLoudness(ctx, trackID string, size, mtime int64) (model.Loudness, error) // of that file version, else ErrNotFound (no scope check: callers read the track first)
+SetTrackLoudness(ctx, trackID string, size, mtime int64, l model.Loudness) error // replaces another version's; unknown track → no-op
 ListBookmarks(ctx, userID) ([]model.Bookmark, error); UpsertBookmark(ctx, userID string, b *model.Bookmark) error; DeleteBookmark(ctx, userID, trackID) error
 TrackBookmarks(ctx, userID string, trackIDs []string) ([]model.Bookmark, error) // of readable tracks only, unordered
 SetBookmarkPosition(ctx, userID, trackID string, positionMs int64) (*model.Bookmark, error) // keeps an existing comment
@@ -1036,6 +1042,10 @@ func (s *Service) Available() bool; func (s *Service) Version() string; func (s 
 type Options struct { Format string /*mp3|opus|aac*/; BitRate int /*kbps*/; Offset float64 /*seconds*/ }
 func (s *Service) Stream(ctx context.Context, w io.Writer, inputPath string, o Options) error // input as an absolute file: URL
 func Args(inputPath string, o Options) ([]string, error)   // fixed ffmpeg argument list
+type Loudness struct { Integrated float64 /*LUFS, ≥ SilenceLUFS*/; Peak float64 /*true peak, 1 = full scale*/ }
+const SilenceLUFS = -70
+func (s *Service) Loudness(ctx context.Context, inputPath string) (Loudness, error) // ffmpeg ebur128 over the first audio stream; takes no transcoding slot
+func LoudnessArgs(inputPath string) []string               // fixed ffmpeg argument list
 func IsFormat(f string) bool; func ClampBitRate(format string, kbps int) int
 func IsLossless(t *model.Track) bool     // by suffix or codec; a known lossy codec wins over the bit depth (TagLib reports 16 bit for AAC)
 func ContentType(format string) string   // mp3→audio/mpeg, opus→audio/ogg, aac→audio/aac
@@ -1105,7 +1115,7 @@ artists, carry that album, and leave out a set that one `duplicates` group alrea
 type App struct {
     Cfg *config.Config; DB *db.DB; Store *store.Store; Auth *auth.Service; Bus *events.Bus
     NowPlaying *nowplaying.Tracker; Scanner *scanner.Scanner; Artwork *artwork.Service
-    Transcoder *transcode.Service; Manage *manage.Service; Metadata *metasearch.Service; Ytdlp *ytdlp.Service
+    Transcoder *transcode.Service; Loudness *loudness.Service; Manage *manage.Service; Metadata *metasearch.Service; Ytdlp *ytdlp.Service
     Online *lxmusic.Service; Listening *listening.Service; Recommend *recommend.Service; Scrobble *scrobble.Service
     StartedAt time.Time
     DevUserID string // the RAINY_MODE=development account; "" in production
@@ -1556,6 +1566,22 @@ Decoding refuses unknown fields and trailing data. Strings are trimmed; `albums`
 `http(s)` URL without userinfo (the web app renders them as links). Errors name the field (`albums[3].license.url: …`).
 Lists in the result are never nil.
 
+### 5.22 loudness
+
+`internal/loudness` measures how loud a track's file is, for players of files without ReplayGain tags.
+
+```go
+const ReferenceLUFS = -18 // ReplayGain 2.0
+var ErrUnavailable, ErrBusy error // no ffmpeg, a failed measurement or a read-only service; the slot stayed taken for 30 s
+type Options struct { Store *store.Store; Transcoder *transcode.Service; ReadOnly bool /*demo mode: stored measurements only*/ }
+func New(o Options) *Service
+func (s *Service) Track(ctx context.Context, t *model.Track, abs string) (model.Loudness, error) // missing file → fs.ErrNotExist
+```
+`Track` answers the stored measurement of the file version on disk (size and mtime), else measures it with
+`transcode.Loudness` (at most 5 minutes, stopped with `ctx`) and stores it. One file is measured at a time. A failed or
+timed-out measurement is not repeated for an hour while the file stays the same; a file that changes meanwhile is not
+stored.
+
 ## 6. Subsonic / OpenSubsonic (`/rest`)
 
 - Routes: `/rest/{method}` and `/rest/{method}.view`, GET, HEAD and POST (`application/x-www-form-urlencoded`,
@@ -1628,7 +1654,8 @@ Lists in the result are never nil.
   artistId, type="music", mediaType="song", starred, userRating, bpm, comment, sortName, musicBrainzId,
   genres[{name}], artists[{id,name}] (every artist, `Track.Artists`), displayArtist (the joined `artist`),
   albumArtists[{id,name}] (`Track.AlbumArtists`), displayAlbumArtist,
-  displayComposer, replayGain{trackGain,albumGain,trackPeak,albumPeak}.
+  displayComposer, replayGain{trackGain,albumGain,trackPeak,albumPeak} (the tags; without a gain tag, the stored
+  measured loudness as trackGain and trackPeak, §5.22).
 - Album (`AlbumID3`) `releaseDate{year,month,day}` holds the known parts of `Album.ReleaseDate`, or the year alone
   when the album has no release date; it is left out when the year is unknown too.
 
@@ -1759,6 +1786,7 @@ download permission. Paths that cannot be represented safely in M3U cause an err
 | GET | `/api/download/album/{albumId}` | | streamed, uncompressed zip: an `Artist - Album/` folder with the tracks, their `.lrc` sidecars, the `.cue` sheets of tracks with segments, the folder image and the disc art (at its place among the tracks) |
 | GET | `/api/cover/{coverArtId}` | `size` (snapped up to 64/128/256/512/1024/2048; 0 = original) | image. `Cache-Control: private, max-age=31536000, immutable` when id has `_<version>`, else `private, no-cache`; ETag; `nosniff` and a sandbox CSP; `404` when none |
 | GET | `/api/lyrics/{trackId}` | | `Lyrics` |
+| GET | `/api/loudness/{trackId}` | | `Loudness` of the track's file, measured on the first request (§5.22); `503` when it is unavailable or (with `Retry-After`) another file is being measured |
 | GET | `/api/events` | | `text/event-stream`: `retry: 5000`, then `event: scan|library|nowPlaying` + `data: <json>` blocks, starting with the current now-playing list; `scan` goes to administrators only (without `lastError` in demo mode); `: ping` every 25 s, when the session or API key is checked again and a revoked one ends the stream; at most 16 streams per user (per IP in demo mode) and 128 in all, `429` beyond |
 
 Streaming uses `transcode.Decide` with the server's transcode settings; a requested format the file already has is
@@ -2062,6 +2090,9 @@ export interface RadioStation { id: string; name: string; streamUrl: string; hom
 export interface LyricsLine { start: number; text: string }   // start ms, -1 unsynced
 export type LyricsPriority = 'lrc' | 'embedded'
 export interface Lyrics { synced: boolean; lines: LyricsLine[]; source: 'lrc' | 'embedded' | 'none'; raw: string; offset: number; lang: string }
+
+/** Measured loudness of a track's file, in ReplayGain terms: dB to -18 LUFS, and the true peak (1 = full scale). */
+export interface Loudness { gain: number; peak: number }
 
 export type StarType = 'track' | 'album' | 'artist'
 
@@ -2463,7 +2494,7 @@ features only through the player store, types and dock and the shell slots liste
   once while the song area is hovered or has its "…" menu open, or something in the hidden text has keyboard focus, and goes 400 ms after. Lines slide and
   fade; the swap with the song only fades. The line is hidden from screen readers; the song always stays in the document.
 - **Player layouts** (≥ 768px, layout menu = the `PictureInPicture2` button in the window and the top of the bar's options menu, with three radio options top to bottom: full screen — opens Now Playing over the current layout, disabled while idle —, floating window, bottom bar; the last two are persisted in `usePlayerDock`): *bottom bar* (default; see *Desktop player bar*; a centred handle tab above it holds a chevron and a pin, shown on hover / focus while pinned and always while unpinned or on devices without hover; *unpinned* = auto-hide, NetEase style: the bar slides below the viewport leaving the handle; hovering the handle / bottom edge or keyboard focus peeks it until the pointer or focus leaves, and a press outside hides it; the chevron hides the bar right away — unpinning a pinned bar — or shows a hidden one; the pin switches between pinned and auto-hide, and a bar that was just unpinned stays up until the pointer or focus leaves); *floating window* (bottom-right 400×min(640px, viewport − 3rem), artwork backdrop like Now Playing: queue position, grabber → bottom bar, layout menu, full screen; artwork that scales down while paused, title/star/…, scrubber, shuffle/prev/play/next/repeat, volume, lyrics/translation/AirPlay/auto-stop timer/queue — lyrics and queue replace the artwork inside the window; not modal). The floating window renders nothing while idle and hides under full-screen Now Playing, which is available from every layout and returns to it on close. Transitions: switching between bar and window plays both sides at once (one `AnimatePresence` in `<PlayerDock/>`) — the bar slot sinks below the viewport while the window grows out of its bottom-right corner (scale 0.9 → 1), and the window shrinks back into the corner while the bar rises a beat later. The full-screen stage grows out of the docked player and collapses back into it: a `clip-path` inset from the bar's pill or the window (`[data-player-surface]`, measured when each animation starts against the box of a `fixed inset-0` probe — the viewport less the reserved scrollbar gutter, which `clientWidth` stops subtracting once scrolling is locked —, `insetClipPath` capping the radius at half the shorter side) to the whole window, fading out at the end of the close, while the stage's content (not its backdrop) zooms uniformly from 0.92 around the docked player's centre (`rectCentreIn`) and back; a window mounted under a closing stage starts in place. Meanwhile the cover flies between the dock's artwork and the stage's (`hooks/artwork-flight.ts`, `flyArtwork`, started in a layout effect on open and when the stage starts leaving): a copy of the larger loaded `<CoverArt/>` (`data-slot="cover-art"` inside `[data-player-artwork="bar" | "window" | "stage"]`) in a `z-60` layer above everything, following both ends' live rects each frame with the stage's duration and curve, its corner radius and shadow growing with its size, while both real covers are hidden; it lands where the zooming content puts the stage's cover, a new flight replaces one in progress, and it is skipped when either cover is off screen (a hidden auto-hide bar). A leaving stage or window keeps the layout it had (`useHeldWhileExiting`: the stage's lyrics column / queue card, the window's artwork), so the panel that opening or closing hands over does not re-lay it out. Without a docked surface (idle window) the stage slides 40px and fades; reduced motion only fades, with no zoom or flight. Phones keep the mini pill + sheet.
-- Audio engine: single `HTMLAudioElement`, `preload="auto"`, next track preloaded ~20 s before the end with a second element; the next entry's cover (`CoverPrefetch`, `engine/cover-prefetch.ts`, `nextCoverArt` in `lib/cover-prefetch.ts`, unit-tested, started by `<AudioEngine/>`) is fetched and decoded 1 s after each track change unless it is the cover on screen: the player bar size and the Now Playing palette always, the 512px artwork and the 128px backdrop while full-screen Now Playing or the desktop window is shown, independent of the preload setting; Media Session (metadata with artwork 96–512, play/pause/prev/next/seekto/seekbackward/seekforward, `setPositionState`); scrobble "now playing" on start and submission after 50 % or 4 min (not for segment entries, §9.2); queue persisted to localStorage immediately and to `/api/queue` debounced (10 s) so the Subsonic clients can resume it; restore on load (paused). Streaming quality setting (original / 320 / 192 / 128 kbps + format) → stream URL params. ReplayGain option (track/album/off) applied via volume scaling (not on iOS). Keyboard: space, ←/→ seek 5s, shift+←/→ prev/next, m mute (Ctrl/⌘+K, Spotlight search & quick actions, belongs to the app shell; Settings › Playback lists them all). Segment entries play only their part of the file (§9.2). Errors → toast and skip.
+- Audio engine: single `HTMLAudioElement`, `preload="auto"`, next track preloaded ~20 s before the end with a second element; the next entry's cover (`CoverPrefetch`, `engine/cover-prefetch.ts`, `nextCoverArt` in `lib/cover-prefetch.ts`, unit-tested, started by `<AudioEngine/>`) is fetched and decoded 1 s after each track change unless it is the cover on screen: the player bar size and the Now Playing palette always, the 512px artwork and the 128px backdrop while full-screen Now Playing or the desktop window is shown, independent of the preload setting; Media Session (metadata with artwork 96–512, play/pause/prev/next/seekto/seekbackward/seekforward, `setPositionState`); scrobble "now playing" on start and submission after 50 % or 4 min (not for segment entries, §9.2); queue persisted to localStorage immediately and to `/api/queue` debounced (10 s) so the Subsonic clients can resume it; restore on load (paused). Streaming quality setting (original / 320 / 192 / 128 kbps + format) → stream URL params. ReplayGain option (track/album/off) applied via volume scaling (not on iOS), from the tags or, for a track without a gain tag, the measured loudness (`GET /api/loudness/{id}`): while playing, `LoudnessLookup` (`lib/loudness.ts`, unit-tested) asks for the current track and then the next, one at a time (never when the option is off, on iOS, in demo mode, or for radio), and a factor that changes mid-track moves over 400 ms. Keyboard: space, ←/→ seek 5s, shift+←/→ prev/next, m mute (Ctrl/⌘+K, Spotlight search & quick actions, belongs to the app shell; Settings › Playback lists them all). Segment entries play only their part of the file (§9.2). Errors → toast and skip.
 - **Program resume** (`engine/program-resume.ts`, pure helpers in `lib/program-resume.ts`, unit-tested): for an entry
   with `program` the engine starts the stream inside the user's gesture, like a song (iOS needs `play()` there): at the
   position this tab last saved or read for it, else from a cached `bookmarksQuery` list such as the album page's

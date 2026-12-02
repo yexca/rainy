@@ -64,7 +64,7 @@
     "formatHint": "歌曲需要转码时使用。低码率下 Opus 音质最好，AAC 和 MP3 兼容性最佳。",
     "opusUnsupported": "当前浏览器不支持 Opus，将改用 AAC 或 MP3。",
     "replayGain": "音量均衡",
-    "replayGainHint": "根据 ReplayGain 标签平衡不同歌曲或专辑之间的响度。",
+    "replayGainHint": "平衡不同歌曲或专辑之间的响度：优先使用 ReplayGain 标签，没有标签时使用服务器测得的响度。",
     "replayGainUnsupported": "此设备不支持，音量由系统控制。",
     "rgOff": "关闭",
     "rgTrack": "单曲",

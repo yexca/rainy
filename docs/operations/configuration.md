@@ -69,7 +69,7 @@ JSON logging; everything else uses the program defaults.
 | `RAINY_BACKUP_INTERVAL` | `1d` | same | Snapshot the database and `secret.key` into `<data>/backups` once the newest scheduled snapshot is this old; `0` disables, otherwise at least `1h`. See [Scheduled snapshots](database.md#scheduled-snapshots) |
 | `RAINY_BACKUP_KEEP` | `7` | same | Scheduled snapshots kept, from 1 to 100; older ones are removed |
 | `RAINY_BACKUP_ON_UPGRADE` | `true` | same | Snapshot an existing database before pending migrations run, keeping the newest three; startup stops when that snapshot fails. See [Snapshots before upgrades](database.md#snapshots-before-upgrades) |
-| `RAINY_FFMPEG_PATH` | `ffmpeg` | same (bundled) | ffmpeg binary used for transcoding and tag fallbacks |
+| `RAINY_FFMPEG_PATH` | `ffmpeg` | same (bundled) | ffmpeg binary used for transcoding, loudness measurement, and tag fallbacks |
 | `RAINY_YTDLP_PATH` | empty | empty | A yt-dlp binary you manage yourself. Empty: Rainy installs and updates yt-dlp in `<data>/ytdlp` when an administrator asks (useful when the data folder is mounted `noexec`) |
 | `RAINY_LOG_LEVEL` | `info` | same | `debug`, `info`, `warn`, or `error` |
 | `RAINY_LOG_FORMAT` | `text` | `json` | `text` or `json` |

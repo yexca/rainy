@@ -219,6 +219,10 @@ type Track struct {
 	RGTrackPeak *float64 `db:"rg_track_peak" json:"rgTrackPeak"`
 	RGAlbumGain *float64 `db:"rg_album_gain" json:"rgAlbumGain"`
 	RGAlbumPeak *float64 `db:"rg_album_peak" json:"rgAlbumPeak"`
+	// MeasuredGain and MeasuredPeak are the stored Loudness of the indexed file version (nil when
+	// not measured); selected by the store, never written with the track.
+	MeasuredGain *float64 `db:"measured_gain" json:"-"`
+	MeasuredPeak *float64 `db:"measured_peak" json:"-"`
 
 	MbzTrackID       string `db:"mbz_track_id" json:"mbzTrackId"`
 	MbzAlbumID       string `db:"mbz_album_id" json:"mbzAlbumId"`
@@ -482,6 +486,13 @@ type PlayQueue struct {
 	// same song twice). The store normalizes it: when it does not point at CurrentID it
 	// becomes the first occurrence of CurrentID (-1 when absent).
 	CurrentIndex int `json:"-"`
+}
+
+// Loudness is how loud a track's file was measured, in the terms of ReplayGain tags: Gain (dB)
+// brings it to -18 LUFS (0 for silence), and Peak is its true peak (1 = full scale).
+type Loudness struct {
+	Gain float64 `db:"gain" json:"gain"`
+	Peak float64 `db:"peak" json:"peak"`
 }
 
 // Segment is one song inside a track's file (a track of its sidecar .cue sheet). Position is

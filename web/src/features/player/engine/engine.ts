@@ -13,7 +13,7 @@
  * - A segment entry (`PlayableTrack.segment`) plays `start`–`end` of its file: published times
  *   are relative to `start`, and reaching `end` ends the entry. The next song of the same file
  *   seeks the loaded element instead of reloading it.
- * - Also: Media Session, scrobbling, ReplayGain, error handling (toast + skip, stop after 3
+ * - Also: Media Session, scrobbling, ReplayGain (tags, else measured loudness), error handling (toast + skip, stop after 3
  *   consecutive failures), queue persistence (localStorage + debounced `/api/queue`) and the
  *   startup restore (paused), keyboard shortcuts.
  */
@@ -22,15 +22,17 @@ import { create } from 'zustand'
 
 import { api } from '@/lib/api/endpoints'
 import type { AuthStatus, Track } from '@/lib/api/types'
+import { isDemo } from '@/lib/demo'
 import i18n from '@/lib/i18n'
 import { isIOS } from '@/lib/platform'
 import { authQueryKey, queryClient } from '@/lib/query-client'
 
 import { canControlVolume, supportsAirPlay } from '../lib/audio-support'
+import { LoudnessLookup } from '../lib/loudness'
 import { RESUME_MIN_SECONDS } from '../lib/program-resume'
 import { loadQueue, savePosition, saveQueue } from '../lib/queue-storage'
 import { restoreQueue } from '../lib/queue-restore'
-import { replayGainFactor, sliderToGain } from '../lib/replay-gain'
+import { hasReplayGain, replayGainFactor, sliderToGain } from '../lib/replay-gain'
 import { restoreSegments } from '../lib/segments'
 import { planStream, type StreamPlan } from '../lib/stream'
 import { usePlaybackPrefs, type PlaybackPrefsState } from '../prefs'
@@ -61,6 +63,9 @@ const ID_CHUNK = 200
 const SEGMENT_END_SLACK = 0.05
 /** Within this many seconds of a segment's end a timer ends it precisely. */
 const SEGMENT_TIMER_WINDOW = 1.5
+/** The normalization factor moves to a new value over this long while playing (ms). */
+const GAIN_RAMP_MS = 400
+const GAIN_RAMP_STEP_MS = 20
 
 interface Loaded {
   entry: PlayableTrack
@@ -128,6 +133,15 @@ export class PlayerEngine {
   private pendingSeek: number | null = null
   /** Ends the current segment entry on time (see checkSegmentEnd). */
   private segmentTimer: ReturnType<typeof setTimeout> | undefined
+  /** Normalization factor in effect, and the timer moving it to a new one. */
+  private normalization = 1
+  private gainRamp: ReturnType<typeof setInterval> | undefined
+  private readonly loudness = new LoudnessLookup(
+    (id, signal) => api.loudness(id, { signal }),
+    (id) => {
+      if (this.loaded?.entry.id === id) this.applyVolume(true)
+    },
+  )
   private lastPositionSave = 0
   private saveQueued = false
   private disposed = false
@@ -224,6 +238,8 @@ export class PlayerEngine {
     if (this.disposed) return
     this.disposed = true
     this.abort.abort()
+    this.loudness.want([])
+    clearInterval(this.gainRamp)
     this.savePositionNow()
     this.programs.flush()
     for (const fn of this.cleanups.splice(0)) fn()
@@ -350,11 +366,15 @@ export class PlayerEngine {
     }
 
     if (state.isPlaying !== prev.isPlaying) this.sync.schedule()
-    if (state.volume !== prev.volume || state.muted !== prev.muted) this.applyVolume()
+    if (state.volume !== prev.volume || state.muted !== prev.muted) this.applyVolume(true)
+    this.requestLoudness()
   }
 
   private onPrefsChange(prefs: PlaybackPrefsState, prev: PlaybackPrefsState): void {
-    if (prefs.replayGain !== prev.replayGain) this.applyVolume()
+    if (prefs.replayGain !== prev.replayGain) {
+      this.applyVolume(true)
+      this.requestLoudness()
+    }
     if (!prefs.preloadNext && prev.preloadNext) this.dropPreload()
     // Quality / format changes apply from the next load; a stale preload is re-planned then.
   }
@@ -577,13 +597,46 @@ export class PlayerEngine {
     this.preloaded = { key, plan }
   }
 
-  private applyVolume(): void {
-    const { volume, muted } = usePlayer.getState()
-    const entry = this.loaded?.entry ?? currentOf(usePlayer.getState())
-    for (const el of this.els) el.muted = muted
+  /** Volume and normalization; with `ramp`, a playing element moves to a new factor smoothly. */
+  private applyVolume(ramp = false): void {
+    clearInterval(this.gainRamp)
+    const state = usePlayer.getState()
+    const entry = this.loaded?.entry ?? currentOf(state)
+    for (const el of this.els) el.muted = state.muted
     if (!canControlVolume()) return
-    const gain = sliderToGain(volume) * replayGainFactor(entry, usePlaybackPrefs.getState().replayGain)
+    const measured = entry && this.loudness.get(entry.id)
+    const target = replayGainFactor(entry, usePlaybackPrefs.getState().replayGain, measured)
+    const from = this.normalization
+    if (!ramp || this.el.paused || from === target) {
+      this.normalization = target
+      this.setElementVolume()
+      return
+    }
+    this.setElementVolume()
+    const started = performance.now()
+    this.gainRamp = setInterval(() => {
+      const progress = Math.min(1, (performance.now() - started) / GAIN_RAMP_MS)
+      this.normalization = from + (target - from) * progress
+      this.setElementVolume()
+      if (progress >= 1) clearInterval(this.gainRamp)
+    }, GAIN_RAMP_STEP_MS)
+  }
+
+  private setElementVolume(): void {
+    const gain = sliderToGain(usePlayer.getState().volume) * this.normalization
     this.el.volume = Math.min(1, Math.max(0, gain))
+  }
+
+  /** While playing normalized, learn the loudness of the current and the next untagged file. */
+  private requestLoudness(): void {
+    const state = usePlayer.getState()
+    if (usePlaybackPrefs.getState().replayGain === 'off' || !canControlVolume() || isDemo()) {
+      this.loudness.want([])
+      return
+    }
+    if (!state.isPlaying) return
+    const entries = [currentOf(state), this.nextEntry()].filter((e) => e !== undefined)
+    this.loudness.want(entries.filter((e) => !e.isRadio && !hasReplayGain(e)).map((e) => e.id))
   }
 
   // -------------------------------------------------------------------------------------------

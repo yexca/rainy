@@ -71,7 +71,7 @@ func TestLibraryAccessHidesOtherLibraries(t *testing.T) {
 	e := newAccessEnv(t)
 
 	for _, path := range []string{
-		"/tracks/trk-secret", "/stream/trk-secret", "/download/trk-secret", "/lyrics/trk-secret",
+		"/tracks/trk-secret", "/stream/trk-secret", "/download/trk-secret", "/lyrics/trk-secret", "/loudness/trk-secret",
 		"/albums/" + e.secretAlbum, "/artists/" + e.hiddenBand, "/albums/" + e.elsewhereAlbum,
 		"/download/album/" + e.secretAlbum,
 	} {

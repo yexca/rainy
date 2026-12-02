@@ -18,6 +18,7 @@ import (
 
 	"github.com/go-chi/chi/v5"
 
+	"rainy/internal/loudness"
 	"rainy/internal/lyrics"
 	"rainy/internal/model"
 	"rainy/internal/store"
@@ -38,6 +39,7 @@ func (a *API) routesMedia(r chi.Router) {
 	r.Get("/download/album/{albumId}", a.mediaDownloadAlbum)
 	r.Get("/cover/{coverArtId}", a.mediaCover)
 	r.Get("/lyrics/{trackId}", a.mediaLyrics)
+	r.Get("/loudness/{trackId}", a.mediaLoudness)
 }
 
 // errFileMissing is returned when a track's file is not on disk.
@@ -290,6 +292,31 @@ func (a *API) mediaCover(w http.ResponseWriter, r *http.Request) {
 	h.Set("Content-Security-Policy", "default-src 'none'; sandbox")
 	// A zero ModTime simply omits Last-Modified; the ETag still allows revalidation.
 	http.ServeContent(w, r, "", img.ModTime, bytes.NewReader(img.Data))
+}
+
+// ---- loudness
+
+// mediaLoudness answers how loud a track's file is, measuring it first when needed.
+func (a *API) mediaLoudness(w http.ResponseWriter, r *http.Request) {
+	t, abs, err := a.mediaTrack(r)
+	if err != nil {
+		writeErr(w, r, err)
+		return
+	}
+	l, err := a.app.Loudness.Track(r.Context(), t, abs)
+	switch {
+	case err == nil:
+		writeJSON(w, http.StatusOK, l)
+	case errors.Is(err, loudness.ErrBusy):
+		w.Header().Set("Retry-After", "5")
+		writeError(w, http.StatusServiceUnavailable, CodeUnavailable, "another file is being measured; try again shortly")
+	case errors.Is(err, loudness.ErrUnavailable):
+		writeError(w, http.StatusServiceUnavailable, CodeUnavailable, "the loudness of this file is unavailable")
+	case errors.Is(err, fs.ErrNotExist):
+		writeErr(w, r, errFileMissing)
+	default:
+		writeErr(w, r, err)
+	}
 }
 
 // ---- lyrics
