@@ -9,6 +9,8 @@ services:
       PGID: ${PGID:-0}
       UMASK: ${UMASK:-022}
       TZ: ${TZ:-Asia/Shanghai}
+      # Soft Go heap limit, kept below RAINY_MEM_LIMIT to leave headroom for SQLite, WASM tags, ffmpeg, and yt-dlp.
+      GOMEMLIMIT: ${GOMEMLIMIT:-700MiB}
       RAINY_SCAN_INTERVAL: ${RAINY_SCAN_INTERVAL:-1h}
       RAINY_SCAN_ON_START: ${RAINY_SCAN_ON_START:-true}
       RAINY_BACKUP_INTERVAL: ${RAINY_BACKUP_INTERVAL:-1d}
@@ -24,6 +26,18 @@ services:
       # Writable enables tag editing, covers, lyrics, rename, upload, and delete.
       # Append :ro in an override file for a read-only library (playback and scanning only).
       - ${RAINY_MUSIC_PATH:-./data}:/data
+    deploy:
+      resources:
+        limits:
+          memory: ${RAINY_MEM_LIMIT:-1g}
+          pids: 256
+    security_opt:
+      - no-new-privileges:true
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"
     healthcheck:
       test: ["CMD-SHELL", "wget -q -T 4 -O /dev/null \"127.0.0.1:$${RAINY_PORT:-7650}/api/health\" || exit 1"]
       interval: 30s

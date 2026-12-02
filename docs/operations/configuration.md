@@ -26,6 +26,8 @@ precedence.
 | `PGID` | `0` | Group ID that runs Rainy inside the container |
 | `UMASK` | `022` | Permission mask for files Rainy creates |
 | `TZ` | `Asia/Shanghai` | Time zone for logs |
+| `RAINY_MEM_LIMIT` | `1g` | Container memory limit; see [Resource limits and logging](docker.md#resource-limits-and-logging) |
+| `GOMEMLIMIT` | `700MiB` | Soft Go runtime memory limit, kept below `RAINY_MEM_LIMIT` |
 | `RAINY_SCAN_INTERVAL` | `1h` | Default periodic scan interval |
 | `RAINY_SCAN_ON_START` | `true` | Quick scan at startup |
 | `RAINY_BACKUP_INTERVAL` | `1d` | Scheduled database snapshot interval |

@@ -312,6 +312,35 @@ requests the same path on `RAINY_PORT`. Leave `RAINY_ADDRESS` and `RAINY_PORT`
 at their defaults inside the container, and change the published port with
 `RAINY_HOST_PORT` instead.
 
+## Resource Limits and Logging
+
+The default [`docker-compose.yml`](../../docker-compose.yml) sets container
+guardrails suited to NAS deployments:
+
+- **Memory (`RAINY_MEM_LIMIT`, default `1g`) and Go heap (`GOMEMLIMIT`, default `700MiB`)**:
+  `GOMEMLIMIT` stays below `RAINY_MEM_LIMIT` to leave headroom for SQLite page
+  caches, TagLib WASM scan workers, `ffmpeg` transcoding, and optional `yt-dlp`
+  downloads. On low-memory NAS devices with smaller libraries and no `yt-dlp`,
+  set `RAINY_MEM_LIMIT=512m` and `GOMEMLIMIT=320MiB` in `.env`.
+- **Process count (`pids: 256`) and `no-new-privileges:true`**: caps container
+  processes and threads and prevents privilege escalation inside the container.
+- **Log rotation (`json-file`, `max-size: 10m`, `max-file: 3`)**: bounds
+  container log storage to three 10 MiB files.
+
+CPU usage is not capped by default because a limit higher than the host's CPU
+count fails to start on single-core hosts. To cap CPU usage on a multi-core
+NAS during scans or transcoding, add a `compose.override.yaml` beside
+`docker-compose.yml` (keep `cpus` at or below the host's CPU count):
+
+```yaml
+services:
+  rainy:
+    deploy:
+      resources:
+        limits:
+          cpus: "2.0"
+```
+
 ## Development Stack
 
 [`deploy/compose/dev.yml`](../../deploy/compose/dev.yml) builds the image from

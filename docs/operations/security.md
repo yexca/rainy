@@ -92,6 +92,9 @@ them: each user has at most one key, which can be regenerated or revoked in
 - The container runs as root by default. Set a nonzero `PUID:PGID` or explicit
   `user:` to run as an unprivileged user. Web file edits and deletion require
   two confirmation stages; these do not replace API authorization or mount permissions.
+- The default Compose file enables `no-new-privileges:true` and bounds memory,
+  process count, and container log size; see
+  [Resource limits and logging](docker.md#resource-limits-and-logging).
 - Keep the image up to date; see [Docker](docker.md#upgrade).
 
 ## Outbound Requests
