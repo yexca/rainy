@@ -15,6 +15,8 @@ Changes through v0.3.1 are summarized in [v0.3.1](v0.3.1.md).
   and is a row of bars that jump while music plays, higher the louder it is set.
 - A bottom bar narrowed by the side panel leaves out shuffle and repeat, so the
   lyrics button no longer covers the artwork.
+- In the **Anthropic** style, Home leaves out the search pill beside Shuffle; the
+  search icon in the header opens the same palette.
 
 </details>
 

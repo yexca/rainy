@@ -162,7 +162,7 @@ export default function HomePage() {
   const name = user?.displayName.trim() || user?.username || ''
   const title = t(greetingKey(hour), { name })
   const empty = !!home.data && home.data.stats.tracks === 0
-  const chromeHasField = STYLE_QUICK_ACTIONS[style] === 'field'
+  const chromeHasSearch = STYLE_QUICK_ACTIONS[style] !== 'none'
 
   const refreshRandom = async () => {
     setRefreshingRandom(true)
@@ -195,7 +195,7 @@ export default function HomePage() {
         actions={
           isMobile || empty || !home.data ? undefined : (
             <div className="flex items-center gap-2">
-              {chromeHasField ? null : <QuickActionsField appearance="page" className="w-56 lg:w-64" />}
+              {chromeHasSearch ? null : <QuickActionsField appearance="page" className="w-56 lg:w-64" />}
               <Button
                 variant="secondary"
                 onClick={() => void play({ kind: 'library' }, 'shuffle')}

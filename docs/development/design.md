@@ -150,7 +150,7 @@ controls its own way; phones always get the header above.
 
 | Style | Chrome | Search & quick actions | Collapsed sidebar |
 | --- | --- | --- | --- |
-| `anthropic` | App header | Search icon in the tray + pill on Home | Icons |
+| `anthropic` | App header | Search icon in the tray | Icons |
 | `openai` | Sidebar | Search field under the logo | Icons |
 | `apple` | Sidebar | Pill on Home only | Icons |
 | `google-md` | App header | Search field in the middle of the header | 80 px rail with labels |
@@ -165,8 +165,8 @@ controls its own way; phones always get the header above.
 - **The search field** is a rounded pill button showing a search icon,
   placeholder, and keyboard shortcut. It opens the same Spotlight palette as
   the icon; on a collapsed sidebar only its icon stays. When the active style
-  has no search field in its chrome on desktop (`apple`, `anthropic`), Home
-  renders a search pill in its top-right actions beside Shuffle.
+  has no search entry in its chrome on desktop (`apple`), Home renders a
+  search pill in its top-right actions beside Shuffle.
 - **The rail with labels** (Material) shows each item as its icon on a pill,
   filled while active or hovered, with the label on a line below; it scrolls
   when the items do not fit.

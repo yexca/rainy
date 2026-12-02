@@ -406,7 +406,7 @@ export function QuickActions({ className }: { className?: string }) {
 
 /**
  * Spotlight trigger styled as a pill search field: used in chrome (`openai`, `google-md`) and in
- * the top-right corner of Home when the active style uses icon chrome (`apple`, `anthropic`).
+ * the top-right corner of Home when the active style has no search in its chrome (`apple`).
  */
 export function QuickActionsField({
   appearance = 'chrome',
