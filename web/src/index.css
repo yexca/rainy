@@ -610,6 +610,8 @@
   --animate-nav-progress: nav-progress 1.1s ease-in-out infinite;
   /* The mascot companion swaying to the music. */
   --animate-mascot-sway: mascot-sway 2.4s ease-in-out infinite;
+  /* Volume bars in the player bar: `--beat` (0..1) is how far they jump from a dot. */
+  --animate-volume-beat: volume-beat 1s ease-in-out infinite;
   /* Skeletons (ui/skeleton.tsx): hidden for their first 150ms, so a fast load never flashes */
   /* them, then they fade in and pulse. Their space is kept meanwhile, so nothing shifts.    */
   --animate-skeleton:
@@ -634,6 +636,25 @@
     }
     50% {
       transform: rotate(1.5deg) translateY(-2px);
+    }
+  }
+
+  @keyframes volume-beat {
+    0%,
+    100% {
+      transform: scaleY(calc(0.12 + 0.88 * var(--beat) * 0.3));
+    }
+    20% {
+      transform: scaleY(calc(0.12 + 0.88 * var(--beat)));
+    }
+    40% {
+      transform: scaleY(calc(0.12 + 0.88 * var(--beat) * 0.45));
+    }
+    60% {
+      transform: scaleY(calc(0.12 + 0.88 * var(--beat) * 0.8));
+    }
+    80% {
+      transform: scaleY(calc(0.12 + 0.88 * var(--beat) * 0.2));
     }
   }
 
@@ -1062,6 +1083,13 @@
     radial-gradient(circle, var(--primary) 0 30%, transparent 30.5%),
     repeating-radial-gradient(circle, oklch(0.18 0.005 260) 0 1.5px, oklch(0.24 0.005 260) 1.5px 3px);
   box-shadow: inset 0 0 0 1px oklch(1 0 0 / 0.06);
+}
+
+/* Registered so the volume bars' jump height eases between levels and down to dots on pause. */
+@property --beat {
+  syntax: "<number>";
+  inherits: true;
+  initial-value: 0;
 }
 
 /* App chrome (nav, tab bar, player): no text selection, no iOS long-press callout. */

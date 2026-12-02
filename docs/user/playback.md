@@ -17,8 +17,10 @@ installed as an app (PWA).
     the right. Click the artwork to open the full-screen player, the title to
     switch to the floating window, or an artist or the album to open its page.
     Hover over the song to see the elapsed and remaining time and a star to add
-    it to your favorites; a favorite keeps its star in view. Hover over the
-    speaker to slide out the volume slider.
+    it to your favorites; a favorite keeps its star in view. The volume slider
+    beside the speaker is a row of bars that jump while music plays, higher the
+    louder it is set; click or drag across them to set the volume. A narrow bar
+    shows only the speaker; a narrower one also leaves out shuffle and repeat.
     Click anywhere on the thin progress line under the title to jump there;
     hovering shows the time at the pointer. Open the queue or lyrics in a
     side panel. **Player options** also holds [lyrics in the bar](#lyrics),

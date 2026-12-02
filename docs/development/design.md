@@ -346,10 +346,14 @@ The player is Rainy's signature surface. Changes must keep this behavior:
   and the "…" menu, with the progress line running underneath; lyrics, queue,
   volume, and a player options menu on the right. The title gets the room:
   the elapsed and remaining times and the star appear over its end only while
-  the song area is hovered (a starred song keeps its star in view), the volume
-  slider slides out from the speaker on hover, and the layout choice, floating
-  (picture-in-picture) lyrics, and the auto-stop timer live in the options
-  menu, with a tinted button beside it while either of the last two is on.
+  the song area is hovered (a starred song keeps its star in view), and the
+  layout choice, floating (picture-in-picture) lyrics, and the auto-stop timer
+  live in the options menu, with a tinted button beside it while either of the
+  last two is on. The volume slider stays out beside the speaker, so no button
+  moves under the pointer. A bar narrowed by the window or the side panel gives
+  room to the song by hiding first the slider, then shuffle, repeat, and the
+  star. The slider is a row of bars lit up to the level that jump while music
+  plays, as high as the volume is loud, and rest as dots when paused or muted.
   Clicking the artwork opens full-screen Now Playing; clicking the title
   switches to the floating window. The mouse seeks to wherever it presses on
   the progress, and hovering previews that time. Queue and lyrics open in a

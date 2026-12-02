@@ -11,6 +11,10 @@ Changes through v0.3.1 are summarized in [v0.3.1](v0.3.1.md).
 - The artists and the album in the bottom bar link to their pages.
 - **Lyrics in the bar** (off by default) shows the synced lyric line and its
   translation in the bottom bar; hovering shows the song.
+- The bottom bar's volume slider stays in view instead of sliding out on hover,
+  and is a row of bars that jump while music plays, higher the louder it is set.
+- A bottom bar narrowed by the side panel leaves out shuffle and repeat, so the
+  lyrics button no longer covers the artwork.
 
 </details>
 

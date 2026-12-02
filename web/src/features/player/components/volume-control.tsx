@@ -1,5 +1,5 @@
 import { Volume, Volume1, Volume2, VolumeX } from 'lucide-react'
-import { useState, type KeyboardEvent } from 'react'
+import { useState, type CSSProperties, type KeyboardEvent } from 'react'
 import { useTranslation } from 'react-i18next'
 
 import { cn } from '@/lib/utils'
@@ -10,6 +10,56 @@ import { usePlayer } from '../store'
 import type { PlayerTone } from './scrubber'
 
 const STEP = 0.05
+
+/** The bars of the player bar's volume slider: each has its own tempo and phase, and a still height. */
+const BEATS = [
+  { duration: 0.95, delay: -0.1, still: 0.4 },
+  { duration: 1.15, delay: -0.7, still: 0.7 },
+  { duration: 0.85, delay: -0.4, still: 0.55 },
+  { duration: 1.05, delay: -0.9, still: 1 },
+  { duration: 1.25, delay: -0.25, still: 0.6 },
+  { duration: 0.9, delay: -0.6, still: 0.85 },
+  { duration: 1.1, delay: -0.05, still: 0.45 },
+  { duration: 0.8, delay: -0.5, still: 0.75 },
+  { duration: 1.2, delay: -1, still: 0.95 },
+  { duration: 1, delay: -0.3, still: 0.5 },
+  { duration: 0.9, delay: -0.8, still: 0.8 },
+  { duration: 1.15, delay: -0.45, still: 0.65 },
+  { duration: 0.85, delay: -0.15, still: 0.9 },
+  { duration: 1.05, delay: -0.65, still: 0.4 },
+]
+
+/**
+ * Bars that jump while playing, as high as the volume is loud, and lie down to dots when paused or
+ * muted. They are lit up to the level. With reduced motion they stand still at that height.
+ */
+function VolumeBeats({ level, active }: { level: number; active: boolean }) {
+  const playing = usePlayer((s) => s.isPlaying)
+  return (
+    <div
+      className={cn(
+        'flex h-full w-full items-center justify-between rounded-md transition-[--beat,color] duration-200 ease-out',
+        active ? 'text-primary' : 'text-foreground/60 group-hover/vol:text-primary',
+      )}
+      style={{ '--beat': playing ? level : 0 } as CSSProperties}
+    >
+      {BEATS.map((beat, i) => (
+        <span
+          key={i}
+          className="h-6 w-[3px] animate-volume-beat rounded-full bg-current"
+          style={{
+            // The bar the level ends in is lit in part.
+            opacity: 0.25 + 0.75 * Math.min(1, Math.max(0, level * BEATS.length - i)),
+            transform: `scaleY(calc(0.12 + 0.88 * var(--beat) * ${beat.still}))`,
+            animationDuration: `${beat.duration}s`,
+            animationDelay: `${beat.delay}s`,
+            animationPlayState: playing && level > 0 ? 'running' : 'paused',
+          }}
+        />
+      ))}
+    </div>
+  )
+}
 
 function VolumeSlider({ tone, className }: { tone: PlayerTone; className?: string }) {
   const { t } = useTranslation('player')
@@ -60,26 +110,26 @@ function VolumeSlider({ tone, className }: { tone: PlayerTone; className?: strin
       {...handlers}
       className={cn(
         'group/vol relative flex min-w-0 flex-1 cursor-pointer touch-none items-center outline-none select-none',
-        sheet ? 'h-7' : 'h-4',
+        sheet ? 'h-7' : 'h-8',
         'focus-visible:[&>div]:ring-2 focus-visible:[&>div]:ring-ring/60',
         className,
       )}
     >
-      <div
-        className={cn(
-          'relative w-full overflow-hidden rounded-full transition-transform duration-200 ease-out',
-          sheet ? 'h-[9px] bg-white/25' : 'h-[5px] bg-foreground/15',
-          dragging ? 'scale-y-100' : sheet ? 'scale-y-[0.5]' : 'scale-y-[0.8] group-hover/vol:scale-y-100',
-        )}
-      >
+      {sheet ? (
         <div
           className={cn(
-            'absolute inset-0 origin-left',
-            sheet ? (dragging ? 'bg-white' : 'bg-white/80') : dragging ? 'bg-primary' : 'bg-foreground/60 group-hover/vol:bg-primary',
+            'relative h-[9px] w-full overflow-hidden rounded-full bg-white/25 transition-transform duration-200 ease-out',
+            dragging ? 'scale-y-100' : 'scale-y-[0.5]',
           )}
-          style={{ transform: `scaleX(${shown})` }}
-        />
-      </div>
+        >
+          <div
+            className={cn('absolute inset-0 origin-left', dragging ? 'bg-white' : 'bg-white/80')}
+            style={{ transform: `scaleX(${shown})` }}
+          />
+        </div>
+      ) : (
+        <VolumeBeats level={shown} active={dragging} />
+      )}
     </div>
   )
 }
@@ -104,9 +154,8 @@ export function SheetVolume({ className }: { className?: string }) {
 }
 
 /**
- * Player bar volume: mute toggle + slider (slider from `lg`). On devices with hover the slider
- * folds away and slides out to the left of the speaker while the pair is hovered, focused or
- * dragged, so the speaker stays under the pointer and the song keeps the room otherwise.
+ * Player bar volume: mute toggle + slider, always out so nothing in the bar moves under the pointer.
+ * A bar too narrow for both (the side panel is open) gives the slider's room to the song.
  */
 export function BarVolume({ className }: { className?: string }) {
   const { t } = useTranslation('player')
@@ -115,8 +164,7 @@ export function BarVolume({ className }: { className?: string }) {
   const toggleMute = usePlayer((s) => s.toggleMute)
   if (!canControlVolume()) return null
   return (
-    // Speaker first for the tab order, shown after the slider.
-    <div className={cn('group/bvol flex flex-row-reverse items-center', className)}>
+    <div className={cn('flex items-center', className)}>
       <button
         type="button"
         onClick={toggleMute}
@@ -126,15 +174,7 @@ export function BarVolume({ className }: { className?: string }) {
       >
         <VolumeIcon level={muted ? 0 : volume} className="size-[18px]" />
       </button>
-      <div
-        className={cn(
-          'hidden overflow-hidden transition-[width,opacity] duration-200 ease-out motion-reduce:transition-none lg:flex',
-          'w-0 opacity-0 group-hover/bvol:w-24 group-hover/bvol:opacity-100',
-          'group-has-[:focus-visible]/bvol:w-24 group-has-[:focus-visible]/bvol:opacity-100',
-          'has-[[data-dragging]]:w-24 has-[[data-dragging]]:opacity-100',
-          '[@media(hover:none)]:w-24 [@media(hover:none)]:opacity-100',
-        )}
-      >
+      <div className="hidden w-24 @min-[42rem]/bar:flex">
         <VolumeSlider tone="bar" className="mx-1.5" />
       </div>
     </div>

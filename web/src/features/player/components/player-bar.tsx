@@ -54,15 +54,15 @@ export function PlayerBar({ onMenuOpenChange }: { onMenuOpenChange?: (open: bool
       role="region"
       aria-label={t('region')}
       data-player-surface="bar"
-      className="ui-chrome glass mx-auto grid h-(--playerbar-h) w-full max-w-[880px] grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-3 rounded-full border border-border/60 px-4 shadow-xl shadow-black/10 lg:gap-5 dark:shadow-black/40"
+      className="ui-chrome glass @container/bar mx-auto grid h-(--playerbar-h) w-full max-w-[880px] grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-3 rounded-full border border-border/60 px-4 shadow-xl shadow-black/10 dark:shadow-black/40"
     >
-      <div className="flex items-center gap-0.5 lg:gap-1.5">
-        {/* From `lg`: the narrower bar keeps them in full-screen Now Playing and the window. */}
-        <ShuffleButton tone="bar" className="hidden size-8 lg:grid" />
+      <div className="flex items-center gap-0.5 @min-[36rem]/bar:gap-1.5">
+        {/* By the bar's own width (the side panel narrows it): a narrower bar leaves them to full-screen Now Playing and the window. */}
+        <ShuffleButton tone="bar" className="hidden size-8 @min-[36rem]/bar:grid" />
         <PrevButton tone="bar" size="sm" />
         <PlayPauseButton tone="bar" size="md" />
         <NextButton tone="bar" size="sm" />
-        <RepeatButton tone="bar" className="hidden size-8 lg:grid" />
+        <RepeatButton tone="bar" className="hidden size-8 @min-[36rem]/bar:grid" />
       </div>
 
       <BarNowPlaying track={track} onMenuOpenChange={onMenuOpenChange} />
@@ -124,7 +124,7 @@ function BarNowPlaying({
 
   if (!track) {
     return (
-      <div className="flex h-full min-w-0 flex-col pt-2">
+      <div className="flex h-full min-w-0 flex-col pt-2 @min-[36rem]/bar:mx-2">
         <div className="flex h-[34px] min-w-0 items-center gap-2">
           <div className="grid size-[34px] shrink-0 place-items-center rounded-md bg-muted text-muted-foreground/60">
             <Music className="size-4" strokeWidth={1.5} />
@@ -142,7 +142,7 @@ function BarNowPlaying({
   }
 
   return (
-    <div className="group/np flex h-full min-w-0 flex-col pt-2">
+    <div className="group/np flex h-full min-w-0 flex-col pt-2 @min-[36rem]/bar:mx-2">
       <div className="flex h-[34px] min-w-0 items-center gap-2">
         <Tooltip>
           <TooltipTrigger asChild>
@@ -163,8 +163,8 @@ function BarNowPlaying({
         </Tooltip>
 
         <BarTitle track={track} />
-        {/* A starred song keeps its star in view from `lg`; otherwise it shows over the title on hover. */}
-        {track.starred ? <StarButton track={track} tone="bar" className="hidden lg:grid" /> : null}
+        {/* A starred song keeps its star in view where the bar has room; otherwise it shows over the title on hover. */}
+        {track.starred ? <StarButton track={track} tone="bar" className="hidden @min-[36rem]/bar:grid" /> : null}
         {track.isRadio ? null : (
           <TrackActionsMenu tracks={[track]} onOpenChange={onMenuOpenChange} className="size-8 rounded-full" />
         )}
@@ -188,7 +188,7 @@ const NP_FADE = 'group-hover/np:[mask-image:var(--np-fade)] group-has-[:focus-vi
 /**
  * Title (click → floating window; its click area also covers the rest of the two lines) over the
  * linked "artist — album". Elapsed / −remaining and, for a song
- * that is not starred (or below `lg`, where the starred star is hidden), the star sit over the
+ * that is not starred (or in a narrow bar, where the starred star is hidden), the star sit over the
  * end of the title instead of beside it: they appear while the song area is hovered or focused,
  * and the title fades out beneath them, so the title gets the whole width the rest of the time.
  * With lyrics in the bar on, the line being sung takes the song's place until it is hovered.
@@ -257,7 +257,7 @@ function BarTitle({ track }: { track: PlayableTrack }) {
             <StarButton
               track={track}
               tone="bar"
-              className={cn('size-6 group-hover/np:pointer-events-auto', track.starred && 'lg:hidden')}
+              className={cn('size-6 group-hover/np:pointer-events-auto', track.starred && '@min-[36rem]/bar:hidden')}
             />
           </div>
         )}
