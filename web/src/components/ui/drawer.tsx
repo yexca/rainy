@@ -1,4 +1,5 @@
 import * as React from "react"
+import { holdEscape, holdPress, keepFocus } from "@/lib/held-dialog"
 import { cn } from "@/lib/utils"
 import { Drawer as DrawerPrimitive } from "vaul"
 
@@ -45,12 +46,22 @@ function DrawerOverlay({
 function DrawerContent({
   className,
   children,
+  held = false,
+  onEscapeKeyDown,
   ...props
-}: React.ComponentProps<typeof DrawerPrimitive.Content>) {
+}: React.ComponentProps<typeof DrawerPrimitive.Content> & {
+  /** Lights up on an outside press or Escape; the drawer itself is not `dismissible`. */
+  held?: boolean
+}) {
+  const panelRef = React.useRef<HTMLDivElement>(null)
   return (
     <DrawerPortal data-slot="drawer-portal">
-      <DrawerOverlay />
+      <DrawerOverlay
+        onPointerDown={held ? (event) => holdPress(event, panelRef.current, "sheet") : undefined}
+        onMouseDown={held ? keepFocus : undefined}
+      />
       <DrawerPrimitive.Content
+        ref={panelRef}
         data-slot="drawer-content"
         className={cn(
           "group/drawer-content fixed z-50 flex h-auto flex-col bg-background",
@@ -60,6 +71,7 @@ function DrawerContent({
           "data-[vaul-drawer-direction=left]:inset-y-0 data-[vaul-drawer-direction=left]:left-0 data-[vaul-drawer-direction=left]:w-3/4 data-[vaul-drawer-direction=left]:border-r data-[vaul-drawer-direction=left]:sm:max-w-sm",
           className
         )}
+        onEscapeKeyDown={held ? (event) => holdEscape(event, panelRef.current, "sheet") : onEscapeKeyDown}
         {...props}
       >
         <div className="mx-auto mt-4 hidden h-2 w-[100px] shrink-0 rounded-full bg-muted group-data-[vaul-drawer-direction=bottom]/drawer-content:block" />

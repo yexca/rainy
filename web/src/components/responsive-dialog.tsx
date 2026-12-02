@@ -22,7 +22,7 @@ export interface ResponsiveDialogProps {
   /** Sticky footer (buttons). */
   footer?: ReactNode
   size?: keyof typeof WIDTHS
-  /** Keep the dialog open on outside clicks / swipes (e.g. while a request runs). */
+  /** `false` keeps the dialog open on outside presses, swipes, Escape, and its close button (e.g. while a request runs). */
   dismissible?: boolean
   /** Always use the centred dialog (e.g. when opened from inside another drawer). */
   dialogOnly?: boolean
@@ -56,6 +56,7 @@ export function ResponsiveDialog({
       <Drawer open={open} onOpenChange={onOpenChange} dismissible={dismissible} repositionInputs={false}>
         <DrawerContent
           {...describedBy}
+          held={!dismissible}
           className={cn(
             'data-[vaul-drawer-direction=bottom]:max-h-[calc(100dvh-var(--safe-top)-1rem)]',
             className,
@@ -83,8 +84,7 @@ export function ResponsiveDialog({
       <DialogContent
         {...describedBy}
         className={cn('flex max-h-[min(85dvh,56rem)] flex-col gap-0 p-0', WIDTHS[size], className)}
-        onInteractOutside={dismissible ? undefined : (e) => e.preventDefault()}
-        onEscapeKeyDown={dismissible ? undefined : (e) => e.preventDefault()}
+        held={!dismissible}
       >
         <DialogHeader className="px-6 pt-6 pb-4">
           <DialogTitle>{title}</DialogTitle>

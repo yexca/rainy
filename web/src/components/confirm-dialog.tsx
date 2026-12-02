@@ -83,7 +83,7 @@ export function ConfirmDialog({
 
   return (
     <AlertDialog open={open} onOpenChange={(next) => (pending ? undefined : onOpenChange(next))}>
-      <AlertDialogContent onOpenAutoFocus={twoStep ? (event) => {
+      <AlertDialogContent held={pending} onOpenAutoFocus={twoStep ? (event) => {
         event.preventDefault()
         cancelRef.current?.focus()
       } : undefined}>

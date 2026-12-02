@@ -24,6 +24,9 @@ Changes through v0.3.1 are summarized in [v0.3.1](v0.3.1.md).
   lyrics button no longer covers the artwork.
 - In the **Anthropic** style, Home leaves out the search pill beside Shuffle; the
   search icon in the header opens the same palette.
+- A dialog that stays open when you press outside it, such as a confirmation
+  or a dialog whose request is running, pulses briefly. The close button of a
+  dialog whose request is running is disabled.
 
 </details>
 

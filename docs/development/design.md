@@ -263,6 +263,12 @@ two-column reading layout inside the centered column.
   tabs, breadcrumbs, lyrics); do not restyle one bar on its own.
 - Motion uses `motion/react` springs and honours the user's reduced-motion
   preference. Mobile presses scale down slightly for feedback.
+- A dialog that stays open — a confirmation pressed outside, or a dialog whose
+  request is running — pulses: a centred panel grows by at most 10 px and
+  settles, and a bottom sheet, or any panel under reduced motion, lights its
+  outline. The press keeps focus where it was, and Escape pulses the same way
+  while a request holds the dialog, whose close button is disabled
+  (`held` in `components/ui`, `dismissible` on `ResponsiveDialog`).
 - Skeletons hold their place invisibly for the first 150 ms and then fade in
   and pulse (`animate-skeleton`), so content that arrives quickly never
   flashes a skeleton first and nothing shifts when it does show.
