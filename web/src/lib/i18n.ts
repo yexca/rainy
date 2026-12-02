@@ -3,7 +3,7 @@
  *
  * Namespaces = files in `src/locales/<lng>/<ns>.json`; every namespace is bundled statically.
  * Language detection: saved choice (localStorage `rainy.lang`) → `navigator.language`
- * (`zh*` → `zh`) → `en`. Use `setLanguage()` to switch and persist.
+ * (`zh*` → `zh`, `ja*` → `ja`) → `en`. Use `setLanguage()` to switch and persist.
  */
 import i18n from 'i18next'
 import LanguageDetector from 'i18next-browser-languagedetector'
@@ -17,6 +17,14 @@ import enLibrary from '@/locales/en/library.json'
 import enManage from '@/locales/en/manage.json'
 import enPlayer from '@/locales/en/player.json'
 import enSettings from '@/locales/en/settings.json'
+import jaAdmin from '@/locales/ja/admin.json'
+import jaAuth from '@/locales/ja/auth.json'
+import jaCommon from '@/locales/ja/common.json'
+import jaDemo from '@/locales/ja/demo.json'
+import jaLibrary from '@/locales/ja/library.json'
+import jaManage from '@/locales/ja/manage.json'
+import jaPlayer from '@/locales/ja/player.json'
+import jaSettings from '@/locales/ja/settings.json'
 import zhAdmin from '@/locales/zh/admin.json'
 import zhAuth from '@/locales/zh/auth.json'
 import zhCommon from '@/locales/zh/common.json'
@@ -26,16 +34,18 @@ import zhManage from '@/locales/zh/manage.json'
 import zhPlayer from '@/locales/zh/player.json'
 import zhSettings from '@/locales/zh/settings.json'
 
-export const NAMESPACES = ['common', 'auth', 'library', 'player', 'settings', 'manage', 'admin', 'demo'] as const
-export type Namespace = (typeof NAMESPACES)[number]
+import {
+  LANG_STORAGE_KEY,
+  LANGUAGES,
+  NAMESPACES,
+  resolveLanguage,
+  resolveLocale,
+  type Language,
+  type Namespace,
+} from './i18n-locales'
 
-export const LANGUAGES = [
-  { code: 'zh', label: '简体中文', htmlLang: 'zh-CN' },
-  { code: 'en', label: 'English', htmlLang: 'en' },
-] as const
-export type Language = (typeof LANGUAGES)[number]['code']
+export { LANG_STORAGE_KEY, LANGUAGES, NAMESPACES, resolveLanguage, resolveLocale, type Language, type Namespace }
 
-export const LANG_STORAGE_KEY = 'rainy.lang'
 const SUPPORTED: readonly string[] = LANGUAGES.map((l) => l.code)
 
 export const resources = {
@@ -59,12 +69,21 @@ export const resources = {
     admin: zhAdmin,
     demo: zhDemo,
   },
+  ja: {
+    common: jaCommon,
+    auth: jaAuth,
+    library: jaLibrary,
+    player: jaPlayer,
+    settings: jaSettings,
+    manage: jaManage,
+    admin: jaAdmin,
+    demo: jaDemo,
+  },
 } as const
 
 function syncDocumentLanguage(lng: string): void {
   if (typeof document === 'undefined') return
-  const match = LANGUAGES.find((l) => lng === l.code || lng.startsWith(`${l.code}-`))
-  document.documentElement.lang = match?.htmlLang ?? 'en'
+  document.documentElement.lang = resolveLocale(lng)
 }
 
 i18n.on('languageChanged', syncDocumentLanguage)
@@ -93,15 +112,14 @@ void i18n
     react: { useSuspense: false },
   })
 
-/** The active UI language (`zh` | `en`). */
+/** The active UI language (`zh` | `en` | `ja`). */
 export function currentLanguage(): Language {
-  const lng = i18n.resolvedLanguage ?? i18n.language ?? 'en'
-  return lng.startsWith('zh') ? 'zh' : 'en'
+  return resolveLanguage(i18n.resolvedLanguage ?? i18n.language)
 }
 
-/** BCP-47 tag for `Intl` formatters (`zh-CN` / `en`). */
+/** BCP-47 tag for `Intl` formatters (`zh-CN` / `en` / `ja`). */
 export function currentLocale(): string {
-  return currentLanguage() === 'zh' ? 'zh-CN' : 'en'
+  return resolveLocale(i18n.resolvedLanguage ?? i18n.language)
 }
 
 /** Switch language and remember the choice. */

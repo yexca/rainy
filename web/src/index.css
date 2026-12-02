@@ -17,12 +17,10 @@
 
   /* Latin faces per style; CJK fallbacks follow in --app-font. Titles use --app-font-heading. */
   --app-font-latin: "Segoe UI", -apple-system, BlinkMacSystemFont, "SF Pro Text";
-  --app-font:
-    var(--app-font-latin), "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", "Noto Sans CJK SC", system-ui,
-    sans-serif;
-  --app-font-heading:
-    ui-serif, Georgia, Cambria, "Times New Roman", "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei",
-    "Noto Sans CJK SC", serif;
+  --app-font-cjk: "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", "Noto Sans CJK SC";
+  --app-font-heading-cjk: var(--app-font-cjk);
+  --app-font: var(--app-font-latin), var(--app-font-cjk), system-ui, sans-serif;
+  --app-font-heading: ui-serif, Georgia, Cambria, "Times New Roman", var(--app-font-heading-cjk), serif;
 
   /* Anthropic brand neutrals: Light page, Dark text, Light Gray fills and borders, Mid Gray
      input outlines; the card, the muted fill and the secondary text are derived at the brand
@@ -96,6 +94,11 @@
   --page-max-w: 72rem;
 
   color-scheme: light;
+}
+
+:root[lang|="ja"] {
+  --app-font-cjk: "Hiragino Sans", "Hiragino Kaku Gothic ProN", "Yu Gothic UI", "Meiryo", "Noto Sans CJK JP";
+  --app-font-heading-cjk: "Hiragino Mincho ProN", "Yu Mincho", "Noto Serif CJK JP", var(--app-font-cjk);
 }
 
 @media (width >= 48rem) {
@@ -722,8 +725,13 @@
     }
   }
 
-  /* Lyric lines carry a language hint (lib/lyrics/bilingual guessLang) so Japanese and Korean
-     text uses matching CJK glyphs instead of the Simplified Chinese fallback. */
+  /* Elements with an explicit language hint (lyric lines from guessLang, language picker labels)
+     use matching CJK glyphs regardless of the active UI language. */
+  [lang|="zh"] {
+    font-family:
+      var(--app-font-latin), "PingFang SC",
+      "Hiragino Sans GB", "Microsoft YaHei", "Noto Sans CJK SC", sans-serif;
+  }
   [lang|="ja"] {
     font-family:
       var(--app-font-latin), "Hiragino Sans",

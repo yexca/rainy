@@ -120,7 +120,7 @@ rainy/
 - Strict TS. No `any` unless unavoidable (then comment why).
 - Path alias `@/` → `web/src/`.
 - Components: function components, named exports, file names kebab-case.
-- All user-visible strings go through i18next (`t('key')`), with both `en` and `zh` translations.
+- All user-visible strings go through i18next (`t('key')`), with `en`, `zh`, and `ja` translations.
 
 ## 4. Configuration
 
@@ -2254,7 +2254,7 @@ web/src/
 ├── features/manage/           library manager, tag editor, rename, upload, links, online music, doctor, trash, history
 ├── features/admin/            users, libraries & scan, server settings (general, yt-dlp, sources, scrobbling, system)
 ├── features/demo/             demo welcome notice (/welcome), About this demo (/demo), music credits
-└── locales/{en,zh}/{common,auth,library,player,settings,manage,admin,demo}.json
+└── locales/{en,zh,ja}/{common,auth,library,player,settings,manage,admin,demo}.json
 ```
 
 ### 9.1 Routes
@@ -2603,8 +2603,8 @@ features only through the player store, types and dock and the shell slots liste
   ListenBrainz takes the user token in a password field. Services the administrator has not enabled say so.
 
 ### 9.6 i18n
-- i18next with namespaces = files in `locales/<lng>/<ns>.json`; languages `zh` (简体中文) and `en`; detection: saved choice → `navigator.language` (`zh*` → zh) → en.
-- `en` is the base locale and `fallbackLng`: a new string is written in `en` first and added to `zh` in the same change. The backend stores and returns codes or English text, never localized display strings; the web app translates them.
+- i18next with namespaces = files in `locales/<lng>/<ns>.json`; languages `zh` (简体中文), `en`, and `ja` (日本語); detection: saved choice → `navigator.language` (`zh*` → zh, `ja*` → ja) → en.
+- `en` is the base locale and `fallbackLng`: a new string is written in `en` first and added to `zh` and `ja` in the same change. The backend stores and returns codes or English text, never localized display strings; the web app translates them.
 - Namespaces: `common` (navigation, shared actions, errors, mascot lines), `auth`, `library`, `player`, `settings`, `manage`, `admin`, `demo`; a feature keeps its strings in its own namespace and shares only through `common`. `defaultNS` and `fallbackNS` are `common`; the saved choice is `localStorage` `rainy.lang`, and `setLanguage()` switches and persists it.
 
 ## 10. Build, run, test

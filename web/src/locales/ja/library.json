@@ -1,0 +1,432 @@
+{
+  "actions": {
+    "seeAll": "すべて表示",
+    "showAll": "全 {{count}} 曲を表示",
+    "showLess": "折りたたむ",
+    "scrollBack": "前へスクロール",
+    "scrollForward": "次へスクロール",
+    "downloadAlbum": "アルバムをダウンロード"
+  },
+  "home": {
+    "greeting": {
+      "morning": "おはようございます",
+      "afternoon": "こんにちは",
+      "evening": "こんばんは",
+      "night": "夜更かしですか？"
+    },
+    "shuffleAll": "すべてシャッフル再生",
+    "recentlyAdded": "最近の追加",
+    "recentlyPlayed": "最近の再生",
+    "discover": "見つける",
+    "refreshDiscover": "別のアルバムを表示",
+    "emptyTitle": "ライブラリは空です",
+    "emptyManager": "音楽をアップロードするか、ライブラリに音楽フォルダーを指定してスキャンを実行してください。",
+    "emptyListener": "管理者がライブラリに音楽を追加すると、ここに表示されます。",
+    "upload": "音楽をアップロード",
+    "scanLibrary": "ライブラリとスキャン",
+    "forYou": "あなたにおすすめ",
+    "pickedSongs": "あなたへのピックアップ",
+    "quickPicks": "クイックピック",
+    "refreshPicks": "別の曲を表示",
+    "onRepeat": "リピート中",
+    "rediscover": "もう一度聴く",
+    "playSection": "{{name}} を再生",
+    "recap": {
+      "eyebrow": "月間まとめ",
+      "title": "{{month}}の音楽まとめ",
+      "summary": "再生時間 {{time}}",
+      "summaryTop": "再生時間 {{time}}・最も聴いたアーティスト: {{artist}}",
+      "open": "{{month}}の再生まとめを開く"
+    }
+  },
+  "search": {
+    "placeholder": "アーティスト、曲、アルバム",
+    "recent": "最近の検索",
+    "removeRecent": "最近の検索から「{{term}}」を削除",
+    "idleTitle": "ライブラリを検索",
+    "idleHint": "ライブラリ内の曲、アルバム、アーティストを検索できます。",
+    "artists": "アーティスト",
+    "albums": "アルバム",
+    "songs": "曲",
+    "noResultsTitle": "「{{query}}」の検索結果はありません",
+    "noResultsDescription": "スペルを確認するか、別のキーワードで検索してみてください。",
+    "noMatches": "一致する項目はありません"
+  },
+  "library": {
+    "recentlyAdded": "最近の追加"
+  },
+  "sort": {
+    "labelWithColon": "並び替え: ",
+    "by": "並び替え",
+    "asc": "昇順",
+    "desc": "降順",
+    "album": {
+      "recent": "最近追加",
+      "name": "タイトル",
+      "artist": "アーティスト",
+      "year": "年",
+      "played": "最近再生",
+      "frequent": "再生回数",
+      "starred": "最近のお気に入り",
+      "random": "ランダム"
+    },
+    "artist": {
+      "name": "名前",
+      "albumCount": "アルバム数",
+      "songCount": "曲数",
+      "recent": "最近追加",
+      "frequent": "再生回数",
+      "played": "最近再生"
+    },
+    "track": {
+      "title": "タイトル",
+      "artist": "アーティスト",
+      "album": "アルバム",
+      "recent": "最近追加",
+      "year": "年",
+      "duration": "再生時間",
+      "frequent": "再生回数",
+      "played": "最近再生",
+      "starred": "最近のお気に入り"
+    }
+  },
+  "filter": {
+    "favorites": "お気に入り",
+    "genre": "ジャンル",
+    "allGenres": "すべてのジャンル",
+    "clear": "{{name}} フィルターを解除",
+    "reset": "フィルターを解除"
+  },
+  "albums": {
+    "count_one": "{{formatted}} 枚のアルバム",
+    "count_other": "{{formatted}} 枚のアルバム",
+    "emptyTitle": "アルバムがまだありません",
+    "emptyDescription": "ライブラリがスキャンされると、ここにアルバムが表示されます。",
+    "emptyFilteredTitle": "一致するアルバムがありません",
+    "emptyFilteredDescription": "フィルターを外してみてください。"
+  },
+  "album": {
+    "kind": "アルバム",
+    "compilation": "コンピレーション",
+    "disc": "ディスク {{number}}",
+    "moreBy": "{{artist}} の他の作品",
+    "playAlbum": "{{name}} を再生",
+    "notFound": "アルバムが見つかりません",
+    "backToAlbums": "アルバム一覧へ"
+  },
+  "artists": {
+    "count_one": "{{formatted}} 人のアーティスト",
+    "count_other": "{{formatted}} 人のアーティスト",
+    "includeTrackArtists": "参加アーティストを含める",
+    "index": "アルファベット索引",
+    "jumpTo": "{{letter}} へ移動",
+    "emptyTitle": "アーティストがまだありません",
+    "emptyDescription": "ライブラリがスキャンされると、ここにアーティストが表示されます。"
+  },
+  "artist": {
+    "kind": "アーティスト",
+    "topSongs": "人気の曲",
+    "releases": {
+      "title": "ディスコグラフィ",
+      "all": "すべて",
+      "albums": "アルバム",
+      "appearsOn": "参加作品",
+      "compilations": "コンピレーション"
+    },
+    "programs": "番組",
+    "notFound": "アーティストが見つかりません",
+    "backToArtists": "アーティスト一覧へ"
+  },
+  "songs": {
+    "count_one": "{{formatted}} 曲",
+    "count_other": "{{formatted}} 曲",
+    "emptyTitle": "曲がまだありません",
+    "emptyDescription": "ライブラリがスキャンされると、ここに曲が表示されます。",
+    "emptyFilteredTitle": "一致する曲がありません",
+    "emptyFilteredDescription": "フィルターを外してみてください。",
+    "emptyFavoritesTitle": "お気に入りの曲はありません",
+    "emptyFavoritesDescription": "曲の星アイコンをタップするとお気に入りに追加できます。"
+  },
+  "favorites": {
+    "songs": "曲",
+    "albums": "アルバム",
+    "artists": "アーティスト",
+    "emptySongs": "お気に入りの曲はまだありません",
+    "emptyAlbums": "お気に入りのアルバムはまだありません",
+    "emptyArtists": "お気に入りのアーティストはまだありません",
+    "emptyHint": "星アイコンをタップして、お気に入りの音楽をここにまとめましょう。"
+  },
+  "playlistFiles": {
+    "import": "プレイリストをインポート",
+    "export": "M3U8 をエクスポート",
+    "description": "プレイリストの曲をライブラリ内の曲と照合し、非公開プレイリストを作成します。音楽ファイル自体は変更されません。",
+    "file": "M3U / M3U8 ファイル",
+    "fileError": "512 KiB 以下の UTF-8 プレイリストを選択してください。",
+    "folder": "プレイリストフォルダー（任意）",
+    "folderHint": "プレイリストがサブフォルダーからの相対パスを使用している場合、音楽ライブラリからの相対フォルダーを指定してください。ライブラリルートからのパスを使う場合は空欄のままにしてください。絶対パスと URL はインポートされません。",
+    "library": "照合対象のライブラリ",
+    "allLibraries": "すべてのライブラリ",
+    "preview": "一致結果をプレビュー",
+    "summary": "{{matched}} 件一致・{{skipped}} 件不一致",
+    "showMore": "さらに表示",
+    "skip": "一致しない {{count}} 件をスキップ",
+    "create": "プレイリストを作成",
+    "status": {
+      "matched": "一致",
+      "missing": "見つかりません",
+      "ambiguous": "複数ライブラリで一致",
+      "invalid": "非対応のパス"
+    }
+  },
+  "playlists": {
+    "mine": "マイプレイリスト",
+    "shared": "みんなと共有",
+    "emptyTitle": "プレイリストがまだありません",
+    "emptyDescription": "気分やシーンに合わせて曲を集めるプレイリストを作成しましょう。"
+  },
+  "playlist": {
+    "kind": "プレイリスト",
+    "by": "作成者: {{name}}",
+    "publicBadge": "公開",
+    "privateBadge": "非公開",
+    "updated": "更新: {{when}}",
+    "playPlaylist": "{{name}} を再生",
+    "createTitle": "新規プレイリスト",
+    "createDescription": "プレイリストに名前を付けてください。曲は後からどのリストからでも追加できます。",
+    "createWithSongs_one": "新しいプレイリストは {{count}} 曲から作成されます。",
+    "createWithSongs_other": "新しいプレイリストは {{count}} 曲から作成されます。",
+    "editTitle": "プレイリストを編集",
+    "editDescription": "名前、説明、公開設定を変更します。",
+    "editDetails": "詳細を編集…",
+    "name": "名前",
+    "namePlaceholder": "マイプレイリスト",
+    "nameRequired": "名前を入力してください。",
+    "description": "説明",
+    "descriptionPlaceholder": "任意",
+    "public": "公開",
+    "publicHint": "このサーバー上の全員が閲覧・再生できます（編集できるのはあなただけです）。",
+    "reorder": "並び替え",
+    "editHint": "ドラッグして並び替え、− で曲を削除します。",
+    "editEmpty": "すべての曲を削除しました。「完了」をタップして保存してください。",
+    "removeSong": "{{title}} を削除",
+    "dragSong": "{{title}} を並び替え",
+    "delete": "プレイリストを削除",
+    "deleteTitle": "「{{name}}」を削除しますか？",
+    "deleteDescription": "このプレイリストは全員から削除されます。曲自体はライブラリに残ります。",
+    "filter": "プレイリストを検索",
+    "emptyTitle": "このプレイリストは空です",
+    "emptyDescription": "曲やアルバムの「プレイリストに追加」から曲を追加できます。",
+    "notFound": "プレイリストが見つかりません",
+    "backToPlaylists": "プレイリスト一覧へ"
+  },
+  "radio": {
+    "count_one": "{{count}} 局",
+    "count_other": "{{count}} 局",
+    "live": "ライブ配信",
+    "play": "{{name}} を再生",
+    "add": "局を追加",
+    "addTitle": "ラジオ局を追加",
+    "editTitle": "ラジオ局を編集",
+    "formDescription": "インターネットラジオのストリーム URL（MP3、AAC、Ogg、HLS）に対応しています。",
+    "name": "名前",
+    "streamUrl": "ストリーム URL",
+    "homepageUrl": "ホームページ",
+    "optional": "任意",
+    "nameRequired": "名前を入力してください。",
+    "urlInvalid": "有効な http:// または https:// のアドレスを入力してください。",
+    "openHomepage": "ホームページを開く",
+    "deleteTitle": "「{{name}}」を削除しますか？",
+    "deleteDescription": "このラジオ局は全員から削除されます。",
+    "emptyTitle": "ラジオ局がありません",
+    "emptyAdmin": "インターネットラジオのストリームを追加してライブ配信を聴きましょう。",
+    "emptyListener": "管理者がここにインターネットラジオ局を追加できます。",
+    "tabs": {
+      "stations": "ラジオ局",
+      "programs": "番組"
+    }
+  },
+  "track": {
+    "title": "タイトル",
+    "album": "アルバム",
+    "listLabel": "曲",
+    "nowPlaying": "再生中",
+    "paused": "一時停止中",
+    "playTitle": "{{title}} を再生",
+    "favorited": "お気に入り登録済み",
+    "quality": "音質",
+    "hasLyrics": "歌詞あり"
+  },
+  "toast": {
+    "nothingToPlay": "再生できる曲がまだありません",
+    "playlistCreated": "「{{name}}」を作成しました",
+    "playlistSaved": "プレイリストを保存しました",
+    "playlistDeleted": "「{{name}}」を削除しました",
+    "stationAdded": "「{{name}}」を追加しました",
+    "stationSaved": "ラジオ局を保存しました",
+    "stationDeleted": "「{{name}}」を削除しました"
+  },
+  "songsAndDuration": "{{songs}}、{{duration}}",
+  "listening": {
+    "title": "再生統計",
+    "rangeLabel": "期間",
+    "ranges": {
+      "7d": "7 日間",
+      "30d": "30 日間",
+      "90d": "90 日間",
+      "12m": "12 か月",
+      "all": "すべて"
+    },
+    "picker": {
+      "previousMonth": "前月",
+      "nextMonth": "翌月",
+      "previousYear": "前年",
+      "nextYear": "翌年",
+      "showPreviousYear": "前の年を表示",
+      "showNextYear": "次の年を表示",
+      "wholeYear": "年間"
+    },
+    "tabs": {
+      "overview": "概要",
+      "history": "履歴"
+    },
+    "plays_one": "{{formatted}} 回再生",
+    "plays_other": "{{formatted}} 回再生",
+    "unavailable": "ライブラリに存在しません",
+    "unknownTrack": "不明なトラック",
+    "unknownClient": "不明なプレーヤー",
+    "scrobbleHint": "Rainy はこのサーバー上に再生履歴を保存します。再生履歴を Last.fm や ListenBrainz に送信することもできます。",
+    "scrobbleLink": "Scrobble 設定",
+    "empty": {
+      "title": "再生履歴はまだありません",
+      "description": "Rainy や連携アプリで曲を半分以上、または 4 分以上再生すると、ここに表示されます。",
+      "periodTitle": "この期間の再生履歴はありません",
+      "periodDescription": "より長い期間を選択するか、音楽を再生してみてください。"
+    },
+    "stats": {
+      "plays": "再生回数",
+      "time": "再生時間",
+      "artists": "アーティスト",
+      "tracks": "曲",
+      "albums": "アルバム",
+      "activeDays": "音楽を聴いた日数",
+      "perDay": "1 日あたりの再生数",
+      "since": "集計開始日",
+      "vsPrevious": "前期間比",
+      "up": "増加",
+      "down": "減少",
+      "new_one": "新規 {{formatted}}",
+      "new_other": "新規 {{formatted}}",
+      "streak_one": "最長連続: {{formatted}} 日",
+      "streak_other": "最長連続: {{formatted}} 日"
+    },
+    "sections": {
+      "timeline": "推移",
+      "topArtists": "トップアーティスト",
+      "topAlbums": "トップアルバム",
+      "topTracks": "トップソング",
+      "clock": "よく聴く時間帯",
+      "genres": "トップジャンル",
+      "clients": "プレーヤー"
+    },
+    "chart": {
+      "label_one": "{{count}} 本の棒グラフ。矢印キーで値を確認できます。",
+      "label_other": "{{count}} 本の棒グラフ。矢印キーで値を確認できます。",
+      "tableCaption": "期間ごとの再生回数と再生時間",
+      "period": "期間",
+      "metric": "グラフの値",
+      "hours": "時間",
+      "weekOf": "{{date}} の週"
+    },
+    "clock": {
+      "cell_one": "{{day}} {{hour}}: {{count}} 回再生",
+      "cell_other": "{{day}} {{hour}}: {{count}} 回再生",
+      "busiest": "曜日・時間帯別の再生回数です。{{day}} の {{hour}} 頃にもっともよく聴いています。",
+      "hint": "マスにカーソルを合わせるかタップすると再生回数が表示されます。",
+      "less": "少",
+      "more": "多"
+    },
+    "history": {
+      "today": "今日",
+      "yesterday": "昨日",
+      "count_one": "この期間に {{formatted}} 回再生",
+      "count_other": "この期間に {{formatted}} 回再生",
+      "empty": "この期間の再生履歴はありません",
+      "more": "さらに読み込む"
+    },
+    "recap": {
+      "eyebrow": "{{period}}のまとめ",
+      "headline": "音楽を {{time}} 聴きました",
+      "summary_one": "{{plays}} 回再生・{{songs}} 曲・{{artists}} 人のアーティスト",
+      "summary_other": "{{plays}} 回再生・{{songs}} 曲・{{artists}} 人のアーティスト",
+      "topArtist": "トップアーティスト",
+      "topSong": "トップソング",
+      "discoveries": "新しい発見",
+      "newArtists_one": "新しいアーティスト {{formatted}} 人",
+      "newArtists_other": "新しいアーティスト {{formatted}} 人",
+      "newSongs_one": "新しい曲 {{formatted}} 曲",
+      "newSongs_other": "新しい曲 {{formatted}} 曲",
+      "busiest": "よく聴く曜日",
+      "around": "通常 {{time}} 頃",
+      "streak": "最長連続記録",
+      "days_one": "{{formatted}} 日連続",
+      "days_other": "{{formatted}} 日連続",
+      "activeDays_one": "{{formatted}} 日間で音楽を再生",
+      "activeDays_other": "{{formatted}} 日間で音楽を再生",
+      "vsMonth": "先月との比較",
+      "vsYear": "前年との比較",
+      "more": "{{pct}}% 増",
+      "less": "{{pct}}% 減",
+      "listeningTime": "再生時間",
+      "since": "再生開始",
+      "firstPlay": "Rainy での初回再生"
+    }
+  },
+  "mix": {
+    "artists_one": "{{artists}}・{{count}} 曲",
+    "artists_other": "{{artists}} ほか・{{count}} 曲",
+    "separator": "、"
+  },
+  "daily": {
+    "title": "デイリーミックス",
+    "eyebrow": "毎日更新",
+    "open": "今日のデイリーミックスを開く",
+    "play": "デイリーミックスを再生",
+    "description": "毎日あなたのライブラリから選曲されます。よく聴くアーティストに似た曲、しばらく聴いていないお気に入り、まだ一度も再生していない曲が含まれます。その日の間は内容が変わりません。",
+    "emptyTitle": "まだ選曲できる曲がありません",
+    "emptyDescription": "ライブラリに曲が追加されると、ここにデイリーミックスが表示されます。"
+  },
+  "weekly": {
+    "title": "ウィークリーミックス",
+    "eyebrow": "毎週月曜更新",
+    "open": "今週のウィークリーミックスを開く",
+    "play": "ウィークリーミックスを再生",
+    "description": "毎週月曜日にライブラリから選ばれる長めのミックスです。まだ再生したことがない曲やよく聴くアーティストに似た曲を中心に、しばらく聴いていないお気に入りも少し加え、先週再生した曲は除外されます。次の月曜日まで内容は変わりません。",
+    "emptyTitle": "まだ選曲できる曲がありません",
+    "emptyDescription": "ライブラリに曲が追加されると、ここにウィークリーミックスが表示されます。"
+  },
+  "programs": {
+    "count_one": "{{count}} 番組",
+    "count_other": "{{count}} 番組",
+    "episodes_one": "{{count}} エピソード",
+    "episodes_other": "{{count}} エピソード",
+    "inProgress_one": "{{count}} 件を再生途中",
+    "inProgress_other": "{{count}} 件を再生途中",
+    "allPlayed": "すべて再生済み",
+    "kind": "番組",
+    "continue": "続きから再生",
+    "played": "再生済み",
+    "left": "残り {{time}}",
+    "emptyTitle": "番組がありません",
+    "emptyManager": "「ライブラリツール → フォルダー」で録音された番組のフォルダーを番組フォルダーとしてマークしてください。",
+    "emptyListener": "ライブラリ管理者が録音された番組のフォルダーを番組としてマークできます。",
+    "notFound": "番組が見つかりません",
+    "backToRadio": "ラジオへ戻る"
+  },
+  "segments": {
+    "show_one": "このファイル内の {{count}} 曲を表示",
+    "show_other": "このファイル内の {{count}} 曲を表示",
+    "playAll": "曲を再生",
+    "listLabel": "このファイル内の曲",
+    "empty": "このファイルには曲がマークされていません"
+  }
+}

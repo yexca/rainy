@@ -9,9 +9,9 @@ change needs.
 - Follow [Design](../docs/development/design.md): mobile-first at 375px,
   safe-area padding, 44px touch targets, a persistent player and queue, and
   visible keyboard focus.
-- Every user-visible string uses i18next with both translations; `en` is the
-  base locale and fallback, so write it first. Stored and API text arrives as
-  codes or English and is translated here
+- Every user-visible string uses i18next with every locale (`en`, `zh`, `ja`);
+  `en` is the base locale and fallback, so write it first. Stored and API text
+  arrives as codes or English and is translated here
   ([contract §9.6](../docs/architecture/contract.md#96-i18n)).
 - Avoid redundant helper labels and explanatory captions; let layout,
   grouping, and visual hierarchy explain themselves, keeping accessible names

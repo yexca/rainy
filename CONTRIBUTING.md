@@ -29,7 +29,7 @@ Then read the public docs that match the area you are changing:
 - Keep the build pure Go (`CGO_ENABLED=0`).
 - Store timestamps as unix milliseconds, durations as float seconds, and paths
   as library-relative with `/`.
-- Put every user-visible string through i18next with both `en` and `zh`
+- Put every user-visible string through i18next with `en`, `zh`, and `ja`
   translations.
 - Design mobile first: test at 375 px width, respect iOS safe areas, and keep
   hit targets at least 44 px.

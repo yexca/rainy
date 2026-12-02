@@ -52,7 +52,7 @@ Docker image for `linux/amd64` and `linux/arm64`.
 - **A player worth installing.** The web app installs as a PWA and offers an
   iOS-style Now Playing screen, synced lyrics, a draggable queue, lock-screen
   controls through Media Session, AirPlay on iOS, light and dark themes in four
-  styles, and English and Simplified Chinese.
+  styles, and English, Simplified Chinese, and Japanese.
 - **Library management in the browser.** Single and batch tag editing with
   preview-before-apply tools, cover art, embedded or `.lrc` lyrics,
   rename/organize by pattern, uploads, optional downloads from YouTube and

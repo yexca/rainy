@@ -4,9 +4,16 @@ import { Outlet } from 'react-router'
 
 import { AppToaster } from '@/components/app-toaster'
 import { Button } from '@/components/ui/button'
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuRadioGroup,
+  DropdownMenuRadioItem,
+  DropdownMenuTrigger,
+} from '@/components/ui/dropdown-menu'
 import { useAuth } from '@/hooks/use-auth'
 import { useTheme } from '@/hooks/use-theme'
-import { LANGUAGES, currentLanguage, setLanguage } from '@/lib/i18n'
+import { LANGUAGES, currentLanguage, setLanguage, type Language } from '@/lib/i18n'
 import type { Theme } from '@/lib/theme'
 
 const NEXT_THEME: Record<Theme, Theme> = { system: 'light', light: 'dark', dark: 'system' }
@@ -24,25 +31,37 @@ function Backdrop() {
 }
 
 function Toolbar() {
-  const { t } = useTranslation()
+  const { t, i18n } = useTranslation()
   const { theme, setTheme } = useTheme()
-  const language = currentLanguage()
-  const other = LANGUAGES.find((l) => l.code !== language) ?? LANGUAGES[0]
+  const language = i18n.language ? currentLanguage() : 'en'
+  const current = LANGUAGES.find((l) => l.code === language) ?? LANGUAGES[0]
   const ThemeIcon = theme === 'dark' ? Moon : theme === 'light' ? Sun : Monitor
 
   return (
     <div className="absolute top-0 right-0 flex items-center gap-1 p-3 pt-[calc(var(--safe-top)+0.75rem)] pr-[calc(var(--safe-right)+0.75rem)]">
-      <Button
-        variant="ghost"
-        size="sm"
-        className="h-11 rounded-full text-muted-foreground md:h-9"
-        onClick={() => void setLanguage(other.code)}
-        aria-label={`${t('language.label')}: ${other.label}`}
-        lang={other.htmlLang}
-      >
-        <Languages aria-hidden />
-        {other.label}
-      </Button>
+      <DropdownMenu>
+        <DropdownMenuTrigger asChild>
+          <Button
+            variant="ghost"
+            size="sm"
+            className="h-11 rounded-full text-muted-foreground md:h-9"
+            aria-label={`${t('language.label')}: ${current.label}`}
+            lang={current.htmlLang}
+          >
+            <Languages aria-hidden />
+            {current.label}
+          </Button>
+        </DropdownMenuTrigger>
+        <DropdownMenuContent align="end">
+          <DropdownMenuRadioGroup value={language} onValueChange={(lng) => void setLanguage(lng as Language)}>
+            {LANGUAGES.map((l) => (
+              <DropdownMenuRadioItem key={l.code} value={l.code} lang={l.htmlLang}>
+                {l.label}
+              </DropdownMenuRadioItem>
+            ))}
+          </DropdownMenuRadioGroup>
+        </DropdownMenuContent>
+      </DropdownMenu>
       <Button
         variant="ghost"
         size="icon"

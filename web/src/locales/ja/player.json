@@ -1,0 +1,118 @@
+{
+  "region": "プレーヤー",
+  "nowPlaying": "再生中",
+  "openNowPlaying": "再生中画面を開く",
+  "expand": "フルスクリーンプレーヤー",
+  "close": "閉じる",
+  "panel": "サイドパネル",
+  "closePanel": "パネルを閉じる",
+  "options": "プレーヤーオプション",
+  "seek": "再生位置",
+  "position": "{{elapsed}} / {{total}}",
+  "volume": "音量",
+  "mute": "ミュート",
+  "unmute": "ミュート解除",
+  "shuffle": "シャッフル",
+  "repeat": {
+    "off": "リピート: オフ",
+    "all": "リピート: 全曲",
+    "one": "リピート: 1曲"
+  },
+  "infinite": {
+    "label": "無限モード",
+    "on": "無限モード: オン（再生キューの残りが少なくなると似た曲を自動追加します）",
+    "paused": "無限モード: オン（リピート中は一時停止）",
+    "off": "無限モード: オフ"
+  },
+  "airplay": "AirPlay",
+  "timer": {
+    "title": "自動停止タイマー",
+    "sleep": "スリープ",
+    "idle": "無操作",
+    "sleepHint": "設定した時間が経過すると再生を停止します。",
+    "idleHint": "設定した時間 Rainy を操作しない場合に再生を停止します。操作するとカウントがリセットされます。",
+    "sleepStatus": "{{time}}後に停止",
+    "idleStatus": "{{time}}操作がなければ停止",
+    "custom": "時間（分）を指定",
+    "start": "開始",
+    "off": "オフにする",
+    "stoppedSleep": "スリープタイマーにより再生を停止しました",
+    "stoppedIdle": "{{time}}操作がなかったため再生を停止しました"
+  },
+  "layout": {
+    "title": "プレーヤーレイアウト",
+    "bar": "下部バー",
+    "window": "フローティングウィンドウ"
+  },
+  "dock": {
+    "hideBar": "プレーヤーバーを隠す",
+    "showBar": "プレーヤーバーを表示",
+    "pinBar": "プレーヤーバーを固定",
+    "unpinBar": "プレーヤーバーを自動で隠す",
+    "shrink": "下部バーに縮小",
+    "openWindow": "プレーヤーウィンドウを開く"
+  },
+  "idle": {
+    "title": "再生停止中",
+    "hint": "聴きたい曲を選びましょう"
+  },
+  "live": {
+    "badge": "ライブ",
+    "radio": "ライブラジオ"
+  },
+  "lyrics": {
+    "title": "歌詞",
+    "none": "歌詞がありません",
+    "noneHint": "このトラックにはまだ歌詞がありません。",
+    "error": "歌詞を読み込めませんでした",
+    "radio": "ライブラジオでは歌詞を利用できません",
+    "instrumental": "間奏",
+    "showTranslation": "翻訳を表示",
+    "hideTranslation": "翻訳を非表示"
+  },
+  "pip": {
+    "title": "Rainy · 歌詞",
+    "open": "ピクチャ・イン・ピクチャ歌詞",
+    "close": "ピクチャ・イン・ピクチャ歌詞を閉じる",
+    "failed": "ピクチャ・イン・ピクチャ歌詞を開けませんでした",
+    "tryAgain": "もう一度ボタンを選択すると、小さな動画ウィンドウとして表示します。",
+    "notSynced": "この歌詞にはタイムスタンプがないため、曲に合わせてスクロールできません。"
+  },
+  "queue": {
+    "title": "再生キュー",
+    "nowPlaying": "再生中",
+    "playingNext": "次に再生",
+    "upcoming_one": "{{count}}曲",
+    "upcoming_other": "{{count}}曲",
+    "clear": "クリア",
+    "empty": "次に再生する曲はありません",
+    "findingMore": "似た曲を探しています…",
+    "suggested_one": "{{count}}件のおすすめ",
+    "suggested_other": "{{count}}件のおすすめ",
+    "suggestion": "無限モードのおすすめ",
+    "remove": "削除",
+    "removeTrack": "「{{title}}」を再生キューから削除",
+    "reorder": "「{{title}}」の順番を変更"
+  },
+  "skipped": {
+    "long_one": "{{minutes}}分以上の{{count}}曲を除外しました",
+    "long_other": "{{minutes}}分以上の{{count}}曲を除外しました",
+    "instrumental_one": "インストゥルメンタル版{{count}}曲を除外しました",
+    "instrumental_other": "インストゥルメンタル版{{count}}曲を除外しました",
+    "both_one": "長時間の曲・インストゥルメンタル版{{count}}曲を除外しました",
+    "both_other": "長時間の曲・インストゥルメンタル版{{count}}曲を除外しました"
+  },
+  "errors": {
+    "playback": "「{{title}}」を再生できません",
+    "skipping": "次の曲にスキップします。",
+    "stopped": "複数の曲の再生に失敗したため、再生を停止しました。ネットワーク接続またはサーバーを確認してください。"
+  },
+  "pwa": {
+    "updateTitle": "Rainy の新しいバージョンが利用可能です",
+    "updateDescription": "再読み込みして更新してください。再生は最初からやり直されます。",
+    "reload": "再読み込み",
+    "later": "後で",
+    "offlineReady": "Rainy はオフラインでも使用できます",
+    "offlineReadyDescription": "ネットワークに接続していなくてもアプリを開けるようになりました。"
+  }
+}

@@ -17,7 +17,7 @@ app, update these pages in the same change.
   organize, upload, trash, the doctor, and history.
 - [Clients](clients.md): Subsonic and OpenSubsonic apps and API keys.
 
-The web app is available in English and Simplified Chinese. Change the language
+The web app is available in English, Simplified Chinese, and Japanese. Change the language
 in the **Appearance** panel (the palette button beside your account) or under
 **Settings → Appearance**.
 Both places also pick the theme (light, dark, or system), one of four styles

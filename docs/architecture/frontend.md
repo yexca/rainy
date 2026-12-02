@@ -26,7 +26,7 @@ The precise layout, routes, and cross-feature contracts are in
 | `src/features/manage/` | The track table and tag editor, upload, link and online downloads, folders, doctor, trash, and history |
 | `src/features/admin/` | Users, libraries, and server settings (general, yt-dlp, sources, scrobbling, system) |
 | `src/features/demo/` | The demo welcome notice, About this demo, and the music credits |
-| `src/locales/{en,zh}/` | Translations, one namespace file per feature plus `common` |
+| `src/locales/{en,zh,ja}/` | Translations, one namespace file per feature plus `common` |
 
 Every page module lives at `src/features/<area>/pages/<name>-page.tsx` and is
 lazy-loaded by `src/router.tsx`. Manage routes require a manager or
@@ -78,9 +78,9 @@ player is in [Design](../development/design.md#ios-style-player).
 
 ## Internationalization
 
-Every user-visible string goes through i18next with both `en` and `zh`
+Every user-visible string goes through i18next with `en`, `zh`, and `ja`
 translations. The language follows the saved choice, then the browser
-language, then English. Adding a string means adding it to both locales.
+language, then English. Adding a string means adding it to every locale.
 
 ## Development Server
 

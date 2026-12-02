@@ -41,7 +41,7 @@ their value through `useImeValue` (`web/src/hooks/use-ime-value.ts`), so an
 IME reading such as pinyin or kana stays in the field and only committed text
 reaches queries, URLs, and filters.
 
-Every visible string uses i18next and both `en` and `zh` translations.
+Every visible string uses i18next and `en`, `zh`, and `ja` translations.
 Tags, lyrics, names, and filenames remain untrusted text rendered through
 React. Permission guards in the backend remain authoritative.
 

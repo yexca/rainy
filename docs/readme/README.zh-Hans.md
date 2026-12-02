@@ -36,7 +36,7 @@ Rainy 是一个内嵌 React 网页端的 Go 程序，以单个 Docker 镜像发�
 
 - **常见格式都能播**：MP3、FLAC、AAC/M4A/ALAC、OGG Vorbis、Opus、WAV、AIFF、APE、WavPack、WMA、DSD（DSF/DFF）等。原始音质直连播放并支持拖动进度，也可以用 ffmpeg 实时转码为 MP3、Opus 或 AAC。
 - **兼容现有客户端**：实现 Subsonic API 1.16.1 和 OpenSubsonic 扩展，Symfonium、Amperfy、play:Sub、Feishin、Tempo、DSub 等客户端可以直接使用；支持密码、令牌和 API 密钥三种认证方式。
-- **值得安装的播放器**：网页端可安装为 PWA，手机上有 iOS 风格的「正在播放」页面、同步歌词、可拖动排序的队列、锁屏和耳机控制（Media Session）、iOS 上的 AirPlay、浅色/深色主题，界面支持中英文。
+- **值得安装的播放器**：网页端可安装为 PWA，手机上有 iOS 风格的「正在播放」页面、同步歌词、可拖动排序的队列、锁屏和耳机控制（Media Session）、iOS 上的 AirPlay、浅色/深色主题，界面支持中文、英文和日文。
 - **在浏览器里管理曲库**：单曲或批量编辑标签（先预览再应用）、封面、内嵌或 `.lrc` 歌词、按规则重命名/整理、上传、通过 yt-dlp 从 YouTube 和哔哩哔哩链接下载（可选）、通过兼容 lx music 的音源在线搜索并下载歌曲（可选，下载后可先确认标签再入库）、可还原的回收站、曲库体检和完整的修改历史。
 - **对中文曲库友好**：扫描时自动修复 GBK、Big5、Shift-JIS 编码造成的乱码，也可以一键以 UTF-8 永久写回；中文艺人名按拼音首字母归类。
 - **你的收听统计**：像 Last.fm 一样的个人收听报表和播放记录，附带月度和年度回顾，还可以把网页端和 Subsonic 客户端的播放记录同步到 Last.fm 和 ListenBrainz（可选）。

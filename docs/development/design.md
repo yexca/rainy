@@ -16,7 +16,7 @@ explains the rules every UI change must keep.
   placeholder with a glyph when illustrations are off. Artists are circles.
 - **Accent sparingly.** The accent color marks play buttons, active
   navigation, and progress, not decoration.
-- **Every string is translated.** Use i18next keys with both `en` and `zh`
+- **Every string is translated.** Use i18next keys with `en`, `zh`, and `ja`
   text, `en` first as the base locale; never hard-code visible copy.
 - **No redundant helper text.** Avoid helper labels and explanatory captions
   that repeat what the layout, grouping, icons, and visual hierarchy already
