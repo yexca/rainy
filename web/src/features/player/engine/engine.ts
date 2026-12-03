@@ -20,6 +20,7 @@
 import { toast } from 'sonner'
 import { create } from 'zustand'
 
+import { isApiError } from '@/lib/api/client'
 import { api } from '@/lib/api/endpoints'
 import type { AuthStatus, Track } from '@/lib/api/types'
 import { isDemo } from '@/lib/demo'
@@ -66,6 +67,15 @@ const SEGMENT_TIMER_WINDOW = 1.5
 /** The normalization factor moves to a new value over this long while playing (ms). */
 const GAIN_RAMP_MS = 400
 const GAIN_RAMP_STEP_MS = 20
+
+/**
+ * A loudness request the server could not take because another file is being measured (`503`
+ * with `Retry-After`, contract §7.5) is asked again after the given delay, kept within 1–60 s.
+ */
+function loudnessRetryDelay(error: unknown): number | undefined {
+  if (!isApiError(error) || error.status !== 503 || error.retryAfter === undefined) return undefined
+  return Math.min(60, Math.max(1, error.retryAfter)) * 1000
+}
 
 interface Loaded {
   entry: PlayableTrack
@@ -141,6 +151,7 @@ export class PlayerEngine {
     (id) => {
       if (this.loaded?.entry.id === id) this.applyVolume(true)
     },
+    loudnessRetryDelay,
   )
   private lastPositionSave = 0
   private saveQueued = false
@@ -627,16 +638,20 @@ export class PlayerEngine {
     this.el.volume = Math.min(1, Math.max(0, gain))
   }
 
-  /** While playing normalized, learn the loudness of the current and the next untagged file. */
+  /**
+   * While playing normalized, learn the loudness of the current and the next untagged file. While
+   * paused nothing new is asked for, and a request for a file that left those two stops.
+   */
   private requestLoudness(): void {
     const state = usePlayer.getState()
     if (usePlaybackPrefs.getState().replayGain === 'off' || !canControlVolume() || isDemo()) {
       this.loudness.want([])
       return
     }
-    if (!state.isPlaying) return
     const entries = [currentOf(state), this.nextEntry()].filter((e) => e !== undefined)
-    this.loudness.want(entries.filter((e) => !e.isRadio && !hasReplayGain(e)).map((e) => e.id))
+    const ids = entries.filter((e) => !e.isRadio && !hasReplayGain(e)).map((e) => e.id)
+    if (state.isPlaying) this.loudness.want(ids)
+    else this.loudness.keep(ids)
   }
 
   // -------------------------------------------------------------------------------------------

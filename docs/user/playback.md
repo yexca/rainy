@@ -168,7 +168,8 @@ only.
 The server measures a song without ReplayGain tags with ffmpeg when it is
 first played with **Volume normalization** on, and the next song in the queue
 ahead of time, and keeps the result until the file changes. Until then the
-song plays at its own level, then moves to the new one smoothly. Loud songs
+song plays at its own level, then moves to the new one smoothly; while the
+server is measuring another song, the player waits and asks again. Loud songs
 are turned down to the ReplayGain level (-18 LUFS); quiet songs are not turned
 up. **Album** uses the song's own loudness when there is no album tag. Nothing
 is measured on a demo server or without ffmpeg.

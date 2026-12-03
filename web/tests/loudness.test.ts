@@ -1,6 +1,6 @@
 // Run with `pnpm test` (node --test).
 import assert from 'node:assert/strict'
-import { describe, it } from 'node:test'
+import { afterEach, describe, it, mock } from 'node:test'
 
 import { LoudnessLookup } from '../src/features/player/lib/loudness.ts'
 import { replayGainFactor } from '../src/features/player/lib/replay-gain.ts'
@@ -33,16 +33,25 @@ describe('replayGainFactor', () => {
   })
 })
 
-/** A lookup whose requests are settled by hand. */
+const BUSY_MS = 5000
+const busyError = new Error('busy')
+
+/** A lookup whose requests are settled by hand: measured, failed, or busy (retried after BUSY_MS). */
 function setup() {
-  const requests: { id: string; signal: AbortSignal; settle: (ok: boolean) => void }[] = []
+  const requests: { id: string; signal: AbortSignal; settle: (ok: boolean) => void; busy: () => void }[] = []
   const measured: string[] = []
   const lookup = new LoudnessLookup(
     (id, signal) =>
       new Promise((resolve, reject) => {
-        requests.push({ id, signal, settle: (ok) => (ok ? resolve({ gain: -8, peak: 1 }) : reject(new Error('unavailable'))) })
+        requests.push({
+          id,
+          signal,
+          settle: (ok) => (ok ? resolve({ gain: -8, peak: 1 }) : reject(new Error('unavailable'))),
+          busy: () => reject(busyError),
+        })
       }),
     (id) => measured.push(id),
+    (error) => (error === busyError ? BUSY_MS : undefined),
   )
   return { lookup, requests, measured, ids: () => requests.map((r) => r.id) }
 }
@@ -89,5 +98,91 @@ describe('LoudnessLookup', () => {
     requests[1].settle(true)
     await settled()
     assert.deepEqual(ids(), ['a', 'b', 'a'])
+  })
+
+  it('while paused, starts nothing and stops a request for a track that was skipped', async () => {
+    const { lookup, requests, ids } = setup()
+    lookup.keep(['a'])
+    assert.deepEqual(ids(), [])
+    lookup.want(['a', 'b'])
+    lookup.keep(['a', 'c'])
+    assert.equal(requests[0].signal.aborted, false)
+    requests[0].settle(true)
+    await settled()
+    assert.deepEqual(ids(), ['a'])
+    lookup.want(['b', 'c'])
+    lookup.keep(['c'])
+    assert.equal(requests[1].signal.aborted, true)
+    assert.deepEqual(ids(), ['a', 'b'])
+  })
+
+  it('does not repeat a failure because playback paused and resumed', async () => {
+    const { lookup, requests, ids } = setup()
+    lookup.want(['a'])
+    requests[0].settle(false)
+    await settled()
+    lookup.keep(['a'])
+    lookup.want(['a'])
+    assert.deepEqual(ids(), ['a'])
+  })
+
+  describe('with a busy server', () => {
+    afterEach(() => mock.timers.reset())
+
+    it('asks for the same track again after the delay instead of giving up on it', async () => {
+      mock.timers.enable({ apis: ['setTimeout'] })
+      const { lookup, requests, measured, ids } = setup()
+      lookup.want(['a', 'b'])
+      requests[0].busy()
+      await settled()
+      lookup.want(['a', 'b'])
+      assert.deepEqual(ids(), ['a'])
+      mock.timers.tick(BUSY_MS - 1)
+      assert.deepEqual(ids(), ['a'])
+      mock.timers.tick(1)
+      assert.deepEqual(ids(), ['a', 'a'])
+      requests[1].settle(true)
+      await settled()
+      assert.deepEqual(measured, ['a'])
+      assert.deepEqual(ids(), ['a', 'a', 'b'])
+    })
+
+    it('asks for the track that leads once the delay is over', async () => {
+      mock.timers.enable({ apis: ['setTimeout'] })
+      const { lookup, requests, ids } = setup()
+      lookup.want(['a', 'b'])
+      requests[0].busy()
+      await settled()
+      lookup.want(['c', 'd'])
+      assert.deepEqual(ids(), ['a'])
+      mock.timers.tick(BUSY_MS)
+      assert.deepEqual(ids(), ['a', 'c'])
+    })
+
+    it('stops waiting while paused', async () => {
+      mock.timers.enable({ apis: ['setTimeout'] })
+      const { lookup, requests, ids } = setup()
+      lookup.want(['a'])
+      requests[0].busy()
+      await settled()
+      lookup.keep(['a'])
+      mock.timers.tick(BUSY_MS)
+      assert.deepEqual(ids(), ['a'])
+      lookup.want(['a'])
+      assert.deepEqual(ids(), ['a', 'a'])
+    })
+
+    it('stops waiting when nothing is wanted', async () => {
+      mock.timers.enable({ apis: ['setTimeout'] })
+      const { lookup, requests, ids } = setup()
+      lookup.want(['a'])
+      requests[0].busy()
+      await settled()
+      lookup.want([])
+      mock.timers.tick(BUSY_MS)
+      assert.deepEqual(ids(), ['a'])
+      lookup.want(['a'])
+      assert.deepEqual(ids(), ['a', 'a'])
+    })
   })
 })

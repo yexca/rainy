@@ -3,7 +3,7 @@
  *
  * - Same-origin cookie auth (`credentials: 'same-origin'`).
  * - JSON in / JSON out; `FormData`, `Blob`, `URLSearchParams` and strings are sent as-is.
- * - Non-2xx responses throw {@link ApiError} (`{status, code, message}`), network failures throw an
+ * - Non-2xx responses throw {@link ApiError} (`{status, code, message, retryAfter}`), network failures throw an
  *   `ApiError` with status 0 / code `network`; aborted requests reject with the native `AbortError`.
  * - A 401 from any non-auth endpoint calls the handler registered with
  *   {@link setUnauthorizedHandler} (the query client uses it to invalidate `['auth']`).
@@ -32,12 +32,15 @@ export class ApiError extends Error {
   /** HTTP status; 0 when the server could not be reached. */
   readonly status: number
   readonly code: ApiErrorCode
+  /** Seconds to wait before trying again, from a `Retry-After` header in seconds; undefined without one. */
+  readonly retryAfter: number | undefined
 
-  constructor(status: number, code: ApiErrorCode, message: string) {
+  constructor(status: number, code: ApiErrorCode, message: string, retryAfter?: number) {
     super(message)
     this.name = 'ApiError'
     this.status = status
     this.code = code
+    this.retryAfter = retryAfter
   }
 
   /** True for 4xx responses (client errors that should not be retried). */
@@ -165,20 +168,25 @@ function isErrorBody(value: unknown): value is ApiErrorBody {
   return typeof err === 'object' && err !== null && 'code' in err && 'message' in err
 }
 
+/** A `Retry-After` header in seconds; the HTTP-date form, which the server does not send, is ignored. */
+function parseRetryAfter(value: string | null): number | undefined {
+  return value !== null && /^\s*\d+\s*$/.test(value) ? Number(value) : undefined
+}
+
 /** Build an {@link ApiError} from a raw response body text. */
-function errorFromBody(status: number, statusText: string, text: string): ApiError {
+function errorFromBody(status: number, statusText: string, text: string, retryAfter?: number): ApiError {
   if (text) {
     try {
       const parsed: unknown = JSON.parse(text)
       if (isErrorBody(parsed)) {
-        return new ApiError(status, parsed.error.code || codeForStatus(status), parsed.error.message || statusText)
+        return new ApiError(status, parsed.error.code || codeForStatus(status), parsed.error.message || statusText, retryAfter)
       }
     } catch {
       // not JSON (e.g. a proxy error page) — fall through
     }
   }
   const message = statusText || `Request failed with status ${status}`
-  return new ApiError(status, codeForStatus(status), message)
+  return new ApiError(status, codeForStatus(status), message, retryAfter)
 }
 
 function parseSuccess<T>(text: string, contentType: string | null): T {
@@ -233,7 +241,8 @@ export async function request<T>(path: string, options: RequestOptions = {}): Pr
   }
 
   if (!response.ok) {
-    const error = errorFromBody(response.status, response.statusText, text)
+    const retryAfter = parseRetryAfter(response.headers.get('Retry-After'))
+    const error = errorFromBody(response.status, response.statusText, text, retryAfter)
     notifyUnauthorized(error, skipAuthHandler)
     throw error
   }
