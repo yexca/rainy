@@ -9,6 +9,8 @@ export interface ApiErrorBody { error: { code: string; message: string } }
 export interface User {
   id: string; username: string; displayName: string; email: string
   isAdmin: boolean; canManage: boolean; canDownload: boolean; hasApiKey: boolean
+  /** Two-factor sign-in is on: the web login asks for a code and Subsonic takes only the app password. */
+  twoFactor: boolean; hasAppPassword: boolean
   restrictLibraries: boolean; libraryIds: number[]; libraryFolders: LibraryFolder[]
   createdAt: number; updatedAt: number; lastLoginAt: number; lastSeenAt: number
 }
@@ -315,6 +317,10 @@ export interface QRPicture { size: number; path: string }
 export type BilibiliQRStatus = '' | 'waiting' | 'scanned' | 'signed_in' | 'expired' | 'failed'
 /** `/api/admin/ytdlp/bilibili/qr`: the server's QR sign-in. `qr` and `expiresAt` only while waiting or scanned. */
 export interface BilibiliQRState { state: BilibiliQRStatus; error: string; expiresAt: number; qr: QRPicture | null }
+/** POST /api/me/totp/setup: the new secret (base32), its otpauth:// address and QR code. */
+export interface TotpSetup { secret: string; uri: string; qr: QRPicture; expiresAt: number }
+/** Shown once: the password Subsonic clients use while two-factor sign-in is on. */
+export interface AppPassword { appPassword: string }
 export interface YtdlpInstallState { running: boolean; error: string; finishedAt: number }
 export interface YtdlpInfo {
   enabled: boolean; managed: boolean; installed: boolean; version: string; error: string

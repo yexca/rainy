@@ -1,5 +1,6 @@
 import { zodResolver } from '@hookform/resolvers/zod'
 import { CircleAlert, WifiOff } from 'lucide-react'
+import { useState } from 'react'
 import { useForm } from 'react-hook-form'
 import { useTranslation } from 'react-i18next'
 import { z } from 'zod'
@@ -21,6 +22,8 @@ import { authErrorMessage } from '../auth-errors'
 const loginSchema = z.object({
   username: z.string().trim().min(1, 'validation.usernameRequired'),
   password: z.string().min(1, 'validation.passwordRequired'),
+  // The two-factor code, asked for only after the server answers `totp_required`.
+  code: z.string(),
 })
 type LoginValues = z.infer<typeof loginSchema>
 
@@ -36,17 +39,30 @@ export default function LoginPage() {
     formState: { errors },
   } = useForm<LoginValues>({
     resolver: zodResolver(loginSchema),
-    defaultValues: { username: '', password: '' },
+    defaultValues: { username: '', password: '', code: '' },
   })
+
+  // Two-factor sign-in: after a correct password the server asks for the code, and the
+  // form signs in again with all three.
+  const [needCode, setNeedCode] = useState(false)
 
   const clearServerError = () => {
     if (login.isError) login.reset()
   }
 
-  const onSubmit = handleSubmit((values) => {
-    login.mutate(values, {
+  const onSubmit = handleSubmit(({ code, ...credentials }) => {
+    login.mutate(needCode ? { ...credentials, code } : credentials, {
       onError: (error) => {
-        if (isApiError(error) && error.status === 401) {
+        if (!isApiError(error)) return
+        if (error.code === 'totp_required') {
+          setNeedCode(true)
+          login.reset()
+        } else if (error.code === 'totp_invalid') {
+          resetField('code')
+          setFocus('code')
+        } else if (error.status === 401) {
+          setNeedCode(false)
+          resetField('code')
           resetField('password')
           setFocus('password')
         }
@@ -104,9 +120,37 @@ export default function LoginPage() {
             aria-invalid={errors.password ? true : undefined}
             aria-describedby={errors.password ? 'password-error' : undefined}
             className="h-11 rounded-xl bg-background/60"
-            {...register('password', { onChange: clearServerError })}
+            {...register('password', {
+              onChange: () => {
+                clearServerError()
+                if (needCode) {
+                  setNeedCode(false)
+                  resetField('code')
+                }
+              },
+            })}
           />
         </FormField>
+
+        {needCode ? (
+          <FormField id="totp-code" label={t('fields.code')}>
+            <Input
+              id="totp-code"
+              inputMode="numeric"
+              autoComplete="one-time-code"
+              autoFocus
+              enterKeyHint="go"
+              maxLength={7}
+              placeholder="123456"
+              aria-describedby="totp-code-hint"
+              className="h-11 rounded-xl bg-background/60 font-mono tracking-widest"
+              {...register('code', { onChange: clearServerError })}
+            />
+            <p id="totp-code-hint" className="text-[13px] text-muted-foreground">
+              {t('login.codeHint')}
+            </p>
+          </FormField>
+        ) : null}
 
         {login.isError ? (
           <Alert variant="destructive" className="rounded-xl" role="alert">

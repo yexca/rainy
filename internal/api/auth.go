@@ -42,6 +42,11 @@ func (a *API) routesAuth(r chi.Router) {
 		r.Put("/me/password", a.meChangePassword)
 		r.Post("/me/apikey", a.meCreateAPIKey)
 		r.Delete("/me/apikey", a.meDeleteAPIKey)
+		r.Post("/me/totp/setup", a.meStartTOTP)
+		r.Delete("/me/totp/setup", a.meCancelTOTP)
+		r.Put("/me/totp", a.meEnableTOTP)
+		r.Delete("/me/totp", a.meDisableTOTP)
+		r.Post("/me/app-password", a.meNewAppPassword)
 	})
 }
 
@@ -64,6 +69,9 @@ func (a *API) authStatus(w http.ResponseWriter, r *http.Request) {
 type loginBody struct {
 	Username string `json:"username"`
 	Password string `json:"password"`
+	// Code is the two-factor code; login ignores it for users without two-factor sign-in.
+	// Setup ignores it.
+	Code string `json:"code"`
 }
 
 func (c *loginBody) validate() error {
@@ -127,10 +135,15 @@ func (a *API) authLogin(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, r, err)
 		return
 	}
-	token, u, err := a.app.Auth.Login(r.Context(), body.Username, body.Password, r.UserAgent(), auth.ClientIP(r))
+	token, u, err := a.app.Auth.LoginWithCode(r.Context(), body.Username, body.Password, body.Code, r.UserAgent(), auth.ClientIP(r))
 	if err != nil {
-		if errors.Is(err, auth.ErrInvalidCredentials) {
+		switch {
+		case errors.Is(err, auth.ErrInvalidCredentials):
 			err = newError(http.StatusUnauthorized, CodeUnauthorized, "wrong username or password")
+		case errors.Is(err, auth.ErrTOTPRequired):
+			err = newError(http.StatusUnauthorized, CodeTOTPRequired, "enter the code from your authenticator app")
+		case errors.Is(err, auth.ErrTOTPInvalid):
+			err = newError(http.StatusUnauthorized, CodeTOTPInvalid, "the code is not valid")
 		}
 		writeErr(w, r, err)
 		return
@@ -262,6 +275,11 @@ func (a *API) meChangePassword(w http.ResponseWriter, r *http.Request) {
 	}
 	if err := a.app.Auth.RevokeAPIKey(ctx, u.ID); err != nil {
 		slog.Warn("auth: revoking api key after password change", "user", u.ID, "err", err)
+	}
+	if u.TwoFactor {
+		if err := a.app.Store.SetUserAppPassword(ctx, u.ID, ""); err != nil {
+			slog.Warn("auth: revoking app password after password change", "user", u.ID, "err", err)
+		}
 	}
 	writeNoContent(w)
 }

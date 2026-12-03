@@ -1,5 +1,5 @@
 import { useQuery, useQueryClient } from '@tanstack/react-query'
-import { ChevronRight, KeyRound, MoreHorizontal, Pencil, Trash2, UserPlus, Users } from 'lucide-react'
+import { ChevronRight, KeyRound, MoreHorizontal, Pencil, ShieldCheck, ShieldOff, Trash2, UserPlus, Users } from 'lucide-react'
 import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { toast } from 'sonner'
@@ -29,6 +29,7 @@ import { api } from '@/lib/api/endpoints'
 import type { User } from '@/lib/api/types'
 import { errorMessage } from '@/lib/errors'
 import { formatRelative } from '@/lib/format'
+import { authQueryKey } from '@/lib/query-client'
 import { initials } from '@/lib/utils'
 
 import { PasswordDialog } from '../components/password-dialog'
@@ -42,6 +43,7 @@ export default function UsersPage() {
   const [editing, setEditing] = useState<{ user: User | null } | null>(null)
   const [resetting, setResetting] = useState<User | null>(null)
   const [deleting, setDeleting] = useState<User | null>(null)
+  const [twoFactorOff, setTwoFactorOff] = useState<User | null>(null)
 
   const users = useQuery({ queryKey: adminKeys.users, queryFn: ({ signal }) => api.admin.users.list({ signal }) })
   const list = [...(users.data ?? [])].sort((a, b) => Number(b.isAdmin) - Number(a.isAdmin) || a.username.localeCompare(b.username))
@@ -58,9 +60,24 @@ export default function UsersPage() {
     }
   }
 
+  const resetTwoFactor = async () => {
+    if (!twoFactorOff) return
+    try {
+      await api.admin.users.resetTotp(twoFactorOff.id)
+      toast.success(t('users.twoFactorReset', { name: twoFactorOff.username }))
+      void queryClient.invalidateQueries({ queryKey: adminKeys.users })
+      // Your own account: Settings → Account reads the signed-in user.
+      if (twoFactorOff.id === me?.id) void queryClient.invalidateQueries({ queryKey: authQueryKey })
+    } catch (error) {
+      toast.error(errorMessage(error, t))
+      throw error
+    }
+  }
+
   const actions = (user: User) => ({
     edit: () => setEditing({ user }),
     reset: () => setResetting(user),
+    twoFactorOff: () => setTwoFactorOff(user),
     remove: () => setDeleting(user),
     isSelf: user.id === me?.id,
   })
@@ -164,6 +181,12 @@ export default function UsersPage() {
                             <KeyRound />
                             {t('users.resetTitle')}
                           </DropdownMenuItem>
+                          {user.twoFactor ? (
+                            <DropdownMenuItem onSelect={a.twoFactorOff}>
+                              <ShieldOff />
+                              {t('users.twoFactorOff')}
+                            </DropdownMenuItem>
+                          ) : null}
                           <DropdownMenuSeparator />
                           <DropdownMenuItem variant="destructive" disabled={a.isSelf} onSelect={a.remove}>
                             <Trash2 />
@@ -189,12 +212,25 @@ export default function UsersPage() {
           setEditing(null)
           setResetting(u)
         }}
+        onResetTwoFactor={(u) => {
+          setEditing(null)
+          setTwoFactorOff(u)
+        }}
         onDelete={(u) => {
           setEditing(null)
           setDeleting(u)
         }}
       />
       <PasswordDialog user={resetting} onOpenChange={(open) => (open ? undefined : setResetting(null))} />
+      <ConfirmDialog
+        open={twoFactorOff !== null}
+        onOpenChange={(open) => (open ? undefined : setTwoFactorOff(null))}
+        title={t('users.twoFactorOffTitle', { name: twoFactorOff?.username ?? '' })}
+        description={t('users.twoFactorOffDescription')}
+        confirmLabel={t('users.twoFactorOff')}
+        destructive
+        onConfirm={resetTwoFactor}
+      />
       <ConfirmDialog
         open={deleting !== null}
         onOpenChange={(open) => (open ? undefined : setDeleting(null))}
@@ -238,6 +274,12 @@ function RoleBadges({ user }: { user: User }) {
           {r}
         </Badge>
       ))}
+      {user.twoFactor ? (
+        <Badge variant="outline" className="font-normal">
+          <ShieldCheck aria-hidden />
+          {t('users.twoFactorBadge')}
+        </Badge>
+      ) : null}
     </span>
   )
 }

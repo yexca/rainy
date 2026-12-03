@@ -185,8 +185,8 @@ The data folder (`/config` in Docker) contains:
 
 | Location | Contents |
 | --- | --- |
-| `rainy.db` | Usernames, display names, email addresses (optional), roles, encrypted passwords, hashed API keys, sessions (hashed token, user agent, IP address, timestamps), favorites, ratings, play counts, play history with the client name and a copy of each played song's title, artist, album, and duration, linked Last.fm and ListenBrainz accounts (account name and encrypted session key or token) and plays waiting to be sent to them, daily and weekly mixes, playlists, play queues, bookmarks, radio stations, library names and paths, server settings (including the Last.fm API key and the encrypted shared secret), imported music source scripts, the library index, trash entries (with who deleted each file), and the edit history (who changed which file, when, and the old and new values) |
-| `secret.key` | The key that encrypts stored passwords, the Last.fm and ListenBrainz credentials, and the yt-dlp sign-in cookies and bilibili refresh token |
+| `rainy.db` | Usernames, display names, email addresses (optional), roles, encrypted passwords, hashed API keys, encrypted two-factor secrets and app passwords, sessions (hashed token, user agent, IP address, timestamps), favorites, ratings, play counts, play history with the client name and a copy of each played song's title, artist, album, and duration, linked Last.fm and ListenBrainz accounts (account name and encrypted session key or token) and plays waiting to be sent to them, daily and weekly mixes, playlists, play queues, bookmarks, radio stations, library names and paths, server settings (including the Last.fm API key and the encrypted shared secret), imported music source scripts, the library index, trash entries (with who deleted each file), and the edit history (who changed which file, when, and the old and new values) |
+| `secret.key` | The key that encrypts stored passwords, two-factor secrets and app passwords, the Last.fm and ListenBrainz credentials, and the yt-dlp sign-in cookies and bilibili refresh token |
 | `trash/` | Music files deleted through Rainy, until the trash is emptied |
 | `cache/` | Resized cover images |
 | `tmp/` | Uploads and downloads in progress |
@@ -194,8 +194,9 @@ The data folder (`/config` in Docker) contains:
 | `ytdlp/` | The yt-dlp program installed by an administrator, its cache, and the encrypted sign-in cookies and bilibili refresh token (`cookies/`) |
 
 Passwords are encrypted rather than hashed because the Subsonic token protocol
-needs the original password. Anyone who obtains both `rainy.db` and
-`secret.key` can recover every user's password. Session tokens and API keys
+needs the original password; app passwords are encrypted for the same reason.
+Anyone who obtains both `rainy.db` and `secret.key` can recover every user's
+password and app password. Session tokens and API keys
 are stored only as SHA-256 hashes.
 
 Rainy also keeps some data only in memory: the "now playing" list (who is

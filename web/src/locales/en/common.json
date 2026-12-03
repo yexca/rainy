@@ -165,6 +165,7 @@
     "forbidden": "You don't have permission to do that.",
     "not_found": "We couldn't find what you were looking for.",
     "rate_limited": "Too many attempts. Please wait a few minutes and try again.",
+    "totp_invalid": "That code is incorrect or was already used.",
     "readonly": "The music folder is read-only, so files can't be changed.",
     "internal": "The server ran into a problem. Please try again.",
     "unavailable": "The server is temporarily unavailable. Please try again shortly.",

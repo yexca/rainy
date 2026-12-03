@@ -1,6 +1,6 @@
 import { zodResolver } from '@hookform/resolvers/zod'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { ChevronLeft, ChevronRight, KeyRound, Trash2, X } from 'lucide-react'
+import { ChevronLeft, ChevronRight, KeyRound, ShieldOff, Trash2, X } from 'lucide-react'
 import { useCallback, useEffect, useState } from 'react'
 import { createPortal, flushSync } from 'react-dom'
 import { Controller, useController, useForm, useWatch, type Control, type FieldErrors } from 'react-hook-form'
@@ -66,6 +66,7 @@ export interface UserDialogProps {
   /** The signed-in admin (to prevent locking yourself out). */
   currentUserId: string
   onResetPassword?: (user: User) => void
+  onResetTwoFactor?: (user: User) => void
   onDelete?: (user: User) => void
 }
 
@@ -74,7 +75,7 @@ export interface UserDialogProps {
  * panes: the account on the left and the library and folder tree on the right, each scrolling on its own. On phones
  * the tree is a page of its own inside the sheet.
  */
-export function UserDialog({ open, onOpenChange, user, currentUserId, onResetPassword, onDelete }: UserDialogProps) {
+export function UserDialog({ open, onOpenChange, user, currentUserId, onResetPassword, onResetTwoFactor, onDelete }: UserDialogProps) {
   const { t } = useTranslation('admin')
   const isMobile = useIsMobile()
   // Each opening starts at the width the user's current access needs; it changes with the form afterwards.
@@ -109,6 +110,7 @@ export function UserDialog({ open, onOpenChange, user, currentUserId, onResetPas
           onRestrictedChange={onRestrictedChange}
           onClose={() => onOpenChange(false)}
           onResetPassword={onResetPassword}
+          onResetTwoFactor={onResetTwoFactor}
           onDelete={onDelete}
         />
       ) : null}
@@ -126,6 +128,7 @@ interface UserFormProps {
   onRestrictedChange: (restricted: boolean) => void
   onClose: () => void
   onResetPassword?: (user: User) => void
+  onResetTwoFactor?: (user: User) => void
   onDelete?: (user: User) => void
 }
 
@@ -137,6 +140,7 @@ function UserForm({
   onRestrictedChange,
   onClose,
   onResetPassword,
+  onResetTwoFactor,
   onDelete,
 }: UserFormProps) {
   const { t } = useTranslation('admin')
@@ -344,6 +348,12 @@ function UserForm({
                 <Button type="button" variant="outline" size="sm" className="max-sm:h-10" onClick={() => onResetPassword(user)}>
                   <KeyRound />
                   {t('users.resetTitle')}
+                </Button>
+              ) : null}
+              {onResetTwoFactor && user.twoFactor ? (
+                <Button type="button" variant="outline" size="sm" className="max-sm:h-10" onClick={() => onResetTwoFactor(user)}>
+                  <ShieldOff />
+                  {t('users.twoFactorOff')}
                 </Button>
               ) : null}
               {onDelete ? (

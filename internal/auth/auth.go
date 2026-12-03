@@ -58,6 +58,8 @@ type Service struct {
 	// dummyEnc is compared against for unknown usernames so login timing does not reveal
 	// whether a username exists.
 	dummyEnc string
+	// enroll holds the open two-factor setups (totp.go).
+	enroll enrollments
 }
 
 // NewService creates the auth service. sessionTTL is the sliding session lifetime.
@@ -65,7 +67,7 @@ func NewService(st *store.Store, c *Crypto, sessionTTL time.Duration) *Service {
 	if sessionTTL <= 0 {
 		sessionTTL = 720 * time.Hour
 	}
-	s := &Service{st: st, crypto: c, ttl: sessionTTL, now: time.Now}
+	s := &Service{st: st, crypto: c, ttl: sessionTTL, now: time.Now, enroll: enrollments{open: map[string]*enrollment{}}}
 	s.limiter = newLimiter(maxFailures, failureWindow, lockoutPeriod, func() time.Time { return s.now() })
 	s.dummyEnc, _ = c.Encrypt("rainy-dummy-password")
 	return s
@@ -149,8 +151,17 @@ func (s *Service) ChangePassword(ctx context.Context, userID, password string) e
 }
 
 // Login checks credentials and creates a session. It returns ErrRateLimited when the IP
-// or username is locked out and ErrInvalidCredentials for bad credentials.
+// or username is locked out and ErrInvalidCredentials for bad credentials. A user with
+// two-factor sign-in on needs LoginWithCode; Login answers ErrTOTPRequired for them.
 func (s *Service) Login(ctx context.Context, username, password, userAgent, ip string) (string, *model.User, error) {
+	return s.LoginWithCode(ctx, username, password, "", userAgent, ip)
+}
+
+// LoginWithCode is Login with the two-factor code of a user who has it on. A correct
+// password without a code is ErrTOTPRequired (not counted as a failure); a wrong or reused
+// code is ErrTOTPInvalid and counts as a failed login. The code of a user without
+// two-factor sign-in is ignored.
+func (s *Service) LoginWithCode(ctx context.Context, username, password, code, userAgent, ip string) (string, *model.User, error) {
 	username = strings.TrimSpace(username)
 	ipKey := "ip:" + ip
 	// Reject oversized usernames without allocating unbounded user:* keys in the limiter.
@@ -178,6 +189,18 @@ func (s *Service) Login(ctx context.Context, username, password, userAgent, ip s
 	if u == nil || !s.CheckPassword(u, password) {
 		s.limiter.finish(true, ipKey, userKey)
 		return "", nil, ErrInvalidCredentials
+	}
+	if u.TOTPSecretEnc != "" {
+		if strings.TrimSpace(code) == "" {
+			// Not a failure: the web app asks for the code and signs in again.
+			s.limiter.finish(false, ipKey, userKey)
+			return "", nil, ErrTOTPRequired
+		}
+		if err := s.checkTOTP(ctx, u, code); err != nil {
+			failed := errors.Is(err, ErrTOTPInvalid)
+			s.limiter.finish(failed, ipKey, userKey)
+			return "", nil, err
+		}
 	}
 	s.limiter.finish(false, ipKey, userKey)
 	// Reset only the user key, never ipKey: an attacker with a low-privilege account must

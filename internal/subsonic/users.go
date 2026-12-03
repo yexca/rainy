@@ -184,6 +184,9 @@ func applyRoles(q *request, u *model.User) error {
 }
 
 func (a *API) createUser(q *request) (*Response, error) {
+	if err := requireAccountAuth(q); err != nil {
+		return nil, err
+	}
 	if !q.user.IsAdmin {
 		return nil, errForbidden()
 	}
@@ -211,6 +214,9 @@ func (a *API) createUser(q *request) (*Response, error) {
 // updateUser changes email, password and roles of a user. Admins cannot remove their own
 // admin role or leave the server without any administrator.
 func (a *API) updateUser(q *request) (*Response, error) {
+	if err := requireAccountAuth(q); err != nil {
+		return nil, err
+	}
 	if !q.user.IsAdmin {
 		return nil, errForbidden()
 	}
@@ -271,6 +277,9 @@ func (a *API) updateUser(q *request) (*Response, error) {
 }
 
 func (a *API) deleteUser(q *request) (*Response, error) {
+	if err := requireAccountAuth(q); err != nil {
+		return nil, err
+	}
 	if !q.user.IsAdmin {
 		return nil, errForbidden()
 	}
@@ -320,6 +329,9 @@ func (a *API) countAdmins(ctx context.Context) (int, error) {
 // Requires username+password/token auth (never an API key) so a stolen session or leaked
 // API key cannot bypass current-password verification.
 func (a *API) changePassword(q *request) (*Response, error) {
+	if err := requireAccountAuth(q); err != nil {
+		return nil, err
+	}
 	if q.viaAPIKey {
 		return nil, newError(codeNotAuthorized, "Password changes require username and password authentication")
 	}

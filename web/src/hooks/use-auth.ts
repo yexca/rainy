@@ -4,7 +4,7 @@
  */
 import { queryOptions, useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 
-import { api, type Credentials } from '@/lib/api/endpoints'
+import { api, type Credentials, type LoginInput } from '@/lib/api/endpoints'
 import type { AuthStatus, User } from '@/lib/api/types'
 import { authQueryKey, clearUserSessionState } from '@/lib/query-client'
 
@@ -100,7 +100,7 @@ export function useLogin() {
   const setSignedIn = useSetSignedIn()
   return useMutation({
     mutationKey: ['auth', 'login'],
-    mutationFn: (credentials: Credentials) => api.auth.login(credentials),
+    mutationFn: (credentials: LoginInput) => api.auth.login(credentials),
     onSuccess: setSignedIn,
   })
 }

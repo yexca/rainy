@@ -67,7 +67,7 @@ export function SubsonicSection({ user, demo = false }: { user: User; demo?: boo
       id="subsonic"
       title={t('subsonic.title')}
       description={t('subsonic.description')}
-      footer={demo ? t('subsonic.demoNote') : t('subsonic.passwordNote')}
+      footer={demo ? t('subsonic.demoNote') : user.twoFactor ? t('subsonic.appPasswordNote') : t('subsonic.passwordNote')}
     >
       <SettingsRow label={t('subsonic.server')} stacked>
         <CopyField value={serverUrl} label={t('subsonic.server')} className="w-full sm:w-72" />

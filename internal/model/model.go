@@ -53,10 +53,19 @@ type User struct {
 	LibraryFolders    []LibraryFolder `db:"-" json:"libraryFolders"` // granted folders when restricted, else empty
 	APIKeyHash        *string         `db:"api_key_hash" json:"-"`
 	HasAPIKey         bool            `db:"-" json:"hasApiKey"` // computed
-	CreatedAt         int64           `db:"created_at" json:"createdAt"`
-	UpdatedAt         int64           `db:"updated_at" json:"updatedAt"`
-	LastLoginAt       int64           `db:"last_login_at" json:"lastLoginAt"`
-	LastSeenAt        int64           `db:"last_seen_at" json:"lastSeenAt"`
+	// TOTPSecretEnc is the encrypted two-factor secret ("" = two-factor sign-in off);
+	// TOTPLastStep the time step of the last accepted code, so each code works once.
+	TOTPSecretEnc string `db:"totp_secret_enc" json:"-"`
+	TOTPLastStep  int64  `db:"totp_last_step" json:"-"`
+	// AppPasswordEnc is the encrypted app password Subsonic clients sign in with while
+	// two-factor sign-in is on ("" = none).
+	AppPasswordEnc string `db:"app_password_enc" json:"-"`
+	TwoFactor      bool   `db:"-" json:"twoFactor"`      // computed: two-factor sign-in is on
+	HasAppPassword bool   `db:"-" json:"hasAppPassword"` // computed
+	CreatedAt      int64  `db:"created_at" json:"createdAt"`
+	UpdatedAt      int64  `db:"updated_at" json:"updatedAt"`
+	LastLoginAt    int64  `db:"last_login_at" json:"lastLoginAt"`
+	LastSeenAt     int64  `db:"last_seen_at" json:"lastSeenAt"`
 }
 
 // LibraryFolder is a folder of a library granted to a restricted user: the tracks in it and
@@ -163,6 +172,8 @@ func CleanFolderPath(p string) (string, bool) {
 // Fill computes derived fields.
 func (u *User) Fill() {
 	u.HasAPIKey = u.APIKeyHash != nil && *u.APIKeyHash != ""
+	u.TwoFactor = u.TOTPSecretEnc != ""
+	u.HasAppPassword = u.AppPasswordEnc != ""
 	if u.LibraryIDs == nil {
 		u.LibraryIDs = []int64{}
 	}

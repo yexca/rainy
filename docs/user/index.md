@@ -56,7 +56,7 @@ companion** off separately.
 
 | Role | Can do |
 | --- | --- |
-| Listener | Browse, search, play, star, rate, and manage their own playlists, queue, profile, password, and API key |
+| Listener | Browse, search, play, star, rate, and manage their own playlists, queue, profile, password, two-factor sign-in, and API key |
 | Downloads | Additionally download original files and album zips, while **Allow downloads** is on in **Admin → Settings** |
 | Library manager | Additionally use **Tracks** and **Library tools** under **Manage** |
 | Administrator | Additionally use **Admin** (users, libraries and scans, server settings) and add radio stations on the **Radio** page |

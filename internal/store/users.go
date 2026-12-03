@@ -12,7 +12,8 @@ import (
 )
 
 const userCols = `id, username, display_name, email, password_enc, is_admin, can_manage, can_download,
-	restrict_libraries, api_key_hash, created_at, updated_at, last_login_at, last_seen_at`
+	restrict_libraries, api_key_hash, totp_secret_enc, totp_last_step, app_password_enc, created_at, updated_at,
+	last_login_at, last_seen_at`
 
 func (s *Store) getUser(ctx context.Context, cond string, arg any) (*model.User, error) {
 	var u model.User
@@ -133,9 +134,10 @@ func (s *Store) CreateUser(ctx context.Context, u *model.User) error {
 	u.NormalizeLibraries()
 	err := s.db.Tx(ctx, func(tx *sqlx.Tx) error {
 		if _, err := tx.ExecContext(ctx, `INSERT INTO users (`+userCols+`)
-			VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+			VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
 			u.ID, u.Username, u.DisplayName, u.Email, u.PasswordEnc, u.IsAdmin, u.CanManage, u.CanDownload,
-			u.RestrictLibraries, u.APIKeyHash, u.CreatedAt, u.UpdatedAt, u.LastLoginAt, u.LastSeenAt); err != nil {
+			u.RestrictLibraries, u.APIKeyHash, u.TOTPSecretEnc, u.TOTPLastStep, u.AppPasswordEnc, u.CreatedAt, u.UpdatedAt,
+			u.LastLoginAt, u.LastSeenAt); err != nil {
 			return constraint(err, "username")
 		}
 		return saveUserLibraries(ctx, tx, u)
@@ -315,4 +317,34 @@ func (s *Store) DeleteOtherUserSessions(ctx context.Context, userID, keepTokenHa
 func (s *Store) PurgeExpiredSessions(ctx context.Context) error {
 	_, err := s.db.W.ExecContext(ctx, `DELETE FROM sessions WHERE expires_at < ?`, util.NowMs())
 	return err
+}
+
+// ---- two-factor sign-in
+
+// SetUserTwoFactor turns two-factor sign-in on (a non-empty encrypted secret and app
+// password, with the step of the code that confirmed it) or off (both "", step 0).
+func (s *Store) SetUserTwoFactor(ctx context.Context, id, secretEnc string, step int64, appPasswordEnc string) error {
+	return requireAffected(s.db.W.ExecContext(ctx,
+		`UPDATE users SET totp_secret_enc = ?, totp_last_step = ?, app_password_enc = ?, updated_at = ? WHERE id = ?`,
+		secretEnc, step, appPasswordEnc, util.NowMs(), id))
+}
+
+// SpendTOTPStep records that a code of step was accepted for the user. It reports false
+// when a code of that step or a later one was accepted already, so each code works once.
+func (s *Store) SpendTOTPStep(ctx context.Context, id string, step int64) (bool, error) {
+	res, err := s.db.W.ExecContext(ctx,
+		`UPDATE users SET totp_last_step = ? WHERE id = ? AND totp_secret_enc != '' AND totp_last_step < ?`, step, id, step)
+	if err != nil {
+		return false, err
+	}
+	n, err := res.RowsAffected()
+	return n == 1, err
+}
+
+// SetUserAppPassword replaces the encrypted app password of a user whose two-factor
+// sign-in is on ("" removes it). ErrNotFound when the user is unknown or has it off.
+func (s *Store) SetUserAppPassword(ctx context.Context, id, appPasswordEnc string) error {
+	return requireAffected(s.db.W.ExecContext(ctx,
+		`UPDATE users SET app_password_enc = ?, updated_at = ? WHERE id = ? AND totp_secret_enc != ''`,
+		appPasswordEnc, util.NowMs(), id))
 }

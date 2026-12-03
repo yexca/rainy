@@ -97,11 +97,13 @@ func (a *API) authenticate(q *request) (*model.User, *apiError) {
 		slog.Error("subsonic: user lookup", "err", err)
 		return nil, newError(codeGeneric, "Internal server error")
 	}
+	// While two-factor sign-in is on, the account password is refused here and only the app
+	// password is accepted (auth.SubsonicPassword).
 	ok := false
 	if u != nil {
 		if password != "" {
-			ok = a.app.Auth.CheckPassword(u, password)
-		} else if plain, err := a.app.Auth.Password(u); err == nil {
+			ok = a.app.Auth.CheckSubsonicPassword(u, password)
+		} else if plain, err := a.app.Auth.SubsonicPassword(u); err == nil && plain != "" {
 			ok = checkToken(plain, salt, token)
 		}
 	}
@@ -110,7 +112,17 @@ func (a *API) authenticate(q *request) (*model.User, *apiError) {
 		return nil, newError(codeWrongCredentials, "Wrong username or password")
 	}
 	a.limiter.finish(false, userKey, ipKey)
+	q.viaAppPassword = u.TOTPSecretEnc != ""
 	return u, nil
+}
+
+// requireAccountAuth refuses account changes (users and passwords) signed in with an app
+// password: they need the web app, where two-factor sign-in is checked.
+func requireAccountAuth(q *request) error {
+	if q.viaAppPassword {
+		return newError(codeNotAuthorized, "Account changes need the web app while two-factor sign-in is on")
+	}
+	return nil
 }
 
 // demoAuthenticate signs a demo-mode request in as the demo account: the username must be

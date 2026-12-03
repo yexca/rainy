@@ -3,8 +3,9 @@
 Changes through v0.3.1 are summarized in [v0.3.1](v0.3.1.md).
 
 > [!IMPORTANT]
-> This release adds a database migration (`0018_track_loudness`). Back up
-> the application-state directory (`/config`) before upgrading.
+> This release adds database migrations (`0018_track_loudness`,
+> `0019_user_two_factor`). Back up the application-state directory (`/config`)
+> before upgrading.
 >
 > **Automatic scan** and **Scan when the server starts** are off by default. A
 > server that never saved its settings stops scanning hourly and at startup;
@@ -31,6 +32,22 @@ Changes through v0.3.1 are summarized in [v0.3.1](v0.3.1.md).
 - A dialog that stays open when you press outside it, such as a confirmation
   or a dialog whose request is running, pulses briefly. The close button of a
   dialog whose request is running is disabled.
+
+</details>
+
+<details>
+<summary><strong>Users And Access</strong></summary>
+
+- **Two-factor sign-in**: each user can turn it on in **Settings → Account**
+  with an authenticator app. Signing in on the web then asks for a code after
+  the password, and turning it on signs out the user's other browsers.
+- While two-factor sign-in is on, Subsonic apps sign in with a generated
+  **app password** (or an API key) instead of the account password. A new
+  app password replaces the old one at once, changing the account password
+  revokes it, and an app signed in with it cannot change passwords or manage
+  users.
+- Administrators can turn two-factor sign-in off for a user who lost their
+  authenticator in **Admin → Users**, which also shows who has it on.
 
 </details>
 

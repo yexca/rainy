@@ -30,6 +30,11 @@
     "resetHint": "安全な方法で本人に共有してください。ユーザー自身の設定から変更できます。",
     "resetAction": "パスワードを設定",
     "passwordReset": "{{name}} のパスワードを更新しました",
+    "twoFactorBadge": "2 段階認証",
+    "twoFactorOff": "2 段階認証をオフにする",
+    "twoFactorOffTitle": "{{name}} の 2 段階認証をオフにしますか？",
+    "twoFactorOffDescription": "認証アプリを失くした場合に使います。パスワードだけでサインインできるようになり、アプリパスワードは無効になります。",
+    "twoFactorReset": "{{name}} の 2 段階認証をオフにしました",
     "generate": "自動生成",
     "access": {
       "legend": "ライブラリのアクセス権",

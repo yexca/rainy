@@ -17,6 +17,7 @@ const GENERIC_CODES: ReadonlySet<string> = new Set([
   'unavailable',
   'not_implemented',
   'demo_read_only',
+  'totp_invalid',
 ])
 
 /**

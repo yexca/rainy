@@ -30,7 +30,7 @@ belong in [CI](../development/ci.md).
 | Images | `image/jpeg`, `image/png`, `image/gif`, `golang.org/x/image/{draw,webp,bmp}` | cover resizing, JPEG output |
 | Text | `golang.org/x/text` (normalization, GBK/Big5/Shift-JIS decoders), `github.com/mozillazg/go-pinyin` | search normalization, CJK index letters, mojibake repair |
 | Concurrency | `golang.org/x/sync` (`errgroup`, `singleflight`) | |
-| QR codes | `rsc.io/qr` | bilibili sign-in codes, drawn as SVG by `util/qrsvg` |
+| QR codes | `rsc.io/qr` | two-factor setup and bilibili sign-in codes, drawn as SVG by `util/qrsvg` |
 | Transcoding | external `ffmpeg` / `ffprobe` binaries | shipped in the docker image |
 | Link downloads | external `yt-dlp` binary (opt-in, §5.14) | installed at runtime into `<data>/ytdlp`; QuickJS (`qjs`) shipped in the image for YouTube |
 | Online music | `github.com/dop251/goja` (pure-Go ECMAScript interpreter) | runs lx-music custom source scripts in a sandbox (opt-in, §5.15) |
@@ -176,7 +176,7 @@ Runtime-editable settings live in the `settings` table (see `model.Settings`, §
 ## 5. Backend contracts
 
 ### 5.1 Database
-The schema is the numbered migrations `internal/db/migrations/0001_init.sql` … `0018_track_loudness.sql`; read them,
+The schema is the numbered migrations `internal/db/migrations/0001_init.sql` … `0019_user_two_factor.sql`; read them,
 their column comments are part of this contract. Migrations are embedded, applied in lexical order, each in its own
 transaction, and tracked in `schema_migrations(version TEXT PK, applied_at INTEGER)`. Released migrations are immutable;
 a schema change adds the next number (see [Migrations](../development/migrations.md)).
@@ -188,7 +188,7 @@ with `/`, text columns `NOT NULL DEFAULT ''` unless NULL carries meaning.
 |---|---|---|
 | `settings` | `key` | one row per `model.Settings` field (JSON value) plus server values outside it (§5.4 `GetValue`) |
 | `libraries` | `id` autoincrement | name, absolute root `path` (unique, also among removed libraries), `program` (a program library: every track is a program episode, §5.4), `last_scan_at`, `removed_at` (0 = active; a removed library keeps its row, tracks and grants until it is restored or purged, §5.4) |
-| `users` | `id` | `username` (unique, NOCASE), `password_enc` (AES-256-GCM, reversible for Subsonic token auth), roles, `restrict_libraries`, `api_key_hash` (unique, NULL = none) |
+| `users` | `id` | `username` (unique, NOCASE), `password_enc` (AES-256-GCM, reversible for Subsonic token auth), roles, `restrict_libraries`, `api_key_hash` (unique, NULL = none), two-factor sign-in: `totp_secret_enc` (AES-256-GCM; `''` = off), `totp_last_step` (each code works once), `app_password_enc` (AES-256-GCM; the Subsonic password while two-factor sign-in is on) |
 | `user_libraries` | `(user_id, library_id)` | the libraries a user with `restrict_libraries = 1` may read; both sides cascade on delete |
 | `user_folders` | `(user_id, library_id, path)` | the folders (library-relative, never the root) a user with `restrict_libraries = 1` may read besides `user_libraries`: tracks whose `dir` is the folder or lies below it; both sides cascade on delete |
 | `sessions` | `token_hash` | user, user agent, ip, `expires_at` (sliding) |
@@ -251,6 +251,8 @@ type User struct {
     LibraryFolders []LibraryFolder // db:"-"; granted folders when restricted, else []
     APIKeyHash *string          // json:"-"
     HasAPIKey bool              // computed
+    TOTPSecretEnc, AppPasswordEnc string; TOTPLastStep int64 // json:"-"
+    TwoFactor, HasAppPassword bool // computed: two-factor sign-in on; an app password exists
     CreatedAt, UpdatedAt, LastLoginAt, LastSeenAt int64
 }
 type LibraryFolder struct { LibraryID int64; Path string } // json: libraryId,path; Path library-relative, never ""
@@ -451,6 +453,9 @@ GetUserByUsername(ctx, username) (*model.User, error); GetUserByAPIKeyHash(ctx, 
 ListUsers(ctx) ([]model.User, error); UpdateUser(ctx, u *model.User) error; DeleteUser(ctx, id) error // Create/UpdateUser apply NormalizeLibraries
 CountUsers(ctx) (int, error); SetUserPassword(ctx, id, passwordEnc string) error
 SetUserAPIKeyHash(ctx, id string, hash *string) error; TouchUserLogin(ctx, id) error; TouchUserSeen(ctx, id) error
+SetUserTwoFactor(ctx, id, secretEnc string, step int64, appPasswordEnc string) error // on (non-empty secret) or off (all "", 0)
+SpendTOTPStep(ctx, id string, step int64) (bool, error) // false when that step or a later one was accepted already
+SetUserAppPassword(ctx, id, appPasswordEnc string) error // ErrNotFound unless two-factor sign-in is on
 CreateSession(ctx, *model.Session) error; GetSession(ctx, tokenHash) (*model.Session, error)
 TouchSession(ctx, tokenHash string, expiresAt int64) error; TouchSessionAt(ctx, tokenHash string, seenAt, expiresAt int64) error
 DeleteSession(ctx, tokenHash) error
@@ -762,7 +767,21 @@ func (s *Service) CreateUser(ctx, u *model.User, password string) error      // 
 func (s *Service) Password(u *model.User) (string, error)                    // plain password, for Subsonic token auth
 func (s *Service) CheckPassword(u *model.User, password string) bool          // constant-time compare after decrypt
 func (s *Service) ChangePassword(ctx, userID, password string) error          // validates; existing sessions are kept
-func (s *Service) Login(ctx, username, password, userAgent, ip string) (token string, u *model.User, err error) // rate limited: ErrRateLimited, ErrInvalidCredentials
+func (s *Service) Login(ctx, username, password, userAgent, ip string) (token string, u *model.User, err error) // LoginWithCode with no code
+func (s *Service) LoginWithCode(ctx, username, password, code, userAgent, ip string) (token string, u *model.User, err error)
+        // rate limited: ErrRateLimited, ErrInvalidCredentials; with two-factor sign-in on, a correct password without a code
+        // is ErrTOTPRequired (not a failure) and a wrong or reused code ErrTOTPInvalid (a failure)
+// Two-factor sign-in (RFC 6238 TOTP: SHA-1, 6 digits, 30 s, ±1 step; each accepted step is spent, so a code works once)
+func (s *Service) BeginTwoFactor(u *model.User) (Enrollment, error)  // new secret held in memory for 10 min; ErrTwoFactorOn
+type Enrollment struct { Secret, URI string; ExpiresAt time.Time }   // base32 secret, otpauth:// URI (issuer "Rainy")
+func (s *Service) CancelTwoFactor(userID string)
+func (s *Service) EnableTwoFactor(ctx, u *model.User, password, code string) (appPassword string, err error)
+        // ErrNoEnrollment (none open, expired, or ended after 5 wrong codes), ErrInvalidCredentials, ErrTOTPInvalid
+func (s *Service) DisableTwoFactor(ctx, u *model.User, password, code string) error // removes the app password too
+func (s *Service) ResetTwoFactor(ctx, userID string) error                         // administrator recovery, no code
+func (s *Service) NewAppPassword(ctx, u *model.User) (string, error)              // replaces it; ErrTwoFactorOff
+func (s *Service) SubsonicPassword(u *model.User) (string, error)  // app password while two-factor sign-in is on ("" = none), else Password
+func (s *Service) CheckSubsonicPassword(u *model.User, password string) bool // constant time; "" never matches
 func (s *Service) CreateSession(ctx, userID, userAgent, ip string) (string, error) // first-run setup
 func (s *Service) Logout(ctx, token string) error
 func (s *Service) SessionUser(ctx, token string) (*model.User, error)         // sliding expiry (touch at most once per minute)
@@ -790,10 +809,16 @@ func SetSessionCookie(w http.ResponseWriter, r *http.Request, token string, ttl 
 func ClearSessionCookie(w http.ResponseWriter, r *http.Request)
 func WriteError(w http.ResponseWriter, status int, code, msg string) // the §7 error envelope; api writes its errors with it
 var ErrInvalidCredentials, ErrRateLimited, ErrDecrypt error
+var ErrTOTPRequired, ErrTOTPInvalid, ErrNoEnrollment, ErrTwoFactorOn, ErrTwoFactorOff error
 var ErrValidation error // wrapped by ErrInvalidUsername, ErrWeakPassword
 ```
 Login rate limit: in-memory, per (ip) and per (username): 10 failures / 10 min → locked for 5 min. Unknown usernames
 are compared against a dummy password so the timing does not reveal whether an account exists.
+
+App password: 16 random characters from the lowercase base32 alphabet in four groups of four (80 bits), generated by the
+server, stored encrypted like `password_enc` (Subsonic token authentication needs the plain text), and returned only by
+the request that creates it. While two-factor sign-in is on, Subsonic `p` and `t`+`s` authentication accept only the app
+password, never the account password (§6).
 
 ### 5.6 events / nowplaying
 ```go
@@ -1621,6 +1646,9 @@ stored.
   (lists → JSON arrays, omit empty optional fields). Failures are HTTP 200 with a failed envelope. The golden files
   in `internal/subsonic/testdata` pin the exact shapes.
 - Auth: `u` + (`p` plain or `enc:<hex>`) | (`t`=md5(password+`s`), `s`) | `apiKey` (OpenSubsonic).
+  For a user with two-factor sign-in on, `p` and `t` check the app password (§5.5) and the account password answers
+  40; a request signed in with the app password gets error 50 from `createUser`, `updateUser`, `deleteUser` and
+  `changePassword`, whose changes are made in the web app. API keys work as for any user.
   Error codes: 0 generic, 10 missing parameter, 40 wrong credentials, 43 multiple conflicting auth, 44 invalid API key,
   50 not authorized, 70 not found. Every mechanism is supported, so 41 and 42 are never returned. Failed
   authentications are rate limited: 20 failures within 10 minutes per IP or per username lock that key for 5 minutes.
@@ -1694,7 +1722,8 @@ stored.
   `SameSite=Lax` cookie; all state-changing endpoints are non-GET.
 - Errors: HTTP status + `{"error":{"code":"<code>","message":"<human text>"}}`, codes:
   `bad_request 400, unauthorized 401, forbidden 403, not_found 404, method_not_allowed 405, conflict 409,
-  demo_read_only 403, readonly 409, rate_limited 429, internal 500, not_implemented 501, unavailable 503`.
+  demo_read_only 403, readonly 409, rate_limited 429, internal 500, not_implemented 501, unavailable 503,
+  totp_required 401, totp_invalid 401 at login and 400 elsewhere`.
   In demo mode `demoReadOnly` (`internal/api/demo.go`) answers `403 demo_read_only` before routing for every method
   but GET, HEAD and OPTIONS, except the read-only POSTs `/recommend/mix`, `/manage/rename/preview` and
   `/playlists/import/preview`, and for the outbound GETs `/manage/metadata/{search,lyrics,cover}` and
@@ -1718,13 +1747,18 @@ stored.
 | GET | `/api/auth/status` (public) | | `{initialized:boolean, user:User|null, version:string, demo:boolean}` (`demo`: RAINY_MODE=demo) |
 | GET | `/api/demo` | | `DemoInfo` `{contact, credits}` (`RAINY_DEMO_CONTACT`, `App.DemoCredits`); `404 not_found` unless RAINY_MODE=demo |
 | POST | `/api/auth/setup` (public, only when 0 users) | `{username,password}` | 201 `User` (+cookie) — creates admin; 403 once set up |
-| POST | `/api/auth/login` (public) | `{username,password}` | `User` (+cookie); 401 wrong credentials, 429 locked (§5.5) |
+| POST | `/api/auth/login` (public) | `{username,password,code?}` | `User` (+cookie); 401 wrong credentials, 429 locked (§5.5). With two-factor sign-in on: 401 `totp_required` for a correct password without `code`, 401 `totp_invalid` for a wrong or reused code |
 | POST | `/api/auth/logout` (public, so an expired session can clear its cookie) | | 204 |
 | GET | `/api/me` | | `User` |
 | PUT | `/api/me` | `{displayName? (≤ 100), email? (≤ 254, valid address)}` | `User` |
-| PUT | `/api/me/password` | `{currentPassword,newPassword}` | 204; 403 wrong current password (not 401, so the client stays signed in), 429 after too many wrong passwords |
+| PUT | `/api/me/password` | `{currentPassword,newPassword}` | 204 (ends the user's other sessions and revokes the API key and the app password); 403 wrong current password (not 401, so the client stays signed in), 429 after too many wrong passwords |
 | POST | `/api/me/apikey` | | `{apiKey:string}` (shown once) |
 | DELETE | `/api/me/apikey` | | 204 |
+| POST | `/api/me/totp/setup` | | `TotpSetup` (a new secret held 10 min, replacing an open setup); 409 while two-factor sign-in is on |
+| DELETE | `/api/me/totp/setup` | | 204 (ends the open setup) |
+| PUT | `/api/me/totp` | `{password,code}` | `{appPassword}` (shown once): turns two-factor sign-in on with the open setup and ends the user's other sessions; 403 wrong password, 400 `totp_invalid`, 409 no open setup (expired, or ended after 5 wrong codes), 429 after too many wrong attempts |
+| DELETE | `/api/me/totp` | `{password,code}` | `User`: turns it off and removes the app password; 403, 400 `totp_invalid`, 409 when off, 429 as above |
+| POST | `/api/me/app-password` | | `{appPassword}` (shown once; the old one stops working); 409 while two-factor sign-in is off |
 
 ### 7.2 Library
 | Method | Path | Query | Response |
@@ -1959,6 +1993,7 @@ removed (never the library root).
 | POST | `/api/admin/users` | `{username,password,displayName?,email?,isAdmin?,canManage?,canDownload?,restrictLibraries?,libraryIds?,libraryFolders?}` | 201 `User` (400 for an unknown library or an invalid folder; `libraryFolders` are `{libraryId, path}` with library-relative paths, browsed with `GET /api/manage/folders`; admins and managers are never restricted) |
 | PUT | `/api/admin/users/{id}` | same fields optional + `password?` | `User` (403 when removing your own admin role; a new password for another user signs them out everywhere) |
 | DELETE | `/api/admin/users/{id}` | | 204 (403 for your own account) |
+| DELETE | `/api/admin/users/{id}/totp` | | `User`: turns the user's two-factor sign-in off and removes their app password (recovery for a lost authenticator) |
 | GET | `/api/admin/libraries` | | `LibraryInfo[]` (active and removed libraries, by id; `removedAt` tells them apart) |
 | POST | `/api/admin/libraries` | `{name, path, program?}` | 201 `LibraryInfo` (path must be an existing dir; 400 when it overlaps the data dir, 409 when it overlaps another active library; `program` makes it a program library, §5.4). The path of a removed library restores that library instead: 200 `LibraryInfo` with the same id, the submitted name and program flag, and a scan |
 | PUT | `/api/admin/libraries/{id}` | `{name?, path?, program?}` | `LibraryInfo` (same path rules; an omitted field keeps its value; 409 for a removed library) |
@@ -2026,6 +2061,7 @@ export interface ApiErrorBody { error: { code: string; message: string } }
 export interface User {
   id: string; username: string; displayName: string; email: string
   isAdmin: boolean; canManage: boolean; canDownload: boolean; hasApiKey: boolean
+  twoFactor: boolean; hasAppPassword: boolean
   restrictLibraries: boolean; libraryIds: number[]; libraryFolders: LibraryFolder[]
   createdAt: number; updatedAt: number; lastLoginAt: number; lastSeenAt: number
 }
@@ -2244,6 +2280,8 @@ export interface CookieSaveResult extends CookieInfo { dropped: number }
 export interface QRPicture { size: number; path: string }   // one SVG path over a size × size module square
 export type BilibiliQRStatus = '' | 'waiting' | 'scanned' | 'signed_in' | 'expired' | 'failed'
 export interface BilibiliQRState { state: BilibiliQRStatus; error: string; expiresAt: number; qr: QRPicture | null }
+export interface TotpSetup { secret: string; uri: string; qr: QRPicture; expiresAt: number }
+export interface AppPassword { appPassword: string }
 export interface YtdlpInstallState { running: boolean; error: string; finishedAt: number }
 export interface YtdlpInfo {
   enabled: boolean; bilibiliRefresh: boolean; managed: boolean; installed: boolean; version: string; error: string; latest: string; checkedAt: number
@@ -2344,7 +2382,7 @@ web/src/
 | `/listening` | Listening report (overview + history; `?range=7d|30d|90d|12m|all|m<YYYY-MM>|y<year>&tab=history`) | library |
 | `/daily` | Daily mix (today's songs, play / shuffle) | library |
 | `/weekly` | Weekly mix (this week's songs, play / shuffle) | library |
-| `/settings`, `/settings/:tab` | User settings as route tabs: Account (`/settings`: profile, password, log out), `appearance` (+ mascot), `playback` (+ keyboard shortcuts), `apps` (Subsonic apps, install app), `scrobbling`; `/settings#<section>` redirects to the section's tab, `#about` to `/about`, an unknown tab to `/settings` | settings |
+| `/settings`, `/settings/:tab` | User settings as route tabs: Account (`/settings`: profile, password, two-factor sign-in, log out), `appearance` (+ mascot), `playback` (+ keyboard shortcuts), `apps` (Subsonic apps, install app), `scrobbling`; `/settings#<section>` redirects to the section's tab, `#about` to `/about`, an unknown tab to `/settings` | settings |
 | `/settings/lastfm` | Last.fm sign-in callback (links the account, then back to `/settings/scrobbling`) | settings |
 | `/about` | About Rainy: tagline, version, Subsonic compatibility, overview, AI models used, reference projects, technologies, license (linked from the sidebar footer and the account menu) | settings |
 | `/manage` | Tracks → Metadata (track table + tag editor) | manage |
@@ -2595,7 +2633,7 @@ features only through the player store, types and dock and the shell slots liste
   Save sends `PATCH` and shows the new target, "Save and import" saves first. Imports toast imported / skipped / failed
   counts and prompt for untagged tracks (`promptUntagged`).
 - **Folder browser** `/manage/folders` (`lib/folder-explorer.ts`, unit-tested): top path breadcrumb bar (with optional multi-library selector; Upload here and an Actions menu with rescan, open in manager, mark / unmark as program folder (`lib/program-folders.ts`; not at the root, not inside a marked folder or a program library), and selection actions; a "Program folder" badge on a marked folder and an "In a program folder" one below it, on the bar and on subfolder tiles, and a "Program library" badge on the bar anywhere in a program library; icon only on phones), progressive folder tree sidebar (collapsible rail on wide panels, drawer / popover picker on compact viewports), subfolder and per-track playback / actions, multi-select tag editing / cover / rename / delete, content grouped into folders, audio, images, lyrics & text, and other files (group headings appear only when a folder holds more than one kind), image thumbnail gallery and text / timed-LRC lightbox (`FolderPreviewDialog`; text keyed by path and mtime; timed LRC rows in time order, one per timestamp of a stacked line, `[key:value]` header lines hidden), **Doctor** (shows the last check, 'Last checked …' in the subtitle; only **Refresh** or, before the first check, **Check library** runs one (`POST /issues/check`), and the summary is polled while `running`; checks with issues as count cards, healthy checks as a row of chips; the first check with issues opens by default, `?type=` picks another; its list has quick actions, and each listed page writes its `total` back into the cached summary counts), **Trash** (restore / purge), **History** (edit log with readable diffs).
-- **Admin**: users (table + dialog; roles: admin, manager, download; library access: an All / Selected segmented control; for a listener on Selected, one lazily loaded tree with each library as a tri-state root (checked = whole library, which replaces its folder grants; dash = some folders), the selections listed as removable chips, the tree in a second pane of a widened dialog on tablets and desktops and on a page of its own in the phone sheet (pure grant transitions in `features/admin/lib/library-grants.ts`, unit-tested); Cancel and Save sit in the sticky footer; the table shows library and folder count badges), libraries & scan (a scan panel with quick/full scan for all libraries, live progress via `/api/events`, and after a scan the file count with only the non-zero change counters, or "No changes"; cards with path, counts, writable badge, a "Programs" badge for a program library, and per-library quick/full scan only when there is more than one library; the add / edit dialog has a "Program library" switch), server settings form, system info (versions, ffmpeg, sizes, clear cache; commit and build date only when the build has them). Page subtitles carry only counts (libraries, users).
+- **Admin**: users (table + dialog; roles: admin, manager, download; library access: an All / Selected segmented control; for a listener on Selected, one lazily loaded tree with each library as a tri-state root (checked = whole library, which replaces its folder grants; dash = some folders), the selections listed as removable chips, the tree in a second pane of a widened dialog on tablets and desktops and on a page of its own in the phone sheet (pure grant transitions in `features/admin/lib/library-grants.ts`, unit-tested); Cancel and Save sit in the sticky footer; the table shows library and folder count badges and a two-factor badge; the row menu and the dialog offer "Turn off two-factor sign-in" with confirmation for a user who has it on), libraries & scan (a scan panel with quick/full scan for all libraries, live progress via `/api/events`, and after a scan the file count with only the non-zero change counters, or "No changes"; cards with path, counts, writable badge, a "Programs" badge for a program library, and per-library quick/full scan only when there is more than one library; the add / edit dialog has a "Program library" switch), server settings form, system info (versions, ffmpeg, sizes, clear cache; commit and build date only when the build has them). Page subtitles carry only counts (libraries, users).
   The Settings tab groups General / yt-dlp / Sources / Scrobbling / System, switched by a pill control at the top of each page (`SubTabs` in `layouts/sub-tabs.tsx`, shared with Tracks → Add; the pages come from `groupedPages`). *Scrobbling* (`ScrobblingSettings`): the `lastfmEnabled` and
   `listenBrainzEnabled` switches (saved immediately), the Last.fm API key and write-only shared secret with a link to create an
   API account with its configured / missing status, the number of linked users under each switch, and one "Your account" card

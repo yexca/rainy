@@ -40,7 +40,7 @@ are documented in [Database](../operations/database.md#backups).
 | `util` | IDs, time, search normalization, cover-art IDs, MIME types, and the path guards `SafeJoin` and `EnsureWithinRoot`; `util/qrsvg` draws QR codes as SVG |
 | `outbound` | The constructor for every outbound HTTP client: redirect policy, proxy, dial and header timeouts, and capped body reads |
 | `store` | All shared SQL (the repository layer) |
-| `auth` | Password encryption, sessions, API keys, middleware, and login rate limiting |
+| `auth` | Password encryption, sessions, API keys, two-factor sign-in (TOTP) and app passwords, middleware, and login rate limiting |
 | `events`, `nowplaying` | In-process pub/sub for server-sent events, and the in-memory "now playing" list |
 | `tags` | TagLib wrapper for reading and writing tags and pictures, the read-only ffprobe fallback, and mojibake repair |
 | `scanner` | Library walks, scheduling, targeted rescans, and the library lock |

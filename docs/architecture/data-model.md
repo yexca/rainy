@@ -49,7 +49,7 @@ is named after changes picture, and is not found once none does
 | --- | --- | --- |
 | Library index | `libraries`, `tracks`, `track_segments`, `track_loudness`, `track_artists`, `albums`, `album_discs`, `artists`, `genres`, `track_genres` | `libraries` holds the roots an administrator configured, including removed ones (`removed_at`) that keep their songs until restored or purged; the other tables are rebuilt from files by the scanner. `track_segments` indexes the songs a track's sidecar `.cue` sheet marks inside its file; the sheet is the source of truth, and `tracks.segments_sig` tells the scanner which version it indexed. `track_loudness` is measured on demand rather than scanned, and is valid only for the file size and mtime it records |
 | Library settings | `program_folders`, `libraries.program` | Folders a manager marked as holding program episodes (library-relative paths, never the root), deleted when their library is purged, and libraries an administrator made program libraries; not rebuilt by scans. `Track.program` and `Album.program` are computed from them in queries, never stored |
-| Accounts | `users`, `sessions` | Passwords are stored encrypted (see below); `users.api_key_hash` and `sessions.token_hash` store SHA-256 hashes of the API key and session token |
+| Accounts | `users`, `sessions` | Passwords are stored encrypted (see below); `users.api_key_hash` and `sessions.token_hash` store SHA-256 hashes of the API key and session token. Two-factor sign-in keeps the encrypted TOTP secret (`totp_secret_enc`, `''` when off), the time step of the last accepted code (`totp_last_step`, so each code works once), and the encrypted app password Subsonic clients use while it is on (`app_password_enc`) |
 | Per-user state | `annotations`, `play_history`, `playlists`, `playlist_tracks`, `play_queues` (with the segment each entry plays), `bookmarks`, `scrobble_accounts`, `scrobble_queue`, `daily_mixes`, `weekly_mixes` | Cascade-deleted with the user. `play_history` keeps a snapshot of each play's title, artist, album, ids, and duration so reports still show plays of purged tracks; `scrobble_accounts` holds the encrypted Last.fm session key or ListenBrainz token, `scrobble_queue` the plays waiting to be sent, and `daily_mixes` the track ids of each local day's mix (kept 30 days), and `weekly_mixes` those of each local week's mix, keyed by its Monday (kept 12 weeks) |
 | Server state | `settings`, `radio_stations`, `lx_sources` | Settings are key/value rows over `model.Settings` defaults, plus the Last.fm API key and encrypted shared secret (`lastfm.apiKey`, `lastfm.secretEnc`), which are not part of `model.Settings`; `lx_sources` holds imported lx-music source scripts, their priority, and what their last start reported |
 | Management | `edit_log`, `trash` | The history of file changes and the restorable trash |
@@ -117,8 +117,9 @@ have their own guards; see [Reliability](../operations/reliability.md).
 
 Subsonic token authentication sends `md5(password + salt)`, which requires the
 server to know each plain password. Rainy therefore stores passwords encrypted
-with AES-256-GCM using `<data>/secret.key`, not as one-way hashes. Last.fm
-session keys, ListenBrainz tokens, and the Last.fm shared secret are encrypted
+with AES-256-GCM using `<data>/secret.key`, not as one-way hashes. App
+passwords are encrypted for the same reason, and TOTP secrets because the
+server computes codes from them. Last.fm session keys, ListenBrainz tokens, and the Last.fm shared secret are encrypted
 with the same key. API keys and session tokens are stored only as SHA-256
 hashes. Protect the database and `secret.key` together; see [Database](../operations/database.md#backups).
 

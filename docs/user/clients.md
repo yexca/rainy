@@ -13,7 +13,7 @@ Add a server in the app with:
 | --- | --- |
 | Server address | `http://<nas-ip>:7650` or `https://music.example.com`. Do **not** add `/rest` |
 | Username | Your Rainy username |
-| Password | Your Rainy password, or leave it empty when using an API key |
+| Password | Your Rainy password (your app password while [two-factor sign-in](#two-factor-sign-in) is on), or leave it empty when using an API key |
 
 The **Subsonic apps** section of **Settings → Apps** in the web app shows the
 server address and your username to copy, and links to
@@ -37,6 +37,21 @@ with an API key instead of your password:
 You can regenerate or revoke the key at any time; apps using the old key stop
 working until you enter the new one. Rainy stores only a hash of the key. Each
 user has one API key.
+
+## Two-Factor Sign-In
+
+When you turn on two-factor sign-in in **Settings → Account**, Subsonic apps
+stop accepting your account password, because they cannot ask for a code.
+Rainy shows an **app password** instead, once, when you turn it on:
+
+1. Copy the app password, which looks like `abcd-efgh-2345-mnop`.
+2. Enter it in the app's password field, with your usual username.
+
+Apps that use an API key keep working. If the app password leaks, choose
+**New app password** in **Settings → Account**: the old one stops working at
+once. Changing your account password also revokes it, so create a new one
+afterwards. An app signed in with the app password cannot change your
+password or manage users; do that in the web app.
 
 ## Transcoding
 

@@ -72,6 +72,13 @@ folder selections. Files moved
 out of a checked folder disappear for that listener. Administrators and library
 managers always see every library.
 
+Everyone can protect their account with two-factor sign-in in **Settings →
+Account**, which asks for a code from an authenticator app when signing in on
+the web; Subsonic apps then use an app password
+([Clients](clients.md#two-factor-sign-in)). If someone loses their
+authenticator, choose **Turn off two-factor sign-in** in their row's menu or
+user dialog; they then sign in with their password alone.
+
 ## 5. Add More Libraries (Optional)
 
 A library is a music folder inside the container. To add another one, mount it

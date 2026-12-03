@@ -40,6 +40,7 @@ func (a *API) routesAdmin(r chi.Router) {
 	r.Post("/users", a.adminCreateUser)
 	r.Put("/users/{id}", a.adminUpdateUser)
 	r.Delete("/users/{id}", a.adminDeleteUser)
+	r.Delete("/users/{id}/totp", a.adminResetTOTP)
 	r.Get("/libraries", a.adminListLibraries)
 	r.Post("/libraries", a.adminCreateLibrary)
 	r.Put("/libraries/{id}", a.adminUpdateLibrary)

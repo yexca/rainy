@@ -18,6 +18,7 @@ import type {
   Artist,
   ArtistDetail,
   ArtistLetter,
+  AppPassword,
   AuthStatus,
   BatchResult,
   BilibiliQRState,
@@ -83,6 +84,7 @@ import type {
   SystemInfo,
   TagEdit,
   TagMap,
+  TotpSetup,
   Track,
   TrackSegment,
   TrackTags,
@@ -182,6 +184,10 @@ export interface RandomParams {
 }
 
 export interface Credentials { username: string; password: string }
+/** A user with two-factor sign-in on adds `code`; without it the login answers 401 `totp_required`. */
+export interface LoginInput extends Credentials { code?: string }
+/** Turning two-factor sign-in on or off: the account password and a code from the authenticator app. */
+export interface TotpInput { password: string; code: string }
 export interface UpdateMeInput { displayName?: string; email?: string }
 export interface ChangePasswordInput { currentPassword: string; newPassword: string }
 
@@ -333,7 +339,7 @@ export const api = {
   auth: {
     status: (opts?: CallOptions) => request<AuthStatus>('/auth/status', { ...opts, ...noAuthRedirect }),
     setup: (body: Credentials) => request<User>('/auth/setup', { method: 'POST', body, ...noAuthRedirect }),
-    login: (body: Credentials) => request<User>('/auth/login', { method: 'POST', body, ...noAuthRedirect }),
+    login: (body: LoginInput) => request<User>('/auth/login', { method: 'POST', body, ...noAuthRedirect }),
     logout: () => request<void>('/auth/logout', { method: 'POST', ...noAuthRedirect }),
   },
   /** Demo servers only: the copyright contact and the music credits. */
@@ -348,6 +354,15 @@ export const api = {
       request<void>('/me/password', { method: 'PUT', body }),
     createApiKey: () => request<{ apiKey: string }>('/me/apikey', { method: 'POST' }),
     deleteApiKey: () => request<void>('/me/apikey', { method: 'DELETE' }),
+    /** Two-factor sign-in. Only `setup` returns the secret; only `enable` and `newAppPassword` the app password. */
+    totp: {
+      setup: () => request<TotpSetup>('/me/totp/setup', { method: 'POST' }),
+      cancelSetup: () => request<void>('/me/totp/setup', { method: 'DELETE' }),
+      // A wrong password is 403, a wrong code 400 `totp_invalid`.
+      enable: (body: TotpInput) => request<AppPassword>('/me/totp', { method: 'PUT', body }),
+      disable: (body: TotpInput) => request<User>('/me/totp', { method: 'DELETE', body }),
+    },
+    newAppPassword: () => request<AppPassword>('/me/app-password', { method: 'POST' }),
     // ---- §7.8 scrobbling accounts (Last.fm, ListenBrainz)
     scrobbling: {
       get: (opts?: CallOptions) => request<ScrobbleAccount[]>('/me/scrobbling', opts),
@@ -637,6 +652,8 @@ export const api = {
       update: (id: string, body: UpdateUserInput) =>
         request<User>(`/admin/users/${seg(id)}`, { method: 'PUT', body }),
       delete: (id: string) => request<void>(`/admin/users/${seg(id)}`, { method: 'DELETE' }),
+      /** Turns the user's two-factor sign-in off, for a lost authenticator. */
+      resetTotp: (id: string) => request<User>(`/admin/users/${seg(id)}/totp`, { method: 'DELETE' }),
     },
     libraries: {
       list: (opts?: CallOptions) => request<LibraryInfo[]>('/admin/libraries', opts),

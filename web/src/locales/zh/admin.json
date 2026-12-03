@@ -30,6 +30,11 @@
     "resetHint": "请通过安全的方式告知对方，对方可以在设置中自行修改。",
     "resetAction": "设置密码",
     "passwordReset": "已更新 {{name}} 的密码",
+    "twoFactorBadge": "两步验证",
+    "twoFactorOff": "关闭两步验证",
+    "twoFactorOffTitle": "为 {{name}} 关闭两步验证？",
+    "twoFactorOffDescription": "适用于对方丢失了身份验证器应用的情况。之后对方只需密码即可登录，应用密码将失效。",
+    "twoFactorReset": "已为 {{name}} 关闭两步验证",
     "generate": "随机生成",
     "access": {
       "legend": "音乐库权限",

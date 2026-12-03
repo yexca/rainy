@@ -63,22 +63,41 @@ the client address. The counters reset when Rainy restarts. Behind a reverse pro
 proxy. Never enable it when clients can reach Rainy directly, because they
 could then choose their own address.
 
+## Two-Factor Sign-In
+
+Each user can turn on two-factor sign-in in **Settings → Account**: signing
+in on the web then asks for a time-based code (TOTP, RFC 6238) from an
+authenticator app after the password. Each code works once, and wrong codes
+count against the sign-in limit above. Turning it on signs the user's other
+browsers out.
+
+While it is on, Subsonic clients cannot use the account password: they sign
+in with a random app password the server generates, or with an API key. A
+leaked account password therefore does not open the account from a Subsonic
+client. A request signed in with the app password cannot create, change, or
+delete users or change passwords; those changes are made in the web app.
+Making a new app password stops the old one at once, and changing the account
+password revokes it. An administrator can turn two-factor sign-in off for a
+user who lost their authenticator in **Admin → Users**.
+
 ## Subsonic Credentials
 
 Subsonic clients send either the password (plain or hex-encoded) or a salted
 MD5 token on every request, often in the URL. Use HTTPS for any client outside
 your home network. Prefer OpenSubsonic API keys where the client supports
 them: each user has at most one key, which can be regenerated or revoked in
-**Settings → Apps** without changing the password.
+**Settings → Apps** without changing the password. With two-factor sign-in on,
+clients without API keys use the app password instead of the account password.
 
 ## Stored Secrets
 
 - `secret.key` (created with owner-only permissions on first start) encrypts
-  stored passwords with AES-256-GCM, together with the Last.fm shared secret,
-  linked scrobbling credentials, and yt-dlp sign-in cookies and the bilibili
-  refresh token. Passwords are reversible by design because Subsonic token
-  authentication requires them. Anyone with both `rainy.db` and `secret.key`
-  can recover every password.
+  stored passwords with AES-256-GCM, together with two-factor secrets, app
+  passwords, the Last.fm shared secret, linked scrobbling credentials, and
+  yt-dlp sign-in cookies and the bilibili refresh token. Passwords and app
+  passwords are reversible by design because Subsonic token authentication
+  requires them. Anyone with both `rainy.db` and `secret.key` can recover every
+  password and app password.
 - Session tokens and API keys are stored only as SHA-256 hashes.
 - Restrict access to the data folder, and treat backups of it as sensitive.
   See [Database](database.md#backups).

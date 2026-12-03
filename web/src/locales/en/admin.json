@@ -30,6 +30,11 @@
     "resetHint": "Share it with them securely; they can change it in their settings.",
     "resetAction": "Set password",
     "passwordReset": "Password for {{name}} updated",
+    "twoFactorBadge": "Two-factor",
+    "twoFactorOff": "Turn off two-factor sign-in",
+    "twoFactorOffTitle": "Turn off two-factor sign-in for {{name}}?",
+    "twoFactorOffDescription": "Use this when they lost their authenticator app. They sign in with only their password again, and their app password stops working.",
+    "twoFactorReset": "Two-factor sign-in turned off for {{name}}",
     "generate": "Generate",
     "access": {
       "legend": "Library access",

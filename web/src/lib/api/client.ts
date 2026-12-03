@@ -24,6 +24,8 @@ export type ApiErrorCode =
   | 'internal'
   | 'not_implemented'
   | 'unavailable'
+  | 'totp_required' // 401 at login: the password is right; send the two-factor code too
+  | 'totp_invalid' // a wrong, expired or already used two-factor code
   | 'network'
   | 'parse'
   | (string & {})

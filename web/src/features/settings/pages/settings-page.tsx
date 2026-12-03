@@ -17,6 +17,7 @@ import { MascotSection } from '../components/mascot-section'
 import { PlaybackSection } from '../components/playback-section'
 import { ScrobblingSection } from '../components/scrobbling-section'
 import { SubsonicSection } from '../components/subsonic-section'
+import { TwoFactorSection } from '../components/two-factor-section'
 
 type Tab = 'account' | 'appearance' | 'playback' | 'apps' | 'scrobbling'
 const TABS: readonly Tab[] = ['account', 'appearance', 'playback', 'apps', 'scrobbling']
@@ -103,6 +104,7 @@ export default function SettingsPage() {
               {isDemo ? null : (
                 <>
                   <PasswordSection username={user.username} />
+                  <TwoFactorSection user={user} />
                   <LogoutButton />
                 </>
               )}

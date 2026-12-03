@@ -194,9 +194,12 @@ type request struct {
 	params    url.Values
 	user      *model.User
 	viaAPIKey bool
-	client    string
-	format    string
-	callback  string
+	// viaAppPassword marks a sign-in with the app password of a user with two-factor sign-in
+	// on; account changes are refused then (requireAccountAuth).
+	viaAppPassword bool
+	client         string
+	format         string
+	callback       string
 
 	settingsOnce sync.Once
 	settings     model.Settings
