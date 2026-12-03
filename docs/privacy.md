@@ -81,6 +81,22 @@ the requests below are made.
   sends them only to the site they belong to, as a browser would. Removing
   them in the settings deletes the file; sign out in the browser to revoke the
   session itself.
+- **bilibili QR sign-in (optional).** Only when an administrator selects
+  **Sign in with QR code**, the server asks `passport.bilibili.com` for a
+  sign-in code and checks it every 2 seconds for up to 3 minutes, or until the
+  dialog closes. When the account owner confirms in the bilibili app, the
+  server stores that account's sign-in cookies like pasted ones, together with
+  the refresh token bilibili issues for renewing them, encrypted in
+  `ytdlp/cookies/`. These requests carry the server's IP address and a
+  desktop browser's user agent.
+- **bilibili sign-in renewal (after a QR sign-in).** While downloads are allowed
+  and **Renew the bilibili sign-in** (on by default) is on, the server checks a QR sign-in
+  twice a day without anyone starting it: it asks `passport.bilibili.com`
+  whether the cookies need renewing and, when they do, reads a page from
+  `www.bilibili.com` and renews them. These requests carry the stored bilibili
+  cookies, the refresh token, and the server's IP address, and go to no other
+  host. Turn the setting off, or remove the cookies, to stop them. Pasted
+  cookies are never renewed.
 
 The edit history records who downloaded which file and its source link. Rainy
 keeps the list of download jobs only in memory.
@@ -170,12 +186,12 @@ The data folder (`/config` in Docker) contains:
 | Location | Contents |
 | --- | --- |
 | `rainy.db` | Usernames, display names, email addresses (optional), roles, encrypted passwords, hashed API keys, sessions (hashed token, user agent, IP address, timestamps), favorites, ratings, play counts, play history with the client name and a copy of each played song's title, artist, album, and duration, linked Last.fm and ListenBrainz accounts (account name and encrypted session key or token) and plays waiting to be sent to them, daily and weekly mixes, playlists, play queues, bookmarks, radio stations, library names and paths, server settings (including the Last.fm API key and the encrypted shared secret), imported music source scripts, the library index, trash entries (with who deleted each file), and the edit history (who changed which file, when, and the old and new values) |
-| `secret.key` | The key that encrypts stored passwords, the Last.fm and ListenBrainz credentials, and the yt-dlp sign-in cookies |
+| `secret.key` | The key that encrypts stored passwords, the Last.fm and ListenBrainz credentials, and the yt-dlp sign-in cookies and bilibili refresh token |
 | `trash/` | Music files deleted through Rainy, until the trash is emptied |
 | `cache/` | Resized cover images |
 | `tmp/` | Uploads and downloads in progress |
 | `staging/` | Downloads waiting for review: the audio file, its destination, the source link or catalogue page, and who started the download, until it is imported or discarded |
-| `ytdlp/` | The yt-dlp program installed by an administrator, its cache, and the encrypted sign-in cookies (`cookies/`) |
+| `ytdlp/` | The yt-dlp program installed by an administrator, its cache, and the encrypted sign-in cookies and bilibili refresh token (`cookies/`) |
 
 Passwords are encrypted rather than hashed because the Subsonic token protocol
 needs the original password. Anyone who obtains both `rainy.db` and

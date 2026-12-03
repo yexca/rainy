@@ -260,6 +260,13 @@ An administrator sets this up in **Admin → Settings → yt-dlp**:
    it. For YouTube, sign in from a private window and close it after
    exporting, because YouTube soon invalidates the cookies of a session that
    stays open.
+   For bilibili, you can instead select **Sign in with QR code** and scan the
+   code with the bilibili app, then confirm in the app. The code is valid for
+   3 minutes; closing the dialog cancels the sign-in. While **Renew the
+   bilibili sign-in** is on (the default), the server renews these cookies
+   before bilibili ends the session, checking twice a day; the cookie row
+   shows the last renewal, and asks you to sign in again when bilibili has
+   ended the session. Pasted cookies are not renewed.
 
 > [!WARNING]
 > Cookies are the keys to your account. Anyone, or any malicious program, that

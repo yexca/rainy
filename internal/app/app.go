@@ -143,12 +143,16 @@ func build(ctx context.Context, cfg *config.Config, d *db.DB) (*App, error) {
 		Transcoder: transcode.New(cfg.FFmpegPath),
 		Manage:     manage.New(st, sc, art, bus, cfg),
 		Metadata:   metasearch.New(nil),
-		Ytdlp: ytdlp.New(ytdlp.Options{
-			Dir: cfg.YtdlpDir(), TmpDir: cfg.TmpDir(), BinaryPath: cfg.YtdlpPath, FFmpegPath: cfg.FFmpegPath,
-			Cipher: crypto, UserAgent: "Rainy/" + buildinfo.Version,
-		}),
-		StartedAt: time.Now(),
+		StartedAt:  time.Now(),
 	}
+	a.Ytdlp = ytdlp.New(ytdlp.Options{
+		Dir: cfg.YtdlpDir(), TmpDir: cfg.TmpDir(), BinaryPath: cfg.YtdlpPath, FFmpegPath: cfg.FFmpegPath,
+		Cipher: crypto, UserAgent: "Rainy/" + buildinfo.Version,
+		BilibiliRefresh: func(ctx context.Context) bool {
+			s := a.Settings(ctx)
+			return s.YtdlpEnabled && s.YtdlpBilibiliRefresh
+		},
+	})
 	a.Online = lxmusic.New(lxmusic.Options{Store: st, Metadata: a.Metadata})
 	a.Loudness = loudness.New(loudness.Options{Store: st, Transcoder: a.Transcoder, ReadOnly: cfg.Demo()})
 	a.Listening = listening.New(st)
@@ -297,7 +301,7 @@ func (a *App) Settings(ctx context.Context) model.Settings {
 func DemoSettings(s model.Settings) model.Settings {
 	s.EnableDownloads = false
 	s.OnlineMetadata, s.OnlineMetadataChinaIP = false, false
-	s.YtdlpEnabled, s.LxSourcesEnabled = false, false
+	s.YtdlpEnabled, s.YtdlpBilibiliRefresh, s.LxSourcesEnabled = false, false, false
 	s.LastfmEnabled, s.ListenBrainzEnabled = false, false
 	return s
 }

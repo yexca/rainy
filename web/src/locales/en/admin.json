@@ -289,6 +289,26 @@
       "dropped_one": "{{count}} cookie of another site was discarded.",
       "dropped_other": "{{count}} cookies of other sites were discarded.",
       "notSignedInHint": "They don’t include a sign-in; make sure you were signed in when exporting."
+    },
+    "qr": {
+      "open": "Sign in with QR code",
+      "title": "Sign in to bilibili",
+      "description": "Scan the code with the bilibili app and confirm the sign-in there.",
+      "codeLabel": "bilibili sign-in QR code",
+      "note": "The server signs in as the account that scans the code. Consider a separate account for downloads.",
+      "waiting": "Waiting for a scan…",
+      "scanned": "Scanned — confirm in the bilibili app",
+      "signedIn": "Signed in to bilibili",
+      "failed": "The sign-in didn’t work.",
+      "failedWith": "The sign-in didn’t work: {{error}}",
+      "expired": "The code expired.",
+      "newCode": "New code",
+      "badge": "QR sign-in",
+      "ended": "The sign-in ended; sign in again.",
+      "checkFailed": "Couldn’t renew the sign-in {{when}}; it will try again later.",
+      "renewed": "Sign-in renewed {{when}}",
+      "refresh": "Renew the bilibili sign-in",
+      "refreshHelp": "After a QR sign-in, the server checks with bilibili twice a day and renews the cookies before they expire. Turn it off to keep the server from contacting bilibili on its own."
     }
   },
   "sources": {

@@ -43,6 +43,7 @@ const schema = z.object({
   onlineMetadata: z.boolean(),
   onlineMetadataChinaIp: z.boolean(),
   ytdlpEnabled: z.boolean(), // edited on the yt-dlp tab
+  ytdlpBilibiliRefresh: z.boolean(), // edited on the yt-dlp tab
   // edited on the Sources tab
   lxSourcesEnabled: z.boolean(),
   lxSourceMode: z.enum(['auto', 'fixed']),

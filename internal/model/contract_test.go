@@ -67,7 +67,7 @@ func TestJSONMatchesTSContract(t *testing.T) {
 		{"ProgramFolder", ProgramFolder{}, `libraryId path createdAt`, ""},
 		{"Bookmark", Bookmark{}, `trackId positionMs comment createdAt updatedAt`, ""},
 		{"Settings", Settings{}, `scanInterval scanOnStart genreSeparators artistSeparators ignoredArticles coverArtFiles lyricsPriority transcodeFormat
-			transcodeBitrate renamePattern organizeByTags reviewDownloads fixEncodingOnScan enableDownloads onlineMetadata onlineMetadataChinaIp ytdlpEnabled
+			transcodeBitrate renamePattern organizeByTags reviewDownloads fixEncodingOnScan enableDownloads onlineMetadata onlineMetadataChinaIp ytdlpEnabled ytdlpBilibiliRefresh
 			lxSourcesEnabled lxSourceMode lxSourceId lastfmEnabled listenBrainzEnabled`, ""},
 	}
 	for _, c := range cases {

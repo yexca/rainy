@@ -34,7 +34,22 @@ type CookieInfo struct {
 	SignedIn   bool   `json:"signedIn"`  // a sign-in cookie is present and not expired
 	ExpiresAt  int64  `json:"expiresAt"` // ms; earliest expiry of the sign-in cookies, 0 = unknown / session
 	UpdatedAt  int64  `json:"updatedAt"` // ms
+	// Via says how the cookies were given: ViaFile (a pasted cookies.txt) or ViaQR (the
+	// bilibili QR sign-in); "" while none are stored.
+	Via string `json:"via"`
+	// Refreshable reports a QR sign-in whose refresh token is stored, so the server can
+	// renew its cookies (bilibili only).
+	Refreshable  bool   `json:"refreshable"`
+	CheckedAt    int64  `json:"checkedAt"`    // ms; last refresh check, 0 = never
+	RefreshedAt  int64  `json:"refreshedAt"`  // ms; last renewal, 0 = never
+	RefreshError string `json:"refreshError"` // RefreshExpired | RefreshFailed | "" (last check)
 }
+
+// Values of CookieInfo.Via.
+const (
+	ViaFile = "file"
+	ViaQR   = "qr"
+)
 
 // CookieSaveResult is the outcome of storing cookies.
 type CookieSaveResult struct {
@@ -214,7 +229,15 @@ func (s *Service) SetCookies(site, text string) (CookieSaveResult, error) {
 	if err := writePrivateFile(p, []byte(enc)); err != nil {
 		return CookieSaveResult{}, fmt.Errorf("saving cookies: %w", err)
 	}
-	return CookieSaveResult{CookieInfo: summarize(site, kept, time.Now()), Dropped: dropped}, nil
+	if site == SiteBilibili {
+		// Pasted cookies replace a QR sign-in: its refresh token belongs to the old cookies.
+		if err := s.removeBiliLoginLocked(); err != nil {
+			return CookieSaveResult{}, err
+		}
+	}
+	info := summarize(site, kept, time.Now())
+	info.Via = ViaFile
+	return CookieSaveResult{CookieInfo: info, Dropped: dropped}, nil
 }
 
 // DeleteCookies removes the stored cookies of site (no error when there are none).
@@ -227,6 +250,9 @@ func (s *Service) DeleteCookies(site string) error {
 	if err := os.Remove(s.cookiePath(site)); err != nil && !errors.Is(err, fs.ErrNotExist) {
 		return err
 	}
+	if site == SiteBilibili {
+		return s.removeBiliLoginLocked()
+	}
 	return nil
 }
 
@@ -237,6 +263,10 @@ func (s *Service) Cookies() []CookieInfo {
 		info := CookieInfo{Site: site}
 		if kept, mod, ok := s.loadCookies(site); ok {
 			info = summarize(site, kept, mod)
+			info.Via = ViaFile
+		}
+		if site == SiteBilibili {
+			s.describeBiliLogin(&info)
 		}
 		out = append(out, info)
 	}

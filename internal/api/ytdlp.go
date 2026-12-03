@@ -84,15 +84,19 @@ func (a *API) manageRemoveDownload(w http.ResponseWriter, r *http.Request) {
 
 type ytdlpInfo struct {
 	Enabled bool `json:"enabled"`
+	// BilibiliRefresh is settings.ytdlpBilibiliRefresh: renew a bilibili QR sign-in in the background.
+	BilibiliRefresh bool `json:"bilibiliRefresh"`
 	ytdlp.Status
 	Cookies []ytdlp.CookieInfo `json:"cookies"`
 }
 
 func (a *API) ytdlpInfo(r *http.Request) ytdlpInfo {
+	set := a.app.Settings(r.Context())
 	info := ytdlpInfo{
-		Enabled: a.app.Settings(r.Context()).YtdlpEnabled,
-		Status:  a.app.Ytdlp.Status(r.Context()),
-		Cookies: a.app.Ytdlp.Cookies(),
+		Enabled:         set.YtdlpEnabled,
+		BilibiliRefresh: set.YtdlpBilibiliRefresh,
+		Status:          a.app.Ytdlp.Status(r.Context()),
+		Cookies:         a.app.Ytdlp.Cookies(),
 	}
 	if a.demo() {
 		info.Error = ""
@@ -179,4 +183,28 @@ func writeYtdlpErr(w http.ResponseWriter, r *http.Request, err error) {
 	default:
 		writeErr(w, r, err)
 	}
+}
+
+// adminBilibiliQR answers the server's bilibili QR sign-in.
+func (a *API) adminBilibiliQR(w http.ResponseWriter, _ *http.Request) {
+	writeJSON(w, http.StatusOK, a.app.Ytdlp.BilibiliQR())
+}
+
+// adminStartBilibiliQR opens a QR sign-in (or answers the open one). It asks bilibili for
+// a sign-in code, so it needs settings.ytdlpEnabled.
+func (a *API) adminStartBilibiliQR(w http.ResponseWriter, r *http.Request) {
+	if !a.requireYtdlp(w, r) {
+		return
+	}
+	state, err := a.app.Ytdlp.StartBilibiliQR(r.Context())
+	if err != nil {
+		writeYtdlpErr(w, r, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, state)
+}
+
+// adminCancelBilibiliQR ends the open QR sign-in.
+func (a *API) adminCancelBilibiliQR(w http.ResponseWriter, _ *http.Request) {
+	writeJSON(w, http.StatusOK, a.app.Ytdlp.CancelBilibiliQR())
 }

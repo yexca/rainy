@@ -285,6 +285,7 @@ export interface Settings {
   reviewDownloads: boolean          // hold link and online downloads for review (a request's `review` overrides it)
   fixEncodingOnScan: boolean; enableDownloads: boolean; onlineMetadata: boolean; onlineMetadataChinaIp: boolean
   ytdlpEnabled: boolean
+  ytdlpBilibiliRefresh: boolean     // renew the bilibili QR sign-in in the background (while ytdlpEnabled)
   lxSourcesEnabled: boolean; lxSourceMode: LxSourceMode; lxSourceId: string
   lastfmEnabled: boolean; listenBrainzEnabled: boolean
 }
@@ -302,11 +303,23 @@ export interface SystemInfo {
 export interface CookieInfo {
   site: DownloadSite; configured: boolean; count: number
   signedIn: boolean; expiresAt: number; updatedAt: number   // ms; expiresAt 0 = unknown / session
+  /** How the cookies were given; `''` while none are stored. */
+  via: '' | 'file' | 'qr'
+  /** bilibili QR sign-in only: the server holds its refresh token and can renew the cookies. */
+  refreshable: boolean; checkedAt: number; refreshedAt: number   // ms; 0 = never
+  refreshError: '' | 'expired' | 'failed'   // outcome of the last refresh check
 }
 export interface CookieSaveResult extends CookieInfo { dropped: number }
+/** A QR code as one SVG path over a `size`-module square (quiet zone included); draw it dark on white. */
+export interface QRPicture { size: number; path: string }
+export type BilibiliQRStatus = '' | 'waiting' | 'scanned' | 'signed_in' | 'expired' | 'failed'
+/** `/api/admin/ytdlp/bilibili/qr`: the server's QR sign-in. `qr` and `expiresAt` only while waiting or scanned. */
+export interface BilibiliQRState { state: BilibiliQRStatus; error: string; expiresAt: number; qr: QRPicture | null }
 export interface YtdlpInstallState { running: boolean; error: string; finishedAt: number }
 export interface YtdlpInfo {
   enabled: boolean; managed: boolean; installed: boolean; version: string; error: string
+  /** settings.ytdlpBilibiliRefresh: renew a bilibili QR sign-in in the background. */
+  bilibiliRefresh: boolean
   latest: string; checkedAt: number; asset: string
   jsRuntime: '' | 'deno' | 'node' | 'quickjs'; ffmpeg: boolean
   install: YtdlpInstallState; cookies: CookieInfo[]

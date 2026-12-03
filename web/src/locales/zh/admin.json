@@ -286,6 +286,26 @@
       "saved_other": "已保存 {{count}} 个 Cookie",
       "dropped_other": "已丢弃其他网站的 {{count}} 个 Cookie。",
       "notSignedInHint": "其中不包含登录信息，请确认导出时已登录。"
+    },
+    "qr": {
+      "open": "扫码登录",
+      "title": "登录哔哩哔哩",
+      "description": "用哔哩哔哩 App 扫描二维码，并在 App 中确认登录。",
+      "codeLabel": "哔哩哔哩登录二维码",
+      "note": "服务器会以扫码的账号登录。建议使用单独的账号用于下载。",
+      "waiting": "等待扫码…",
+      "scanned": "已扫码，请在哔哩哔哩 App 中确认",
+      "signedIn": "已登录哔哩哔哩",
+      "failed": "登录失败。",
+      "failedWith": "登录失败：{{error}}",
+      "expired": "二维码已过期。",
+      "newCode": "刷新二维码",
+      "badge": "扫码登录",
+      "ended": "登录已失效，请重新登录。",
+      "checkFailed": "{{when}}续期登录失败，稍后会重试。",
+      "renewed": "{{when}}已续期登录",
+      "refresh": "自动续期哔哩哔哩登录",
+      "refreshHelp": "扫码登录后，服务器每天向哔哩哔哩检查两次，并在 Cookie 过期前自动续期。关闭后服务器不会主动连接哔哩哔哩。"
     }
   },
   "sources": {

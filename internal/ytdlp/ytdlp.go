@@ -55,6 +55,13 @@ type Options struct {
 	Cipher     Cipher
 	Client     *http.Client // GitHub requests; nil → proxies from the environment, GitHub redirects only
 	UserAgent  string
+	// BilibiliRefresh reports whether the bilibili QR sign-in may be refreshed in the
+	// background (settings.ytdlpEnabled and settings.ytdlpBilibiliRefresh); nil never
+	// refreshes it.
+	BilibiliRefresh func(ctx context.Context) bool
+	// BilibiliClient sends the QR sign-in and refresh requests; nil → proxies from the
+	// environment, no redirects.
+	BilibiliClient *http.Client
 }
 
 // InstallState reports a background install.
@@ -93,6 +100,16 @@ type Service struct {
 	install   InstallState
 
 	cookieMu sync.Mutex
+
+	// bilibili QR sign-in and refresh (bilibili.go)
+	biliClient   *http.Client
+	biliPassport string // base URLs; tests point them at a fake server
+	biliWWW      string
+	biliMu       sync.Mutex // serializes storing a QR sign-in and refreshing it
+	qrStart      sync.Mutex // serializes QR starts
+	qrMu         sync.Mutex
+	qrPoll       time.Duration // spaces the polls of a QR sign-in; set before starting one
+	qr           biliQR
 }
 
 type versionCache struct {
@@ -112,7 +129,11 @@ func New(opt Options) *Service {
 		opt.UserAgent = "Rainy"
 	}
 	ctx, cancel := context.WithCancel(context.Background())
-	s := &Service{opt: opt, client: opt.Client, ctx: ctx, cancel: cancel}
+	if opt.BilibiliClient == nil {
+		opt.BilibiliClient = newBiliClient()
+	}
+	s := &Service{opt: opt, client: opt.Client, ctx: ctx, cancel: cancel,
+		biliClient: opt.BilibiliClient, biliPassport: biliPassportBase, biliWWW: biliWWWBase, qrPoll: biliQRPollEvery}
 	for _, pattern := range []string{filepath.Join(opt.TmpDir, "ytdlp-*"), filepath.Join(opt.Dir, ".yt-dlp-download-*")} {
 		if stale, _ := filepath.Glob(pattern); len(stale) > 0 {
 			for _, p := range stale {
@@ -120,10 +141,15 @@ func New(opt Options) *Service {
 			}
 		}
 	}
+	if opt.BilibiliRefresh != nil {
+		s.wg.Add(1)
+		go s.refreshLoop()
+	}
 	return s
 }
 
-// Close stops a running install and waits for it.
+// Close stops a running install, the QR sign-in and the bilibili refresh check, and waits
+// for them.
 func (s *Service) Close() {
 	s.cancel()
 	s.wg.Wait()

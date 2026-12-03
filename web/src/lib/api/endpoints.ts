@@ -20,6 +20,7 @@ import type {
   ArtistLetter,
   AuthStatus,
   BatchResult,
+  BilibiliQRState,
   Bookmark,
   CookieSaveResult,
   DailyMix,
@@ -678,6 +679,12 @@ export const api = {
       setCookies: (site: DownloadSite, text: string) =>
         request<CookieSaveResult>(`/admin/ytdlp/cookies/${seg(site)}`, { method: 'PUT', body: { text } }),
       deleteCookies: (site: DownloadSite) => request<void>(`/admin/ytdlp/cookies/${seg(site)}`, { method: 'DELETE' }),
+      /** The server's bilibili QR sign-in; the server polls bilibili itself, so poll `get` while waiting. */
+      bilibiliQr: {
+        get: (opts?: CallOptions) => request<BilibiliQRState>('/admin/ytdlp/bilibili/qr', opts),
+        start: () => request<BilibiliQRState>('/admin/ytdlp/bilibili/qr', { method: 'POST' }),
+        cancel: () => request<BilibiliQRState>('/admin/ytdlp/bilibili/qr', { method: 'DELETE' }),
+      },
     },
     /** lx-music source scripts (never returned by the server). */
     sources: {

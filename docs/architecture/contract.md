@@ -30,6 +30,7 @@ belong in [CI](../development/ci.md).
 | Images | `image/jpeg`, `image/png`, `image/gif`, `golang.org/x/image/{draw,webp,bmp}` | cover resizing, JPEG output |
 | Text | `golang.org/x/text` (normalization, GBK/Big5/Shift-JIS decoders), `github.com/mozillazg/go-pinyin` | search normalization, CJK index letters, mojibake repair |
 | Concurrency | `golang.org/x/sync` (`errgroup`, `singleflight`) | |
+| QR codes | `rsc.io/qr` | bilibili sign-in codes, drawn as SVG by `util/qrsvg` |
 | Transcoding | external `ffmpeg` / `ffprobe` binaries | shipped in the docker image |
 | Link downloads | external `yt-dlp` binary (opt-in, §5.14) | installed at runtime into `<data>/ytdlp`; QuickJS (`qjs`) shipped in the image for YouTube |
 | Online music | `github.com/dop251/goja` (pure-Go ECMAScript interpreter) | runs lx-music custom source scripts in a sandbox (opt-in, §5.15) |
@@ -52,7 +53,7 @@ rainy/
 │   ├── deps/                    blank imports that keep pinned modules in go.mod
 │   ├── db/                      Open, Migrate, migrations/*.sql (embedded), dbtest helper
 │   ├── model/                   shared structs (DB rows + JSON shapes)
-│   ├── util/                    ids, time, text normalization, cover-art ids, mime, safe paths
+│   ├── util/                    ids, time, text normalization, cover-art ids, mime, safe paths; qrsvg/ (QR codes as SVG)
 │   ├── outbound/                the only outbound HTTP client constructor: redirect policy, proxy, timeouts, size limit (§5.20)
 │   ├── store/                   all shared SQL (repository layer)
 │   ├── auth/                    password crypto, sessions, middleware, rate limit
@@ -353,6 +354,7 @@ type Settings struct {
     OnlineMetadata    bool   `json:"onlineMetadata"`    // default false: allow managers to search online catalogues (§5.13)
     OnlineMetadataChinaIP bool `json:"onlineMetadataChinaIp"` // default false: metasearch.Options.ChinaIP (§5.13)
     YtdlpEnabled      bool   `json:"ytdlpEnabled"`      // default false: allow downloads from YouTube / bilibili with yt-dlp (§5.14)
+    YtdlpBilibiliRefresh bool `json:"ytdlpBilibiliRefresh"` // default true: renew a bilibili QR sign-in in the background (§5.14)
     LxSourcesEnabled  bool   `json:"lxSourcesEnabled"`  // default false: allow online music and lx-music source scripts (§5.15)
     LxSourceMode      string `json:"lxSourceMode"`      // default "auto" (enabled sources by priority) | "fixed" (only LxSourceID)
     LxSourceID        string `json:"lxSourceId"`        // default "": the source used in fixed mode
@@ -430,6 +432,10 @@ func PathParts(rel string) (dir, filename, suffix string) // suffix lower-case, 
 func IsHiddenOrSystem(name string) bool           // ".*" (incl. ".@__thumb"), "@eaDir", "#recycle", "#snapshot", "@Recycle",
                                                   // "$RECYCLE.BIN", "lost+found", "System Volume Information" (case-insensitive)
 func DirSize(root string) (int64, error)         // sum of regular files; skips unreadable entries, returns the first error
+
+// util/qrsvg (imports only rsc.io/qr)
+type Picture struct { Size int; Path string }   // json: size,path; one SVG path over a Size × Size module square (4-module quiet zone)
+func Encode(text string) (*Picture, error)       // error correction level M
 ```
 
 ### 5.4 store (`internal/store`)
@@ -1130,7 +1136,7 @@ func Migrate(ctx context.Context, cfg *config.Config, d *db.DB) error // backup.
 func (a *App) DefaultSettings() model.Settings                  // model.DefaultSettings(cfg.ScanInterval) with ScanOnStart from cfg.ScanOnStart
 func (a *App) Settings(ctx context.Context) model.Settings       // store.GetSettings with defaults (errors logged → defaults);
                                                                  // DemoSettings applied in demo mode
-func DemoSettings(s model.Settings) model.Settings              // enableDownloads, onlineMetadata(+ChinaIp), ytdlpEnabled,
+func DemoSettings(s model.Settings) model.Settings              // enableDownloads, onlineMetadata(+ChinaIp), ytdlpEnabled(+BilibiliRefresh),
                                                                  // lxSourcesEnabled, lastfmEnabled, listenBrainzEnabled off
 func (a *App) Close() error // stops downloads, the scrobble sender, source scripts and a running yt-dlp install, then closes the DB
 
@@ -1206,7 +1212,8 @@ every action that contacts another service (start a download, check for an updat
 files like uploads.
 ```go
 func New(o Options) *ytdlp.Service // removes stale <tmp>/ytdlp-* work dirs and partial installs
-type Options struct { Dir, TmpDir, BinaryPath, FFmpegPath string; Cipher Cipher /* *auth.Crypto */; Client *http.Client; UserAgent string }
+type Options struct { Dir, TmpDir, BinaryPath, FFmpegPath string; Cipher Cipher /* *auth.Crypto */; Client *http.Client; UserAgent string
+    BilibiliRefresh func(ctx) bool /* background renewal allowed; nil = never */; BilibiliClient *http.Client /* nil = no redirects, proxy from env */ }
 func (s *Service) Close()
 func (s *Service) Managed() bool                       // BinaryPath == "" (RAINY_YTDLP_PATH unset)
 func (s *Service) Status(ctx) Status                    // runs "yt-dlp --version" when the binary changed (cached)
@@ -1216,6 +1223,9 @@ func (s *Service) StartInstall() error                  // async; ErrUnmanaged, 
 func (s *Service) SetCookies(site, text string) (CookieSaveResult, error)
 func (s *Service) DeleteCookies(site string) error
 func (s *Service) Cookies() []CookieInfo; func (s *Service) HasCookies(site string) bool
+func (s *Service) StartBilibiliQR(ctx) (QRState, error)  // opens a QR sign-in (or returns the open one); ErrUpstream
+func (s *Service) BilibiliQR() QRState; func (s *Service) CancelBilibiliQR() QRState
+func (s *Service) RefreshBilibili(ctx) error             // one renewal check of the QR sign-in; no-op without one
 func (s *Service) Download(ctx, req Request, progress func(Progress)) ([]Item, error) // partial results + error for playlists
 func ParseURL(text string) (Target, error)              // ErrInvalid; Target{Site, URL}
 var Sites = []string{"youtube", "bilibili"}; func ValidSite(id string) bool; func ValidFormat(f string) bool
@@ -1227,8 +1237,11 @@ type Progress struct { Phase string /*downloading|processing*/; Item, Items int;
 type Status struct { Managed, Installed bool; Version, Error, Latest string; CheckedAt int64; Asset, JSRuntime string
     FFmpeg bool; Install InstallState }                 // json camelCase; jsRuntime deno|node|quickjs|""
 type InstallState struct { Running bool; Error string; FinishedAt int64 }
-type CookieInfo struct { Site string; Configured bool; Count int; SignedIn bool; ExpiresAt, UpdatedAt int64 }
+type CookieInfo struct { Site string; Configured bool; Count int; SignedIn bool; ExpiresAt, UpdatedAt int64
+    Via string /* file|qr|"" */; Refreshable bool; CheckedAt, RefreshedAt int64; RefreshError string /* expired|failed|"" */ }
 type CookieSaveResult struct { CookieInfo; Dropped int }
+type QRState struct { State /* ""|waiting|scanned|signed_in|expired|failed */, Error string; ExpiresAt int64; QR *qrsvg.Picture }
+                                                        // json: state error expiresAt qr; qr only while waiting or scanned
 var ErrInvalid, ErrNotInstalled, ErrUnmanaged, ErrBusy, ErrUpstream, ErrUnsupportedPlatform, ErrNoFFmpeg error
 ```
 Rules:
@@ -1256,6 +1269,21 @@ Rules:
   domain (`youtube.com` / `bilibili.com` and subdomains), encrypted with `secret.key` (AES-GCM, like passwords) and
   written 0600 to `<data>/ytdlp/cookies/<site>.enc`. No endpoint returns them, logs and errors never quote them, and a
   run gets a private plain-text copy in its work dir that is deleted with it. Undecryptable files are ignored.
+- **bilibili QR sign-in**: `StartBilibiliQR` asks `passport.bilibili.com/x/passport-login/web/qrcode/generate` for a
+  code (its URL must be https on `passport.` or `account.bilibili.com`; the key 32 letters and digits) and draws it as
+  a `qrsvg.Picture`. One sign-in runs per process; the server polls `…/qrcode/poll` every 2 s for at most 180 s
+  (86101 waiting, 86090 scanned, 86038 expired, 0 confirmed). On confirmation it keeps only the account cookies
+  (`SESSDATA`, `bili_jct`, `DedeUserID`, `DedeUserID__ckMd5`, `sid`; printable values ≤ 1000 bytes) and stores them
+  like pasted cookies, plus the refresh token in `<data>/ytdlp/cookies/bilibili.login.enc` (encrypted JSON, 0600).
+  Pasting or removing bilibili cookies deletes that file.
+- **bilibili renewal**: while `Options.BilibiliRefresh` allows it (`ytdlpEnabled` and `ytdlpBilibiliRefresh`), a loop
+  checks the QR sign-in 2 minutes after start and then hourly whether 12 h passed since its last check. A check asks
+  `…/web/cookie/info`; when bilibili wants a refresh it reads `refresh_csrf` from
+  `www.bilibili.com/correspond/1/<hex RSA-OAEP(SHA-256) of "refresh_<ms>">`, posts `…/web/cookie/refresh`, stores the
+  new cookies and token, then posts `…/web/confirm/refresh` with the old token (retried at the next check until it
+  succeeds). Code -101 or 86095 marks the sign-in `expired` (no more checks until a new sign-in); any other failure
+  `failed`. Every request goes only to those two hosts with the stored cookies, follows no redirect, reads at most
+  1 MiB within 20 s, and the refresh token, QR key and cookie values are never logged or returned.
 
 ### 5.15 lxmusic
 Online music in the style of lx-music: song search in the five catalogues lx-music knows, and lx-music *custom source*
@@ -1949,6 +1977,9 @@ removed (never the library root).
 | POST | `/api/admin/ytdlp/install` | | 202 `YtdlpInfo` (background install/update; 403 while off, 409 when `RAINY_YTDLP_PATH` is set or an install runs) |
 | PUT | `/api/admin/ytdlp/cookies/{site}` | `{text}` (Netscape cookies.txt) | `CookieSaveResult` (stored encrypted; never returned) |
 | DELETE | `/api/admin/ytdlp/cookies/{site}` | | 204 |
+| GET | `/api/admin/ytdlp/bilibili/qr` | | `BilibiliQRState` (the current or last QR sign-in) |
+| POST | `/api/admin/ytdlp/bilibili/qr` | | `BilibiliQRState`: opens a QR sign-in, or answers the open one; 403 while `ytdlpEnabled` is off, 503 when bilibili refuses or is unreachable |
+| DELETE | `/api/admin/ytdlp/bilibili/qr` | | `BilibiliQRState` (ends the open sign-in) |
 | GET | `/api/admin/sources` | | `LxSourcesInfo` |
 | POST | `/api/admin/sources` | `{script}` or `{url}` (body ≤ ~19 MiB) | 201 `LxSource` (started right away while `lxSourcesEnabled` is on; `{url}` is 403 while off; 409 when the script is already imported) |
 | PUT | `/api/admin/sources/order` | `{ids}` (every source once) | `LxSourcesInfo` |
@@ -2193,7 +2224,7 @@ export interface Settings {
   artistSeparators: string
   transcodeFormat: 'mp3' | 'opus' | 'aac'; transcodeBitrate: number; renamePattern: string; organizeByTags: boolean
   reviewDownloads: boolean; fixEncodingOnScan: boolean; enableDownloads: boolean; onlineMetadata: boolean; onlineMetadataChinaIp: boolean
-  ytdlpEnabled: boolean; lxSourcesEnabled: boolean; lxSourceMode: LxSourceMode; lxSourceId: string
+  ytdlpEnabled: boolean; ytdlpBilibiliRefresh: boolean; lxSourcesEnabled: boolean; lxSourceMode: LxSourceMode; lxSourceId: string
   lastfmEnabled: boolean; listenBrainzEnabled: boolean
 }
 export interface LibraryStats {
@@ -2207,11 +2238,15 @@ export interface SystemInfo {
   ffmpeg: { available: boolean; version: string; path: string }
   libraries: LibraryInfo[]
 }
-export interface CookieInfo { site: DownloadSite; configured: boolean; count: number; signedIn: boolean; expiresAt: number; updatedAt: number }
+export interface CookieInfo { site: DownloadSite; configured: boolean; count: number; signedIn: boolean; expiresAt: number; updatedAt: number
+  via: '' | 'file' | 'qr'; refreshable: boolean; checkedAt: number; refreshedAt: number; refreshError: '' | 'expired' | 'failed' }
 export interface CookieSaveResult extends CookieInfo { dropped: number }
+export interface QRPicture { size: number; path: string }   // one SVG path over a size × size module square
+export type BilibiliQRStatus = '' | 'waiting' | 'scanned' | 'signed_in' | 'expired' | 'failed'
+export interface BilibiliQRState { state: BilibiliQRStatus; error: string; expiresAt: number; qr: QRPicture | null }
 export interface YtdlpInstallState { running: boolean; error: string; finishedAt: number }
 export interface YtdlpInfo {
-  enabled: boolean; managed: boolean; installed: boolean; version: string; error: string; latest: string; checkedAt: number
+  enabled: boolean; bilibiliRefresh: boolean; managed: boolean; installed: boolean; version: string; error: string; latest: string; checkedAt: number
   asset: string; jsRuntime: '' | 'deno' | 'node' | 'quickjs'; ffmpeg: boolean; install: YtdlpInstallState; cookies: CookieInfo[]
 }
 export type LxSourceMode = 'auto' | 'fixed'
@@ -2574,7 +2609,11 @@ features only through the player store, types and dock and the shell slots liste
   warns that scripts are third-party code running on the server, then imports a `.js` file (read in the browser) or a
   link (needs the setting on). *yt-dlp* (`YtdlpSettings`): the `ytdlpEnabled` switch (saved immediately), installed
   version, latest release, Check for updates / Install / Update to X (polls while installing), ffmpeg and JavaScript runtime
-  status, and per-site sign-in cookies (count, signed in, expiry, updated; Add / Replace / Remove). `CookieDialog` first shows
+  status, and per-site sign-in cookies (count, signed in, expiry, updated, a "QR sign-in" badge and the last renewal or
+  its failure; Add / Replace / Remove; for bilibili also "Sign in with QR code", which needs the setting on) and the
+  `ytdlpBilibiliRefresh` switch. `BilibiliQrDialog` starts a sign-in when it opens, polls `GET …/bilibili/qr` every
+  1.5 s while it waits, shows the code (`components/qr-code.tsx`, dark on white in both themes) and the scanned state,
+  offers a new code once it expires or fails, closes with a toast when signed in, and cancels the sign-in when closed. `CookieDialog` first shows
   a warning that must be acknowledged (cookies are account credentials; a malicious program could impersonate the user;
   never share them; Rainy keeps them encrypted on the server and uploads them nowhere), then the export guide for the
   "Get cookies.txt LOCALLY" extension and a paste / file field (no spell check or autofill); the text is cleared on close.

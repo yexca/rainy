@@ -75,9 +75,10 @@ them: each user has at most one key, which can be regenerated or revoked in
 
 - `secret.key` (created with owner-only permissions on first start) encrypts
   stored passwords with AES-256-GCM, together with the Last.fm shared secret,
-  linked scrobbling credentials, and yt-dlp sign-in cookies. Passwords are
-  reversible by design because Subsonic token authentication requires them.
-  Anyone with both `rainy.db` and `secret.key` can recover every password.
+  linked scrobbling credentials, and yt-dlp sign-in cookies and the bilibili
+  refresh token. Passwords are reversible by design because Subsonic token
+  authentication requires them. Anyone with both `rainy.db` and `secret.key`
+  can recover every password.
 - Session tokens and API keys are stored only as SHA-256 hashes.
 - Restrict access to the data folder, and treat backups of it as sensitive.
   See [Database](database.md#backups).

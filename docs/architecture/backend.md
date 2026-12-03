@@ -37,7 +37,7 @@ are documented in [Database](../operations/database.md#backups).
 | `config` | Loads `RAINY_*` environment variables and derives data-directory paths |
 | `db` | Opens SQLite, applies embedded migrations; `db/dbtest` gives tests a migrated temporary database |
 | `model` | Shared structs whose JSON form is the native API shape |
-| `util` | IDs, time, search normalization, cover-art IDs, MIME types, and the path guards `SafeJoin` and `EnsureWithinRoot` |
+| `util` | IDs, time, search normalization, cover-art IDs, MIME types, and the path guards `SafeJoin` and `EnsureWithinRoot`; `util/qrsvg` draws QR codes as SVG |
 | `outbound` | The constructor for every outbound HTTP client: redirect policy, proxy, dial and header timeouts, and capped body reads |
 | `store` | All shared SQL (the repository layer) |
 | `auth` | Password encryption, sessions, API keys, middleware, and login rate limiting |
@@ -49,7 +49,7 @@ are documented in [Database](../operations/database.md#backups).
 | `loudness` | On-demand loudness of files without ReplayGain tags, stored per file version |
 | `manage` | Tag editing, covers, lyrics, rename, upload, trash, the library doctor, and the edit log |
 | `metasearch` | Opt-in online metadata lookup for the tag editor, and the cover proxy for its providers' image hosts |
-| `ytdlp` | Opt-in downloads from YouTube and bilibili: the yt-dlp binary (install, update), encrypted sign-in cookies, and yt-dlp runs |
+| `ytdlp` | Opt-in downloads from YouTube and bilibili: the yt-dlp binary (install, update), encrypted sign-in cookies, the bilibili QR sign-in and its renewal, and yt-dlp runs |
 | `lxmusic` | Opt-in online music: song search in the five lx-music catalogues and lx-music custom source scripts run in a sandboxed goja interpreter |
 | `listening` | Listening reports from the play history: totals, the timeline, the hour-of-week clock, and top lists |
 | `recommend` | Songs picked from the user's own library and plays: infinite-mode mixes, the stored daily and weekly mixes, and the home page's song picks |

@@ -616,6 +616,7 @@ type Settings struct {
 	OnlineMetadata        bool   `json:"onlineMetadata"`        // allow managers to search online catalogues (outbound requests)
 	OnlineMetadataChinaIP bool   `json:"onlineMetadataChinaIp"` // send a mainland-China X-Real-IP to the Chinese catalogues
 	YtdlpEnabled          bool   `json:"ytdlpEnabled"`          // allow managers to download audio from YouTube / bilibili with yt-dlp (outbound requests)
+	YtdlpBilibiliRefresh  bool   `json:"ytdlpBilibiliRefresh"`  // renew the bilibili QR sign-in in the background while ytdlpEnabled is on (outbound requests)
 	LxSourcesEnabled      bool   `json:"lxSourcesEnabled"`      // allow lx-music source scripts and online music downloads (outbound requests)
 	LxSourceMode          string `json:"lxSourceMode"`          // "auto" (try enabled sources by priority) | "fixed" (only LxSourceID)
 	LxSourceID            string `json:"lxSourceId"`            // the source used in "fixed" mode
@@ -743,6 +744,7 @@ func DefaultSettings(scanInterval time.Duration) Settings {
 		OnlineMetadata:        false,
 		OnlineMetadataChinaIP: false,
 		YtdlpEnabled:          false,
+		YtdlpBilibiliRefresh:  true,
 		LxSourcesEnabled:      false,
 		LxSourceMode:          LxSourceModeAuto,
 		LxSourceID:            "",

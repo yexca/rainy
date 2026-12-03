@@ -1,5 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { CircleAlert, CircleCheck, Download, RefreshCw, Trash2 } from 'lucide-react'
+import { CircleAlert, CircleCheck, Download, QrCode as QrCodeIcon, RefreshCw, Trash2 } from 'lucide-react'
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 import { toast } from 'sonner'
@@ -18,6 +18,7 @@ import { errorMessage } from '@/lib/errors'
 import { formatDate, formatNumber, formatRelative } from '@/lib/format'
 import { cn } from '@/lib/utils'
 
+import { BilibiliQrDialog } from './bilibili-qr-dialog'
 import { CookieDialog } from './cookie-dialog'
 
 /** Newer-than comparison of yt-dlp versions ("2026.08.19", "2026.08.19.1"). */
@@ -41,6 +42,7 @@ export function YtdlpSettings() {
   })
   const [cookieSite, setCookieSite] = useState<DownloadSite | null>(null)
   const [removeSite, setRemoveSite] = useState<DownloadSite | null>(null)
+  const [qrOpen, setQrOpen] = useState(false)
   useInstallNotifications(info.data)
 
   const setInfo = (next: YtdlpInfo) => queryClient.setQueryData(adminKeys.ytdlp, next)
@@ -51,6 +53,16 @@ export function YtdlpSettings() {
       queryClient.setQueryData<Settings>(adminKeys.settings, (prev) => (prev ? { ...prev, ytdlpEnabled: saved.ytdlpEnabled } : prev))
       void queryClient.invalidateQueries({ queryKey: adminKeys.ytdlp })
       void queryClient.invalidateQueries({ queryKey: ['manage', 'downloads'] })
+    },
+    onError: (error) => toast.error(errorMessage(error, t)),
+  })
+  const toggleRefresh = useMutation({
+    mutationFn: (on: boolean) => api.admin.settings.update({ ytdlpBilibiliRefresh: on }),
+    onSuccess: (saved) => {
+      queryClient.setQueryData<Settings>(adminKeys.settings, (prev) =>
+        prev ? { ...prev, ytdlpBilibiliRefresh: saved.ytdlpBilibiliRefresh } : prev,
+      )
+      queryClient.setQueryData<YtdlpInfo>(adminKeys.ytdlp, (prev) => (prev ? { ...prev, bilibiliRefresh: saved.ytdlpBilibiliRefresh } : prev))
     },
     onError: (error) => toast.error(errorMessage(error, t)),
   })
@@ -134,11 +146,27 @@ export function YtdlpSettings() {
 
       <Section title={t('ytdlp.sections.cookies')} description={t('ytdlp.cookies.help')}>
         {d.cookies.map((c) => (
-          <CookieRow key={c.site} info={c} onSet={() => setCookieSite(c.site)} onRemove={() => setRemoveSite(c.site)} />
+          <CookieRow
+            key={c.site}
+            info={c}
+            onSet={() => setCookieSite(c.site)}
+            onRemove={() => setRemoveSite(c.site)}
+            onQr={c.site === 'bilibili' ? () => setQrOpen(true) : undefined}
+            qrDisabled={!enabled}
+          />
         ))}
+        <Row label={t('ytdlp.qr.refresh')} description={t('ytdlp.qr.refreshHelp')} inline>
+          <Switch
+            checked={toggleRefresh.isPending ? toggleRefresh.variables : d.bilibiliRefresh}
+            onCheckedChange={(v) => toggleRefresh.mutate(v)}
+            disabled={toggleRefresh.isPending}
+            aria-label={t('ytdlp.qr.refresh')}
+          />
+        </Row>
       </Section>
 
       <CookieDialog site={cookieSite} onOpenChange={(open) => !open && setCookieSite(null)} />
+      <BilibiliQrDialog open={qrOpen} onOpenChange={setQrOpen} />
       <ConfirmDialog
         open={removeSite !== null}
         onOpenChange={(open) => !open && setRemoveSite(null)}
@@ -187,9 +215,32 @@ function Requirement({ ok, label }: { ok: boolean; label: string }) {
   )
 }
 
-function CookieRow({ info, onSet, onRemove }: { info: CookieInfo; onSet: () => void; onRemove: () => void }) {
+function CookieRow({
+  info,
+  onSet,
+  onRemove,
+  onQr,
+  qrDisabled,
+}: {
+  info: CookieInfo
+  onSet: () => void
+  onRemove: () => void
+  /** Offered for bilibili: sign the server in by scanning a QR code. */
+  onQr?: () => void
+  qrDisabled?: boolean
+}) {
   const { t } = useTranslation('admin')
   const name = t(`ytdlp.sites.${info.site}`)
+  const refresh =
+    info.via === 'qr'
+      ? info.refreshError === 'expired'
+        ? t('ytdlp.qr.ended')
+        : info.refreshError === 'failed'
+          ? t('ytdlp.qr.checkFailed', { when: formatRelative(info.checkedAt) })
+          : info.refreshedAt
+            ? t('ytdlp.qr.renewed', { when: formatRelative(info.refreshedAt) })
+            : ''
+      : ''
   return (
     <div className="grid gap-3 p-4 sm:grid-cols-[minmax(0,1fr)_auto] sm:items-center">
       <div className="grid gap-1">
@@ -200,7 +251,11 @@ function CookieRow({ info, onSet, onRemove }: { info: CookieInfo; onSet: () => v
               {info.signedIn ? t('ytdlp.cookies.signedIn') : t('ytdlp.cookies.notSignedIn')}
             </Badge>
           ) : null}
+          {info.via === 'qr' ? <Badge variant="outline">{t('ytdlp.qr.badge')}</Badge> : null}
         </p>
+        {refresh ? (
+          <p className={cn('text-xs', info.refreshError ? 'text-amber-600 dark:text-amber-400' : 'text-muted-foreground')}>{refresh}</p>
+        ) : null}
         <p className="text-xs text-muted-foreground">
           {info.configured
             ? [
@@ -213,7 +268,19 @@ function CookieRow({ info, onSet, onRemove }: { info: CookieInfo; onSet: () => v
             : t('ytdlp.cookies.none')}
         </p>
       </div>
-      <div className="flex gap-2">
+      <div className="flex flex-wrap gap-2">
+        {onQr ? (
+          <Button
+            variant="outline"
+            onClick={onQr}
+            disabled={qrDisabled}
+            title={qrDisabled ? t('ytdlp.enableFirst') : undefined}
+            className="max-sm:h-11 max-sm:flex-1"
+          >
+            <QrCodeIcon />
+            {t('ytdlp.qr.open')}
+          </Button>
+        ) : null}
         <Button variant="outline" onClick={onSet} className="max-sm:h-11 max-sm:flex-1">
           {info.configured ? t('ytdlp.cookies.replace') : t('ytdlp.cookies.set')}
         </Button>

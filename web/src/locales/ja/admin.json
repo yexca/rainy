@@ -289,6 +289,26 @@
       "dropped_one": "他のサイトの {{count}}個の Cookie は破棄されました。",
       "dropped_other": "他のサイトの {{count}}個の Cookie は破棄されました。",
       "notSignedInHint": "サインイン情報が含まれていません。エクスポート時にサインイン済みだったか確認してください。"
+    },
+    "qr": {
+      "open": "QR コードでサインイン",
+      "title": "bilibili にサインイン",
+      "description": "bilibili アプリでコードを読み取り、アプリでサインインを確認してください。",
+      "codeLabel": "bilibili サインイン用 QR コード",
+      "note": "サーバーはコードを読み取ったアカウントでサインインします。ダウンロード用に別のアカウントを使うことをおすすめします。",
+      "waiting": "読み取りを待っています…",
+      "scanned": "読み取りました。bilibili アプリで確認してください",
+      "signedIn": "bilibili にサインインしました",
+      "failed": "サインインできませんでした。",
+      "failedWith": "サインインできませんでした：{{error}}",
+      "expired": "コードの有効期限が切れました。",
+      "newCode": "新しいコード",
+      "badge": "QR サインイン",
+      "ended": "サインインが終了しました。もう一度サインインしてください。",
+      "checkFailed": "{{when}}にサインインを更新できませんでした。後で再試行します。",
+      "renewed": "{{when}}にサインインを更新しました",
+      "refresh": "bilibili のサインインを自動更新",
+      "refreshHelp": "QR コードでサインインすると、サーバーは 1 日 2 回 bilibili に確認し、Cookie が期限切れになる前に更新します。オフにすると、サーバーが自分から bilibili に接続することはありません。"
     }
   },
   "sources": {

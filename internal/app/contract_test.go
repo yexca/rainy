@@ -65,8 +65,10 @@ func TestServiceJSONMatchesTSContract(t *testing.T) {
 			allowUpdateAlert platforms status error updateAlert loadedAt createdAt updatedAt`},
 		{"LxSourcePlatform", lxmusic.PlatformQualities{}, `platform qualities`},
 		{"LxSourceUpdateAlert", lxmusic.UpdateAlert{}, `log url at`},
-		{"CookieInfo", ytdlp.CookieInfo{}, `site configured count signedIn expiresAt updatedAt`},
-		{"CookieSaveResult", ytdlp.CookieSaveResult{}, `site configured count signedIn expiresAt updatedAt dropped`},
+		{"CookieInfo", ytdlp.CookieInfo{}, `site configured count signedIn expiresAt updatedAt via refreshable checkedAt refreshedAt refreshError`},
+		{"CookieSaveResult", ytdlp.CookieSaveResult{}, `site configured count signedIn expiresAt updatedAt via refreshable checkedAt
+			refreshedAt refreshError dropped`},
+		{"BilibiliQR", ytdlp.QRState{}, `state error expiresAt qr`},
 		{"YtdlpInstallState", ytdlp.InstallState{}, `running error finishedAt`},
 		{"ListeningReport", listening.Report{}, `from to tz bucket firstPlayAt totals previous newTracks newArtists activeDays
 			longestStreak timeline clock topArtists topAlbums topTracks topGenres clients`},

@@ -469,6 +469,34 @@
       "reason": "bilibili share-link host: synthetic examples in comments, docs and tests. Rainy resolves one redirect of such a link only when a manager starts a download (downloads from links enabled)."
     },
     {
+      "url": "https://passport.bilibili.com",
+      "files": [
+        "internal/ytdlp/bilibili.go"
+      ],
+      "reason": "bilibili passport API for the QR sign-in and the sign-in renewal; requested only when an administrator starts a QR sign-in, or for the renewal while downloads from links and Renew the bilibili sign-in are on after a QR sign-in."
+    },
+    {
+      "url": "https://passport.bilibili.com/**",
+      "files": [
+        "internal/ytdlp/bilibili_test.go"
+      ],
+      "reason": "Synthetic QR sign-in links in the bilibili sign-in tests (fake passport server; never fetched)."
+    },
+    {
+      "url": "https://account.bilibili.com/**",
+      "files": [
+        "internal/ytdlp/bilibili_test.go"
+      ],
+      "reason": "Synthetic QR sign-in link in the bilibili sign-in tests (fake passport server; never fetched)."
+    },
+    {
+      "url": "https://www.bilibili.com",
+      "files": [
+        "internal/ytdlp/bilibili.go"
+      ],
+      "reason": "bilibili's site, which serves the refresh_csrf page (/correspond/1/<hex>) the sign-in renewal reads and is sent as the Referer of passport requests; requested only for the renewal of a QR sign-in."
+    },
+    {
       "url": "https://ws.audioscrobbler.com/2.0/",
       "files": [
         "internal/scrobble/lastfm.go",

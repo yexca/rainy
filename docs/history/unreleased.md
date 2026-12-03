@@ -35,6 +35,19 @@ Changes through v0.3.1 are summarized in [v0.3.1](v0.3.1.md).
 </details>
 
 <details>
+<summary><strong>Library Management</strong></summary>
+
+- **Sign in with QR code** in **Admin → Settings → yt-dlp** signs the server
+  in to bilibili by scanning a code with the bilibili app, instead of pasting
+  cookies.
+- **Renew the bilibili sign-in** (on by default) lets the server renew a QR
+  sign-in's cookies before bilibili ends the session, checking twice a day
+  while downloads from links are allowed. Turn it off to keep the server from
+  contacting bilibili on its own.
+
+</details>
+
+<details>
 <summary><strong>Operations And Deployment</strong></summary>
 
 - The default `docker-compose.yml` sets a container memory limit
