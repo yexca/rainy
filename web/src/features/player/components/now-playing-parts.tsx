@@ -30,18 +30,24 @@ export function Marquee({ children, className }: { children: ReactNode; classNam
   const [overflow, setOverflow] = useState(0)
   const [focused, setFocused] = useState(false)
 
+  // The text sets the inner box's width (it does not wrap), so watching both boxes also catches new
+  // children; children that are elements are new on every render and would not do as a dependency.
   useLayoutEffect(() => {
     const outer = outerRef.current
     const inner = innerRef.current
     if (!outer || !inner) return
     const measure = () => setOverflow(Math.max(0, Math.ceil(inner.scrollWidth - outer.clientWidth)))
     measure()
-    // A focused link that new children removed never blurs.
-    setFocused((was) => was && outer.contains(document.activeElement))
     const observer = new ResizeObserver(measure)
     observer.observe(outer)
+    observer.observe(inner)
     return () => observer.disconnect()
-  }, [children])
+  }, [])
+
+  // A focused link that new children removed never blurs.
+  useLayoutEffect(() => {
+    if (focused && !outerRef.current?.contains(document.activeElement)) setFocused(false)
+  }, [children, focused])
 
   useEffect(() => {
     const inner = innerRef.current
