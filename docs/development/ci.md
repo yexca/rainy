@@ -32,7 +32,7 @@ Plan, Policy, and all planned jobs -> Gate
 | Job | Runs |
 | --- | --- |
 | Plan | `make ci-plan` with the caller's tier |
-| Policy | `make ci-policy`: documentation links, `actionlint` over the workflows (with shellcheck, which the runner provides), and the privacy-scanner, CI-plan, and release-check tests |
+| Policy | `make ci-policy`: documentation links, `actionlint` over the workflows (with shellcheck, which the runner provides), and the privacy-scanner, CI-plan, guardrail-hook, and release-check tests |
 | Style | `make ci-style` |
 | Backend (static), (coverage), (race) | `make ci-backend-<check>` as three parallel matrix jobs; coverage and race install ffmpeg (reusing a cached apt package archive per runner image) so media tests run, and coverage uploads `coverage.out` as an artifact |
 | Frontend | `make ci-frontend` |
@@ -131,7 +131,9 @@ the workflows and composite actions in `.github/`, and the outbound guard test
 agent reports a failing check instead of relaxing it. A `PreToolUse` hook there
 runs `scripts/explain-denied-edit.mjs`, which reads the same rules and tells the
 agent why a shell command that writes to these files was denied; the Edit tool
-reports its own message. The rules, not the hook, are the enforcement. A person
+reports its own message. It reads redirections, `sed -i`, and `tee`, not the
+bodies of here-documents or text in quotes, so a commit message that quotes a
+guardrail path is allowed. The rules, not the hook, are the enforcement. A person
 changes these files directly and reviews that diff separately from feature
 changes.
 

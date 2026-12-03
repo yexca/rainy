@@ -3,7 +3,7 @@
 .PHONY: frontend-install frontend-dev frontend-typecheck frontend-lint frontend-test frontend-audit frontend-build
 .PHONY: testdata docker-build docker-up docker-down docker-status docker-logs smoke production-smoke
 .PHONY: sensitive-check sensitive-check-test privacy-check release-check release-check-test
-.PHONY: actionlint audit ci-plan ci-plan-test ci-results ci-policy ci-style ci-backend-static ci-backend-coverage ci-backend-race ci-backend ci-frontend ci-production ci-local ci
+.PHONY: actionlint audit ci-plan ci-plan-test guardrail-hook-test ci-results ci-policy ci-style ci-backend-static ci-backend-coverage ci-backend-race ci-backend ci-frontend ci-production ci-local ci
 
 .DEFAULT_GOAL := help
 
@@ -152,13 +152,16 @@ ci-results:
 ci-plan-test:
 	$(NODE) --test scripts/ci-plan.test.mjs
 
+guardrail-hook-test:
+	$(NODE) --test scripts/explain-denied-edit.test.mjs
+
 # Checks workflow syntax, expressions, and, where shellcheck is installed,
 # their shell snippets.
 actionlint:
 	$(GO) run $(ACTIONLINT_PACKAGE)
 
 # Policy needs Node, Git, and Go for actionlint; it never installs pnpm packages.
-ci-policy: docs-check actionlint sensitive-check-test ci-plan-test release-check-test
+ci-policy: docs-check actionlint sensitive-check-test ci-plan-test guardrail-hook-test release-check-test
 
 # Advisory checks query live databases, so a new advisory never fails an
 # unrelated change. They stay outside the CI phases: PR runs each one only when
