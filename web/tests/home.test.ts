@@ -7,7 +7,12 @@ import { availablePickModes, resolvePickMode } from '../src/features/library/lib
 describe('song pick modes', () => {
   it('lists only modes with songs in display order', () => {
     assert.deepEqual(availablePickModes(undefined), [])
-    assert.deepEqual(availablePickModes({ quick: [1], onRepeat: [], rediscover: [2] }), ['quick', 'rediscover'])
+    assert.deepEqual(availablePickModes({ quick: [1], tryNew: [], onRepeat: [], rediscover: [2] }), ['quick', 'rediscover'])
+    assert.deepEqual(availablePickModes({ quick: [1], tryNew: [3], onRepeat: [4], rediscover: [] }), [
+      'quick',
+      'tryNew',
+      'onRepeat',
+    ])
   })
 
   it('falls back to the first available mode when the chosen one has no songs', () => {

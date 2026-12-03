@@ -15,7 +15,7 @@ import { useIsMobile } from '@/hooks/use-media-query'
 import { useTheme } from '@/hooks/use-theme'
 import { QuickActionsField } from '@/layouts/quick-actions'
 import { librariesQuery } from '@/lib/admin-queries'
-import type { Album, SongPicks } from '@/lib/api/types'
+import type { Album, PickReason, SongPicks } from '@/lib/api/types'
 import { STYLE_QUICK_ACTIONS } from '@/lib/theme-styles'
 import { cn } from '@/lib/utils'
 
@@ -30,8 +30,16 @@ import { homeQuery, songPicksQuery } from '../lib/queries'
 
 const PICK_LABEL_KEYS: Record<PickMode, string> = {
   quick: 'home.quickPicks',
+  tryNew: 'home.tryNew',
   onRepeat: 'home.onRepeat',
   rediscover: 'home.rediscover',
+}
+
+const REASON_KEYS: Record<PickReason['kind'], string> = {
+  newArtist: 'home.reason.newArtist',
+  rareArtist: 'home.reason.rareArtist',
+  newGenre: 'home.reason.newGenre',
+  rareGenre: 'home.reason.rareGenre',
 }
 
 function greetingKey(hour: number): string {
@@ -99,7 +107,8 @@ function ShelfSkeleton() {
 
 /**
  * Consolidated song-picks shelf: one 4-row horizontal song grid with lightweight inline pills
- * beside the heading (`Quick picks · On repeat · Rediscover`) when multiple modes have songs.
+ * beside the heading (`Quick picks · Try new · On repeat · Rediscover`) when multiple modes have songs. Try new rows
+ * say after the artist why each song was picked.
  */
 function PickedSongs({
   data,
@@ -122,6 +131,15 @@ function PickedSongs({
 
   const tracks = data[active]
   const activeLabel = t(PICK_LABEL_KEYS[active])
+  const notes =
+    active === 'tryNew'
+      ? Object.fromEntries(
+          tracks.flatMap((track) => {
+            const reason = data.reasons[track.id]
+            return reason ? [[track.id, t(REASON_KEYS[reason.kind], { name: reason.name })]] : []
+          }),
+        )
+      : undefined
   const showTabs = modes.length > 1
 
   return (
@@ -129,6 +147,7 @@ function PickedSongs({
       title={showTabs ? t('home.pickedSongs') : activeLabel}
       playLabel={activeLabel}
       tracks={tracks}
+      notes={notes}
       tabs={
         showTabs ? (
           <SectionPills

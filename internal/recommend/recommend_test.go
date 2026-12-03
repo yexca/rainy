@@ -369,6 +369,62 @@ func TestSongPicks(t *testing.T) {
 	}
 }
 
+// Try new picks never played songs, one per artist, from artists and genres the user rarely
+// hears, each with its reason; it leaves out what the user plays most, artists they rated
+// low and untagged songs, and stays empty until the user has played enough to tell.
+func TestTryNew(t *testing.T) {
+	e := newEnv(t, library)
+	untagged := model.Track{ID: util.NewID(), LibraryID: 1, Path: "loose/track01.flac", Mtime: 1000, Title: "track01",
+		Artist: "[Unknown Artist]", AlbumArtist: "[Unknown Artist]", Album: "[Unknown Album]",
+		ArtistID: util.ArtistID("[Unknown Artist]"), AlbumArtistID: util.ArtistID("[Unknown Artist]"),
+		AlbumID: util.AlbumID("[Unknown Artist]", "[Unknown Album]"), Duration: 180}
+	if err := e.st.UpsertTracks(ctx, []model.Track{untagged}); err != nil {
+		t.Fatal(err)
+	}
+	if err := e.st.RefreshAll(ctx); err != nil {
+		t.Fatal(err)
+	}
+
+	for i := range 19 {
+		e.play(fmt.Sprintf("Alpha %d", i%3+1), time.Duration(i+1)*time.Hour)
+	}
+	picks, err := e.svc.Picks(ctx, e.u.ID)
+	if err != nil || picks.TryNew == nil || len(picks.TryNew) != 0 || len(picks.Reasons) != 0 {
+		t.Fatalf("19 plays: %+v %v", picks, err)
+	}
+
+	e.play("Beta 1", 20*time.Hour) // Beta: heard once
+	if err := e.st.SetRating(ctx, e.u.ID, "track", e.ids["Gamma 4"], 2); err != nil {
+		t.Fatal(err)
+	}
+	picks, err = e.svc.Picks(ctx, e.u.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := map[string]PickReason{
+		"Beta":    {Kind: ReasonRareArtist},
+		"Delta":   {Kind: ReasonNewGenre, Name: "Jazz"},
+		"Epsilon": {Kind: ReasonNewGenre, Name: "Jazz"},
+		"Zeta":    {Kind: ReasonNewGenre, Name: "Folk"},
+	}
+	if len(picks.TryNew) != len(want) || len(picks.Reasons) != len(want) {
+		t.Fatalf("try new %v, reasons %v", trackTitles(picks.TryNew), picks.Reasons)
+	}
+	for _, tr := range picks.TryNew {
+		if tr.PlayCount > 0 || tr.ID == e.ids["Beta 1"] {
+			t.Fatalf("try new picked the played %s", tr.Title)
+		}
+		if got := picks.Reasons[tr.ID]; got != want[tr.Artist] {
+			t.Fatalf("%s: reason %+v, want %+v", tr.Title, got, want[tr.Artist])
+		}
+	}
+	for _, tr := range picks.Quick {
+		if _, ok := picks.Reasons[tr.ID]; ok {
+			t.Fatalf("quick picks repeat %s from try new", tr.Title)
+		}
+	}
+}
+
 func trackTitles(ts []model.Track) []string {
 	out := make([]string, len(ts))
 	for i, t := range ts {

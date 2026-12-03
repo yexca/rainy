@@ -97,12 +97,18 @@ a phone, use **Go to artist** in the song's **…** menu.
 - **Quick picks**: a dozen songs that suit what you have been playing, by your
   top artists of the last 90 days and artists like them. The refresh button
   beside the title shows other songs.
+- **Try new**: songs you have never played, by artists and in genres you rarely
+  hear, one per artist. Each song says why it was picked after the artist, such
+  as **New artist** or **Rarely played genre: Jazz**. It leaves out artists you
+  rated a song of one or two stars and songs without artist or genre tags, and
+  appears once you have played about 20 songs.
 - **On repeat**: the songs you played most in the last 30 days (at least
   twice), most played first.
 - **Rediscover**: songs you starred or played at least twice but haven't heard
   for a month.
 
-Quick picks and Rediscover are picked again each time the home page loads.
+Quick picks, Try new, and Rediscover are picked again each time the home page
+loads.
 
 A song appears in one mode only, and modes without songs are hidden, so a new
 user sees **Quick picks** directly, drawn from the whole library.

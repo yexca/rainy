@@ -309,15 +309,18 @@ func (s *Service) makeStored(ctx context.Context, userID string, now time.Time, 
 // on one shelf only.
 type SongPicks struct {
 	Quick      []model.Track `json:"quick"`      // songs that suit what the user plays
+	TryNew     []model.Track `json:"tryNew"`     // never played songs by artists and in genres the user rarely hears
 	OnRepeat   []model.Track `json:"onRepeat"`   // the user's most played songs of the last 30 days
 	Rediscover []model.Track `json:"rediscover"` // favorites not played for 30 days
+	// Reasons says why a song was picked, by track id: every TryNew song has one.
+	Reasons map[string]PickReason `json:"reasons"`
 }
 
 // Picks returns the song shelves. OnRepeat lists the songs played at least twice in the last
 // 30 days, most played first. Rediscover picks from the favorites (starred or played twice)
-// not played for 30 days, and Quick is a mix without seeds (see Mix) that leaves out the songs
-// of both. Rediscover and Quick differ on every call; a new user only gets Quick, from the
-// whole library.
+// not played for 30 days, TryNew from the songs never played (see tryNew), and Quick is a mix
+// without seeds (see Mix) that leaves out the songs of the others. Every shelf but OnRepeat
+// differs on every call; a new user only gets Quick, from the whole library.
 func (s *Service) Picks(ctx context.Context, userID string) (*SongPicks, error) {
 	now := s.now()
 	top, err := s.st.ListeningTop(ctx, userID, store.TopTracks, now.Add(-30*day).UnixMilli(), 0, 2*PicksSize)
@@ -346,15 +349,20 @@ func (s *Service) Picks(ctx context.Context, userID string) (*SongPicks, error) 
 		return nil, err
 	}
 
+	tryNew, reasons, err := s.tryNew(ctx, userID, nil)
+	if err != nil {
+		return nil, err
+	}
+
 	var exclude []string
-	for _, t := range slices.Concat(onRepeat, rediscover) {
+	for _, t := range slices.Concat(onRepeat, rediscover, tryNew) {
 		exclude = append(exclude, t.ID)
 	}
 	quick, err := s.Mix(ctx, userID, MixQuery{Exclude: exclude, Limit: PicksSize})
 	if err != nil {
 		return nil, err
 	}
-	return &SongPicks{Quick: quick, OnRepeat: onRepeat, Rediscover: rediscover}, nil
+	return &SongPicks{Quick: quick, TryNew: tryNew, OnRepeat: onRepeat, Rediscover: rediscover, Reasons: reasons}, nil
 }
 
 // topIDs returns the ids of the user's top artists or genres since `since` (zero = all time).

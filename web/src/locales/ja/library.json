@@ -30,9 +30,16 @@
     "forYou": "あなたにおすすめ",
     "pickedSongs": "あなたへのピックアップ",
     "quickPicks": "クイックピック",
+    "tryNew": "新しい出会い",
     "refreshPicks": "別の曲を表示",
     "onRepeat": "リピート中",
     "rediscover": "もう一度聴く",
+    "reason": {
+      "newArtist": "初めてのアーティスト",
+      "rareArtist": "あまり聴かないアーティスト",
+      "newGenre": "初めてのジャンル：{{name}}",
+      "rareGenre": "あまり聴かないジャンル：{{name}}"
+    },
     "playSection": "{{name}} を再生",
     "recap": {
       "eyebrow": "月間まとめ",

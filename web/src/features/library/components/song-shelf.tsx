@@ -31,6 +31,8 @@ export interface SongShelfProps {
   tracks: Track[]
   /** Extra header controls, before the play button. */
   actions?: ReactNode
+  /** A note after a row's artist, by track id (why the song was picked). */
+  notes?: Record<string, string>
 }
 
 /**
@@ -38,7 +40,7 @@ export interface SongShelfProps {
  * plays the shelf from that song; the header button plays it from the top. Renders nothing
  * without songs.
  */
-export function SongShelf({ title, playLabel, tabs, tracks, actions }: SongShelfProps) {
+export function SongShelf({ title, playLabel, tabs, tracks, actions, notes }: SongShelfProps) {
   const { t } = useTranslation('library')
   const columns = useMemo(() => {
     const out: Track[][] = []
@@ -74,7 +76,7 @@ export function SongShelf({ title, playLabel, tabs, tracks, actions }: SongShelf
         <ul key={column[0].id}>
           {column.map((track, r) => (
             <li key={track.id}>
-              <SongRow track={track} index={c * ROWS + r} onPlay={play} />
+              <SongRow track={track} index={c * ROWS + r} onPlay={play} note={notes?.[track.id]} />
             </li>
           ))}
         </ul>
@@ -94,6 +96,8 @@ export interface SongRowProps {
   subtitle?: string
   /** Show a star button (visible on hover unless the song is starred). */
   star?: boolean
+  /** Text after the second line, set off with a middle dot. */
+  note?: string
 }
 
 /**
@@ -101,7 +105,7 @@ export interface SongRowProps {
  * duration shows from tablet width up, and so does the link on the artist name (shown when the
  * row's second line is the artist).
  */
-export const SongRow = memo(function SongRow({ track, index, onPlay, rank, subtitle, star }: SongRowProps) {
+export const SongRow = memo(function SongRow({ track, index, onPlay, rank, subtitle, star, note }: SongRowProps) {
   const state = useTrackState(track.id)
   const current = state !== 'none'
   const [menuOpen, setMenuOpen] = useState(false)
@@ -163,6 +167,7 @@ export const SongRow = memo(function SongRow({ track, index, onPlay, rank, subti
                 ) : (
                   (subtitle ?? track.artist)
                 )}
+                {note ? ` · ${note}` : null}
               </span>
             </span>
             <span className="tnum hidden shrink-0 text-[13px] text-muted-foreground md:inline">

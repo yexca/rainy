@@ -78,7 +78,8 @@ func TestServiceJSONMatchesTSContract(t *testing.T) {
 		{"ListeningTopTrack", listening.TopTrack{}, `id name artist plays duration coverArt available track`},
 		{"DailyMix", recommend.DailyMix{}, `date createdAt tracks`},
 		{"WeeklyMix", recommend.WeeklyMix{}, `week createdAt tracks`},
-		{"SongPicks", recommend.SongPicks{}, `quick onRepeat rediscover`},
+		{"SongPicks", recommend.SongPicks{}, `quick tryNew onRepeat rediscover reasons`},
+		{"PickReason", recommend.PickReason{}, `kind name`},
 		{"ScrobbleAccount", scrobble.AccountStatus{}, `service available linked needsRelink username enabled queued lastError
 			lastErrorAt lastSentAt linkedAt`},
 		{"ScrobblingAdmin", scrobble.AdminInfo{}, `lastfm listenBrainz`},

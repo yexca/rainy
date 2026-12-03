@@ -380,8 +380,16 @@ export interface MixInput { seeds: string[]; exclude?: string[]; limit?: number 
 export interface DailyMix { date: string; createdAt: number; tracks: Track[] }
 /** The user's weekly mix: the same songs from Monday to Sunday (`week` is the local date of that Monday). */
 export interface WeeklyMix { week: string; createdAt: number; tracks: Track[] }
-/** Home song shelves (≤ 12 songs each, a song on one shelf only); `quick` and `rediscover` differ on every request. */
-export interface SongPicks { quick: Track[]; onRepeat: Track[]; rediscover: Track[] }
+/** Why a song was picked; `name` is the genre of a genre reason, else ''. */
+export interface PickReason { kind: 'newArtist' | 'rareArtist' | 'newGenre' | 'rareGenre'; name: string }
+/**
+ * Home song shelves (≤ 12 songs each, a song on one shelf only); every shelf but `onRepeat` differs on every
+ * request. `reasons` says why a song was picked, by track id: every `tryNew` song has one.
+ */
+export interface SongPicks {
+  quick: Track[]; tryNew: Track[]; onRepeat: Track[]; rediscover: Track[]
+  reasons: Record<string, PickReason>
+}
 
 export type ScrobbleService = 'lastfm' | 'listenbrainz'
 export interface ScrobbleAccount {

@@ -616,6 +616,13 @@ ListPlays(ctx, userID string, from, to int64, offset, limit int) ([]model.Play, 
 SimilarArtistIDs(ctx, artistIDs []string, limit int) ([]string, error) // album artists (album_count > 0) sharing the most genres
                                      // with the given artists' non-missing tracks, then most matching tracks; never a given artist
 TrackGenreIDs(ctx, trackIDs []string) ([]string, error)
+type ListeningExposure struct { Plays int; Artists, Genres map[string]int; Disliked map[string]bool }
+ListeningExposure(ctx, userID) (*ListeningExposure, error) // the user's play counts (annotations) of tracks in scope, summed per
+                                     // artist (a track once per artist or album artist) and per genre; Disliked: track artists
+                                     // of tracks the user rated 1–2 stars
+type LinkName struct { ID, Name string }; type TrackLinks struct { Artists, Genres []LinkName }
+TrackLinksOf(ctx, trackIDs []string) (map[string]*TrackLinks, error) // track artists in tag order and genres by name; tracks
+                                     // with neither are left out
 type Candidate struct { ID, ArtistID, AlbumArtistID, AlbumID string; Duration float64; Plays int; PlayedAt int64; Starred bool; Rating int }
 type CandidateQuery struct { ArtistIDs, GenreIDs []string /*artist or album artist listed OR has a genre; both empty = all*/
     Played string /*PlayedAny "" | PlayedNever | PlayedBefore*/; Before int64; Favorites bool /*starred or ≥ 2 plays*/; Limit int /*≤ 1000*/ }
@@ -1475,7 +1482,10 @@ type DailyMix struct { Date string /*local YYYY-MM-DD*/; CreatedAt int64; Tracks
 func (s *Service) Daily(ctx, userID string, loc *time.Location) (*DailyMix, error)  // loc nil = UTC
 type WeeklyMix struct { Week string /*local YYYY-MM-DD of the week's Monday*/; CreatedAt int64; Tracks []model.Track } // json week createdAt tracks
 func (s *Service) Weekly(ctx, userID string, loc *time.Location) (*WeeklyMix, error) // loc nil = UTC
-type SongPicks struct { Quick, OnRepeat, Rediscover []model.Track }                  // json quick onRepeat rediscover; never nil
+type PickReason struct { Kind, Name string }                                        // json kind name; Name: the genre of a genre reason
+const ReasonNewArtist, ReasonRareArtist, ReasonNewGenre, ReasonRareGenre = "newArtist", "rareArtist", "newGenre", "rareGenre"
+type SongPicks struct { Quick, TryNew, OnRepeat, Rediscover []model.Track; Reasons map[string]PickReason } // json quick tryNew
+                                     // onRepeat rediscover reasons; never nil; Reasons by track id, one for every TryNew song
 func (s *Service) Picks(ctx, userID string) (*SongPicks, error)
 ```
 Rules:
@@ -1503,8 +1513,17 @@ Rules:
   the best of everything up to 50.
 - **Picks** (home song shelves, at most 12 each, a song on one shelf only): `OnRepeat` — the tracks played at least twice
   in the last 30 days, most plays first, without missing ones; `Rediscover` — picked from the favorites not played for
-  30 days; `Quick` — a **Mix** without seeds that excludes the songs of both. `Rediscover` and `Quick` differ on every
-  call; nothing is stored.
+  30 days; `TryNew` — see **Try new**; `Quick` — a **Mix** without seeds that excludes the songs of the others. Every
+  shelf but `OnRepeat` differs on every call; nothing is stored.
+- **Try new**: empty while `ListeningExposure.Plays` < 20. Otherwise from a sample of 360 never played tracks
+  (`PlayedNever`), leaving out tracks rated one star and tracks by a `Disliked` artist. Novelty of an artist or genre heard
+  p times, when the most heard one of its kind was heard top times: 1 − ln(1 + p) / ln(1 + top) (1 when never heard). A
+  track's novelty is 0.6 × the mean over its track artists (`[Unknown Artist]` ignored) + 0.4 × the mean over its genres;
+  with only one side it is that side's and the score loses 0.25, and a track with neither is never picked, nor one below
+  0.4. Score: 1 − |novelty − 0.75| + a random part in [0, 0.3); the best scores are taken with one song per artist (track
+  artist, else album artist) and per album. Reason: the track's least played genre (`newGenre` when never played, else
+  `rareGenre`, with its name) when it is at least as novel as the artists' mean, else `newArtist` when none of its artists
+  was played, else `rareArtist`.
 
 ### 5.19 backup
 
@@ -2050,7 +2069,7 @@ Automatic fallback or one fixed source is chosen with `PUT /api/admin/settings` 
 | POST | `/api/recommend/mix` | `{seeds: string[] (≤ 10, newest last), exclude?: string[] (≤ 1000), limit?: number (≤ 50, default 10)}` | `Track[]` (§5.18; 400 beyond the limits) |
 | GET | `/api/recommend/daily` | `tz?` (IANA; the day the mix belongs to) | `DailyMix` (made and stored on the first request of the day) |
 | GET | `/api/recommend/weekly` | `tz?` (IANA; the week, Monday to Sunday, the mix belongs to) | `WeeklyMix` (made and stored on the first request of the week) |
-| GET | `/api/recommend/picks` | | `SongPicks` (§5.18; `quick` and `rediscover` are picked anew on every request) |
+| GET | `/api/recommend/picks` | | `SongPicks` (§5.18; every shelf but `onRepeat` is picked anew on every request) |
 
 ## 8. TypeScript contract (`web/src/lib/api/types.ts`)
 
@@ -2322,7 +2341,8 @@ export interface ListeningReport {
 export interface MixInput { seeds: string[]; exclude?: string[]; limit?: number }
 export interface DailyMix { date: string; createdAt: number; tracks: Track[] }
 export interface WeeklyMix { week: string /* the Monday, local YYYY-MM-DD */; createdAt: number; tracks: Track[] }
-export interface SongPicks { quick: Track[]; onRepeat: Track[]; rediscover: Track[] }
+export interface PickReason { kind: 'newArtist' | 'rareArtist' | 'newGenre' | 'rareGenre'; name: string }
+export interface SongPicks { quick: Track[]; tryNew: Track[]; onRepeat: Track[]; rediscover: Track[]; reasons: Record<string, PickReason> }
 export type ScrobbleService = 'lastfm' | 'listenbrainz'
 export interface ScrobbleAccount {
   service: ScrobbleService; available: boolean; linked: boolean; needsRelink: boolean
@@ -2692,10 +2712,11 @@ features only through the player store, types and dock and the shell slots liste
   added** (`Home.recentlyAdded`, which the server limits to albums added within 14 days; linking to `/albums?sort=recent`);
   any shelf without items is not rendered. `PickedSongs` renders a single song shelf
   (`components/song-shelf.tsx`, on `HorizontalShelf` with `itemSize="column"`) with inline `tablist` capsule pills beside the
-  heading (`availablePickModes` / `resolvePickMode` over `Quick picks`, `On repeat`, `Rediscover`; when only one mode has
-  tracks, the shelf uses that mode's label directly without pills) and a "show other songs" refresh button on `quick` and
-  `rediscover`. Columns hold four rows (60px, 56px from 768px; 44px artwork, title, artist, the track menu, a context menu):
-  one column and a peek of the next on phones, two from 640px, three side by side from 1024px. A row plays the active mode's
+  heading (`availablePickModes` / `resolvePickMode` over `Quick picks`, `Try new`, `On repeat`, `Rediscover`; when only one
+  mode has tracks, the shelf uses that mode's label directly without pills) and a "show other songs" refresh button on every
+  mode but `onRepeat` (it refetches every mode). `Try new` rows add ` · ` and the translated `SongPicks.reasons` entry
+  after the artist (`SongRow` `note`). Columns hold four rows (60px, 56px from 768px; 44px artwork, title, artist, the
+  track menu, a context menu): one column and a peek of the next on phones, two from 640px, three side by side from 1024px. A row plays the active mode's
   list from that song (or toggles the current one) and shows the playing indicator over its artwork; the play button
   stretches over the row, and from 768px the artist name above it links to `/artists/{artistId}` (on phones a tap on the
   name plays the row; Go to artist stays in the track menu). The header button plays from the top. The song modes come

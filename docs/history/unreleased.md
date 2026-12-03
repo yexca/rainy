@@ -27,6 +27,9 @@ Changes through v0.3.1 are summarized in [v0.3.1](v0.3.1.md).
   and is a row of bars that jump while music plays, higher the louder it is set.
 - A bottom bar narrowed by the side panel leaves out shuffle and repeat, so the
   lyrics button no longer covers the artwork.
+- **Picked for You** on Home has a **Try new** mode: songs you have never
+  played, by artists and in genres you rarely hear, each with the reason it was
+  picked.
 - In the **Anthropic** style, Home leaves out the search pill beside Shuffle; the
   search icon in the header opens the same palette.
 - A dialog that stays open when you press outside it, such as a confirmation

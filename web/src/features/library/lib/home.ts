@@ -3,7 +3,7 @@
  * so `node --test` imports it directly.
  */
 
-export const PICK_MODES = ['quick', 'onRepeat', 'rediscover'] as const
+export const PICK_MODES = ['quick', 'tryNew', 'onRepeat', 'rediscover'] as const
 export type PickMode = (typeof PICK_MODES)[number]
 
 /** Non-empty song-pick modes in display order. */

@@ -80,6 +80,110 @@ func (s *Store) TrackGenreIDs(ctx context.Context, trackIDs []string) ([]string,
 	return ids, nil
 }
 
+// ListeningExposure is how much a user has heard of each artist and genre: the user's play
+// counts of the tracks in scope, summed per artist (a track counts once for each of its
+// artists and album artists) and per genre, with Plays the sum over every track. Disliked
+// holds the track artists of the tracks the user rated one or two stars.
+type ListeningExposure struct {
+	Plays    int
+	Artists  map[string]int
+	Genres   map[string]int
+	Disliked map[string]bool
+}
+
+// ListeningExposure returns the user's exposure (see ListeningExposure).
+func (s *Store) ListeningExposure(ctx context.Context, userID string) (*ListeningExposure, error) {
+	// played is the user's tracks in scope with their play counts.
+	played := `WITH p AS (SELECT t.id, an.play_count AS plays FROM annotations an CROSS JOIN ` + TracksFrom(ctx) + ` t
+		ON an.user_id = ? AND an.item_type = 'track' AND t.id = an.item_id WHERE an.play_count > 0) `
+	out := &ListeningExposure{Artists: map[string]int{}, Genres: map[string]int{}, Disliked: map[string]bool{}}
+	if err := s.db.R.GetContext(ctx, &out.Plays, played+`SELECT CAST(TOTAL(plays) AS INTEGER) FROM p`, userID); err != nil {
+		return nil, fmt.Errorf("listening exposure: %w", err)
+	}
+	type row struct {
+		ID    string `db:"id"`
+		Plays int    `db:"plays"`
+	}
+	for _, q := range []struct {
+		sql string
+		to  map[string]int
+	}{
+		{`SELECT artist_id AS id, SUM(plays) AS plays FROM (
+			SELECT DISTINCT p.id, ta.artist_id, p.plays FROM p JOIN track_artists ta ON ta.track_id = p.id
+		) GROUP BY artist_id`, out.Artists},
+		{`SELECT tg.genre_id AS id, SUM(p.plays) AS plays FROM p JOIN track_genres tg ON tg.track_id = p.id
+			GROUP BY tg.genre_id`, out.Genres},
+	} {
+		var rows []row
+		if err := s.db.R.SelectContext(ctx, &rows, played+q.sql, userID); err != nil {
+			return nil, fmt.Errorf("listening exposure: %w", err)
+		}
+		for _, r := range rows {
+			q.to[r.ID] = r.Plays
+		}
+	}
+	var disliked []string
+	if err := s.db.R.SelectContext(ctx, &disliked, `SELECT DISTINCT ta.artist_id FROM annotations an
+		CROSS JOIN track_artists ta ON ta.track_id = an.item_id AND ta.role = 'artist'
+		WHERE an.user_id = ? AND an.item_type = 'track' AND an.rating BETWEEN 1 AND 2`, userID); err != nil {
+		return nil, fmt.Errorf("listening exposure: %w", err)
+	}
+	for _, id := range disliked {
+		out.Disliked[id] = true
+	}
+	return out, nil
+}
+
+// LinkName is the id and name of an artist or genre linked to a track.
+type LinkName struct {
+	ID   string `db:"id"`
+	Name string `db:"name"`
+}
+
+// TrackLinks is a track's artists (track artists in tag order, not album artists) and genres
+// (by name).
+type TrackLinks struct {
+	Artists []LinkName
+	Genres  []LinkName
+}
+
+// TrackLinksOf returns the artists and genres of the given tracks, by track id. A track
+// without either is left out.
+func (s *Store) TrackLinksOf(ctx context.Context, trackIDs []string) (map[string]*TrackLinks, error) {
+	out := map[string]*TrackLinks{}
+	get := func(id string) *TrackLinks {
+		if out[id] == nil {
+			out[id] = &TrackLinks{}
+		}
+		return out[id]
+	}
+	type row struct {
+		Track string `db:"track_id"`
+		LinkName
+	}
+	for _, part := range chunks(dedupe(trackIDs)) {
+		ph := placeholders(len(part))
+		var artists, genres []row
+		if err := s.db.R.SelectContext(ctx, &artists, `SELECT track_id, artist_id AS id, name FROM track_artists
+			WHERE role = 'artist' AND track_id IN (`+ph+`) ORDER BY track_id, position`, anys(part)...); err != nil {
+			return nil, fmt.Errorf("track links: %w", err)
+		}
+		if err := s.db.R.SelectContext(ctx, &genres, `SELECT tg.track_id, g.id, g.name FROM track_genres tg
+			JOIN genres g ON g.id = tg.genre_id WHERE tg.track_id IN (`+ph+`) ORDER BY tg.track_id, g.name`, anys(part)...); err != nil {
+			return nil, fmt.Errorf("track links: %w", err)
+		}
+		for _, r := range artists {
+			l := get(r.Track)
+			l.Artists = append(l.Artists, r.LinkName)
+		}
+		for _, r := range genres {
+			l := get(r.Track)
+			l.Genres = append(l.Genres, r.LinkName)
+		}
+	}
+	return out, nil
+}
+
 // Candidate is a track that could be recommended, with the user's signals for it.
 type Candidate struct {
 	ID            string  `db:"id"`

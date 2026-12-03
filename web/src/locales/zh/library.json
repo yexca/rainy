@@ -30,9 +30,16 @@
     "forYou": "为你推荐",
     "pickedSongs": "精选歌曲",
     "quickPicks": "猜你喜欢",
+    "tryNew": "尝鲜",
     "refreshPicks": "换一批",
     "onRepeat": "最近常听",
     "rediscover": "重温旧爱",
+    "reason": {
+      "newArtist": "没听过的艺人",
+      "rareArtist": "很少听的艺人",
+      "newGenre": "没听过的流派：{{name}}",
+      "rareGenre": "很少听的流派：{{name}}"
+    },
     "playSection": "播放「{{name}}」",
     "recap": {
       "eyebrow": "月度报告",

@@ -30,9 +30,16 @@
     "forYou": "Made for You",
     "pickedSongs": "Picked for You",
     "quickPicks": "Quick picks",
+    "tryNew": "Try new",
     "refreshPicks": "Show other songs",
     "onRepeat": "On repeat",
     "rediscover": "Rediscover",
+    "reason": {
+      "newArtist": "New artist",
+      "rareArtist": "Rarely played artist",
+      "newGenre": "New genre: {{name}}",
+      "rareGenre": "Rarely played genre: {{name}}"
+    },
     "playSection": "Play {{name}}",
     "recap": {
       "eyebrow": "Monthly recap",
