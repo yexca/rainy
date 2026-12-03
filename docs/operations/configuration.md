@@ -28,6 +28,7 @@ precedence.
 | `TZ` | `Asia/Tokyo` | Time zone for logs |
 | `RAINY_MEM_LIMIT` | `1g` | Container memory limit; see [Resource limits and logging](docker.md#resource-limits-and-logging) |
 | `GOMEMLIMIT` | `700MiB` | Soft Go runtime memory limit, kept below `RAINY_MEM_LIMIT` |
+| `RAINY_PIDS_LIMIT` | `1024` | Container process and thread cap; see [Resource limits and logging](docker.md#resource-limits-and-logging) |
 | `RAINY_SCAN_INTERVAL` | `1h` | Default periodic scan interval |
 | `RAINY_SCAN_ON_START` | `true` | Quick scan at startup |
 | `RAINY_BACKUP_INTERVAL` | `1d` | Scheduled database snapshot interval |

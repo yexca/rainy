@@ -322,8 +322,11 @@ guardrails suited to NAS deployments:
   caches, TagLib WASM scan workers, `ffmpeg` transcoding, and optional `yt-dlp`
   downloads. On low-memory NAS devices with smaller libraries and no `yt-dlp`,
   set `RAINY_MEM_LIMIT=512m` and `GOMEMLIMIT=320MiB` in `.env`.
-- **Process count (`pids: 256`) and `no-new-privileges:true`**: caps container
-  processes and threads and prevents privilege escalation inside the container.
+- **Process count (`RAINY_PIDS_LIMIT`, default `1024`) and `no-new-privileges:true`**:
+  caps container processes and threads and prevents privilege escalation inside
+  the container. Go threads, `ffmpeg`, and `yt-dlp` share the cap, and Rainy
+  stops if it cannot start a thread, so raise it on hosts with many CPU cores
+  if the log shows `failed to create new OS thread`.
 - **Log rotation (`json-file`, `max-size: 10m`, `max-file: 3`)**: bounds
   container log storage to three 10 MiB files.
 

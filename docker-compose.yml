@@ -30,7 +30,8 @@ services:
       resources:
         limits:
           memory: ${RAINY_MEM_LIMIT:-1g}
-          pids: 256
+          # Threads count too: the Go runtime stops the server when it cannot start one.
+          pids: ${RAINY_PIDS_LIMIT:-1024}
     security_opt:
       - no-new-privileges:true
     logging:
