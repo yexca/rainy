@@ -105,7 +105,8 @@ a phone, use **Go to artist** in the song's **…** menu.
 - **On repeat**: the songs you played most in the last 30 days (at least
   twice), most played first.
 - **Rediscover**: songs you starred or played at least twice but haven't heard
-  for a month.
+  for a month. Songs you like more (starred, rated higher, played more) and
+  haven't heard for longer come first, with some variety each time.
 
 Quick picks, Try new, and Rediscover are picked again each time the home page
 loads.

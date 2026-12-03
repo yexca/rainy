@@ -318,9 +318,10 @@ type SongPicks struct {
 
 // Picks returns the song shelves. OnRepeat lists the songs played at least twice in the last
 // 30 days, most played first. Rediscover picks from the favorites (starred or played twice)
-// not played for 30 days, TryNew from the songs never played (see tryNew), and Quick is a mix
-// without seeds (see Mix) that leaves out the songs of the others. Every shelf but OnRepeat
-// differs on every call; a new user only gets Quick, from the whole library.
+// not played for 30 days, the most liked and longest unheard first (rediscoverScore), TryNew
+// from the songs never played (see tryNew), and Quick is a mix without seeds (see Mix) that
+// leaves out the songs of the others. Every shelf but OnRepeat differs on every call; a new
+// user only gets Quick, from the whole library.
 func (s *Service) Picks(ctx context.Context, userID string) (*SongPicks, error) {
 	now := s.now()
 	top, err := s.st.ListeningTop(ctx, userID, store.TopTracks, now.Add(-30*day).UnixMilli(), 0, 2*PicksSize)
@@ -340,8 +341,9 @@ func (s *Service) Picks(ctx context.Context, userID string) (*SongPicks, error) 
 	onRepeat = onRepeat[:min(len(onRepeat), PicksSize)]
 
 	p := newPicker(s, now, nil)
+	p.scorer = p.rediscoverScore
 	if err := p.load(ctx, userID, []source{{weight: 1, q: store.CandidateQuery{Favorites: true, Played: store.PlayedBefore,
-		Before: now.Add(-30 * day).UnixMilli(), Limit: 8 * PicksSize}}}); err != nil {
+		Before: now.Add(-rediscoverAfter).UnixMilli(), Limit: rediscoverSample}}}); err != nil {
 		return nil, err
 	}
 	rediscover, err := s.tracks(ctx, userID, p.spread(p.pick(PicksSize, 2)))
@@ -420,15 +422,19 @@ type picker struct {
 	now           time.Time
 	exclude       map[string]bool
 	recentPenalty time.Duration // songs played this recently are pushed back
-	cands         map[string]*scored
-	order         []string // candidate ids in arrival order
-	taken         map[string]bool
-	perArtist     map[string]int
+	// scorer scores a candidate: score unless set.
+	scorer    func(c store.Candidate, weight float64) float64
+	cands     map[string]*scored
+	order     []string // candidate ids in arrival order
+	taken     map[string]bool
+	perArtist map[string]int
 }
 
 func newPicker(s *Service, now time.Time, exclude map[string]bool) *picker {
-	return &picker{s: s, now: now, exclude: exclude, recentPenalty: day,
+	p := &picker{s: s, now: now, exclude: exclude, recentPenalty: day,
 		cands: map[string]*scored{}, taken: map[string]bool{}, perArtist: map[string]int{}}
+	p.scorer = p.score
+	return p
 }
 
 // source is one candidate query of a mix. A narrow source is skipped when it has no artists
@@ -460,7 +466,7 @@ func (p *picker) add(src string, weight float64, cands []store.Candidate) {
 		if p.exclude[c.ID] || c.Rating == 1 {
 			continue
 		}
-		sc := p.score(c, weight)
+		sc := p.scorer(c, weight)
 		if old, ok := p.cands[c.ID]; ok {
 			if sc > old.score {
 				old.score, old.src = sc, src
@@ -470,6 +476,33 @@ func (p *picker) add(src string, weight float64, cands []store.Candidate) {
 		p.cands[c.ID] = &scored{Candidate: c, src: src, score: sc}
 		p.order = append(p.order, c.ID)
 	}
+}
+
+// Rediscover offers the favorites not played for rediscoverAfter, from a sample of
+// rediscoverSample, and counts time unheard up to rediscoverFull.
+const (
+	rediscoverAfter  = 30 * day
+	rediscoverFull   = 365 * day
+	rediscoverSample = 25 * PicksSize
+)
+
+// rediscoverScore ranks a favorite by how much the user likes it times how long it has gone
+// unheard. Liking: 1 + 0.5 × min(ln(1 + plays), 3), + 1 when starred, + 0.5 × (rating − 3)
+// when rated, at least 0.1. Time unheard: 0.5 + ln(1 + d / 30 days) / ln(1 + 365 / 30) for d
+// days since the last play, from about 0.77 at 30 days to 1.5 at a year and beyond. A random
+// factor in [0.75, 1.25) keeps the shelf changing.
+func (p *picker) rediscoverScore(c store.Candidate, _ float64) float64 {
+	like := 1 + math.Min(math.Log1p(float64(c.Plays)), 3)*0.5
+	if c.Starred {
+		like++
+	}
+	if c.Rating > 0 {
+		like += float64(c.Rating-3) * 0.5
+	}
+	like = math.Max(like, 0.1)
+	unheard := max(p.now.Sub(time.UnixMilli(c.PlayedAt)), rediscoverAfter)
+	since := math.Min(math.Log1p(float64(unheard)/float64(rediscoverAfter))/math.Log1p(float64(rediscoverFull)/float64(rediscoverAfter)), 1)
+	return like * (0.5 + since) * (0.75 + 0.5*p.s.rand())
 }
 
 // score: the source weight, the user's signals (star, rating, play count) and a random part

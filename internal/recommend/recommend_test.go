@@ -369,6 +369,42 @@ func TestSongPicks(t *testing.T) {
 	}
 }
 
+// Rediscover puts the favorites the user likes most and has not heard for longest first: a
+// starred five-star song before one only played twice long ago, and that before one played
+// twice a month ago; a two-star rating pushes a favorite back.
+func TestRediscoverRanking(t *testing.T) {
+	e := newEnv(t, library)
+	day := 24 * time.Hour
+	for _, ago := range []time.Duration{60, 61, 62} {
+		e.play("Alpha 1", ago*day)
+	}
+	if err := e.st.SetStarred(ctx, e.u.ID, "track", []string{e.ids["Alpha 1"]}, true); err != nil {
+		t.Fatal(err)
+	}
+	if err := e.st.SetRating(ctx, e.u.ID, "track", e.ids["Alpha 1"], 5); err != nil {
+		t.Fatal(err)
+	}
+	e.play("Beta 1", 200*day)
+	e.play("Beta 1", 201*day)
+	e.play("Gamma 1", 31*day)
+	e.play("Gamma 1", 32*day)
+	e.play("Delta 1", 100*day)
+	e.play("Delta 1", 101*day)
+	if err := e.st.SetRating(ctx, e.u.ID, "track", e.ids["Delta 1"], 2); err != nil {
+		t.Fatal(err)
+	}
+	e.play("Zeta 1", 10*day) // heard recently: not offered
+	e.play("Zeta 1", 11*day)
+
+	picks, err := e.svc.Picks(ctx, e.u.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := trackTitles(picks.Rediscover); !slices.Equal(got, []string{"Alpha 1", "Beta 1", "Gamma 1", "Delta 1"}) {
+		t.Fatalf("rediscover %v", got)
+	}
+}
+
 // Try new picks never played songs, one per artist, from artists and genres the user rarely
 // hears, each with its reason; it leaves out what the user plays most, artists they rated
 // low and untagged songs, and stays empty until the user has played enough to tell.

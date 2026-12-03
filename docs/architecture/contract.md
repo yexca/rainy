@@ -1489,11 +1489,12 @@ type SongPicks struct { Quick, TryNew, OnRepeat, Rediscover []model.Track; Reaso
 func (s *Service) Picks(ctx, userID string) (*SongPicks, error)
 ```
 Rules:
-- **Scoring** (all): source weight + 0.35 starred + 0.15 × (rating − 3) when rated + 0.08 × min(ln(1 + plays), 3) + a random
-  part in [0, 0.4); −1 when played within the recent window (mix and picks: 1 day; daily: 3 days; weekly: 7 days), −0.25
-  within 7 days. Songs rated one star and excluded ids are never picked. Picking takes the best scores with at most two
-  songs per artist (weekly: three; track artist, else album artist), lifting the cap only when the library cannot fill the
-  request, then moves songs so one artist doesn't play twice in a row when another can go between.
+- **Scoring** (all but **Picks**' `Rediscover` and `TryNew`, which score their own): source weight + 0.35 starred +
+  0.15 × (rating − 3) when rated + 0.08 × min(ln(1 + plays), 3) + a random part in [0, 0.4); −1 when played within
+  the recent window (mix and picks: 1 day; daily: 3 days; weekly: 7 days), −0.25 within 7 days. Songs rated one star
+  and excluded ids are never picked. Picking takes the best scores with at most two songs per artist (weekly: three;
+  track artist, else album artist), lifting the cap only when the library cannot fill the request, then moves songs so
+  one artist doesn't play twice in a row when another can go between.
 - **Mix**: seeds are the given tracks that exist and aren't missing (the user's top artists of 90 days without any).
   Sources: tracks by the seeds' artists and album artists (1.0), by `SimilarArtistIDs` of them (0.8, 10 artists), with the
   seeds' genres (0.55), and a random fill (0.25); seeds and `Exclude` are never picked.
@@ -1512,9 +1513,13 @@ Rules:
   genres — 16; similar artists — 14; favorites not played for 30 days — 12; the top artists' and starred tracks — 8; then
   the best of everything up to 50.
 - **Picks** (home song shelves, at most 12 each, a song on one shelf only): `OnRepeat` — the tracks played at least twice
-  in the last 30 days, most plays first, without missing ones; `Rediscover` — picked from the favorites not played for
-  30 days; `TryNew` — see **Try new**; `Quick` — a **Mix** without seeds that excludes the songs of the others. Every
-  shelf but `OnRepeat` differs on every call; nothing is stored.
+  in the last 30 days, most plays first, without missing ones; `Rediscover` — see **Rediscover**; `TryNew` — see
+  **Try new**; `Quick` — a **Mix** without seeds that excludes the songs of the others. Every shelf but `OnRepeat`
+  differs on every call; nothing is stored.
+- **Rediscover**: from a sample of 300 favorites (starred or ≥ 2 plays) not played for 30 days, never tracks rated one
+  star. Score: liking × time unheard × a random factor in [0.75, 1.25). Liking: 1 + 0.5 × min(ln(1 + plays), 3), + 1
+  starred, + 0.5 × (rating − 3) when rated, at least 0.1. Time unheard: 0.5 + min(ln(1 + d / 30) / ln(1 + 365 / 30), 1)
+  for d days since the last play. Picking and spreading follow **Scoring**, with at most two songs per artist.
 - **Try new**: empty while `ListeningExposure.Plays` < 20. Otherwise from a sample of 360 never played tracks
   (`PlayedNever`), leaving out tracks rated one star and tracks by a `Disliked` artist. Novelty of an artist or genre heard
   p times, when the most heard one of its kind was heard top times: 1 − ln(1 + p) / ln(1 + top) (1 when never heard). A

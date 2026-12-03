@@ -29,7 +29,8 @@ Changes through v0.3.1 are summarized in [v0.3.1](v0.3.1.md).
   lyrics button no longer covers the artwork.
 - **Picked for You** on Home has a **Try new** mode: songs you have never
   played, by artists and in genres you rarely hear, each with the reason it was
-  picked.
+  picked. **Rediscover** puts the favorites you like most and haven't heard
+  for longest first.
 - In the **Anthropic** style, Home leaves out the search pill beside Shuffle; the
   search icon in the header opens the same palette.
 - A dialog that stays open when you press outside it, such as a confirmation
