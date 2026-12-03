@@ -29,8 +29,8 @@ precedence.
 | `RAINY_MEM_LIMIT` | `1g` | Container memory limit; see [Resource limits and logging](docker.md#resource-limits-and-logging) |
 | `GOMEMLIMIT` | `700MiB` | Soft Go runtime memory limit, kept below `RAINY_MEM_LIMIT` |
 | `RAINY_PIDS_LIMIT` | `1024` | Container process and thread cap; see [Resource limits and logging](docker.md#resource-limits-and-logging) |
-| `RAINY_SCAN_INTERVAL` | `1h` | Default periodic scan interval |
-| `RAINY_SCAN_ON_START` | `true` | Quick scan at startup |
+| `RAINY_SCAN_INTERVAL` | `0` | Default for **Automatic scan**; `0` is off |
+| `RAINY_SCAN_ON_START` | `false` | Default for **Scan when the server starts** |
 | `RAINY_BACKUP_INTERVAL` | `1d` | Scheduled database snapshot interval |
 | `RAINY_BACKUP_KEEP` | `7` | Scheduled snapshots kept |
 | `RAINY_BACKUP_ON_UPGRADE` | `true` | Snapshot the database before an upgrade migrates it |
@@ -64,9 +64,9 @@ JSON logging; everything else uses the program defaults.
 | `RAINY_ADDRESS` | `0.0.0.0` (`127.0.0.1` with `RAINY_MODE=development`) | same | Listen address. Development mode listens on loopback unless this is set; the development Compose stack sets `0.0.0.0` inside the container and publishes the port on the host's loopback only |
 | `RAINY_PORT` | `7650` | same | Listen port. The image's built-in health check follows it; the Compose health check always requests port 7650 |
 | `RAINY_DATA_DIR` | `./config` | `/config` | Database, `secret.key`, caches, trash, upload staging, and downloads waiting for review |
-| `RAINY_MUSIC_DIR` | `./data` | `/data` | Default library, added automatically on first start when no library exists and the path does not overlap the data directory |
-| `RAINY_SCAN_INTERVAL` | `1h` | same | Default for the `scanInterval` setting; `0` disables periodic scans |
-| `RAINY_SCAN_ON_START` | `true` | same | Run a quick scan at startup |
+| `RAINY_MUSIC_DIR` | `./data` | `/data` | Demo mode only: the library added on first start when no library exists and the path does not overlap the data directory. Other modes add no library; an administrator adds one under **Admin → Libraries** |
+| `RAINY_SCAN_INTERVAL` | `0` | same | Default for the `scanInterval` setting (**Automatic scan**); `0` disables periodic scans |
+| `RAINY_SCAN_ON_START` | `false` | same | Default for the `scanOnStart` setting (**Scan when the server starts**): a quick scan of every library at startup |
 | `RAINY_BACKUP_INTERVAL` | `1d` | same | Snapshot the database and `secret.key` into `<data>/backups` once the newest scheduled snapshot is this old; `0` disables, otherwise at least `1h`. See [Scheduled snapshots](database.md#scheduled-snapshots) |
 | `RAINY_BACKUP_KEEP` | `7` | same | Scheduled snapshots kept, from 1 to 100; older ones are removed |
 | `RAINY_BACKUP_ON_UPGRADE` | `true` | same | Snapshot an existing database before pending migrations run, keeping the newest three; startup stops when that snapshot fails. See [Snapshots before upgrades](database.md#snapshots-before-upgrades) |
@@ -106,7 +106,8 @@ and are stored in the `settings` table.
 
 | Setting | Default | Meaning |
 | --- | --- | --- |
-| Automatic scan | from `RAINY_SCAN_INTERVAL` | Periodic quick scan; `0` disables, otherwise at least `1m` |
+| Automatic scan | from `RAINY_SCAN_INTERVAL` (off) | Periodic quick scan that picks up music changed outside Rainy; `0` disables, otherwise at least `1m` |
+| Scan when the server starts | from `RAINY_SCAN_ON_START` (off) | Quick scan of every library each time the server starts |
 | Genre separators | `;/,` | Characters that split one genre tag into several genres (at most 16) |
 | Artist separators | empty | Space-separated texts, such as `、 & feat.`, that split one ARTIST or ALBUMARTIST value into several artists (at most 64 characters). A text with a letter or digit matches only as a whole word. Empty: only tags with several values split. Applies from the next full scan |
 | Ignored articles | `The El La Los Las Le Les` | Leading words ignored when sorting and indexing artist and album names |
@@ -126,8 +127,9 @@ and are stored in the `settings` table.
 | Pretend to search from mainland China | off | With online lookup on, add an `X-Real-IP` header with a random mainland-China address to NetEase, QQ Music, Kugou, and Kuwo requests. Some songs are hidden from searches outside China; the spoofed header may or may not lift that. |
 
 Saving server settings stores every setting, so after the first save the
-stored scan interval takes precedence over `RAINY_SCAN_INTERVAL`. Settings
-that were never saved follow the defaults above.
+stored scan settings take precedence over `RAINY_SCAN_INTERVAL` and
+`RAINY_SCAN_ON_START`. Settings that were never saved follow the defaults
+above.
 
 ## Demo Mode
 

@@ -68,7 +68,7 @@ if [ "$(id -u)" = "0" ]; then
 
 	if [ "${1:-}" = "rainy" ] && [ "${2:-serve}" = "serve" ]; then
 		if [ ! -d "$MUSIC_DIR" ]; then
-			log "note: music directory $MUSIC_DIR does not exist (mount your library there or add one in Admin → Libraries)"
+			log "note: music directory $MUSIC_DIR does not exist (mount your music there, then add it in Admin → Libraries)"
 		elif ! su-exec "$PUID:$PGID" test -r "$MUSIC_DIR" -a -x "$MUSIC_DIR"; then
 			log "warning: $MUSIC_DIR is not readable by $PUID:$PGID — set PUID/PGID to the owner of your music folder"
 		elif is_ro_mount "$MUSIC_DIR"; then

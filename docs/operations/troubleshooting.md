@@ -16,8 +16,9 @@ its entrypoint explain most permission and configuration problems there.
 
 ## The Library Is Empty
 
-- Open **Admin → Libraries** and check that the library path is `/data` and
-  that it exists.
+- Open **Admin → Libraries** and check that a library exists, that its path
+  is `/data`, and that the folder exists. A new instance has no library until
+  an administrator adds one.
 - Check that `RAINY_MUSIC_PATH` points at the right host folder.
 - Check that `PUID:PGID` can read it. The log reports a folder that is not
   readable.
@@ -28,9 +29,10 @@ its entrypoint explain most permission and configuration problems there.
 
 ## New Music Does Not Appear
 
-Rainy runs a quick scan every hour by default. Start a scan from **Admin →
-Libraries**, or rescan one folder from **Library tools → Folders**. Files uploaded or
-edited through Rainy appear immediately.
+Files uploaded or edited through Rainy appear immediately. Music copied into a
+library folder outside Rainy appears after a scan: start one from **Admin →
+Libraries**, rescan one folder from **Library tools → Folders**, or turn on
+**Automatic scan** in **Admin → Settings**.
 
 ## Management Reports Read-Only Files
 

@@ -16,7 +16,7 @@ func TestLoadDefaults(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if c.Port != 7650 || c.Address != "0.0.0.0" || c.ScanInterval != time.Hour || !c.ScanOnStart ||
+	if c.Port != 7650 || c.Address != "0.0.0.0" || c.ScanInterval != 0 || c.ScanOnStart ||
 		c.FFmpegPath != "ffmpeg" || c.LogLevel != "info" || c.LogFormat != "text" ||
 		c.SessionTTL != 720*time.Hour || c.TrustProxy || c.DevCORS != "" || c.Mode != ModeProduction ||
 		c.Development() || c.Demo() || c.DevUser != "dev" || c.BackupInterval != 24*time.Hour || c.BackupKeep != 7 ||

@@ -133,7 +133,14 @@ async function main() {
   const system = await fetch(`${base}/api/admin/system`, { headers: { Cookie: cookie } }).then((r) => r.json());
   check(system.dataDir === "/config", "application state is stored in /config");
   const libraries = await fetch(`${base}/api/admin/libraries`, { headers: { Cookie: cookie } }).then((r) => r.json());
-  check(libraries.length === 1 && libraries[0].path === "/data", "default music library is /data");
+  check(Array.isArray(libraries) && libraries.length === 0, "a new instance has no library");
+  const added = await fetch(`${base}/api/admin/libraries`, {
+    method: "POST",
+    headers: { Cookie: cookie, "Content-Type": "application/json" },
+    body: JSON.stringify({ name: "Music", path: "/data" }),
+  });
+  const library = await added.json();
+  check(added.status === 201 && library.path === "/data", `the admin adds /data as a library (HTTP ${added.status})`);
   check(
     fs.existsSync(path.join(configDir, "rainy.db")) && fs.existsSync(path.join(configDir, "secret.key")),
     "database and encryption key persist in the config bind mount",

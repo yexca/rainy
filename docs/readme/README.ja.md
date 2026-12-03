@@ -110,7 +110,7 @@ Docker と Compose プラグインが動作する NAS または Linux ホスト�
    docker compose up -d --pull always
    ```
 
-4. `http://<host>:7650` を開いて管理者アカウントを作成すると、Rainy がスキャンを始めます。
+4. `http://<host>:7650` を開いて管理者アカウントを作成し、ホームから `/data` をライブラリとして追加すると、Rainy がすぐにスキャンします。
 
 アップグレードするには、手順 3 をもう一度実行します。`PUID` と `PGID` を設定しない場合、Rainy は root として動作します。Synology、QNAP、Unraid、TrueNAS SCALE、OpenMediaVault の設定値と手順は [NAS ガイド](../operations/docker.md#nas-guides)にあります。
 

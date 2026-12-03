@@ -132,9 +132,9 @@ Environment variables (all optional):
 | `RAINY_ADDRESS` | `0.0.0.0` (`127.0.0.1` in development mode) | listen address |
 | `RAINY_PORT` | `7650` | listen port |
 | `RAINY_DATA_DIR` | `./config` (docker: `/config`) | DB, secret key, caches, trash |
-| `RAINY_MUSIC_DIR` | `./data` (docker: `/data`) | default library; created as library #1 on first start when the path exists and does not overlap the data directory |
-| `RAINY_SCAN_INTERVAL` | `1h` | periodic quick scan (Go duration, also `d` days such as `1d12h`); `0` disables. Default for the DB setting `scanInterval` |
-| `RAINY_SCAN_ON_START` | `true` | quick scan at startup |
+| `RAINY_MUSIC_DIR` | `./data` (docker: `/data`) | demo mode only: the library `app.New` creates on first start when the path exists and does not overlap the data directory. Other modes create no library; an administrator adds one under Admin → Libraries |
+| `RAINY_SCAN_INTERVAL` | `0` | periodic quick scan (Go duration, also `d` days such as `1d12h`); `0` disables. Default for the DB setting `scanInterval` |
+| `RAINY_SCAN_ON_START` | `false` | default for the DB setting `scanOnStart`: `serve` starts a quick scan of every library when it is true (demo mode always does) |
 | `RAINY_BACKUP_INTERVAL` | `24h` | scheduled snapshot of the database and key under `<data>/backups/auto-*` (§5.19); `0` disables, otherwise at least `1h` |
 | `RAINY_BACKUP_KEEP` | `7` | scheduled snapshots kept, `1`–`100` |
 | `RAINY_BACKUP_ON_UPGRADE` | `true` | snapshot an existing database under `<data>/backups/auto-pre-*` before pending migrations run; a failed snapshot stops startup (§5.19) |
@@ -337,7 +337,8 @@ type TrashEntry struct { ID string; LibraryID int64; OriginalPath, TrashPath str
 type Session struct { TokenHash, UserID, UserAgent, IP string; CreatedAt, LastSeenAt, ExpiresAt int64 }
 
 type Settings struct {
-    ScanInterval      string `json:"scanInterval"`      // Go duration, "0" = disabled; default from RAINY_SCAN_INTERVAL
+    ScanInterval      string `json:"scanInterval"`      // Go duration, "0" = disabled; default from RAINY_SCAN_INTERVAL ("0")
+    ScanOnStart       bool   `json:"scanOnStart"`       // quick scan of every library when the server starts; default from RAINY_SCAN_ON_START (false)
     GenreSeparators   string `json:"genreSeparators"`   // default ";/,"
     ArtistSeparators  string `json:"artistSeparators"`  // default "": space-separated texts that split one ARTIST / ALBUMARTIST value (§5.8)
     IgnoredArticles   string `json:"ignoredArticles"`   // default "The El La Los Las Le Les"
@@ -1124,9 +1125,9 @@ type App struct {
     BeforePurge func(ctx context.Context) (string, error) // backup.BeforePurge in the data dir (§5.19); replaceable in tests
 }
 func New(ctx context.Context, cfg *config.Config) (*App, error) // EnsureDirs, open DB, Migrate, Optimize (errors logged), key, tags.SetFFmpeg, services,
-                                                                 // default library from RAINY_MUSIC_DIR when no library exists (not even a removed one) and the path passes library boundary checks
+                                                                 // in demo mode the library from RAINY_MUSIC_DIR when no library exists (not even a removed one) and the path passes library boundary checks
 func Migrate(ctx context.Context, cfg *config.Config, d *db.DB) error // backup.BeforeMigrate when cfg.BackupOnUpgrade (§5.19), then d.Migrate
-func (a *App) DefaultSettings() model.Settings                  // model.DefaultSettings(cfg.ScanInterval)
+func (a *App) DefaultSettings() model.Settings                  // model.DefaultSettings(cfg.ScanInterval) with ScanOnStart from cfg.ScanOnStart
 func (a *App) Settings(ctx context.Context) model.Settings       // store.GetSettings with defaults (errors logged → defaults);
                                                                  // DemoSettings applied in demo mode
 func DemoSettings(s model.Settings) model.Settings              // enableDownloads, onlineMetadata(+ChinaIp), ytdlpEnabled,
@@ -2187,7 +2188,7 @@ export interface ScanStatus {
   startedAt: number; finishedAt: number; lastError: string
 }
 export interface Settings {
-  scanInterval: string; genreSeparators: string; ignoredArticles: string; coverArtFiles: string
+  scanInterval: string; scanOnStart: boolean; genreSeparators: string; ignoredArticles: string; coverArtFiles: string
   lyricsPriority: LyricsPriority
   artistSeparators: string
   transcodeFormat: 'mp3' | 'opus' | 'aac'; transcodeBitrate: number; renamePattern: string; organizeByTags: boolean
@@ -2319,7 +2320,7 @@ web/src/
 | `/manage/doctor` | Library doctor | manage |
 | `/manage/trash` | Trash | manage |
 | `/manage/history` | Edit history | manage |
-| `/admin`, `/admin/libraries`, `/admin/users` | Admin → Libraries (`/admin` redirects there), Users | admin |
+| `/admin`, `/admin/libraries`, `/admin/users` | Admin → Libraries (`/admin` redirects there; `?add=1` opens the add dialog, linked from the home page while an administrator's server has no library), Users | admin |
 | `/admin/settings`, `/admin/settings/:tab` | Admin → Settings: general, and `ytdlp`, `sources`, `scrobbling`, `system` (pages grouped under the Settings tab; `?tab=<tab>` redirects to `/admin/settings/<tab>`, an unknown `:tab` to `/admin/settings`) | admin |
 
 Every page module lives at `web/src/features/<area>/pages/<name>-page.tsx` and default-exports its

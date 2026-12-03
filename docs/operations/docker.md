@@ -24,9 +24,10 @@ docker compose up -d --pull always
 docker compose logs -f rainy   # wait for "Rainy is listening"
 ```
 
-On first start, Rainy adds `/data` as the first library when no library
-exists and scans it. Open `http://<host>:7650` and create the administrator
-account.
+Open `http://<host>:7650` and create the administrator account. A new
+instance has no library: choose **Add library** on the home page and enter
+`/data`, the folder where Compose mounts your music. Rainy scans it right away;
+see [Getting started](../user/getting-started.md#2-add-your-music-library).
 
 The service restarts automatically (`restart: unless-stopped`). Automatic
 restarts and `docker compose restart` reuse the current image and do not
@@ -227,13 +228,13 @@ keep those paths through environment overrides or move to the standard
 layout. Changing the image never relocates a database or rewrites stored
 library roots.
 
-To keep the `/data` (state) and `/music` (music) mounts, add these overrides
-to the Compose file before updating the image:
+To keep the `/data` (state) and `/music` (music) mounts, add this override to
+the Compose file before updating the image. The existing library keeps its
+`/music` root:
 
 ```yaml
 environment:
   RAINY_DATA_DIR: /data
-  RAINY_MUSIC_DIR: /music
 ```
 
 To move to the standard layout:

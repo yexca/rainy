@@ -600,6 +600,7 @@ type Session struct {
 // values merged over DefaultSettings).
 type Settings struct {
 	ScanInterval          string `json:"scanInterval"`      // Go duration, "0" = disabled
+	ScanOnStart           bool   `json:"scanOnStart"`       // quick scan of every library when the server starts
 	GenreSeparators       string `json:"genreSeparators"`   // runes that split multi-genre tags
 	ArtistSeparators      string `json:"artistSeparators"`  // space separated texts that split one ARTIST / ALBUMARTIST value ("" = only real multi-value tags)
 	IgnoredArticles       string `json:"ignoredArticles"`   // space separated

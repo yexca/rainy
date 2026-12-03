@@ -11,6 +11,7 @@ import (
 
 	"rainy/internal/config"
 	"rainy/internal/db"
+	"rainy/internal/model"
 )
 
 func testConfig(t *testing.T, music string) *config.Config {
@@ -20,16 +21,16 @@ func testConfig(t *testing.T, music string) *config.Config {
 	return c
 }
 
-func TestNewCreatesDefaultLibrary(t *testing.T) {
+// Outside demo mode New creates no library: an administrator adds one. Startup and periodic
+// scans are off unless the configuration sets their defaults.
+func TestNewCreatesNoLibrary(t *testing.T) {
 	ctx := context.Background()
-	music := t.TempDir()
-	cfg := testConfig(t, music)
+	cfg := testConfig(t, t.TempDir())
 	a, err := New(ctx, cfg)
 	if err != nil {
 		t.Fatal(err)
 	}
-	libs, err := a.Store.ListLibraries(ctx)
-	if err != nil || len(libs) != 1 || libs[0].Path != music {
+	if libs, err := a.Store.ListLibrariesWithRemoved(ctx); err != nil || len(libs) != 0 {
 		t.Fatalf("libraries %+v %v", libs, err)
 	}
 	for _, p := range []string{cfg.DBPath(), cfg.SecretKeyPath(), cfg.ArtworkCacheDir(), cfg.TrashDir(), cfg.TmpDir()} {
@@ -37,7 +38,7 @@ func TestNewCreatesDefaultLibrary(t *testing.T) {
 			t.Errorf("%s: %v", p, err)
 		}
 	}
-	if s := a.Settings(ctx); s.ScanInterval != "1h" || s.TranscodeBitrate != 192 {
+	if s := a.Settings(ctx); s.ScanInterval != "0" || s.ScanOnStart || s.TranscodeBitrate != 192 {
 		t.Fatalf("settings %+v", s)
 	}
 	if a.Scanner.Status().Phase != "idle" {
@@ -47,9 +48,10 @@ func TestNewCreatesDefaultLibrary(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	// Re-opening keeps the key and does not add another library.
+	// Re-opening keeps the key, and the scan defaults follow the configuration.
 	key1, _ := os.ReadFile(cfg.SecretKeyPath())
 	cfg.ScanInterval = 30 * time.Minute
+	cfg.ScanOnStart = true
 	a, err = New(ctx, cfg)
 	if err != nil {
 		t.Fatal(err)
@@ -59,23 +61,11 @@ func TestNewCreatesDefaultLibrary(t *testing.T) {
 	if string(key1) != string(key2) {
 		t.Fatal("secret key changed")
 	}
-	if libs, _ := a.Store.ListLibraries(ctx); len(libs) != 1 {
-		t.Fatal("library duplicated")
-	}
-	if s := a.Settings(ctx); s.ScanInterval != "30m" {
-		t.Fatalf("default scan interval follows config: %q", s.ScanInterval)
-	}
-}
-
-func TestNewWithoutMusicDir(t *testing.T) {
-	ctx := context.Background()
-	a, err := New(ctx, testConfig(t, filepath.Join(t.TempDir(), "nope")))
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer func() { _ = a.Close() }()
 	if libs, _ := a.Store.ListLibraries(ctx); len(libs) != 0 {
-		t.Fatal("no library expected")
+		t.Fatal("library created")
+	}
+	if s := a.Settings(ctx); s.ScanInterval != "30m" || !s.ScanOnStart {
+		t.Fatalf("scan defaults follow config: %+v", s)
 	}
 }
 
@@ -117,19 +107,20 @@ func TestFailedPreMigrationBackupStopsTheUpgrade(t *testing.T) {
 	}
 }
 
-// A removed default library stays removed after a restart, and BeforePurge takes a snapshot.
-func TestRemovedDefaultLibraryIsNotRecreated(t *testing.T) {
+// A removed library stays removed after a restart, and BeforePurge takes a snapshot.
+func TestRemovedLibraryStaysRemoved(t *testing.T) {
 	ctx := context.Background()
-	cfg := testConfig(t, t.TempDir())
+	music := t.TempDir()
+	cfg := testConfig(t, music)
 	a, err := New(ctx, cfg)
 	if err != nil {
 		t.Fatal(err)
 	}
-	libs, _ := a.Store.ListLibraries(ctx)
-	if len(libs) != 1 {
-		t.Fatalf("libraries %+v", libs)
+	lib := &model.Library{Name: "Music", Path: music}
+	if err := a.Store.CreateLibrary(ctx, lib); err != nil {
+		t.Fatal(err)
 	}
-	if _, err := a.Store.RemoveLibrary(ctx, libs[0].ID); err != nil {
+	if _, err := a.Store.RemoveLibrary(ctx, lib.ID); err != nil {
 		t.Fatal(err)
 	}
 	name, err := a.BeforePurge(ctx)

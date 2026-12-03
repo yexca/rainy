@@ -102,7 +102,7 @@
     "writable": "可写",
     "tracks": "歌曲",
     "lastScan": "上次扫描",
-    "pathHint": "在 Docker 中填写容器内的路径：默认音乐库是 /data，新的音乐库需要单独挂载一个目录，例如 /music2。",
+    "pathHint": "在 Docker 中填写容器内的路径：Compose 把音乐文件夹挂载在 /data，新的音乐库需要单独挂载一个目录，例如 /music2。",
     "fields": {
       "name": "名称",
       "path": "文件夹路径",
@@ -161,6 +161,7 @@
     },
     "fields": {
       "scanInterval": "自动扫描",
+      "scanOnStart": "服务器启动时扫描",
       "fixEncodingOnScan": "读取时修复乱码标签",
       "genreSeparators": "流派分隔符",
       "artistSeparators": "艺人分隔符",
@@ -177,6 +178,8 @@
       "renamePattern": "默认命名格式"
     },
     "help": {
+      "scanInterval": "发现在 Rainy 之外添加或修改的音乐。在 Rainy 中上传和编辑的内容无需扫描即可显示。",
+      "scanOnStart": "每次 Rainy 启动时，对所有音乐库进行一次快速扫描。",
       "fixEncodingOnScan": "正确显示 GBK / Big5 / Shift-JIS 编码的标签，不会修改文件。",
       "artistSeparators": "把一个艺人标签拆成多位艺人的文本，以空格分隔，例如 、 & feat.。留空时只拆分含多个值的标签，Up/Down 这类名称保持完整。下次完整扫描后生效。",
       "ignoredArticles": "艺人排序时忽略的词（例如 “The Example Band” 排在 E）。",

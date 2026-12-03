@@ -60,6 +60,9 @@ func newNativeApp(t *testing.T) (*app.App, string) {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { _ = a.Close() })
+	if err := a.Store.CreateLibrary(context.Background(), &model.Library{Name: "music", Path: music}); err != nil {
+		t.Fatal(err)
+	}
 	return a, music
 }
 

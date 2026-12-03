@@ -24,9 +24,9 @@ type Config struct {
 	Address      string        // listen address (RAINY_ADDRESS)
 	Port         int           // listen port (RAINY_PORT)
 	DataDir      string        // DB, secret key, caches, trash (RAINY_DATA_DIR)
-	MusicDir     string        // default library root (RAINY_MUSIC_DIR)
+	MusicDir     string        // demo-mode library root (RAINY_MUSIC_DIR)
 	ScanInterval time.Duration // default for settings.scanInterval; 0 disables (RAINY_SCAN_INTERVAL)
-	ScanOnStart  bool          // quick scan at startup (RAINY_SCAN_ON_START)
+	ScanOnStart  bool          // default for settings.scanOnStart (RAINY_SCAN_ON_START)
 	FFmpegPath   string        // ffmpeg binary (RAINY_FFMPEG_PATH)
 	YtdlpPath    string        // operator-managed yt-dlp binary; "" = Rainy installs it in YtdlpDir (RAINY_YTDLP_PATH)
 	LogLevel     string        // debug|info|warn|error (RAINY_LOG_LEVEL)
@@ -71,8 +71,8 @@ func Default() *Config {
 		Port:         7650,
 		DataDir:      "./config",
 		MusicDir:     "./data",
-		ScanInterval: time.Hour,
-		ScanOnStart:  true,
+		ScanInterval: 0,
+		ScanOnStart:  false,
 		FFmpegPath:   "ffmpeg",
 		LogLevel:     "info",
 		LogFormat:    "text",

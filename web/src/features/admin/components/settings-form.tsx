@@ -27,6 +27,7 @@ const BITRATES = [96, 128, 160, 192, 256, 320] as const
 
 const schema = z.object({
   scanInterval: z.string().trim().regex(DURATION_RE, 'settings.validation.duration'),
+  scanOnStart: z.boolean(),
   genreSeparators: z.string().max(16),
   artistSeparators: z.string().max(64),
   ignoredArticles: z.string().max(500),
@@ -89,7 +90,7 @@ export function SettingsForm({ initial }: { initial: Settings }) {
   return (
     <form onSubmit={handleSubmit((v) => save.mutate(v))} className="grid gap-8" noValidate>
       <Section title={t('settings.sections.scanning')}>
-        <Row label={t('settings.fields.scanInterval')} error={err(errors.scanInterval?.message)}>
+        <Row label={t('settings.fields.scanInterval')} description={t('settings.help.scanInterval')} error={err(errors.scanInterval?.message)}>
           <Controller
             control={control}
             name="scanInterval"
@@ -111,6 +112,9 @@ export function SettingsForm({ initial }: { initial: Settings }) {
               </Select>
             )}
           />
+        </Row>
+        <Row label={t('settings.fields.scanOnStart')} description={t('settings.help.scanOnStart')} inline>
+          <Controller control={control} name="scanOnStart" render={({ field }) => <Switch checked={field.value} onCheckedChange={field.onChange} />} />
         </Row>
         <Row label={t('settings.fields.fixEncodingOnScan')} description={t('settings.help.fixEncodingOnScan')} inline>
           <Controller control={control} name="fixEncodingOnScan" render={({ field }) => <Switch checked={field.value} onCheckedChange={field.onChange} />} />

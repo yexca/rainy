@@ -1,5 +1,5 @@
 import { useQuery, useQueryClient } from '@tanstack/react-query'
-import { Disc3, FolderUp, RefreshCw, Shuffle } from 'lucide-react'
+import { Disc3, FolderPlus, FolderUp, RefreshCw, Shuffle } from 'lucide-react'
 import { useMemo, useState, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Link } from 'react-router'
@@ -14,6 +14,7 @@ import { useAuth } from '@/hooks/use-auth'
 import { useIsMobile } from '@/hooks/use-media-query'
 import { useTheme } from '@/hooks/use-theme'
 import { QuickActionsField } from '@/layouts/quick-actions'
+import { librariesQuery } from '@/lib/admin-queries'
 import type { Album, SongPicks } from '@/lib/api/types'
 import { STYLE_QUICK_ACTIONS } from '@/lib/theme-styles'
 import { cn } from '@/lib/utils'
@@ -162,6 +163,9 @@ export default function HomePage() {
   const name = user?.displayName.trim() || user?.username || ''
   const title = t(greetingKey(hour), { name })
   const empty = !!home.data && home.data.stats.tracks === 0
+  // An empty server without a library: guide the administrator to add one.
+  const libraries = useQuery({ ...librariesQuery, enabled: isAdmin && empty })
+  const noLibrary = isAdmin && empty && libraries.data?.length === 0
   const chromeHasSearch = STYLE_QUICK_ACTIONS[style] !== 'none'
 
   const refreshRandom = async () => {
@@ -209,13 +213,28 @@ export default function HomePage() {
         }
       />
 
-      {home.isPending ? (
+      {home.isPending || (isAdmin && empty && libraries.isPending) ? (
         <>
           <ShelfSkeleton />
           <ShelfSkeleton />
         </>
       ) : home.isError ? (
         <ErrorState error={home.error} onRetry={() => void home.refetch()} retrying={home.isFetching} />
+      ) : noLibrary ? (
+        <EmptyState
+          icon={FolderPlus}
+          art="empty"
+          title={t('home.noLibraryTitle')}
+          description={t('home.noLibraryAdmin')}
+          action={
+            <Button asChild>
+              <Link to="/admin/libraries?add=1">
+                <FolderPlus aria-hidden />
+                {t('home.addLibrary')}
+              </Link>
+            </Button>
+          }
+        />
       ) : empty ? (
         <EmptyState
           icon={Disc3}

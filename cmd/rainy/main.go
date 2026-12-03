@@ -163,7 +163,7 @@ func serve() error {
 		<-scheduleDone
 		<-backupDone
 	}()
-	if cfg.ScanOnStart || cfg.Demo() {
+	if cfg.Demo() || a.Settings(ctx).ScanOnStart {
 		if err := a.Scanner.Start(ctx, scanner.Options{}); err != nil {
 			slog.Error("starting initial scan", "err", err)
 		}

@@ -276,7 +276,7 @@ export interface ScanStatus {
   startedAt: number; finishedAt: number; lastError: string
 }
 export interface Settings {
-  scanInterval: string; genreSeparators: string; ignoredArticles: string; coverArtFiles: string
+  scanInterval: string; scanOnStart: boolean; genreSeparators: string; ignoredArticles: string; coverArtFiles: string
   lyricsPriority: LyricsPriority
   /** Space-separated texts that split one ARTIST / ALBUMARTIST value, such as `、 feat.`; empty: only multi-valued tags split. */
   artistSeparators: string

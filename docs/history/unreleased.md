@@ -5,6 +5,10 @@ Changes through v0.3.1 are summarized in [v0.3.1](v0.3.1.md).
 > [!IMPORTANT]
 > This release adds a database migration (`0018_track_loudness`). Back up
 > the application-state directory (`/config`) before upgrading.
+>
+> **Automatic scan** and **Scan when the server starts** are off by default. A
+> server that never saved its settings stops scanning hourly and at startup;
+> turn them on in **Admin → Settings** to keep them.
 
 <details>
 <summary><strong>Playback And The Web Player</strong></summary>
@@ -39,6 +43,15 @@ Changes through v0.3.1 are summarized in [v0.3.1](v0.3.1.md).
   (`RAINY_PIDS_LIMIT`, default `1024`), `no-new-privileges:true`, and
   `json-file` log rotation (3 × 10 MiB).
 - Compose defaults `TZ` to `Asia/Tokyo`.
+- A new instance starts without a library: the home page leads the
+  administrator to **Add library**, where the Docker music folder is `/data`.
+  `RAINY_MUSIC_DIR` only sets the demo-mode library.
+- **Automatic scan** and the new **Scan when the server starts** setting in
+  **Admin → Settings** are off by default (`RAINY_SCAN_INTERVAL=0`,
+  `RAINY_SCAN_ON_START=false`). An existing server that never saved its
+  settings stops scanning every hour and at startup; turn them on there, or
+  set those variables, to keep them. Adding a library, manual scans, and
+  changes made through Rainy work as before.
 
 </details>
 

@@ -136,8 +136,9 @@ make docker-build smoke      # or: make ci-production
 music mount holding one generated synthetic WAV. It runs twice: as root (the
 default) and with `PUID=1000`/`PGID=1000`. Each run checks the health
 endpoint, `rainy version`, the runtime user, the SPA shell and manifest,
-first-run setup and the session cookie, that state lives in `/config` and the
-default library is `/data`, that the read-only mount receives no application
+first-run setup and the session cookie, that state lives in `/config`, that a
+new instance has no library until the administrator adds `/data` and that
+adding it scans the WAV, that the read-only mount receives no application
 state, that tag edits and deletion fail with `readonly` and leave the WAV
 unchanged, that the account and session survive a restart, that the native API
 rejects anonymous requests, Subsonic `ping` with right and wrong passwords, and

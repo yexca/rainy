@@ -102,7 +102,7 @@
     "writable": "書き込み可能",
     "tracks": "トラック",
     "lastScan": "前回のスキャン",
-    "pathHint": "Docker ではコンテナー内のパスを指定してください。デフォルトのライブラリは /data です。別のライブラリを追加する場合は、/music2 などの別マウントが必要です。",
+    "pathHint": "Docker ではコンテナー内のパスを指定してください。Compose は音楽フォルダーを /data にマウントします。別のライブラリを追加する場合は、/music2 などの別マウントが必要です。",
     "fields": {
       "name": "名前",
       "path": "フォルダーパス",
@@ -161,6 +161,7 @@
     },
     "fields": {
       "scanInterval": "自動スキャン",
+      "scanOnStart": "サーバー起動時にスキャン",
       "fixEncodingOnScan": "読み取り時に文字化けしたタグを修復",
       "genreSeparators": "ジャンルの区切り文字",
       "artistSeparators": "アーティストの区切り文字",
@@ -177,6 +178,8 @@
       "renamePattern": "デフォルトのリネームパターン"
     },
     "help": {
+      "scanInterval": "Rainy の外で追加・変更された音楽を取り込みます。Rainy でのアップロードや編集はスキャンなしで反映されます。",
+      "scanOnStart": "Rainy が起動するたびに、すべてのライブラリをクイックスキャンします。",
       "fixEncodingOnScan": "GBK / Big5 / Shift-JIS のタグを正しく表示します。ファイル自体は変更されません。",
       "artistSeparators": "1つのアーティストタグを複数のアーティストに分割する文字列をスペース区切りで指定します（例: 、 & feat.）。空欄にすると複数値タグのみが分割され、「Up/Down」のような名前はそのまま保持されます。次回のフルスキャンから適用されます。",
       "ignoredArticles": "アーティストの並べ替え時に先頭から除外する語句です（「The Example Band」を E に分類するなど）。",

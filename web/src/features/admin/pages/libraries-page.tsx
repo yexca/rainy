@@ -1,8 +1,8 @@
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { Archive, FolderOpen, FolderPlus, HardDrive, Lock, MoreHorizontal, Pencil, Podcast, RotateCcw, ScanSearch, Trash2, TriangleAlert } from 'lucide-react'
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import { Link } from 'react-router'
+import { Link, useSearchParams } from 'react-router'
 import { toast } from 'sonner'
 
 import { ConfirmDialog } from '@/components/confirm-dialog'
@@ -38,7 +38,9 @@ export default function LibrariesPage() {
   const isMobile = useIsMobile()
   const queryClient = useQueryClient()
   const libraries = useQuery(librariesWithRemovedQuery)
-  const [editing, setEditing] = useState<{ library: LibraryInfo | null } | null>(null)
+  const [searchParams, setSearchParams] = useSearchParams()
+  // `?add=1` (the home page's link on a server without libraries) opens the add dialog once.
+  const [editing, setEditing] = useState<{ library: LibraryInfo | null } | null>(() => (searchParams.get('add') === '1' ? { library: null } : null))
   const [deleting, setDeleting] = useState<LibraryInfo | null>(null)
   const [purging, setPurging] = useState<LibraryInfo | null>(null)
   const all = libraries.data ?? []
@@ -80,6 +82,17 @@ export default function LibrariesPage() {
   }
 
   const add = () => setEditing({ library: null })
+
+  useEffect(() => {
+    if (!searchParams.has('add')) return
+    setSearchParams(
+      (params) => {
+        params.delete('add')
+        return params
+      },
+      { replace: true },
+    )
+  }, [searchParams, setSearchParams])
 
   return (
     <Page centered>

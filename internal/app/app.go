@@ -75,8 +75,8 @@ type App struct {
 }
 
 // New creates the data directories, opens and migrates the database, loads (or creates)
-// the secret key, wires the services and creates the default library from
-// RAINY_MUSIC_DIR when no library exists yet.
+// the secret key and wires the services. In demo mode it also creates the library from
+// RAINY_MUSIC_DIR when no library exists yet; otherwise an administrator adds libraries.
 func New(ctx context.Context, cfg *config.Config) (*App, error) {
 	if err := cfg.EnsureDirs(); err != nil {
 		return nil, err
@@ -168,9 +168,11 @@ func build(ctx context.Context, cfg *config.Config, d *db.DB) (*App, error) {
 		a.Online.Close()
 		a.Ytdlp.Close()
 	}
-	if err := a.ensureDefaultLibrary(ctx); err != nil {
-		cleanup()
-		return nil, err
+	if cfg.Demo() {
+		if err := a.ensureDefaultLibrary(ctx); err != nil {
+			cleanup()
+			return nil, err
+		}
 	}
 	if err := st.PurgeExpiredSessions(ctx); err != nil {
 		slog.Warn("purging expired sessions", "err", err)
@@ -213,8 +215,8 @@ func build(ctx context.Context, cfg *config.Config, d *db.DB) (*App, error) {
 	return a, nil
 }
 
-// ensureDefaultLibrary creates library #1 from cfg.MusicDir when no library exists (not even a
-// removed one) and the directory exists without overlapping the data directory.
+// ensureDefaultLibrary creates the demo library from cfg.MusicDir when no library exists (not
+// even a removed one) and the directory exists without overlapping the data directory.
 func (a *App) ensureDefaultLibrary(ctx context.Context) error {
 	libs, err := a.Store.ListLibrariesWithRemoved(ctx) // a removed library was removed on purpose
 	if err != nil {
@@ -270,7 +272,11 @@ func pathsOverlap(a, b string) bool {
 }
 
 // DefaultSettings returns the settings defaults for this configuration.
-func (a *App) DefaultSettings() model.Settings { return model.DefaultSettings(a.Cfg.ScanInterval) }
+func (a *App) DefaultSettings() model.Settings {
+	s := model.DefaultSettings(a.Cfg.ScanInterval)
+	s.ScanOnStart = a.Cfg.ScanOnStart
+	return s
+}
 
 // Settings returns the current runtime settings (stored values merged over defaults). On
 // a read error the defaults are returned and the error is logged.

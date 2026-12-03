@@ -123,9 +123,14 @@ available.
 
 ## What Gets Scanned
 
-Rainy scans every library on startup (unless `RAINY_SCAN_ON_START=false`), on
-the **Automatic scan** interval in **Admin → Settings** (every hour by
-default), and when you start a scan manually.
+Rainy scans a library when you add it and when you start a scan manually.
+Music uploaded, downloaded, or edited through Rainy appears without a scan.
+Two settings in **Admin → Settings**, both off by default, add scans for music
+changed outside Rainy:
+
+- **Automatic scan** runs a quick scan of every library on an interval.
+- **Scan when the server starts** runs a quick scan of every library each time
+  the server starts.
 
 - A **quick scan** reads only new files and files whose size or modification
   time changed.

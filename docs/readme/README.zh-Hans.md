@@ -111,7 +111,7 @@ Rainy 和 [Navidrome](https://www.navidrome.org/) 很像：把 NAS 上的音乐�
    docker compose up -d --pull always
    ```
 
-4. 浏览器打开 `http://<主机地址>:7650`，创建管理员账号，Rainy 就会开始扫描。
+4. 浏览器打开 `http://<主机地址>:7650`，创建管理员账号，然后在首页把 `/data` 添加为音乐库，Rainy 会立即扫描。
 
 升级时重新执行第 3 步即可。不设置 `PUID` 和 `PGID` 时 Rainy 以 root 运行；群晖、威联通、Unraid、TrueNAS SCALE 和 OpenMediaVault 的取值与操作步骤见 [NAS 指南](../operations/docker.md#nas-guides)。
 
@@ -158,7 +158,7 @@ Rainy 和 [Navidrome](https://www.navidrome.org/) 很像：把 NAS 上的音乐�
 
 - [`.env.example`](../../.env.example) 列出了其余的 Compose 设置，全部变量见[配置](../operations/configuration.md)。修改 `.env` 后执行 `docker compose up -d` 才会生效；自动重启和 `docker compose restart` 不会重新读取 `.env`。
 - 有些 NAS 界面只能粘贴 Compose 而没有 `.env`，这时请直接写字面值，示例见 [Docker 指南](../operations/docker.md#standalone-compose-example)。
-- 把应用数据放在 `/data`、音乐放在 `/music` 的安装，要么设置 `RAINY_DATA_DIR=/data` 和 `RAINY_MUSIC_DIR=/music` 保持原有路径，要么按[挂载路径说明](../operations/docker.md#upgrading-the-mount-layout)迁移到标准布局。
+- 把应用数据放在 `/data`、音乐放在 `/music` 的安装，要么设置 `RAINY_DATA_DIR=/data` 保持原有路径（已有音乐库仍指向 `/music`），要么按[挂载路径说明](../operations/docker.md#upgrading-the-mount-layout)迁移到标准布局。
 
 </details>
 

@@ -11,11 +11,18 @@ of the sign-in page. Choose a username and a strong password; this account
 becomes the administrator. Setup is available only until the first account
 exists.
 
-## 2. Wait for the First Scan
+## 2. Add Your Music Library
 
-On first start, Rainy adds the folder mounted at `/data` as the first library
-and starts a quick scan. Follow its progress under **Admin → Libraries**. Albums
-appear on the home page as soon as the scan finishes.
+A new instance has no library, so the home page shows **Add library**. It opens
+**Admin → Libraries** with the add dialog: enter a name and the folder that
+holds your music. With the standard Docker setup, that folder is `/data`.
+Rainy scans a library as soon as it is added; follow the progress under
+**Admin → Libraries**. Albums appear on the home page as soon as the scan
+finishes.
+
+Rainy does not scan again on its own until you turn on **Automatic scan** or
+**Scan when the server starts** in **Admin → Settings**; see
+[Library](library.md#what-gets-scanned).
 
 If the library stays empty, see
 [Troubleshooting](../operations/troubleshooting.md#the-library-is-empty).

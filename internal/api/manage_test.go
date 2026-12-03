@@ -58,6 +58,9 @@ func newMgEnv(t *testing.T) *mgEnv {
 		}
 		_ = a.Close()
 	})
+	if err := a.Store.CreateLibrary(ctx, &model.Library{Name: "music", Path: music}); err != nil {
+		t.Fatal(err)
+	}
 	e := &mgEnv{t: t, app: a, h: New(a).Routes(), music: music}
 	mk := func(name string, admin, manager bool) (*model.User, string) {
 		u := &model.User{Username: name, IsAdmin: admin, CanManage: manager, CanDownload: true}
