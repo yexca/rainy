@@ -136,17 +136,14 @@
     "google-md": "Google MD"
   },
   "accent": {
-    "label": "强调色",
+    "label": "颜色",
     "original": "原色",
-    "cover": "跟随封面",
+    "cover": "沉浸（跟随封面）",
     "blue": "蓝色",
     "green": "绿色",
     "purple": "紫色",
     "pink": "粉色",
     "orange": "橙色"
-  },
-  "immersive": {
-    "label": "沉浸"
   },
   "language": {
     "label": "语言"

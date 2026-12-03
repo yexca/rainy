@@ -21,26 +21,28 @@ The web app is available in English, Simplified Chinese, and Japanese. Change th
 in the **Appearance** panel (the palette button beside your account) or under
 **Settings → Appearance**.
 Both places also pick the theme (light, dark, or system), one of four styles
-(Anthropic; OpenAI; Apple, the default; Google MD), and the accent colour; the
-**Original** accent follows the style, and each style offers the other colours
-of the design it takes after, so the list changes with the style. A colour the
-style does not offer shows as Original until you pick a style that has it.
-With your system's increased-contrast setting on, the Apple, OpenAI, and
-Anthropic accents switch to darker or stronger shades. A style also sets the layout: on tablets
-and desktops Apple and OpenAI have no bar across the top and keep your account
-and the appearance button in the bottom-left corner of the sidebar, OpenAI and
-Google MD show Search as a field in the sidebar or header (Apple keeps it on
-the home page and Ctrl+K / ⌘K), and Google MD labels
-the icons of the collapsed sidebar. The **Immersive** switch next to the accent
-colour, on by default in Apple, colours the whole app — sidebar, player, and
-menus — with the album, playlist, or artist on screen, or with the song playing
-on other pages; the cover's colours glow softly behind the sidebar, the header,
-and the page, and those pages blur their artwork behind the header. Opening
-another album, playlist, or artist keeps the current colours while it loads,
-then shifts them smoothly to its cover; you can keep scrolling meanwhile. With
-Immersive off every page keeps the style's own look. While it is on, the first
-accent swatch takes the highlight from the cover too, and the other swatches
-keep a highlight colour of your choice.
+(Apple, the default; Google MD; Anthropic; OpenAI), and the colour. The first
+colour swatch, a colour wheel, is **Immersive**; the swatches after the divider
+keep the style's own look with a highlight colour: **Original** follows the
+style, and each style offers the other colours of the design it takes after,
+so the list changes with the style. A colour the style does not offer shows as
+Original until you pick a style that has it. With your system's
+increased-contrast setting on, the Apple, OpenAI, and Anthropic highlights
+switch to darker or stronger shades. A style also sets the layout and its
+starting colour: Immersive in Apple, Original in the others, so switching into
+or out of Apple turns Immersive on or off unless you picked another colour.
+On tablets and desktops Apple and OpenAI have no bar across the top and keep
+your account and the appearance button in the bottom-left corner of the
+sidebar, OpenAI and Google MD show Search as a field in the sidebar or header
+(Apple keeps it on the home page and Ctrl+K / ⌘K), and Google MD labels the
+icons of the collapsed sidebar. **Immersive** colours the whole app — sidebar,
+player, menus, and highlight — with the album, playlist, or artist on screen,
+or with the song playing on other pages, and a dark cover turns it dark; the
+cover's colours glow softly behind the sidebar, the header, and the page, and
+those pages blur their artwork behind the header. Opening another album,
+playlist, or artist keeps the current colours while it loads, then shifts them
+smoothly to its cover; you can keep scrolling meanwhile. With any other colour
+every page keeps the style's own look.
 
 **Search** (the search field or button, or Ctrl+K / ⌘K on a Mac) finds songs,
 albums, artists, and playlists right away, controls playback, or jumps to a

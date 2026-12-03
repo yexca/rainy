@@ -33,6 +33,10 @@ Changes through v0.3.1 are summarized in [v0.3.1](v0.3.1.md).
   for longest first.
 - In the **Anthropic** style, Home leaves out the search pill beside Shuffle; the
   search icon in the header opens the same palette.
+- **Immersive** is a colour instead of a switch: the colour wheel at the start
+  of the colour picker turns it on, and any other colour turns it off. An
+  immersive setting saved before upgrading carries over; a highlight colour
+  that was chosen together with Immersive is replaced by the cover's.
 - A dialog that stays open when you press outside it, such as a confirmation
   or a dialog whose request is running, pulses briefly. The close button of a
   dialog whose request is running is disabled.

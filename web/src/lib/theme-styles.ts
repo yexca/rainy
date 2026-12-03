@@ -8,22 +8,22 @@ export type ResolvedTheme = 'light' | 'dark'
 
 /**
  * Style presets: surfaces, radius, fonts, the original accent (`<html data-style>`), the layout
- * of the app chrome (`STYLE_CHROME`, `STYLE_QUICK_ACTIONS`, `STYLE_RAIL`) and whether the style
- * starts in immersive mode (`STYLE_IMMERSIVE`).
+ * of the app chrome (`STYLE_CHROME`, `STYLE_QUICK_ACTIONS`, `STYLE_RAIL`) and the colour the
+ * style starts with (`STYLE_DEFAULT_ACCENT`). The pickers list them in this order.
  */
-export const STYLES = ['anthropic', 'openai', 'apple', 'google-md'] as const
+export const STYLES = ['apple', 'google-md', 'anthropic', 'openai'] as const
 export type Style = (typeof STYLES)[number]
 export const DEFAULT_STYLE: Style = 'apple'
 
 /**
- * Highlight colours. `original` is the style's own `--primary`; each style offers only the hues
- * its design source publishes (`STYLE_ACCENTS`), and a hue it lacks shows as `original`. In
- * immersive mode `original` instead takes the highlight from the cover (the style's own until
- * there is one).
+ * The app's colour. `cover` is immersive mode: the whole app — surfaces, highlight, light or
+ * dark — takes its colours from the cover on screen or playing (the style's own, with its
+ * `original` highlight, until there is one). The rest are highlights on the style's surfaces:
+ * `original` is the style's own `--primary`; each style offers only the hues its design source
+ * publishes (`STYLE_ACCENTS`), and a hue it lacks shows as `original`.
  */
-export const ACCENTS = ['original', 'blue', 'green', 'purple', 'pink', 'orange'] as const
+export const ACCENTS = ['cover', 'original', 'blue', 'green', 'purple', 'pink', 'orange'] as const
 export type Accent = (typeof ACCENTS)[number]
-export const DEFAULT_ACCENT: Accent = 'original'
 
 /** Accent values stored before the per-style palettes, read as their closest hue. */
 export const RETIRED_ACCENTS: Readonly<Record<string, Accent>> = {
@@ -83,28 +83,50 @@ export const STYLE_ACCENTS: Readonly<Record<Style, Readonly<{ original: AccentSw
   },
 }
 
-/** The accents a style offers, `original` first. */
+/** The highlights a style offers (the `[data-accent]` rules in index.css), `original` first. */
 export function styleAccents(style: Style): Accent[] {
   return ACCENTS.filter((accent) => accent in STYLE_ACCENTS[style])
 }
 
-/** What the style shows for the chosen accent: `original` for a hue it does not offer (the choice itself is kept). */
+/** What a colour picker lists for a style: the cover (immersive mode), then its highlights. */
+export function accentChoices(style: Style): Accent[] {
+  return ['cover', ...styleAccents(style)]
+}
+
+/** What the style shows for the chosen colour: `original` for a hue it does not offer (the choice itself is kept). */
 export function resolveAccent(accent: Accent, style: Style): Accent {
-  return accent in STYLE_ACCENTS[style] ? accent : 'original'
+  return accent === 'cover' || accent in STYLE_ACCENTS[style] ? accent : 'original'
 }
 
-/** A stored accent value: current, retired (mapped to its hue) or unknown (`original`). */
-export function parseAccent(value: unknown): Accent {
+/** `<html data-accent>` for a resolved colour: under the cover the style's `original` stays until a cover's tokens replace it. */
+export function accentAttribute(accent: Accent): Accent {
+  return accent === 'cover' ? 'original' : accent
+}
+
+/** A stored colour: current, retired (read as its hue), or `null` when unset or unknown (the style decides). */
+export function parseAccent(value: unknown): Accent | null {
   if (isAccent(value)) return value
-  return typeof value === 'string' && Object.hasOwn(RETIRED_ACCENTS, value) ? RETIRED_ACCENTS[value] : DEFAULT_ACCENT
+  return typeof value === 'string' && Object.hasOwn(RETIRED_ACCENTS, value) ? RETIRED_ACCENTS[value] : null
 }
 
-/** Immersive mode (the whole app takes its colours from the cover on screen or playing) per style, until the user sets it. */
-export const STYLE_IMMERSIVE: Readonly<Record<Style, boolean>> = {
-  anthropic: false,
-  openai: false,
-  apple: true,
-  'google-md': false,
+/** The colour each style starts with until the user picks one: only `apple` starts immersive. */
+export const STYLE_DEFAULT_ACCENT: Readonly<Record<Style, Accent>> = {
+  anthropic: 'original',
+  openai: 'original',
+  apple: 'cover',
+  'google-md': 'original',
+}
+
+/**
+ * The colour from storage: the saved one, or what `style` starts with. `legacyImmersive` is the
+ * switch immersive mode had before it became the `cover` colour (`'1'` / `'0'`); while it is set
+ * it decides: on is the cover (whatever highlight went with it), off keeps the saved highlight.
+ */
+export function storedAccent(saved: unknown, legacyImmersive: unknown, style: Style): Accent {
+  const accent = parseAccent(saved)
+  if (legacyImmersive === '1') return 'cover'
+  if (legacyImmersive === '0') return accent && accent !== 'cover' ? accent : 'original'
+  return accent ?? STYLE_DEFAULT_ACCENT[style]
 }
 
 /**
@@ -162,25 +184,21 @@ export const STYLE_PREVIEWS: Readonly<Record<Style, StylePreview>> = {
   'google-md': { background: { light: '#f9f9ff', dark: '#10131a' } },
 }
 
-/** Picker fill for `original` in immersive mode: the highlight comes from the cover, so a wheel of cover-like hues. */
+/** Picker fill for `cover` (immersive mode): the colours come from the cover, so a wheel of cover-like hues. */
 export const IMMERSIVE_SWATCH = 'conic-gradient(from 200deg, #e8607a, #f0a24c, #58c08c, #4c9bea, #9a6cea, #e8607a)'
 
-/** The accent's colours under a style (its `original` for a hue the style does not offer). */
+/** The colour's swatch under a style: its `original` for a hue the style does not offer and under the `cover` wheel. */
 export function accentSwatch(accent: Accent, style: Style): AccentSwatch {
-  return STYLE_ACCENTS[style][resolveAccent(accent, style)] ?? STYLE_ACCENTS[style].original
-}
-
-/** Whether a picker draws the accent as the cover colour wheel (`original` in immersive mode). */
-export function showsCoverWheel(accent: Accent, style: Style, immersive: boolean): boolean {
-  return immersive && resolveAccent(accent, style) === 'original'
+  return STYLE_ACCENTS[style][accentAttribute(resolveAccent(accent, style))] ?? STYLE_ACCENTS[style].original
 }
 
 /**
- * Immersive mode after switching styles: the old style's starting value becomes the new style's,
- * and a value the user set against the old style's stays.
+ * The colour after switching styles: the old style's starting colour becomes the new style's (so
+ * entering `apple` turns immersive mode on and leaving it turns it off), and a colour the user
+ * picked against it stays.
  */
-export function immersiveForStyle(immersive: boolean, from: Style, to: Style): boolean {
-  return immersive === STYLE_IMMERSIVE[from] ? STYLE_IMMERSIVE[to] : immersive
+export function accentForStyle(accent: Accent, from: Style, to: Style): Accent {
+  return accent === STYLE_DEFAULT_ACCENT[from] ? STYLE_DEFAULT_ACCENT[to] : accent
 }
 
 /** Browser chrome colour (`<meta name="theme-color">`) = the page background. */

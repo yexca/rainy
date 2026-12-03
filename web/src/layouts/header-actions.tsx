@@ -1,5 +1,5 @@
 import { Monitor, Moon, Palette, Settings, Sun } from 'lucide-react'
-import { useId, type ReactNode } from 'react'
+import type { ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Link } from 'react-router'
 import { create } from 'zustand'
@@ -7,7 +7,7 @@ import { create } from 'zustand'
 import { Segmented } from '@/components/segmented'
 import { Button } from '@/components/ui/button'
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
-import { AccentPicker, ImmersiveSwitch, StylePicker } from '@/features/settings/components/appearance-section'
+import { AccentPicker, StylePicker } from '@/features/settings/components/appearance-section'
 import { useIsMobile } from '@/hooks/use-media-query'
 import { useTheme } from '@/hooks/use-theme'
 import { LANGUAGES, currentLanguage, setLanguage } from '@/lib/i18n'
@@ -34,9 +34,7 @@ function setPanel(open: boolean) {
 function AppearanceMenu({ active, beside = false }: { active: boolean; beside?: boolean }) {
   const { t, i18n } = useTranslation()
   const isMobile = useIsMobile()
-  const { theme, setTheme, style, setStyle, accent, savedAccent, setAccent, immersive, setImmersive } = useTheme()
-  // The header and the sidebar each mount a panel.
-  const immersiveId = useId()
+  const { theme, setTheme, style, setStyle, accent, savedAccent, setAccent } = useTheme()
   // Reading i18n.language re-renders the picker when the language changes.
   const language = i18n.language ? currentLanguage() : 'en'
   const open = usePanel((s) => s.open) && active
@@ -73,14 +71,11 @@ function AppearanceMenu({ active, beside = false }: { active: boolean; beside?: 
           <Segmented label={t('theme.label')} value={theme} onChange={setTheme} options={themes} />
           <div className="grid gap-1.5">
             <span className="text-xs font-medium text-muted-foreground">{t('style.label')}</span>
-            <StylePicker value={style} accent={savedAccent} immersive={immersive} onChange={onStyle} />
+            <StylePicker value={style} accent={savedAccent} onChange={onStyle} />
           </div>
           <div className="grid gap-1.5">
-            <div className="flex min-h-6 items-center justify-between gap-3">
-              <span className="text-xs font-medium text-muted-foreground">{t('accent.label')}</span>
-              <ImmersiveSwitch id={immersiveId} checked={immersive} onChange={setImmersive} />
-            </div>
-            <AccentPicker value={accent} style={style} immersive={immersive} onChange={setAccent} />
+            <span className="text-xs font-medium text-muted-foreground">{t('accent.label')}</span>
+            <AccentPicker value={accent} style={style} onChange={setAccent} />
           </div>
           <div className="grid gap-1.5">
             <span className="text-xs font-medium text-muted-foreground">{t('language.label')}</span>
@@ -109,7 +104,7 @@ function AppearanceMenu({ active, beside = false }: { active: boolean; beside?: 
 
 /**
  * Right side of the app header: a bordered tray of quick controls (Quick actions, the Ctrl/⌘K
- * command palette; appearance: theme, style, accent, immersive mode and language), a divider, then the account
+ * command palette; appearance: theme, style, colour (immersive mode is its cover swatch) and language), a divider, then the account
  * button with the user's name and role. Phones keep both controls as 44px targets but drop the
  * tray outline and the divider, and show the account as an avatar.
  *

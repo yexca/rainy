@@ -9,17 +9,17 @@ export interface ThemeContextValue {
   resolvedTheme: ResolvedTheme
   /** Style preset (surfaces, radius, fonts, the `original` accent and the chrome layout). */
   style: Style
-  /** The highlight the style shows (the saved one, or `original` for a hue the style lacks); in immersive mode `original` takes it from the cover and the others keep their own. */
+  /** The colour the style shows: `cover` (immersive mode), or the saved highlight (`original` for a hue the style lacks). */
   accent: Accent
-  /** The accent the user chose, kept when a style lacks it (style cards preview it per style). */
+  /** The colour the user chose, kept when a style lacks it (style cards preview it per style). */
   savedAccent: Accent
-  /** Immersive mode: the whole app takes its colours from the cover on screen or playing. */
+  /** Immersive mode (`accent === 'cover'`): the whole app takes its colours from the cover on screen or playing. */
   immersive: boolean
   setTheme: (theme: Theme) => void
-  /** Also moves immersive mode to what the new style starts with, unless the user set it otherwise. */
+  /** Also moves the colour to what the new style starts with, unless the user picked another (`accentForStyle`). */
   setStyle: (style: Style) => void
+  /** `cover` turns immersive mode on; any other colour turns it off. */
   setAccent: (accent: Accent) => void
-  setImmersive: (enabled: boolean) => void
   /** Immersive mode: tokens that replace the theme on `<html>` (`null` restores it). */
   setOverride: (override: ThemeOverride | null) => void
 }

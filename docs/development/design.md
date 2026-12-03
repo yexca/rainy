@@ -51,10 +51,10 @@ explains the rules every UI change must keep.
 - **A style is more than colours.** Each one also picks its layout (see
   [Layout](#layout): where the chrome sits, how Search & quick actions shows, and what
   the collapsed sidebar looks like) and
-  whether it starts in immersive mode (only `apple` does, so a new browser
-  starts immersive). Entering `apple`
-  turns immersive mode on and leaving it turns it off; between the other
-  styles it stays as the user set it.
+  the colour it starts with: immersive mode for `apple` (so a new browser
+  starts immersive), `original` for the others. Entering `apple` turns
+  immersive mode on and leaving it turns it off; a colour the user picked
+  against the style stays.
 - **Surfaces follow each style's design source too.** Page, card, menu,
   fill, border, and text colours come from the same place as the accents:
   `anthropic` the brand Light, Dark, Light Gray, and Mid Gray (the steps in
@@ -67,7 +67,12 @@ explains the rules every UI change must keep.
   style keeps its own. Text keeps 7:1 on page, card, and menu, and secondary
   text 4.5:1 on page, card, and muted fills. The browser chrome colour is
   the page colour.
-- **Accents follow each style's design source.** `original` (default) is the
+- **One colour choice.** The colour picker lists immersive mode first, as a
+  colour wheel, then, past a thin divider, the style's highlights. Immersive
+  mode changes the surfaces and light or dark as well as the highlight, so it
+  is a colour of its own rather than a switch beside the highlights, and the
+  hint under the label says what it does while it is chosen.
+- **Accents follow each style's design source.** `original` is the
   style's own accent; the others are the hues that source publishes, and a
   style offers only those: `anthropic` Blue and Green (brand colours), `openai`
   Blue, Purple, and Orange (Apps SDK solid colours), `apple` Purple, Pink, and
@@ -85,7 +90,7 @@ explains the rules every UI change must keep.
   (`prefers-contrast: more`), Apple uses its increased-contrast colours, OpenAI
   the next Apps SDK step (dark text on the lighter dark-theme colours), and
   Anthropic's light accents reach 7:1; Material's tones stay.
-- **Covers never colour a style.** With immersive mode off, album, playlist,
+- **Covers never colour a style.** With any colour but immersive mode, album, playlist,
   and artist pages look like every other page of the style in use: the
   style's own surfaces and accent, no colours taken from the artwork, and
   nothing blurred behind the header. The artwork itself is the only picture on
@@ -95,11 +100,8 @@ explains the rules every UI change must keep.
   player, menus — using the cover page on screen, or else the playing song.
   The cover's dominant colour becomes the background (a deep tone in the dark
   theme or for dark covers, a pale tint otherwise) and its most vivid colour
-  the highlight. Its switch sits beside the accent label, and the swatches
-  below pick the highlight: the first becomes a colour wheel, meaning the
-  highlight follows the cover too (the style's own colour when there is no
-  cover or it is greyscale), and the presets stay fixed highlights over the
-  cover's surfaces. Without a cover the user's theme returns. The next cover's
+  the highlight (the style's own highlight when there is no cover or it is
+  greyscale). Without a cover the user's theme returns. The next cover's
   colours never snap in: the colours themselves glide to it while the page
   stays live (nothing is captured or laid over the page, so scrolling and
   loading during the change look as usual), and they change at once with
@@ -134,7 +136,7 @@ explains the rules every UI change must keep.
 A full-width app header runs across the top at every width. From tablets up
 it uses the sidebar's colours: the sidebar toggle and the logo on the left; on
 the right, a round tray of quick controls (Search; appearance with theme,
-style, accent and language), a divider, and the account menu (avatar, plus the
+style, colour and language), a divider, and the account menu (avatar, plus the
 name and role on desktops). Settings and About sit in the sidebar footer. Phones
 get a header with no strip of its own, like the tab bar: the logo on the left,
 and Search, the appearance button and the account avatar on the right (44 px

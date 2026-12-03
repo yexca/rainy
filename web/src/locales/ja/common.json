@@ -136,17 +136,14 @@
     "google-md": "Google MD"
   },
   "accent": {
-    "label": "アクセントカラー",
+    "label": "カラー",
     "original": "オリジナル",
-    "cover": "カバーに合わせる",
+    "cover": "イマーシブ（カバーの色）",
     "blue": "ブルー",
     "green": "グリーン",
     "purple": "パープル",
     "pink": "ピンク",
     "orange": "オレンジ"
-  },
-  "immersive": {
-    "label": "イマーシブ"
   },
   "language": {
     "label": "言語"

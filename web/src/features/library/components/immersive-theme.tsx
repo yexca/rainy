@@ -4,7 +4,7 @@ import { useCurrentTrack, usePlayer } from '@/features/player/store'
 import { useTheme } from '@/hooks/use-theme'
 import { cn } from '@/lib/utils'
 
-import { coverTheme, nowPlayingTint, withoutAccent } from '../lib/cover-theme'
+import { coverTheme, nowPlayingTint } from '../lib/cover-theme'
 import { useCoverSeeds, useImmersive, usePageCover } from '../lib/use-cover-theme'
 
 /** Where each colour field sits: the cover's own colour behind the sidebar and header, the others across the page. */
@@ -44,17 +44,16 @@ function Backdrop({ count }: { count: number }) {
 }
 
 /**
- * Immersive mode (Settings → Appearance): colours the whole app — sidebar, header, player,
- * menus — with the cover of the album / playlist / artist page on screen, or else with the
- * playing track's cover; the previous colours stay while the next cover is sampled and then glide
- * to the next ones (`applyTheme`, lib/theme-morph.ts). The cover's
+ * Immersive mode (the `cover` colour in Settings → Appearance): colours the whole app — sidebar,
+ * header, player, menus, highlight — with the cover of the album / playlist / artist page on
+ * screen, or else with the playing track's cover; the previous colours stay while the next cover
+ * is sampled and then glide to the next ones (`applyTheme`, lib/theme-morph.ts). The cover's
  * colours also fill the window as soft colour fields that show through the sidebar, the header
- * and the page. The `original` accent takes the highlight from the cover too; an accent preset
- * keeps its own. Without a cover (or with the mode off) the user's theme applies and nothing is
- * rendered. Mounted once in the app shell.
+ * and the page. Without a cover (or with another colour chosen) the user's theme applies and
+ * nothing is rendered. Mounted once in the app shell.
  */
 export function ImmersiveTheme() {
-  const { resolvedTheme, accent, setOverride } = useTheme()
+  const { resolvedTheme, setOverride } = useTheme()
   const immersive = useImmersive()
   const pageCover = usePageCover((s) => s.coverArt)
   const trackCover = useCurrentTrack()?.coverArt
@@ -63,11 +62,10 @@ export function ImmersiveTheme() {
 
   const theme = useMemo(() => {
     if (!seeds) return null
-    const cover = coverTheme(seeds, resolvedTheme === 'dark')
-    const tokens = accent === 'original' ? cover : withoutAccent(cover)
+    const tokens = coverTheme(seeds, resolvedTheme === 'dark')
     const fields = Object.fromEntries(tokens.backdrop.map((color, i) => [fieldVar(i), color]))
     return { ...tokens, vars: { ...tokens.vars, ...fields } }
-  }, [seeds, resolvedTheme, accent])
+  }, [seeds, resolvedTheme])
 
   useEffect(() => {
     setOverride(theme)

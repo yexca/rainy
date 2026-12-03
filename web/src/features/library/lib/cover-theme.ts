@@ -274,7 +274,7 @@ function backdropFields(seeds: CoverSeeds, bg: Oklch, dark: boolean): Oklch[] {
  * Theme tokens for an app coloured by `seeds` (immersive mode). `siteDark` is the resolved app
  * theme: a dark app always gets a deep version of the cover colour; a light app gets a pale
  * tint, or a deep page when the cover itself is dark. The accent becomes `--primary`; a
- * greyscale cover keeps the user's accent.
+ * greyscale cover keeps the style's own.
  *
  * Also returns the colour fields drawn behind the app (`backdrop`): text stays readable on the
  * page and on each of them, and cards and fills are translucent so the fields show through.
@@ -353,13 +353,4 @@ const TINT_MAX_CHROMA = 0.16
 export function nowPlayingTint(seeds: CoverSeeds): string {
   const base = seeds.background.c < MIN_ACCENT_CHROMA && seeds.accent ? seeds.accent : seeds.background
   return toHex({ l: TINT_LIGHTNESS, c: Math.min(base.c, TINT_MAX_CHROMA), h: base.h })
-}
-
-/** The cover's highlight tokens: left out when the user's accent preset keeps the highlight. */
-const ACCENT_VARS = ['--primary', '--primary-foreground', '--ring']
-
-/** `theme` with the cover's surfaces and text but the user's own accent. */
-export function withoutAccent(theme: CoverTheme): CoverTheme {
-  const vars = Object.fromEntries(Object.entries(theme.vars).filter(([key]) => !ACCENT_VARS.includes(key)))
-  return { ...theme, vars }
 }

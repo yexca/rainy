@@ -6,23 +6,24 @@ import { describe, it } from 'node:test'
 import {
   ACCENTS,
   CHROMES,
-  DEFAULT_ACCENT,
   DEFAULT_STYLE,
   IMMERSIVE_SWATCH,
   RETIRED_ACCENTS,
   STYLES,
   STYLE_ACCENTS,
   STYLE_CHROME,
-  STYLE_IMMERSIVE,
+  STYLE_DEFAULT_ACCENT,
   STYLE_QUICK_ACTIONS,
   STYLE_RAIL,
+  accentAttribute,
+  accentChoices,
+  accentForStyle,
   accentSwatch,
-  immersiveForStyle,
   isAccent,
   isStyle,
   parseAccent,
   resolveAccent,
-  showsCoverWheel,
+  storedAccent,
   styleAccents,
   themeColor,
 } from '../src/lib/theme-styles.ts'
@@ -31,15 +32,16 @@ import {
 const CSS_BASE_STYLE = 'anthropic'
 
 describe('style preference', () => {
-  it('defaults to the apple style, in immersive mode, with its original accent', () => {
+  it('defaults to the apple style in immersive mode (the cover colour)', () => {
     assert.equal(DEFAULT_STYLE, 'apple')
-    assert.equal(STYLE_IMMERSIVE[DEFAULT_STYLE], true)
-    assert.equal(DEFAULT_ACCENT, 'original')
+    assert.equal(STYLE_DEFAULT_ACCENT[DEFAULT_STYLE], 'cover')
+    assert.equal(storedAccent(null, null, DEFAULT_STYLE), 'cover')
   })
 
-  it('accepts only the four styles and the accent presets', () => {
-    assert.deepEqual(STYLES, ['anthropic', 'openai', 'apple', 'google-md'])
+  it('accepts only the four styles and the colour choices', () => {
+    assert.deepEqual(STYLES, ['apple', 'google-md', 'anthropic', 'openai'])
     for (const value of ['claude', '', null, 'OpenAI']) assert.equal(isStyle(value), false)
+    assert.equal(isAccent('cover'), true)
     assert.equal(isAccent('original'), true)
     assert.equal(isAccent('blue'), true)
     assert.equal(isAccent('rain'), false)
@@ -58,19 +60,40 @@ describe('style presets', () => {
   })
 
   it('starts only the apple style in immersive mode', () => {
-    for (const style of STYLES) assert.equal(STYLE_IMMERSIVE[style], style === 'apple')
+    for (const style of STYLES) assert.equal(STYLE_DEFAULT_ACCENT[style], style === 'apple' ? 'cover' : 'original')
   })
 
   it('turns immersive mode on entering the apple style and off leaving it', () => {
-    assert.equal(immersiveForStyle(false, 'anthropic', 'apple'), true)
-    assert.equal(immersiveForStyle(true, 'apple', 'anthropic'), false)
-    assert.equal(immersiveForStyle(false, 'anthropic', 'openai'), false)
+    assert.equal(accentForStyle('original', 'anthropic', 'apple'), 'cover')
+    assert.equal(accentForStyle('cover', 'apple', 'anthropic'), 'original')
+    assert.equal(accentForStyle('original', 'anthropic', 'openai'), 'original')
   })
 
-  it('keeps immersive mode as the user set it against the style', () => {
-    assert.equal(immersiveForStyle(true, 'anthropic', 'google-md'), true)
-    assert.equal(immersiveForStyle(true, 'anthropic', 'apple'), true)
-    assert.equal(immersiveForStyle(false, 'apple', 'anthropic'), false)
+  it('keeps a colour the user picked against the style', () => {
+    assert.equal(accentForStyle('cover', 'anthropic', 'google-md'), 'cover')
+    assert.equal(accentForStyle('cover', 'anthropic', 'apple'), 'cover')
+    assert.equal(accentForStyle('original', 'apple', 'anthropic'), 'original')
+    assert.equal(accentForStyle('pink', 'apple', 'anthropic'), 'pink')
+  })
+})
+
+describe('stored colour', () => {
+  it('reads the saved colour, else what the style starts with', () => {
+    assert.equal(storedAccent('pink', null, 'apple'), 'pink')
+    assert.equal(storedAccent('cover', null, 'anthropic'), 'cover')
+    assert.equal(storedAccent('rose', null, 'apple'), 'pink')
+    for (const value of [null, '', 'cobalt']) {
+      assert.equal(storedAccent(value, null, 'apple'), 'cover')
+      assert.equal(storedAccent(value, null, 'openai'), 'original')
+    }
+  })
+
+  it('reads the old immersive switch while it is set: on is the cover, off keeps the highlight', () => {
+    assert.equal(storedAccent('pink', '1', 'apple'), 'cover')
+    assert.equal(storedAccent(null, '1', 'anthropic'), 'cover')
+    assert.equal(storedAccent('pink', '0', 'apple'), 'pink')
+    assert.equal(storedAccent(null, '0', 'apple'), 'original')
+    assert.equal(storedAccent('cover', '0', 'apple'), 'original')
   })
 })
 
@@ -134,8 +157,9 @@ const styleSelector = (style: string, dark: boolean) =>
   style === CSS_BASE_STYLE ? (dark ? '.dark' : ':root') : `:root${dark ? '.dark' : ''}[data-style="${style}"]`
 
 describe('accents', () => {
-  it('reads retired accents as their hue and anything unknown as original', () => {
-    assert.deepEqual(ACCENTS, ['original', 'blue', 'green', 'purple', 'pink', 'orange'])
+  it('reads retired accents as their hue and leaves anything unknown to the style', () => {
+    assert.deepEqual(ACCENTS, ['cover', 'original', 'blue', 'green', 'purple', 'pink', 'orange'])
+    assert.equal(parseAccent('cover'), 'cover')
     assert.equal(parseAccent('purple'), 'purple')
     assert.equal(parseAccent('rain'), 'blue')
     assert.equal(parseAccent('rose'), 'pink')
@@ -143,7 +167,7 @@ describe('accents', () => {
     assert.equal(parseAccent('emerald'), 'green')
     assert.equal(parseAccent('amber'), 'orange')
     assert.equal(parseAccent('graphite'), 'original')
-    for (const value of [null, '', 'cobalt', 'toString']) assert.equal(parseAccent(value), 'original')
+    for (const value of [null, '', 'cobalt', 'toString']) assert.equal(parseAccent(value), null)
   })
 
   it('offers per style the hues of its design source, original first', () => {
@@ -153,20 +177,23 @@ describe('accents', () => {
     assert.deepEqual(styleAccents('google-md'), ['original', 'green', 'purple', 'orange'])
   })
 
-  it('shows original for a hue the style does not offer', () => {
+  it('lists the cover first in every picker, then the style’s hues', () => {
+    for (const style of STYLES) assert.deepEqual(accentChoices(style), ['cover', ...styleAccents(style)])
+    assert.match(IMMERSIVE_SWATCH, /^conic-gradient\(/)
+  })
+
+  it('shows original for a hue the style does not offer, and the cover in every style', () => {
     assert.equal(resolveAccent('pink', 'apple'), 'pink')
     assert.equal(resolveAccent('pink', 'anthropic'), 'original')
     assert.equal(resolveAccent('blue', 'apple'), 'original')
     assert.equal(accentSwatch('pink', 'google-md'), STYLE_ACCENTS['google-md'].original)
+    for (const style of STYLES) assert.equal(resolveAccent('cover', style), 'cover')
   })
 
-  it('draws the original accent as the cover wheel only in immersive mode', () => {
-    assert.equal(showsCoverWheel('original', 'apple', true), true)
-    assert.equal(showsCoverWheel('original', 'apple', false), false)
-    assert.equal(showsCoverWheel('pink', 'apple', true), false)
-    // A hue the style lacks shows original, so it follows the cover too.
-    assert.equal(showsCoverWheel('green', 'apple', true), true)
-    assert.match(IMMERSIVE_SWATCH, /^conic-gradient\(/)
+  it("paints the style's original under the cover until its tokens arrive", () => {
+    assert.equal(accentAttribute('cover'), 'original')
+    assert.equal(accentAttribute('pink'), 'pink')
+    assert.equal(accentSwatch('cover', 'anthropic'), STYLE_ACCENTS.anthropic.original)
   })
 
   it('gives every swatch the colours the stylesheet sets, light and dark', () => {

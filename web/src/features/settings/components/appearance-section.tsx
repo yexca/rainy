@@ -1,19 +1,18 @@
 import { Check, Circle, Feather, Layers3, Monitor, Moon, Shapes, Sun, type LucideIcon } from 'lucide-react'
-import { useRef, type CSSProperties, type KeyboardEvent, type ReactNode } from 'react'
+import { Fragment, useRef, type CSSProperties, type KeyboardEvent, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 
 import { Segmented } from '@/components/segmented'
-import { Switch } from '@/components/ui/switch'
 import { useTheme } from '@/hooks/use-theme'
 import { LANGUAGES, currentLanguage, setLanguage, type Language } from '@/lib/i18n'
 import {
   IMMERSIVE_SWATCH,
   STYLES,
   STYLE_PREVIEWS,
+  accentChoices,
+  accentForStyle,
   accentSwatch,
-  immersiveForStyle,
-  showsCoverWheel,
-  styleAccents,
+  resolveAccent,
   type Accent,
   type AccentSwatch,
   type Style,
@@ -25,7 +24,7 @@ import { SettingsRow, SettingsSection } from './settings-ui'
 
 export function AppearanceSection() {
   const { t, i18n } = useTranslation('settings')
-  const { theme, setTheme, style, setStyle, accent, savedAccent, setAccent, immersive, setImmersive } = useTheme()
+  const { theme, setTheme, style, setStyle, accent, savedAccent, setAccent, immersive } = useTheme()
   // Re-render on language change (i18n.language is read for the current value).
   const language: Language = i18n.language ? currentLanguage() : 'en'
 
@@ -41,19 +40,17 @@ export function AppearanceSection() {
         <Segmented label={t('appearance.theme')} value={theme} onChange={setTheme} options={themes} />
       </SettingsRow>
       <SettingsRow label={t('common:style.label')} description={t('appearance.styleHint')} stacked>
-        <StylePicker value={style} accent={savedAccent} immersive={immersive} onChange={setStyle} className="w-full sm:w-80" />
+        <StylePicker value={style} accent={savedAccent} onChange={setStyle} className="w-full sm:w-80" />
       </SettingsRow>
-      {/* The immersive switch sits beside the label; the swatches below follow it. */}
+      {/* The swatches sit under the label and its hint, which follows the choice. */}
       <div>
         <SettingsRow
           label={t('common:accent.label')}
           description={immersive ? t('appearance.immersiveHint') : t('appearance.accentHint')}
           className="pb-1"
-        >
-          <ImmersiveSwitch id="settings-immersive" checked={immersive} onChange={setImmersive} />
-        </SettingsRow>
+        />
         <div className="px-4 pb-2">
-          <AccentPicker value={accent} style={style} immersive={immersive} onChange={setAccent} />
+          <AccentPicker value={accent} style={style} onChange={setAccent} />
         </div>
       </div>
       <SettingsRow label={t('common:language.label')} stacked>
@@ -106,19 +103,19 @@ function swatchStyle({ light, dark }: AccentSwatch, wheel: boolean): CSSProperti
 }
 
 /**
- * Style presets as cards: icon, name, and the accent / light / dark colours it gives (the accent
- * is a colour wheel where choosing the card leaves you immersive, see `immersiveForStyle`).
+ * Style presets as cards: icon, name, and the colour / light / dark backgrounds it gives: the
+ * colour the saved one becomes under that style (`accentForStyle`), a colour wheel where it is
+ * the cover (immersive mode).
  */
 export function StylePicker({
   value,
   accent,
-  immersive,
   onChange,
   className,
 }: {
   value: Style
+  /** The saved colour (`useTheme().savedAccent`). */
   accent: Accent
-  immersive: boolean
   onChange: (style: Style) => void
   className?: string
 }) {
@@ -131,6 +128,7 @@ export function StylePicker({
         const Icon = STYLE_ICONS[style]
         const selected = style === value
         const { background } = STYLE_PREVIEWS[style]
+        const colour = resolveAccent(accentForStyle(accent, value, style), style)
         return (
           <button
             key={style}
@@ -157,7 +155,7 @@ export function StylePicker({
               <span className="mt-1.5 flex gap-1" aria-hidden>
                 <span
                   className={cn(PREVIEW_BAR, 'accent-swatch bg-(--swatch)')}
-                  style={swatchStyle(accentSwatch(accent, style), showsCoverWheel(accent, style, immersiveForStyle(immersive, value, style)))}
+                  style={swatchStyle(accentSwatch(colour, style), colour === 'cover')}
                 />
                 {[background.light, background.dark].map((fill) => (
                   <span key={fill} className={PREVIEW_BAR} style={{ background: fill }} />
@@ -171,84 +169,53 @@ export function StylePicker({
   )
 }
 
-/** The immersive mode switch with its name, shown beside the accent label. */
-export function ImmersiveSwitch({
-  id,
-  checked,
-  onChange,
-  className,
-}: {
-  id: string
-  checked: boolean
-  onChange: (enabled: boolean) => void
-  className?: string
-}) {
-  const { t } = useTranslation()
-  return (
-    <span className={cn('flex shrink-0 items-center gap-2', className)}>
-      <label htmlFor={id} className="text-[13px] font-medium text-muted-foreground">
-        {t('immersive.label')}
-      </label>
-      <Switch id={id} checked={checked} onCheckedChange={onChange} />
-    </span>
-  )
-}
-
 /**
- * The highlight colours the style offers, in the current theme. In immersive mode the first
- * swatch (`original`) is a colour wheel: the highlight follows the cover like everything else;
- * the others stay fixed highlights.
+ * The colours the style offers, in the current theme: first the cover, a colour wheel (immersive
+ * mode: the whole app follows the cover), then, past a divider, the highlights on the style's own
+ * surfaces.
  */
-export function AccentPicker({
-  value,
-  style,
-  immersive,
-  onChange,
-}: {
-  value: Accent
-  style: Style
-  immersive: boolean
-  onChange: (accent: Accent) => void
-}) {
+export function AccentPicker({ value, style, onChange }: { value: Accent; style: Style; onChange: (accent: Accent) => void }) {
   const { t } = useTranslation()
-  const accents = styleAccents(style)
+  const accents = accentChoices(style)
   const { refs, onKeyDown } = useRadioKeys(accents, onChange)
 
   return (
-    <div role="radiogroup" aria-label={t('accent.label')} className="-mx-1 flex flex-wrap">
+    <div role="radiogroup" aria-label={t('accent.label')} className="-mx-1 flex flex-wrap items-center">
       {accents.map((accent, index) => {
         const selected = accent === value
-        const wheel = showsCoverWheel(accent, style, immersive)
-        const label = wheel ? t('accent.cover') : t(`accent.${accent}`)
+        const wheel = accent === 'cover'
+        const label = t(`accent.${accent}`)
         return (
-          <button
-            key={accent}
-            ref={(el) => {
-              refs.current[index] = el
-            }}
-            type="button"
-            role="radio"
-            aria-checked={selected}
-            aria-label={label}
-            title={label}
-            tabIndex={selected ? 0 : -1}
-            onClick={() => onChange(accent)}
-            onKeyDown={(event) => onKeyDown(event, index)}
-            className="group grid size-11 place-items-center rounded-full outline-none"
-          >
-            <span
-              className={cn(
-                'accent-swatch grid size-8 place-items-center rounded-full bg-(--swatch) shadow-sm ring-1 ring-black/10 transition-[box-shadow,scale] duration-150 group-active:scale-90 dark:ring-white/15',
-                'group-focus-visible:ring-2 group-focus-visible:ring-ring group-focus-visible:ring-offset-2 group-focus-visible:ring-offset-background',
-                selected && 'ring-2 ring-offset-2 ring-offset-card',
-              )}
-              style={{ ...swatchStyle(accentSwatch(accent, style), wheel), ...(selected ? { ['--tw-ring-color' as string]: 'var(--swatch)' } : {}) }}
+          <Fragment key={accent}>
+            {index === 1 ? <span aria-hidden className="mx-1 h-6 w-px bg-foreground/20" /> : null}
+            <button
+              ref={(el) => {
+                refs.current[index] = el
+              }}
+              type="button"
+              role="radio"
+              aria-checked={selected}
+              aria-label={label}
+              title={label}
+              tabIndex={selected ? 0 : -1}
+              onClick={() => onChange(accent)}
+              onKeyDown={(event) => onKeyDown(event, index)}
+              className="group grid size-11 place-items-center rounded-full outline-none"
             >
-              {selected ? (
-                <Check className={cn('size-4', wheel ? 'text-white drop-shadow-sm' : 'text-(--swatch-fg)')} strokeWidth={3} aria-hidden />
-              ) : null}
-            </span>
-          </button>
+              <span
+                className={cn(
+                  'accent-swatch grid size-8 place-items-center rounded-full bg-(--swatch) shadow-sm ring-1 ring-black/10 transition-[box-shadow,scale] duration-150 group-active:scale-90 dark:ring-white/15',
+                  'group-focus-visible:ring-2 group-focus-visible:ring-ring group-focus-visible:ring-offset-2 group-focus-visible:ring-offset-background',
+                  selected && 'ring-2 ring-offset-2 ring-offset-card',
+                )}
+                style={{ ...swatchStyle(accentSwatch(accent, style), wheel), ...(selected ? { ['--tw-ring-color' as string]: 'var(--swatch)' } : {}) }}
+              >
+                {selected ? (
+                  <Check className={cn('size-4', wheel ? 'text-white drop-shadow-sm' : 'text-(--swatch-fg)')} strokeWidth={3} aria-hidden />
+                ) : null}
+              </span>
+            </button>
+          </Fragment>
         )
       })}
     </div>

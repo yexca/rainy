@@ -136,17 +136,14 @@
     "google-md": "Google MD"
   },
   "accent": {
-    "label": "Accent colour",
+    "label": "Colour",
     "original": "Original",
-    "cover": "From the cover",
+    "cover": "Immersive (cover colours)",
     "blue": "Blue",
     "green": "Green",
     "purple": "Purple",
     "pink": "Pink",
     "orange": "Orange"
-  },
-  "immersive": {
-    "label": "Immersive"
   },
   "language": {
     "label": "Language"

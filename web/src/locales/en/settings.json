@@ -90,7 +90,7 @@
     "theme": "Theme",
     "styleHint": "The overall look: layout, surfaces, corners and fonts. The \"Original\" accent follows it.",
     "accentHint": "Used for buttons, highlights and progress.",
-    "immersiveHint": "Immersive: the whole app — sidebar, player and menus — takes on the colours of the album, playlist or artist on screen, and elsewhere of the song playing. The first swatch takes the highlight from the cover too; the others keep their own."
+    "immersiveHint": "Immersive: the whole app — sidebar, player and menus — takes on the colours of the album, playlist or artist on screen, and elsewhere of the song playing; a dark cover turns it dark."
   },
   "playback": {
     "title": "Playback",

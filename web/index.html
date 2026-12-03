@@ -44,7 +44,8 @@
           var theme = localStorage.getItem('rainy.theme') || 'system'
           var style = localStorage.getItem('rainy.style')
           if (!Object.prototype.hasOwnProperty.call(colors, style)) style = 'apple'
-          // Mirrors STYLE_ACCENTS / RETIRED_ACCENTS / resolveAccent in lib/theme-styles.ts.
+          // Mirrors STYLE_ACCENTS / RETIRED_ACCENTS / resolveAccent / accentAttribute in lib/theme-styles.ts:
+          // the cover (immersive mode), unset and unknown values paint the style's original until React applies the cover.
           var accents = {
             anthropic: ['blue', 'green'],
             openai: ['blue', 'purple', 'orange'],

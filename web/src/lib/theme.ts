@@ -6,9 +6,9 @@
 import {
   DEFAULT_STYLE,
   STYLE_CHROME,
-  STYLE_IMMERSIVE,
+  accentAttribute,
   isStyle,
-  parseAccent,
+  storedAccent,
   themeColor,
   type Accent,
   type ResolvedTheme,
@@ -23,9 +23,13 @@ export type Theme = (typeof THEMES)[number]
 
 export const THEME_STORAGE_KEY = 'rainy.theme'
 export const STYLE_STORAGE_KEY = 'rainy.style'
+/** The colour (`Accent`; `cover` is immersive mode). Unset: the style decides (`STYLE_DEFAULT_ACCENT`). */
 export const ACCENT_STORAGE_KEY = 'rainy.accent'
-/** Immersive mode: the whole app takes on the current cover's colours (`'1'` on, `'0'` off, unset: the style decides). */
-export const IMMERSIVE_STORAGE_KEY = 'rainy.immersive'
+/**
+ * Immersive mode's own switch before it became the `cover` colour (`'1'` on, `'0'` off): still
+ * read while set, removed when a colour is stored.
+ */
+export const LEGACY_IMMERSIVE_STORAGE_KEY = 'rainy.immersive'
 
 /** Tokens that replace the theme on `<html>` (immersive mode; a `CoverTheme` from the library). */
 export interface ThemeOverride {
@@ -57,6 +61,14 @@ function writeStorage(key: string, value: string): void {
   }
 }
 
+function removeStorage(key: string): void {
+  try {
+    localStorage.removeItem(key)
+  } catch {
+    // storage unavailable
+  }
+}
+
 export function readTheme(): Theme {
   const value = readStorage(THEME_STORAGE_KEY)
   return isTheme(value) ? value : 'system'
@@ -67,15 +79,9 @@ export function readStyle(): Style {
   return isStyle(value) ? value : DEFAULT_STYLE
 }
 
-/** The saved choice (a retired value as its hue); `resolveAccent` gives what a style shows for it. */
-export function readAccent(): Accent {
-  return parseAccent(readStorage(ACCENT_STORAGE_KEY))
-}
-
-/** The saved choice, or what the style starts with. */
-export function readImmersive(style: Style = readStyle()): boolean {
-  const value = readStorage(IMMERSIVE_STORAGE_KEY)
-  return value === '1' || value === '0' ? value === '1' : STYLE_IMMERSIVE[style]
+/** The saved colour (`storedAccent`: or the style's, or the old immersive switch's); `resolveAccent` gives what a style shows for it. */
+export function readAccent(style: Style = readStyle()): Accent {
+  return storedAccent(readStorage(ACCENT_STORAGE_KEY), readStorage(LEGACY_IMMERSIVE_STORAGE_KEY), style)
 }
 
 export function storeTheme(theme: Theme): void {
@@ -88,10 +94,7 @@ export function storeStyle(style: Style): void {
 
 export function storeAccent(accent: Accent): void {
   writeStorage(ACCENT_STORAGE_KEY, accent)
-}
-
-export function storeImmersive(enabled: boolean): void {
-  writeStorage(IMMERSIVE_STORAGE_KEY, enabled ? '1' : '0')
+  removeStorage(LEGACY_IMMERSIVE_STORAGE_KEY)
 }
 
 /**
@@ -113,14 +116,15 @@ function withoutTransitions(fn: () => void): void {
 let applied: ThemeOverride | null = null
 
 /**
- * Apply the resolved theme, style (with its chrome layout) and accent to `<html>` and the browser
- * chrome colour. An `override` (immersive mode) replaces the colour tokens and the light / dark
- * choice, and marks `<html data-immersive>`. One override giving way to another (the next cover)
- * glides from the old colours to the new (`morphColors`, lib/theme-morph.ts); other changes are
- * instant.
+ * Apply the resolved theme, style (with its chrome layout) and colour (`resolveAccent`) to
+ * `<html>` and the browser chrome colour. An `override` (immersive mode, the `cover` colour)
+ * replaces the colour tokens and the light / dark choice, and marks `<html data-immersive>`. One
+ * override giving way to another (the next cover) glides from the old colours to the new
+ * (`morphColors`, lib/theme-morph.ts); other changes are instant.
  */
-export function applyTheme(resolved: ResolvedTheme, style: Style, accent: Accent, override: ThemeOverride | null = null): void {
+export function applyTheme(resolved: ResolvedTheme, style: Style, colour: Accent, override: ThemeOverride | null = null): void {
   const root = document.documentElement
+  const accent = accentAttribute(colour)
   const dark = override ? override.dark : resolved === 'dark'
   const changed =
     root.classList.contains('dark') !== dark ||
