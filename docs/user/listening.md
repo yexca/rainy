@@ -101,7 +101,8 @@ a phone, use **Go to artist** in the song's **…** menu.
   hear, one per artist. Each song says why it was picked after the artist, such
   as **New artist** or **Rarely played genre: Jazz**. It leaves out artists you
   rated a song of one or two stars and songs without artist or genre tags, and
-  appears once you have played about 20 songs.
+  appears once you have played about 20 songs. [Program](playback.md#programs)
+  episodes you play don't count as music you have heard.
 - **On repeat**: the songs you played most in the last 30 days (at least
   twice), most played first.
 - **Rediscover**: songs you starred or played at least twice but haven't heard

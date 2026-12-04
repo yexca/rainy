@@ -81,9 +81,10 @@ func (s *Store) TrackGenreIDs(ctx context.Context, trackIDs []string) ([]string,
 }
 
 // ListeningExposure is how much a user has heard of each artist and genre: the user's play
-// counts of the tracks in scope, summed per artist (a track counts once for each of its
-// artists and album artists) and per genre, with Plays the sum over every track. Disliked
-// holds the track artists of the tracks the user rated one or two stars.
+// counts of the tracks in scope that are not program episodes (Track.Program), summed per
+// track artist (a track counts once for each; album artists do not count) and per genre,
+// with Plays the sum over every such track. Disliked holds the track artists of the tracks
+// the user rated one or two stars.
 type ListeningExposure struct {
 	Plays    int
 	Artists  map[string]int
@@ -93,9 +94,11 @@ type ListeningExposure struct {
 
 // ListeningExposure returns the user's exposure (see ListeningExposure).
 func (s *Store) ListeningExposure(ctx context.Context, userID string) (*ListeningExposure, error) {
-	// played is the user's tracks in scope with their play counts.
+	// played is the user's music tracks in scope with their play counts: program episodes
+	// are left out as in RecommendCandidates, so podcast listening never makes music "heard".
 	played := `WITH p AS (SELECT t.id, an.play_count AS plays FROM annotations an CROSS JOIN ` + TracksFrom(ctx) + ` t
-		ON an.user_id = ? AND an.item_type = 'track' AND t.id = an.item_id WHERE an.play_count > 0) `
+		ON an.user_id = ? AND an.item_type = 'track' AND t.id = an.item_id
+		WHERE an.play_count > 0` + s.andNotProgram(ctx, "t.") + `) `
 	out := &ListeningExposure{Artists: map[string]int{}, Genres: map[string]int{}, Disliked: map[string]bool{}}
 	if err := s.db.R.GetContext(ctx, &out.Plays, played+`SELECT CAST(TOTAL(plays) AS INTEGER) FROM p`, userID); err != nil {
 		return nil, fmt.Errorf("listening exposure: %w", err)
@@ -109,7 +112,7 @@ func (s *Store) ListeningExposure(ctx context.Context, userID string) (*Listenin
 		to  map[string]int
 	}{
 		{`SELECT artist_id AS id, SUM(plays) AS plays FROM (
-			SELECT DISTINCT p.id, ta.artist_id, p.plays FROM p JOIN track_artists ta ON ta.track_id = p.id
+			SELECT DISTINCT p.id, ta.artist_id, p.plays FROM p JOIN track_artists ta ON ta.track_id = p.id AND ta.role = 'artist'
 		) GROUP BY artist_id`, out.Artists},
 		{`SELECT tg.genre_id AS id, SUM(p.plays) AS plays FROM p JOIN track_genres tg ON tg.track_id = p.id
 			GROUP BY tg.genre_id`, out.Genres},

@@ -345,3 +345,58 @@ func TestRecommendCandidatesSampling(t *testing.T) {
 	check("favorites in library a", inA, store.CandidateQuery{Favorites: true, Limit: 100},
 		selection(func(in info) bool { return in.lib == a.ID && in.starred }), 3)
 }
+
+// Exposure counts the user's own plays of music: per track artist (a compilation's album
+// artist gains nothing), per genre, and never program episodes or another user's plays.
+func TestListeningExposure(t *testing.T) {
+	s := newStore(t)
+	lib := newLibrary(t, s, t.TempDir())
+	ts := upsert(t, s, lib.ID,
+		trk{path: "Music/Alpha/1.flac", title: "A1", artist: "Alpha", album: "A", genre: "Rock"},
+		trk{path: "Music/Hits/1.flac", title: "H1", artist: "Beta", albumArtist: "Various Artists", album: "Hits", genre: "Pop"},
+		trk{path: "Music/Hits/2.flac", title: "H2", artist: "Gamma", albumArtist: "Various Artists", album: "Hits", genre: "Pop"},
+		trk{path: "Music/loose/track01.flac", title: "track01", artist: "[Unknown Artist]", album: "[Unknown Album]"},
+		trk{path: "Shows/Example Show/Episode 01.mp3", title: "Episode 01", artist: "Host", album: "Example Show", genre: "Podcast"},
+	)
+	if err := s.AddProgramFolder(ctx, lib.ID, "Shows"); err != nil {
+		t.Fatal(err)
+	}
+	u, other := listener(t, s, "u"), listener(t, s, "other")
+	at := int64(1000)
+	plays := func(userID, trackID string, n int) {
+		t.Helper()
+		for range n {
+			at++
+			play(t, s, userID, trackID, at, "web")
+		}
+	}
+	plays(u.ID, ts[0].ID, 3)
+	plays(u.ID, ts[1].ID, 2)
+	plays(u.ID, ts[2].ID, 2)
+	plays(u.ID, ts[3].ID, 4)
+	plays(u.ID, ts[4].ID, 30)
+	plays(other.ID, ts[0].ID, 50)
+	plays(other.ID, ts[1].ID, 50)
+
+	exp, err := s.ListeningExposure(ctx, u.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if exp.Plays != 11 {
+		t.Fatalf("plays %d, want 11 (no episodes, no other user's plays)", exp.Plays)
+	}
+	wantArtists := map[string]int{
+		util.ArtistID("Alpha"): 3, util.ArtistID("Beta"): 2, util.ArtistID("Gamma"): 2,
+		util.ArtistID("[Unknown Artist]"): 4,
+	}
+	if !maps.Equal(exp.Artists, wantArtists) {
+		t.Fatalf("artists %v, want %v (track artists only: no Various Artists, no Host)", exp.Artists, wantArtists)
+	}
+	if want := map[string]int{util.GenreID("Rock"): 3, util.GenreID("Pop"): 4}; !maps.Equal(exp.Genres, want) {
+		t.Fatalf("genres %v, want Rock 3 and Pop 4 (no Podcast)", exp.Genres)
+	}
+
+	if exp, err := s.ListeningExposure(ctx, listener(t, s, "quiet").ID); err != nil || exp.Plays != 0 || len(exp.Artists) != 0 || len(exp.Genres) != 0 {
+		t.Fatalf("a user without plays: %+v %v", exp, err)
+	}
+}

@@ -618,9 +618,9 @@ SimilarArtistIDs(ctx, artistIDs []string, limit int) ([]string, error) // album 
                                      // with the given artists' non-missing tracks, then most matching tracks; never a given artist
 TrackGenreIDs(ctx, trackIDs []string) ([]string, error)
 type ListeningExposure struct { Plays int; Artists, Genres map[string]int; Disliked map[string]bool }
-ListeningExposure(ctx, userID) (*ListeningExposure, error) // the user's play counts (annotations) of tracks in scope, summed per
-                                     // artist (a track once per artist or album artist) and per genre; Disliked: track artists
-                                     // of tracks the user rated 1–2 stars
+ListeningExposure(ctx, userID) (*ListeningExposure, error) // the user's play counts (annotations) of tracks in scope that are
+                                     // not program episodes, summed per track artist (a track once per track artist; album
+                                     // artists never count) and per genre; Disliked: track artists of tracks rated 1–2 stars
 type LinkName struct { ID, Name string }; type TrackLinks struct { Artists, Genres []LinkName }
 TrackLinksOf(ctx, trackIDs []string) (map[string]*TrackLinks, error) // track artists in tag order and genres by name; tracks
                                      // with neither are left out
@@ -1535,7 +1535,8 @@ Rules:
   for d days since the last play. Picking and spreading follow **Scoring**, with at most two songs per artist.
 - **Try new**: empty while `ListeningExposure.Plays` < 20. Otherwise from a sample of 360 never played tracks
   (`PlayedNever`), leaving out tracks rated one star and tracks by a `Disliked` artist. Novelty of an artist or genre heard
-  p times, when the most heard one of its kind was heard top times: 1 − ln(1 + p) / ln(1 + top) (1 when never heard). A
+  p times, when the most heard one of its kind was heard top times: 1 − ln(1 + p) / ln(1 + top) (1 when never heard; for
+  artists, top is the most heard track artist other than `[Unknown Artist]`). A
   track's novelty is 0.6 × the mean over its track artists (`[Unknown Artist]` ignored) + 0.4 × the mean over its genres;
   with only one side it is that side's and the score loses 0.25, and a track with neither is never picked, nor one below
   0.4. Score: 1 − |novelty − 0.75| + a random part in [0, 0.3); the best scores are taken with one song per artist (track

@@ -461,6 +461,102 @@ func TestTryNew(t *testing.T) {
 	}
 }
 
+// addTracks indexes n extra songs titled "<prefix> <i>" in folder dir, each by its own artist
+// "<prefix> Artist <i>" (or artist when set) under albumArtist, in genre.
+func (e *env) addTracks(dir, prefix, artist, albumArtist, genre string, n int) {
+	e.t.Helper()
+	var tracks []model.Track
+	for i := 1; i <= n; i++ {
+		title := fmt.Sprintf("%s %d", prefix, i)
+		a := artist
+		if a == "" {
+			a = fmt.Sprintf("%s Artist %d", prefix, i)
+		}
+		tr := model.Track{ID: util.NewID(), LibraryID: 1, Path: dir + "/" + title + ".flac", Mtime: 1000, Title: title,
+			Artist: a, AlbumArtist: albumArtist, Album: prefix, ArtistID: util.ArtistID(a),
+			AlbumArtistID: util.ArtistID(albumArtist), AlbumID: util.AlbumID(albumArtist, prefix), Genre: genre, Duration: 180}
+		tracks = append(tracks, tr)
+		e.ids[title] = tr.ID
+	}
+	if err := e.st.UpsertTracks(ctx, tracks); err != nil {
+		e.t.Fatal(err)
+	}
+	if err := e.st.RefreshAll(ctx); err != nil {
+		e.t.Fatal(err)
+	}
+}
+
+// The novelty scale is the user's most played track artist: plays of a compilation, which
+// all go to one album artist, and of untagged songs never make the artist the user plays
+// most look rarely heard, so Try new never offers that artist's other songs.
+func TestTryNewArtistScale(t *testing.T) {
+	for _, tc := range []struct {
+		name, artist, albumArtist string
+	}{
+		{"compilation", "", "Various Artists"},
+		{"untagged", "[Unknown Artist]", "[Unknown Artist]"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			e := newEnv(t, library)
+			e.addTracks("other", "Other", tc.artist, tc.albumArtist, "Pop", 10)
+			for i := range 12 {
+				e.play(fmt.Sprintf("Alpha %d", i%3+1), time.Duration(i+1)*time.Hour)
+			}
+			for i := range 100 {
+				e.play(fmt.Sprintf("Other %d", i%10+1), time.Duration(i+20)*time.Hour)
+			}
+			picks, err := e.svc.Picks(ctx, e.u.ID)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if len(picks.TryNew) == 0 {
+				t.Fatal("try new is empty")
+			}
+			for _, tr := range picks.TryNew {
+				if tr.Artist == "Alpha" {
+					t.Fatalf("try new offers %s, by the artist the user plays most (picks %v)", tr.Title, trackTitles(picks.TryNew))
+				}
+			}
+		})
+	}
+}
+
+// Plays of program episodes are not music listening: a user who only listens to programs
+// has no Try new songs, rather than random music offered as a new genre.
+func TestTryNewIgnoresPrograms(t *testing.T) {
+	e := newEnv(t, library)
+	e.addTracks("Shows/Example Show", "Episode", "Host", "Host", "Podcast", 5)
+	if err := e.st.AddProgramFolder(ctx, 1, "Shows"); err != nil {
+		t.Fatal(err)
+	}
+	for i := range 30 {
+		e.play(fmt.Sprintf("Episode %d", i%5+1), time.Duration(i+1)*time.Hour)
+	}
+	picks, err := e.svc.Picks(ctx, e.u.ID)
+	if err != nil || picks.TryNew == nil || len(picks.TryNew) != 0 || len(picks.Reasons) != 0 {
+		t.Fatalf("program-only listening: try new %v, reasons %v, %v", trackTitles(picks.TryNew), picks.Reasons, err)
+	}
+}
+
+// Another user's plays never change what the user has heard: with them alone, the user still
+// has too few plays for Try new.
+func TestTryNewOwnPlaysOnly(t *testing.T) {
+	e := newEnv(t, library)
+	other := &model.User{Username: "other", PasswordEnc: "synthetic"}
+	if err := e.st.CreateUser(ctx, other); err != nil {
+		t.Fatal(err)
+	}
+	for i := range 30 {
+		if err := e.st.RecordPlay(ctx, other.ID, e.ids[fmt.Sprintf("Alpha %d", i%3+1)], e.now.Add(-time.Duration(i+1)*time.Hour).UnixMilli(), "web"); err != nil {
+			t.Fatal(err)
+		}
+	}
+	picks, err := e.svc.Picks(ctx, e.u.ID)
+	if err != nil || len(picks.TryNew) != 0 {
+		t.Fatalf("another user's plays: try new %v, %v", trackTitles(picks.TryNew), err)
+	}
+}
+
 func trackTitles(ts []model.Track) []string {
 	out := make([]string, len(ts))
 	for i, t := range ts {

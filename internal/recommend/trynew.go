@@ -46,10 +46,13 @@ func novelty(plays, top int) float64 {
 	return 1 - math.Log1p(float64(plays))/math.Log1p(float64(top))
 }
 
-func maxValue(m map[string]int) int {
+// maxValue is the largest value in m, leaving out the key skip.
+func maxValue(m map[string]int, skip string) int {
 	top := 0
-	for _, v := range m {
-		top = max(top, v)
+	for k, v := range m {
+		if k != skip {
+			top = max(top, v)
+		}
 	}
 	return top
 }
@@ -91,7 +94,9 @@ func (s *Service) tryNew(ctx context.Context, userID string, exclude map[string]
 	if err != nil {
 		return nil, nil, err
 	}
-	topArtist, topGenre := maxValue(exp.Artists), maxValue(exp.Genres)
+	// The artist scale is the user's most played track artist (exposure counts track artists
+	// only, as songs are scored on them); untagged plays ([Unknown Artist]) never set it.
+	topArtist, topGenre := maxValue(exp.Artists, unknownArtistID), maxValue(exp.Genres, "")
 
 	var picks []tryNewPick
 	for _, c := range cands {
