@@ -7,9 +7,10 @@ Changes through v0.3.1 are summarized in [v0.3.1](v0.3.1.md).
 > `0019_user_two_factor`). Back up the application-state directory (`/config`)
 > before upgrading.
 >
-> **Automatic scan** and **Scan when the server starts** are off by default. A
-> server that never saved its settings stops scanning hourly and at startup;
-> turn them on in **Admin → Settings** to keep them.
+> **Automatic scan** and **Scan when the server starts** are off by default.
+> Every upgraded server stops scanning at startup, and one that never saved its
+> settings also stops scanning hourly; turn them on in **Admin → Settings** to
+> keep them.
 
 <details>
 <summary><strong>Playback And The Web Player</strong></summary>
@@ -127,10 +128,11 @@ Changes through v0.3.1 are summarized in [v0.3.1](v0.3.1.md).
   `RAINY_MUSIC_DIR` only sets the demo-mode library.
 - **Automatic scan** and the new **Scan when the server starts** setting in
   **Admin → Settings** are off by default (`RAINY_SCAN_INTERVAL=0`,
-  `RAINY_SCAN_ON_START=false`). An existing server that never saved its
-  settings stops scanning every hour and at startup; turn them on there, or
-  set those variables, to keep them. Adding a library, manual scans, and
-  changes made through Rainy work as before.
+  `RAINY_SCAN_ON_START=false`). An existing server has no stored value for the
+  new setting, so it stops scanning at startup even when it keeps its saved
+  scan interval; one that never saved its settings also stops scanning every
+  hour. Turn them on there, or set those variables, to keep them. Adding a
+  library, manual scans, and changes made through Rainy work as before.
 
 </details>
 
