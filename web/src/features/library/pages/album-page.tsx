@@ -1,5 +1,5 @@
 import { useQuery } from '@tanstack/react-query'
-import { Disc3, Podcast } from 'lucide-react'
+import { CalendarDays, Disc3, ListOrdered, Podcast } from 'lucide-react'
 import { useCallback, useMemo, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Navigate, useLocation, useMatch, useParams } from 'react-router'
@@ -7,6 +7,7 @@ import { Navigate, useLocation, useMatch, useParams } from 'react-router'
 import { ArtistLinks } from '@/components/artist-links'
 import { DiscFace } from '@/components/disc-face'
 import { Page } from '@/components/page'
+import { Segmented } from '@/components/segmented'
 import { usePlayer } from '@/features/player/store'
 import { useIsMobile } from '@/hooks/use-media-query'
 import type { AlbumDetail, Track } from '@/lib/api/types'
@@ -27,6 +28,8 @@ import { TrackList, TrackListSkeleton, type TrackSection } from '../components/t
 import { formatGenres, formatQuality, formatReleaseDate, totalDuration } from '../lib/format'
 import { useEpisodePositions } from '../lib/programs'
 import { albumListQuery, albumQuery } from '../lib/queries'
+import { useAlbumLayout } from '../lib/album-layout'
+import { dateKey, dateSpan, hasEpisodeDates, offersTimeline, trackDate, type TrackDate } from '../lib/timeline'
 import { useCoverTheme } from '../lib/use-cover-theme'
 
 const NO_TRACKS: Track[] = []
@@ -105,6 +108,23 @@ function AlbumContent({
     [positions],
   )
 
+  // Episodes and uploads that each carry their own date read better by date than by number: a
+  // program show always (once its episodes have dates), another album when the listener picks it.
+  const offered = useMemo(() => !album.program && offersTimeline(tracks), [album.program, tracks])
+  const [layout, setLayout] = useAlbumLayout(album.id)
+  const timeline = album.program ? hasEpisodeDates(tracks) : offered && layout === 'timeline'
+  const span = useMemo(() => (timeline ? dateSpan(tracks) : null), [timeline, tracks])
+  const multiYear = !!span && span.first.year !== span.last.year
+  const yearSectionOf = useCallback((track: Track): TrackSection => {
+    const year = trackDate(track)?.year ?? 0
+    return { key: String(year), label: year > 0 ? String(year) : t('album.undated') }
+  }, [t])
+  const monthFormat = useMemo(() => new Intl.DateTimeFormat(currentLocale(), { month: 'short', timeZone: 'UTC' }), [])
+  const dateOf = useCallback((track: Track) => {
+    const date = trackDate(track)
+    return date && date.month > 0 ? <DateMark date={date} monthFormat={monthFormat} /> : null
+  }, [monthFormat])
+
   const discArt = useMemo(() => new Map(album.discArt.map((d) => [d.disc, d.coverArt])), [album.discArt])
   const sectionOf = useCallback(
     (track: Track): TrackSection => {
@@ -132,7 +152,8 @@ function AlbumContent({
   const playingArt = playingDisc ? discArt.get(playingDisc.disc) : undefined
   const discState = playingArt ? playingDisc?.state : undefined
 
-  const meta = [formatGenres(album.genre), album.year > 0 ? String(album.year) : ''].filter(Boolean).join(' · ')
+  const years = multiYear ? `${span.first.year}–${span.last.year}` : album.year > 0 ? String(album.year) : ''
+  const meta = [formatGenres(album.genre), years].filter(Boolean).join(' · ')
   const quality = useMemo(() => formatQuality(tracks), [tracks])
 
   return (
@@ -169,23 +190,77 @@ function AlbumContent({
         }
       />
 
+      {offered ? (
+        <div className="mb-3 flex justify-end md:px-2">
+          <Segmented
+            label={t('album.layout')}
+            value={layout}
+            onChange={setLayout}
+            options={[
+              { value: 'album', label: t('album.layoutAlbum'), icon: <ListOrdered className="size-4" aria-hidden /> },
+              { value: 'timeline', label: t('album.layoutTimeline'), icon: <CalendarDays className="size-4" aria-hidden /> },
+            ]}
+            // Sized to its labels rather than stretched across the page.
+            className="w-auto [&>button]:flex-none"
+          />
+        </div>
+      ) : null}
+
       <TrackList
         tracks={tracks}
         variant="album"
         albumArtist={album.artist}
-        sectionOf={multiDisc ? sectionOf : undefined}
+        sectionOf={timeline ? (multiYear ? yearSectionOf : undefined) : multiDisc ? sectionOf : undefined}
         progressOf={album.program ? progressOf : undefined}
+        numberOf={timeline ? dateOf : undefined}
       />
 
-      <AlbumFooter album={album} quality={quality} />
+      <AlbumFooter album={album} quality={quality} span={span} />
       <MoreByArtist album={album} />
     </>
   )
 }
 
-function AlbumFooter({ album, quality }: { album: AlbumDetail; quality: string }) {
+/** A song's month and day in place of its track number; the year heads its section. */
+function DateMark({ date, monthFormat }: { date: TrackDate; monthFormat: Intl.DateTimeFormat }) {
+  const key = dateKey(date)
+  return (
+    <time
+      dateTime={key}
+      title={formatReleaseDate(key, currentLocale())}
+      className="flex flex-col items-center leading-none whitespace-nowrap"
+    >
+      <span className="text-[10px] font-medium uppercase">{monthFormat.format(new Date(Date.UTC(date.year, date.month - 1, 1)))}</span>
+      {date.day > 0 ? <span className="mt-0.5 text-[15px] md:text-[13px]">{date.day}</span> : null}
+    </time>
+  )
+}
+
+/**
+ * `October 22, 2016 – January 29, 2023`: the first and last dates of a timeline. (Not
+ * `Intl.DateTimeFormat#formatRange`, which some browsers turn numeric for Chinese and Japanese.)
+ */
+function formatSpan({ first, last }: { first: TrackDate; last: TrackDate }): string {
+  const locale = currentLocale()
+  const a = formatReleaseDate(dateKey(first), locale)
+  const b = formatReleaseDate(dateKey(last), locale)
+  return a === b ? a : `${a} – ${b}`
+}
+
+function AlbumFooter({
+  album,
+  quality,
+  span,
+}: {
+  album: AlbumDetail
+  quality: string
+  /** Timeline layout: the songs' first and last dates replace the release date and the ℗ line. */
+  span: { first: TrackDate; last: TrackDate } | null
+}) {
   const { t } = useTranslation('library')
-  const released = album.releaseDate
+  const released = span
+    ? formatSpan(span)
+    : album.releaseDate
     ? formatReleaseDate(album.releaseDate, currentLocale())
     : album.year > 0
       ? String(album.year)
@@ -203,7 +278,7 @@ function AlbumFooter({ album, quality }: { album: AlbumDetail; quality: string }
         })}
       </p>
       {quality ? <p>{quality}</p> : null}
-      {album.year > 0 && album.artist ? (
+      {!span && album.year > 0 && album.artist ? (
         <p className="pt-2 text-xs">
           ℗ {album.year} {album.artist}
         </p>

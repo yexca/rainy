@@ -1,4 +1,4 @@
-import { Clock3, Flame, MessageSquareQuote, Pause, Play, Star } from 'lucide-react'
+import { CalendarDays, Clock3, Flame, MessageSquareQuote, Pause, Play, Star } from 'lucide-react'
 import { memo, useCallback, useEffect, useMemo, useState, type KeyboardEvent, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Link } from 'react-router'
@@ -55,6 +55,8 @@ export interface TrackListProps {
   onPlay?: (index: number) => void
   /** A line under the title, such as a program episode's progress. */
   progressOf?: (track: Track) => ReactNode
+  /** Album variant: shown in place of the track number, such as a song's date. */
+  numberOf?: (track: Track) => ReactNode
   /** Rendered instead of the list when there are no tracks (and nothing is loading). */
   empty?: ReactNode
   className?: string
@@ -90,6 +92,7 @@ export function TrackList({
   playlist,
   onPlay,
   progressOf,
+  numberOf,
   empty,
   className,
 }: TrackListProps) {
@@ -149,7 +152,13 @@ export function TrackList({
             gridColumns(isAlbum, album, maxPlays > 0),
           )}
         >
-          <span className="text-center">#</span>
+          {numberOf ? (
+            <span className="flex justify-center">
+              <CalendarDays className="size-3.5" strokeWidth={1.75} />
+            </span>
+          ) : (
+            <span className="text-center">#</span>
+          )}
           <span>{t('library:track.title')}</span>
           {album ? <span>{t('library:track.album')}</span> : null}
           {isAlbum ? (
@@ -211,6 +220,7 @@ export function TrackList({
                   playlist={playlist}
                   last={row.index === count - 1 || rows.getRow(item.index + 1)?.type === 'header'}
                   progress={progressOf?.(track)}
+                  number={numberOf?.(track)}
                   onPlay={play}
                 />
               ) : (
@@ -227,6 +237,7 @@ export function TrackList({
                   selected={selectedId === track.id}
                   onSelect={setSelectedId}
                   progress={progressOf?.(track)}
+                  number={numberOf?.(track)}
                   onPlay={play}
                 />
               )}
@@ -293,6 +304,8 @@ interface RowProps {
   hideArtist?: boolean
   playlist?: TrackListProps['playlist']
   progress?: ReactNode
+  /** In place of the track number. */
+  number?: ReactNode
   onPlay: (index: number) => void
 }
 
@@ -309,6 +322,7 @@ const DesktopTrackRow = memo(function DesktopTrackRow({
   selected,
   onSelect,
   progress,
+  number,
   onPlay,
 }: RowProps & { showAlbum: boolean; maxPlays: number; selected: boolean; onSelect: (id: string) => void }) {
   const { t } = useTranslation()
@@ -357,7 +371,7 @@ const DesktopTrackRow = memo(function DesktopTrackRow({
                 current && 'invisible',
               )}
             >
-              {trackNumberLabel(track, index, isAlbum)}
+              {number ?? trackNumberLabel(track, index, isAlbum)}
             </span>
             {current ? (
               <span className="absolute inset-0 grid place-items-center group-hover:invisible group-focus-within:invisible">
@@ -472,6 +486,7 @@ const MobileTrackRow = memo(function MobileTrackRow({
   playlist,
   last,
   progress,
+  number,
   onPlay,
 }: RowProps & { last: boolean }) {
   const { t } = useTranslation()
@@ -512,7 +527,7 @@ const MobileTrackRow = memo(function MobileTrackRow({
             {current ? (
               <PlayingIndicator playing={state === 'playing'} />
             ) : (
-              <span className="tnum text-[15px] text-muted-foreground">{trackNumberLabel(track, index, isAlbum)}</span>
+              <span className="tnum text-[15px] text-muted-foreground">{number ?? trackNumberLabel(track, index, isAlbum)}</span>
             )}
           </span>
         )}

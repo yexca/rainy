@@ -122,7 +122,11 @@
     "moreBy": "{{artist}} の他の作品",
     "playAlbum": "{{name}} を再生",
     "notFound": "アルバムが見つかりません",
-    "backToAlbums": "アルバム一覧へ"
+    "backToAlbums": "アルバム一覧へ",
+    "undated": "日付なし",
+    "layout": "レイアウト",
+    "layoutAlbum": "アルバム",
+    "layoutTimeline": "タイムライン"
   },
   "artists": {
     "count_one": "{{formatted}} 人のアーティスト",

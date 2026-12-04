@@ -121,7 +121,11 @@
     "moreBy": "{{artist}} 的更多作品",
     "playAlbum": "播放《{{name}}》",
     "notFound": "找不到这张专辑",
-    "backToAlbums": "前往专辑"
+    "backToAlbums": "前往专辑",
+    "undated": "无日期",
+    "layout": "布局",
+    "layoutAlbum": "专辑",
+    "layoutTimeline": "时间线"
   },
   "artists": {
     "count_other": "{{formatted}} 位艺人",

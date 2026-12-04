@@ -53,6 +53,10 @@ Changes through v0.3.1 are summarized in [v0.3.1](v0.3.1.md).
 - Opening a page with a long list, such as an album from its artist's page,
   starts at the top again instead of where the previous page was scrolled,
   and going back returns to where you were.
+- Program pages list episodes by date, under year headings when a program
+  spans several years. An album whose songs each carry their own day, such as
+  uploads collected into one album, can switch to the same **Timeline**; it
+  opens as **Album** until you pick it.
 
 </details>
 

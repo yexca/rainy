@@ -122,7 +122,11 @@
     "moreBy": "More by {{artist}}",
     "playAlbum": "Play {{name}}",
     "notFound": "Album not found",
-    "backToAlbums": "Go to albums"
+    "backToAlbums": "Go to albums",
+    "undated": "No date",
+    "layout": "Layout",
+    "layoutAlbum": "Album",
+    "layoutTimeline": "Timeline"
   },
   "artists": {
     "count_one": "{{formatted}} artist",

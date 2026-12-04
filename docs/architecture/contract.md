@@ -2749,6 +2749,15 @@ features only through the player store, types and dock and the shell slots liste
   its title (`TrackList` `progressOf`, `EpisodeProgressMark`; pure helpers in `lib/program-progress.ts`, unit-tested): a
   "Played" mark, or for a bookmarked episode a thin bar with the time left. Bookmarks come from `bookmarksQuery` (key
   `['bookmarks', trackIds]`; `api.bookmarks.list` asks in batches of 100 ids; `programs` and `bookmarks` are `LIBRARY_QUERY_ROOTS` roots).
+- **Album timeline** (album page; pure helpers in `lib/timeline.ts`, unit-tested): songs by date instead of by number.
+  `parseTrackDate` reads a track's raw `date` in the forms `util.NormalizeDate` accepts, else its `year`. A program
+  show always uses the timeline once an episode has a month; another album offers an Album / Timeline `Segmented`
+  above its songs when `offersTimeline` holds (at least four in five songs carry a day, and more than half of those
+  days differ), defaulting to Album; the choice is kept per album in this browser (`lib/album-layout.ts`
+  `useAlbumLayout`, localStorage `rainy.library.timelineAlbums`, the 500 most recent). The timeline shows each song's
+  month and day in place of its number (`TrackList` `numberOf`), groups songs under year headings instead of discs when
+  they span years (in track order, undated songs under "No date"), shows the year range in the hero, and replaces the
+  footer's release date and ℗ line with the first and last dates.
 - **Settings → Scrobbling** (`ScrobblingSection`, `/settings/scrobbling`): per service the linked account, a pause switch, the waiting
   plays, the last sent time and last error, "Connect again" when the service revoked access, and Disconnect with a
   confirmation. Last.fm "Connect" asks `/me/scrobbling/lastfm/auth` with the callback `<origin>/settings/lastfm` and navigates
