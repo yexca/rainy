@@ -179,7 +179,7 @@ export function RepeatButton({ tone, className }: { tone: PlayerTone; className?
   const label = repeat === 'one' ? t('repeat.one') : repeat === 'all' ? t('repeat.all') : t('repeat.off')
   const Icon = repeat === 'one' ? Repeat1 : Repeat
   return (
-    <ModeToggle tone={tone} active={repeat !== 'off'} onClick={cycleRepeat} aria-label={label} title={label} className={className}>
+    <ModeToggle tone={tone} active={repeat !== 'off'} onClick={cycleRepeat} aria-label={label} className={className}>
       <Icon className="size-[18px]" strokeWidth={2} />
     </ModeToggle>
   )

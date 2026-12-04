@@ -27,6 +27,9 @@ Changes through v0.3.1 are summarized in [v0.3.1](v0.3.1.md).
   and is a row of bars that jump while music plays, higher the louder it is set.
 - A bottom bar narrowed by the side panel leaves out shuffle and repeat, so the
   lyrics button no longer covers the artwork.
+- The bottom bar no longer shows labels when you hover over its buttons, the
+  artwork or the song title, and neither does the repeat button in full-screen
+  Now Playing.
 - **Picked for You** on Home has a **Try new** mode: songs you have never
   played, by artists and in genres you rarely hear, each with the reason it was
   picked. **Rediscover** puts the favorites you like most and haven't heard

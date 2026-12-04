@@ -12,7 +12,6 @@ import {
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu'
 import { Popover, PopoverAnchor, PopoverTrigger } from '@/components/ui/popover'
-import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 
 import { usePlayerDock } from '../dock'
 import { useBarLyricsSupported } from '../hooks/use-bar-lyric'
@@ -23,23 +22,6 @@ import { useCurrentTrack } from '../store'
 import { DockModeItems } from './dock-mode-menu'
 import { TimerPanelContent } from './stop-timer-button'
 import { ModeToggle } from './transport'
-
-/** After a menu or panel closes, ignore the tooltip opening from the focus it returns (ms). */
-const TOOLTIP_QUIET = 400
-
-/** Tooltip state that stays shut for a moment after `hush()`, so returned focus does not open it. */
-function useQuietTooltip() {
-  const [open, setOpen] = useState(false)
-  const quietUntil = useRef(0)
-  return {
-    open,
-    onOpenChange: (next: boolean) => setOpen(next && Date.now() >= quietUntil.current),
-    hush: () => {
-      setOpen(false)
-      quietUntil.current = Date.now() + TOOLTIP_QUIET
-    },
-  }
-}
 
 /**
  * Right end of the bottom bar: the "Player options" menu (layout, lyrics in the bar,
@@ -65,19 +47,11 @@ export function BarOptions({ onMenuOpenChange }: { onMenuOpenChange?: (open: boo
   /** The panel was opened from the menu, so focus goes back to the menu button. */
   const panelFromMenu = useRef(false)
   const interactedOutside = useRef(false)
-  const menuTip = useQuietTooltip()
-  const timerTip = useQuietTooltip()
-  const pipTip = useQuietTooltip()
-  const label = t('options')
   const timerLabel = t('timer.title')
 
-  const focusMenuButton = () => {
-    menuTip.hush()
-    menuButton.current?.focus()
-  }
+  const focusMenuButton = () => menuButton.current?.focus()
 
   const onMenuChange = (open: boolean) => {
-    menuTip.hush()
     // The timer panel takes over from the menu, so the bar stays up in between.
     if (!open && panelPending.current) return
     onMenuOpenChange?.(open)
@@ -91,7 +65,6 @@ export function BarOptions({ onMenuOpenChange }: { onMenuOpenChange?: (open: boo
   }
 
   const onPanelChange = (open: boolean) => {
-    timerTip.hush()
     if (open) openPanel(false)
     else setPanelOpen(false)
     onMenuOpenChange?.(open)
@@ -102,50 +75,35 @@ export function BarOptions({ onMenuOpenChange }: { onMenuOpenChange?: (open: boo
       <PopoverAnchor asChild>
         <div className="flex items-center gap-0.5">
           {pipOpen ? (
-            <Tooltip open={pipTip.open} onOpenChange={pipTip.onOpenChange}>
-              <TooltipTrigger asChild>
-                <ModeToggle
-                  tone="bar"
-                  active
-                  aria-label={t('pip.close')}
-                  className="size-8 rounded-md"
-                  onClick={() => {
-                    togglePipLyrics()
-                    // This button goes away with the window.
-                    focusMenuButton()
-                  }}
-                >
-                  <PictureInPicture className="size-[18px]" strokeWidth={1.9} />
-                </ModeToggle>
-              </TooltipTrigger>
-              <TooltipContent side="top">{t('pip.close')}</TooltipContent>
-            </Tooltip>
+            <ModeToggle
+              tone="bar"
+              active
+              aria-label={t('pip.close')}
+              className="size-8 rounded-md"
+              onClick={() => {
+                togglePipLyrics()
+                // This button goes away with the window.
+                focusMenuButton()
+              }}
+            >
+              <PictureInPicture className="size-[18px]" strokeWidth={1.9} />
+            </ModeToggle>
           ) : null}
 
           {timerOn ? (
-            <Tooltip open={timerTip.open && !panelOpen} onOpenChange={timerTip.onOpenChange}>
-              <TooltipTrigger asChild>
-                <PopoverTrigger asChild>
-                  <ModeToggle tone="bar" active aria-label={timerLabel} className="size-8 rounded-md">
-                    <Timer className="size-[18px]" strokeWidth={1.9} />
-                  </ModeToggle>
-                </PopoverTrigger>
-              </TooltipTrigger>
-              <TooltipContent side="top">{timerLabel}</TooltipContent>
-            </Tooltip>
+            <PopoverTrigger asChild>
+              <ModeToggle tone="bar" active aria-label={timerLabel} className="size-8 rounded-md">
+                <Timer className="size-[18px]" strokeWidth={1.9} />
+              </ModeToggle>
+            </PopoverTrigger>
           ) : null}
 
           <DropdownMenu onOpenChange={onMenuChange}>
-            <Tooltip open={menuTip.open} onOpenChange={menuTip.onOpenChange}>
-              <TooltipTrigger asChild>
-                <DropdownMenuTrigger asChild>
-                  <ModeToggle ref={menuButton} tone="bar" active={false} aria-label={label} className="size-8 rounded-md">
-                    <Settings2 className="size-[18px]" strokeWidth={1.9} />
-                  </ModeToggle>
-                </DropdownMenuTrigger>
-              </TooltipTrigger>
-              <TooltipContent side="top">{label}</TooltipContent>
-            </Tooltip>
+            <DropdownMenuTrigger asChild>
+              <ModeToggle ref={menuButton} tone="bar" active={false} aria-label={t('options')} className="size-8 rounded-md">
+                <Settings2 className="size-[18px]" strokeWidth={1.9} />
+              </ModeToggle>
+            </DropdownMenuTrigger>
             <DropdownMenuContent
               side="top"
               align="end"

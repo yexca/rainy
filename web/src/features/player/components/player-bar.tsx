@@ -1,4 +1,4 @@
-import { ListMusic, Maximize2, MessageSquareQuote, Music, Radio } from 'lucide-react'
+import { ListMusic, Maximize2, MessageSquareQuote, MoreHorizontal, Music, Radio } from 'lucide-react'
 import { AnimatePresence, motion } from 'motion/react'
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type PointerEvent as ReactPointerEvent, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
@@ -6,7 +6,7 @@ import { Link } from 'react-router'
 
 import { ArtistLinks } from '@/components/artist-links'
 import { CoverArt } from '@/components/cover-art'
-import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
+import { Button } from '@/components/ui/button'
 import { TrackActionsMenu } from '@/features/library/components/track-actions'
 import { formatDuration } from '@/lib/format'
 import { guessLang } from '@/lib/lyrics/bilingual'
@@ -100,14 +100,9 @@ function BarToggle({
   children: ReactNode
 }) {
   return (
-    <Tooltip>
-      <TooltipTrigger asChild>
-        <ModeToggle tone="bar" active={active} disabled={disabled} onClick={onClick} aria-label={label} className="size-8 rounded-md">
-          {children}
-        </ModeToggle>
-      </TooltipTrigger>
-      <TooltipContent side="top">{label}</TooltipContent>
-    </Tooltip>
+    <ModeToggle tone="bar" active={active} disabled={disabled} onClick={onClick} aria-label={label} className="size-8 rounded-md">
+      {children}
+    </ModeToggle>
   )
 }
 
@@ -144,29 +139,33 @@ function BarNowPlaying({
   return (
     <div className="group/np flex h-full min-w-0 flex-col pt-2 @min-[36rem]/bar:mx-2">
       <div className="flex h-[34px] min-w-0 items-center gap-2">
-        <Tooltip>
-          <TooltipTrigger asChild>
-            <button
-              type="button"
-              onClick={() => setNowPlayingOpen(true)}
-              aria-label={t('openNowPlaying')}
-              data-player-artwork="bar"
-              className="group/art relative shrink-0 rounded-md outline-none focus-visible:ring-2 focus-visible:ring-ring/60"
-            >
-              <CoverArt coverArt={track.coverArt} size={34} rounded="md" keepPrevious icon={track.isRadio ? Radio : undefined} />
-              <span className="absolute inset-0 grid place-items-center rounded-md bg-black/40 text-white opacity-0 transition-opacity group-hover/art:opacity-100 group-focus-visible/art:opacity-100">
-                <Maximize2 className="size-3.5" />
-              </span>
-            </button>
-          </TooltipTrigger>
-          <TooltipContent side="top">{t('expand')}</TooltipContent>
-        </Tooltip>
+        <button
+          type="button"
+          onClick={() => setNowPlayingOpen(true)}
+          aria-label={t('openNowPlaying')}
+          data-player-artwork="bar"
+          className="group/art relative shrink-0 rounded-md outline-none focus-visible:ring-2 focus-visible:ring-ring/60"
+        >
+          <CoverArt coverArt={track.coverArt} size={34} rounded="md" keepPrevious icon={track.isRadio ? Radio : undefined} />
+          <span className="absolute inset-0 grid place-items-center rounded-md bg-black/40 text-white opacity-0 transition-opacity group-hover/art:opacity-100 group-focus-visible/art:opacity-100">
+            <Maximize2 className="size-3.5" />
+          </span>
+        </button>
 
         <BarTitle track={track} />
         {/* A starred song keeps its star in view where the bar has room; otherwise it shows over the title on hover. */}
         {track.starred ? <StarButton track={track} tone="bar" className="hidden @min-[36rem]/bar:grid" /> : null}
         {track.isRadio ? null : (
-          <TrackActionsMenu tracks={[track]} onOpenChange={onMenuOpenChange} className="size-8 rounded-full" />
+          <TrackActionsMenu
+            tracks={[track]}
+            onOpenChange={onMenuOpenChange}
+            // The default trigger's hover title is left out here, like the bar's other controls.
+            trigger={
+              <Button variant="ghost" size="icon" aria-label={t('common:actions.more')} className="size-8 rounded-full text-muted-foreground">
+                <MoreHorizontal className="size-5" strokeWidth={1.75} />
+              </Button>
+            }
+          />
         )}
       </div>
       {track.isRadio ? (
@@ -226,23 +225,18 @@ function BarTitle({ track }: { track: PlayableTrack }) {
   return (
     <div className="relative min-w-0 flex-1 leading-tight">
       <div data-slot="bar-song" className={cn('transition-opacity duration-150', lyric && SONG_HIDDEN)}>
-        <Tooltip>
-          <TooltipTrigger asChild>
-            <button
-              ref={titleRef}
-              type="button"
-              onClick={() => setMode('window')}
-              aria-label={t('dock.openWindow')}
-              className="block w-full text-left outline-none after:absolute after:inset-0 after:rounded-md focus-visible:after:ring-2 focus-visible:after:ring-ring/60"
-            >
-              {/* The fade sits on an unrounded box: a mask clips to its element's rounded corners. */}
-              <span className={cn('block min-w-0', NP_FADE)}>
-                <Marquee className="text-[13px] font-medium">{track.title}</Marquee>
-              </span>
-            </button>
-          </TooltipTrigger>
-          <TooltipContent side="top">{t('dock.openWindow')}</TooltipContent>
-        </Tooltip>
+        <button
+          ref={titleRef}
+          type="button"
+          onClick={() => setMode('window')}
+          aria-label={t('dock.openWindow')}
+          className="block w-full text-left outline-none after:absolute after:inset-0 after:rounded-md focus-visible:after:ring-2 focus-visible:after:ring-ring/60"
+        >
+          {/* The fade sits on an unrounded box: a mask clips to its element's rounded corners. */}
+          <span className={cn('block min-w-0', NP_FADE)}>
+            <Marquee className="text-[13px] font-medium">{track.title}</Marquee>
+          </span>
+        </button>
 
         {track.isRadio ? null : (
           // Clicks pass through to the title, except on the star while it shows (touch never shows it).
