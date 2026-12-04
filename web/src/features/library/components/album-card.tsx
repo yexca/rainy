@@ -75,7 +75,7 @@ export const AlbumCard = memo(function AlbumCard({
 
   const onPlay = () => {
     setStarting(true)
-    void play({ kind: 'album', id: album.id }).finally(() => setStarting(false))
+    void play({ kind: 'album', id: album.id, name: album.name }).finally(() => setStarting(false))
   }
 
   return (

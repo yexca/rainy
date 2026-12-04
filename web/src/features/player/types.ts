@@ -33,6 +33,13 @@ export type PlayableTrack = Track & {
    * the file and reports times relative to `start`.
    */
   segment?: EntrySegment
+  /**
+   * The in-app path the entry was played from: the page that was open, or the collection a card
+   * played. Double-clicking the Now Playing artwork goes back there (`lib/play-source.ts`).
+   */
+  from?: string
+  /** The name of that page when the entry was queued (its title, or the collection's name). */
+  fromName?: string
 }
 
 /**

@@ -50,7 +50,7 @@ export function PlaylistCard({ playlist, showOwner, sizeHint = 200, className }:
           type="button"
           onClick={() => {
             setStarting(true)
-            void play({ kind: 'playlist', id: playlist.id }).finally(() => setStarting(false))
+            void play({ kind: 'playlist', id: playlist.id, name: playlist.name }).finally(() => setStarting(false))
           }}
           aria-label={t('library:playlist.playPlaylist', { name: playlist.name })}
           className={cn(

@@ -4,6 +4,11 @@
   "openNowPlaying": "Open Now Playing",
   "expand": "Full-screen player",
   "close": "Close",
+  "source": {
+    "playingFrom": "Playing from",
+    "label": "Playing from {{name}}",
+    "search": "Search “{{query}}”"
+  },
   "panel": "Side panel",
   "closePanel": "Close panel",
   "options": "Player options",

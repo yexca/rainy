@@ -242,7 +242,8 @@ function SpotlightPalette({ onClose, fullscreen = false }: { onClose: () => void
                     value={`song:${track.id}`}
                     onSelect={run(() => {
                       addRecentSearch(trimmed)
-                      player().playTracks(tracks, idx)
+                      // Played from the search: Now Playing's artwork goes back to its results.
+                      player().playTracks(tracks, idx, { from: `/search?q=${encodeURIComponent(trimmed)}` })
                     })}
                     className="min-h-12 gap-3 rounded-lg px-2.5 py-1.5 md:min-h-11"
                   >

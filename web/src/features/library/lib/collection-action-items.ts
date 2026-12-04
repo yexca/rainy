@@ -45,7 +45,7 @@ export function useAlbumActionGroups(album: Album): ActionGroups {
   const { user, isManager } = useAuth()
   const toggleStar = useToggleStar()
   const withIds = useWithTrackIds()
-  const source: CollectionSource = { kind: 'album', id: album.id }
+  const source: CollectionSource = { kind: 'album', id: album.id, name: album.name }
   const queue = useQueueItems(source)
 
   return [
@@ -106,7 +106,7 @@ export function useArtistActionGroups(artist: Artist): ActionGroups {
   const { t } = useTranslation()
   const toggleStar = useToggleStar()
   const withIds = useWithTrackIds()
-  const source: CollectionSource = { kind: 'artist', id: artist.id }
+  const source: CollectionSource = { kind: 'artist', id: artist.id, name: artist.name }
   const queue = useQueueItems(source)
   return [
     queue,

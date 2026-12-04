@@ -33,6 +33,13 @@ installed as an app (PWA).
   - **Full-screen player** opens Now Playing over the page and returns to the
     chosen layout when closed.
 
+  Now Playing shows where the song was played from at the top (in the
+  floating window, next to its place in the queue): the album, playlist,
+  artist, mix, search, or other page you started it on, or the song's album
+  when there is none (for example, songs infinite mode added). Click it to go
+  back there. In the floating window and the full-screen player, double-clicking
+  the artwork does the same.
+
 Now Playing shows large artwork over a background made from the cover's colors,
 a scrubber with elapsed and remaining time, transport controls, a star, and a
 "…" menu. On iPhone and iPad, an AirPlay button appears when AirPlay devices are

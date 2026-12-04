@@ -382,7 +382,9 @@ The player is Rainy's signature surface. Changes must keep this behavior:
   away, leaving the handle, and comes back on hover. The chevron hides or shows
   it right away; the pin keeps it open. The floating window is a
   compact Now Playing (artwork backdrop, transport, volume, lyrics and queue
-  inside it); its grabber shrinks it back to the bottom bar. Layout-dependent spacing
+  inside it); its grabber shrinks it back to the bottom bar. Now Playing names
+  the page the song was played from (or its album) at the top, a link back to
+  it; double-clicking the artwork in the window or in full screen goes there too. Layout-dependent spacing
   uses `--player-reserve` and `--player-clearance`, never `--playerbar-h`.
 - **Keyboard.** Space plays or pauses, ←/→ seek 5 seconds, Shift+←/→ change
   track, and M mutes. Ctrl/⌘+K opens Search & quick actions.

@@ -21,6 +21,9 @@ Changes through v0.3.1 are summarized in [v0.3.1](v0.3.1.md).
   server measures their loudness with ffmpeg when they are first played, and
   Subsonic clients receive it as `replayGain`.
 - The artists and the album in the bottom bar link to their pages.
+- Now Playing shows where the song was played from, such as its playlist,
+  album, mix, or search, and clicking it goes back there. In the floating
+  window and the full-screen player, double-clicking the artwork does the same.
 - **Lyrics in the bar** (off by default) shows the synced lyric line and its
   translation in the bottom bar; hovering shows the song.
 - The bottom bar's volume slider stays in view instead of sliding out on hover,

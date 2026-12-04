@@ -12,6 +12,7 @@ import { LiveProgress } from './live-badge'
 import { LyricsView } from './lyrics-view'
 import { NowPlayingBackground } from './now-playing-background'
 import { NowPlayingActions, NowPlayingArtwork, NowPlayingTitle } from './now-playing-parts'
+import { PlaySourceLink } from './play-source-link'
 import { QueueView } from './queue-view'
 import { Scrubber } from './scrubber'
 import { ModeToggle, NextButton, PlayPauseButton, PrevButton, RepeatButton, ShuffleButton } from './transport'
@@ -51,10 +52,14 @@ export function PlayerWindow({ track }: { track: PlayableTrack }) {
     >
       <NowPlayingBackground coverArt={track.coverArt} playing={isPlaying} />
 
-      <header className="relative grid h-12 shrink-0 grid-cols-[1fr_auto_1fr] items-center px-3">
-        <span className="tnum pl-2 text-[11px] font-medium text-white/55">
-          {position} / {total}
-        </span>
+      <header className="relative grid h-12 shrink-0 grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] items-center px-3">
+        {/* Where the song was played from, then its place in the queue. */}
+        <div className="flex min-w-0 items-center gap-1.5 pl-2">
+          <PlaySourceLink track={track} variant="inline" />
+          <span className="tnum shrink-0 text-[11px] font-medium text-white/55">
+            {position} / {total}
+          </span>
+        </div>
         <button
           type="button"
           onClick={() => setMode('bar')}
@@ -82,12 +87,12 @@ export function PlayerWindow({ track }: { track: PlayableTrack }) {
       <div className="relative flex min-h-0 flex-1 flex-col">
         {panel === 'none' ? (
           <div data-player-artwork="window" className="flex min-h-0 flex-1 items-center justify-center px-8 py-2 [container-type:size]">
-            <NowPlayingArtwork track={track} playing={isPlaying} className="w-[min(100cqw,100cqh)]" />
+            <NowPlayingArtwork track={track} playing={isPlaying} opensSource className="w-[min(100cqw,100cqh)]" />
           </div>
         ) : (
           <>
             <div data-player-artwork="window" className="flex shrink-0 items-center gap-3 px-6 pb-2">
-              <NowPlayingArtwork track={track} playing className="w-14 shrink-0" />
+              <NowPlayingArtwork track={track} playing opensSource className="w-14 shrink-0" />
               <NowPlayingTitle track={track} size="sm" className="min-w-0 flex-1" />
             </div>
             <div className="relative min-h-0 flex-1">

@@ -54,7 +54,7 @@ function PlaylistActionItems({
   onReorder: () => void
 }) {
   const { t } = useTranslation('library')
-  const queue = useCollectionQueueGroups({ kind: 'playlist', id: playlist.id })
+  const queue = useCollectionQueueGroups({ kind: 'playlist', id: playlist.id, name: playlist.name })
   const groups: ActionGroups = playlist.tracks.length > 0 ? [...queue] : []
   groups.push([{ key: 'export', label: t('playlistFiles.export'), icon: Download, href: api.playlists.exportUrl(playlist.id), download: true }])
   if (editable) {

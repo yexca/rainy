@@ -4,6 +4,11 @@
   "openNowPlaying": "打开正在播放",
   "expand": "全屏播放器",
   "close": "关闭",
+  "source": {
+    "playingFrom": "播放来源",
+    "label": "播放来源：{{name}}",
+    "search": "搜索“{{query}}”"
+  },
   "panel": "侧边面板",
   "closePanel": "关闭面板",
   "options": "播放器选项",

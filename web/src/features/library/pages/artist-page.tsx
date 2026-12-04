@@ -124,8 +124,8 @@ function ArtistContent({
             layout={layout}
             // Program episodes are not played with the artist's songs.
             disabled={top.length === 0}
-            onPlay={() => play({ kind: 'artist', id: artist.id }, 'play')}
-            onShuffle={() => play({ kind: 'artist', id: artist.id }, 'shuffle')}
+            onPlay={() => play({ kind: 'artist', id: artist.id, name: artist.name }, 'play')}
+            onShuffle={() => play({ kind: 'artist', id: artist.id, name: artist.name }, 'shuffle')}
           />
         )}
         trailing={

@@ -172,7 +172,8 @@ function MixCard({ tracks, to, icon, eyebrow, title, openLabel, playLabel, badge
       action={
         <button
           type="button"
-          onClick={() => usePlayer.getState().playTracks(tracks, undefined, { shuffle: false })}
+          // Played from the mix's own page, not Home.
+          onClick={() => usePlayer.getState().playTracks(tracks, undefined, { shuffle: false, from: to, fromName: title })}
           aria-label={playLabel}
           className="pointer-events-auto relative z-10 grid size-11 shrink-0 place-items-center rounded-full bg-white/22 text-white ring-1 ring-white/25 backdrop-blur-md transition-[transform,background-color] outline-none hover:bg-white/32 focus-visible:ring-[3px] focus-visible:ring-white/75 active:scale-90 md:size-10"
         >

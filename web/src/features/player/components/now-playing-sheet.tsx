@@ -30,6 +30,7 @@ import { LiveProgress } from './live-badge'
 import { LyricsView } from './lyrics-view'
 import { NowPlayingBackground } from './now-playing-background'
 import { AirPlayButton, NowPlayingActions, NowPlayingArtwork, NowPlayingTitle } from './now-playing-parts'
+import { PlaySourceLink } from './play-source-link'
 import { QueueView } from './queue-view'
 import { Scrubber } from './scrubber'
 import { StopTimerButton } from './stop-timer-button'
@@ -218,6 +219,12 @@ function MobileNowPlaying({ track }: { track: PlayableTrack }) {
             <span className="h-[5px] w-9 rounded-full bg-white/45" />
           </button>
         </div>
+        {/* Landscape: beside the artwork, over the title, where the height is short. */}
+        {landscape ? null : (
+          <div className="-mt-1 flex shrink-0 justify-center px-7" onPointerDown={startDrag}>
+            <PlaySourceLink track={track} variant="top" />
+          </div>
+        )}
 
         {landscape ? (
           <div className="flex min-h-0 flex-1 gap-6 px-6 pb-2">
@@ -231,6 +238,7 @@ function MobileNowPlaying({ track }: { track: PlayableTrack }) {
               )}
             </div>
             <div className="flex min-w-0 flex-1 flex-col justify-center gap-2">
+              <PlaySourceLink track={track} variant="top" className="self-center" />
               <NowPlayingTitle track={track} size="sm" onPointerDown={startDrag} />
               {controlsBlock}
             </div>
@@ -433,7 +441,11 @@ function StageNowPlaying({ track }: { track: PlayableTrack }) {
           >
             <ChevronDown className="size-5" />
           </button>
-          <div className="flex items-center gap-1">
+          {/* Centred in the header, clear of the close button and the toggles (up to 5 × 40px). */}
+          <div className="pointer-events-none absolute inset-x-0 top-[var(--safe-top)] bottom-0 flex items-center justify-center">
+            <PlaySourceLink track={track} variant="top" className="pointer-events-auto max-w-[calc(100%-30rem)]" />
+          </div>
+          <div className="relative flex items-center gap-1">
             <StopTimerButton tone="stage" />
             <PipLyricsButton tone="stage" />
             {lyricsOpen ? <TranslationToggle track={track} tone="stage" /> : null}
@@ -462,7 +474,7 @@ function StageNowPlaying({ track }: { track: PlayableTrack }) {
               {queueOpen ? (
                 <div className="flex items-center gap-4">
                   <motion.div layoutId="stage-artwork" transition={STAGE_SPRING} data-player-artwork="stage" className="w-20 shrink-0">
-                    <NowPlayingArtwork track={track} playing />
+                    <NowPlayingArtwork track={track} playing opensSource />
                   </motion.div>
                   <NowPlayingTitle track={track} size="sm" className="min-w-0 flex-1" />
                 </div>
@@ -474,7 +486,7 @@ function StageNowPlaying({ track }: { track: PlayableTrack }) {
                     data-player-artwork="stage"
                     className="mx-auto w-[min(100%,calc(100dvh-380px))] min-w-40"
                   >
-                    <NowPlayingArtwork track={track} playing={isPlaying} />
+                    <NowPlayingArtwork track={track} playing={isPlaying} opensSource />
                   </motion.div>
                   <NowPlayingTitle track={track} className="mt-7" />
                 </>

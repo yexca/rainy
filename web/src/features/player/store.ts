@@ -46,6 +46,17 @@ export interface QueueSnapshot {
   originalQueue: PlayableTrack[] | null
 }
 
+/** Options of the calls that queue songs. */
+export interface QueueOptions {
+  /**
+   * The in-app path the songs are played from, kept as each new entry's `from`. Omitted: the page
+   * open now (and its title as `fromName`). `null`: none (Now Playing then goes to the song's album).
+   */
+  from?: string | null
+  /** The name of the page `from` points at, kept as each new entry's `fromName`. */
+  fromName?: string
+}
+
 export interface PlayerState {
   queue: PlayableTrack[]
   /** Index of the current track in `queue`; -1 = nothing loaded. */
@@ -71,11 +82,11 @@ export interface PlayerState {
    * Replace the queue and start playing. `opts.shuffle` overrides the current shuffle mode.
    * Long songs are left out (playback pref), unless the song at an explicit `startIndex` is long.
    */
-  playTracks(tracks: readonly PlayableTrack[], startIndex?: number, opts?: { shuffle?: boolean }): void
+  playTracks(tracks: readonly PlayableTrack[], startIndex?: number, opts?: QueueOptions & { shuffle?: boolean }): void
   /** Insert right after the current track (starts playback when nothing is loaded). Returns how many were queued. */
-  playNext(tracks: readonly PlayableTrack[]): number
+  playNext(tracks: readonly PlayableTrack[], opts?: QueueOptions): number
   /** Append to the queue, before songs infinite mode added (starts playback when nothing is loaded). Returns how many were queued. */
-  addToQueue(tracks: readonly PlayableTrack[]): number
+  addToQueue(tracks: readonly PlayableTrack[], opts?: QueueOptions): number
   /** Append songs picked by infinite mode (marked `autoAdded`, long songs left out; continues playback when the queue had ended). */
   appendAuto(tracks: readonly PlayableTrack[]): void
   /** Remove the upcoming songs infinite mode added. */
@@ -114,8 +125,24 @@ export interface PlayerState {
 /** Seconds into a track after which "previous" restarts it instead. */
 const RESTART_THRESHOLD = 3
 
-function entries(tracks: readonly PlayableTrack[]): PlayableTrack[] {
-  return tracks.map((t) => ({ ...t }))
+/** Suffix of every page's `document.title` (`components/page-header.tsx`). */
+const TITLE_SUFFIX = ' · Rainy'
+
+/** The page open now: its in-app path and the title it shows. */
+function currentPage(): { from?: string; fromName?: string } {
+  if (typeof window === 'undefined') return {}
+  const title = typeof document === 'undefined' ? '' : document.title
+  return {
+    from: window.location.pathname + window.location.search,
+    fromName: title.endsWith(TITLE_SUFFIX) ? title.slice(0, -TITLE_SUFFIX.length) || undefined : undefined,
+  }
+}
+
+/** New queue entries for `tracks`, played from `opts.from` (default: the page open now). */
+function entries(tracks: readonly PlayableTrack[], opts?: QueueOptions): PlayableTrack[] {
+  const { from, fromName } =
+    opts?.from === undefined ? currentPage() : { from: opts.from ?? undefined, fromName: opts.from ? opts.fromName : undefined }
+  return tracks.map((t) => ({ ...t, from, fromName }))
 }
 
 /** Fisher–Yates on a copy. */
@@ -216,7 +243,7 @@ export const usePlayer: UseBoundStore<StoreApi<PlayerState>> = create<PlayerStat
         // The song at an explicit start index was picked by the user: it always stays, and when
         // it is long the list's other long songs stay too.
         const kept = withoutSkippedSongs(
-          entries(tracks),
+          entries(tracks, opts),
           startIndex === undefined ? undefined : clampIndex(startIndex, tracks.length),
         )
         const list = kept.tracks
@@ -244,9 +271,9 @@ export const usePlayer: UseBoundStore<StoreApi<PlayerState>> = create<PlayerStat
         })
       },
 
-      playNext: (tracks) => {
+      playNext: (tracks, opts) => {
         if (tracks.length === 0) return 0
-        const added = withoutSkippedSongs(entries(tracks)).tracks
+        const added = withoutSkippedSongs(entries(tracks, opts)).tracks
         const { queue, index, originalQueue } = get()
         if (index < 0 || queue.length === 0) {
           set({ queue: added, originalQueue: null, index: 0, isPlaying: true })
@@ -262,10 +289,10 @@ export const usePlayer: UseBoundStore<StoreApi<PlayerState>> = create<PlayerStat
         return added.length
       },
 
-      addToQueue: (tracks) => {
+      addToQueue: (tracks, opts) => {
         if (tracks.length === 0) return 0
         const { queue, index, originalQueue } = get()
-        const added = withoutSkippedSongs(entries(tracks)).tracks
+        const added = withoutSkippedSongs(entries(tracks, opts)).tracks
         if (index < 0 || queue.length === 0) {
           set({ queue: added, originalQueue: null, index: 0, isPlaying: true })
           return added.length

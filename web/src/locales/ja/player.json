@@ -4,6 +4,11 @@
   "openNowPlaying": "再生中画面を開く",
   "expand": "フルスクリーンプレーヤー",
   "close": "閉じる",
+  "source": {
+    "playingFrom": "再生元",
+    "label": "再生元：{{name}}",
+    "search": "検索「{{query}}」"
+  },
   "panel": "サイドパネル",
   "closePanel": "パネルを閉じる",
   "options": "プレーヤーオプション",

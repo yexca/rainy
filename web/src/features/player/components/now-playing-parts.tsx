@@ -9,6 +9,7 @@ import { TrackActionsMenu } from '@/features/library/components/track-actions'
 import { cn } from '@/lib/utils'
 
 import { showAirPlayPicker, useAirPlay } from '../engine/engine'
+import { usePlaySource } from '../hooks/use-play-source'
 import { usePlayer } from '../store'
 import type { PlayableTrack, PlayerPanel } from '../types'
 import { StarButton } from './star-button'
@@ -99,11 +100,29 @@ export function Marquee({ children, className }: { children: ReactNode; classNam
   )
 }
 
-/** Large artwork that springs smaller while paused (Apple Music behaviour). */
-export function NowPlayingArtwork({ track, playing, className }: { track: PlayableTrack; playing: boolean; className?: string }) {
+/**
+ * Large artwork that springs smaller while paused (Apple Music behaviour). With `opensSource`, a
+ * double-click goes to the page the song was played from (`hooks/use-play-source.ts`).
+ */
+export function NowPlayingArtwork({
+  track,
+  playing,
+  opensSource,
+  className,
+}: {
+  track: PlayableTrack
+  playing: boolean
+  opensSource?: boolean
+  className?: string
+}) {
+  const source = usePlaySource(track)
+  const onDoubleClick = opensSource ? source?.go : undefined
   return (
     <motion.div
       className={cn('relative aspect-square', className)}
+      onDoubleClick={onDoubleClick}
+      // Keep the double-click from selecting the title next to the artwork.
+      onMouseDown={onDoubleClick ? (event) => event.detail > 1 && event.preventDefault() : undefined}
       initial={false}
       animate={{ scale: playing ? 1 : 0.8 }}
       transition={{ type: 'spring', stiffness: 260, damping: 22 }}
