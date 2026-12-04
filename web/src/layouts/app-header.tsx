@@ -2,6 +2,7 @@ import { PanelLeft } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 import { Link } from 'react-router'
 
+import { BackButton } from '@/components/back-button'
 import { Logo } from '@/components/logo'
 import { Button } from '@/components/ui/button'
 import { useSidebar } from '@/components/ui/sidebar'
@@ -57,7 +58,9 @@ export function Brand({ className }: { className?: string }) {
  * it sits on `<PhoneChromeSky/>`, which content fades into as it scrolls under. The quick-control
  * tray and the account menu sit on the right. Its height is `--app-header-h` (safe area
  * included); page top bars stick right below it. A page without one (`PageHeader bar={false}`)
- * has its title after the logo once its large title has scrolled away (`useUI.headerTitle`).
+ * has its title after the logo once its large title has scrolled away (`useUI.headerTitle`). On
+ * phones a page with a back button has none either: the button takes the logo's place, with the
+ * title beside it once the page's own title has scrolled away.
  *
  * `hidden` (styles with the `sidebar` chrome, tablets and desktops): the bar slides up out of
  * view and the sidebar shows the same controls; only a strip over the safe area stays.
@@ -76,6 +79,7 @@ export function AppHeader({
   const field = quickActions === 'field'
   const isMobile = useIsMobile()
   const headerTitle = useUI((s) => s.headerTitle)
+  const back = isMobile ? headerTitle?.back : undefined
 
   return (
     <header
@@ -99,7 +103,7 @@ export function AppHeader({
         )}
       >
         {isMobile ? null : <SidebarToggle />}
-        <Brand className="-ml-1.5 shrink-0 md:ml-0" />
+        {back ? <BackButton target={back} /> : <Brand className="-ml-1.5 shrink-0 md:ml-0" />}
         {headerTitle ? (
           <div
             aria-hidden={!headerTitle.shown}
@@ -108,8 +112,14 @@ export function AppHeader({
               headerTitle.shown ? 'opacity-100' : 'opacity-0',
             )}
           >
-            <span aria-hidden className="h-5 w-px shrink-0 bg-border md:bg-sidebar-border" />
-            <span className="truncate text-sm font-semibold">{headerTitle.title}</span>
+            {back ? (
+              <span className="truncate text-[17px] font-semibold">{headerTitle.title}</span>
+            ) : (
+              <>
+                <span aria-hidden className="h-5 w-px shrink-0 bg-border md:bg-sidebar-border" />
+                <span className="truncate text-sm font-semibold">{headerTitle.title}</span>
+              </>
+            )}
           </div>
         ) : null}
         {field ? (

@@ -1,9 +1,6 @@
-import { ChevronLeft } from 'lucide-react'
 import { useEffect, useRef, useState, type ReactNode } from 'react'
-import { useTranslation } from 'react-i18next'
-import { useNavigate } from 'react-router'
 
-import { Button } from '@/components/ui/button'
+import { BackButton } from '@/components/back-button'
 import { useIsMobile } from '@/hooks/use-media-query'
 import { cn } from '@/lib/utils'
 import { useUI } from '@/stores/ui'
@@ -20,13 +17,20 @@ export interface PageHeaderProps {
   actions?: ReactNode
   /** Compact control aligned inline to the right of the heading on mobile. */
   titleAction?: ReactNode
-  /** Compact icon buttons in the top bar (iOS nav bar on mobile, sticky bar on desktop). */
+  /**
+   * Compact icon buttons in the top bar; on phones without one (`back` or `bar={false}`) they sit
+   * beside the large title instead.
+   */
   navActions?: ReactNode
-  /** Back button: `true` = history back (falls back to Home), a string = link target. */
+  /**
+   * Back button: `true` = history back (falls back to Home), a string = link target. On phones it
+   * takes the logo's place in the app header, and the page has no top bar of its own.
+   */
   back?: boolean | string
   /**
    * `false`: no top bar of its own. The collapsed title shows in the app header instead (styles
-   * without an app header show none), so `back` and `navActions` have nowhere to go.
+   * without an app header show none), so on tablets and desktops `back` and `navActions` have
+   * nowhere to go.
    */
   bar?: boolean
   /** Extra content below the title block (tabs, filters, search field…). */
@@ -40,7 +44,8 @@ export interface PageHeaderProps {
  * Page title block.
  *
  * - Mobile: iOS large title (34/41 bold). Once it scrolls under the top bar, the bar shows a
- *   small centred title (17px semibold; 15px with the subtitle on a 12px line below it).
+ *   small centred title (17px semibold; 15px with the subtitle on a 12px line below it). With
+ *   `back` there is no bar: the app header shows the back button and, on scroll, the title.
  * - Desktop: `text-3xl` title with subtitle + actions; on scroll the bar shows the title with
  *   the subtitle beside it.
  * - `bar={false}`: the bar is left out and the app header shows the title on scroll.
@@ -61,9 +66,9 @@ export function PageHeader({
   documentTitle = true,
   className,
 }: PageHeaderProps) {
-  const { t } = useTranslation()
   const isMobile = useIsMobile()
-  const navigate = useNavigate()
+  // Phones keep the app header on screen: a page's back button and small title go there.
+  const ownBar = bar && !(isMobile && back)
   const barRef = useRef<HTMLDivElement>(null)
   const titleRef = useRef<HTMLHeadingElement>(null)
   const [collapsed, setCollapsed] = useState(false)
@@ -84,13 +89,14 @@ export function PageHeader({
     )
     observer.observe(heading)
     return () => observer.disconnect()
-  }, [isMobile, bar])
+  }, [isMobile, ownBar])
 
   useEffect(() => {
-    if (bar) return
-    setHeaderTitle({ title, shown: collapsed })
+    if (ownBar) return
+    const target = isMobile && back ? (typeof back === 'string' ? { to: back } : {}) : undefined
+    setHeaderTitle({ title, shown: collapsed, back: target })
     return () => setHeaderTitle(null)
-  }, [bar, title, collapsed, setHeaderTitle])
+  }, [ownBar, isMobile, back, title, collapsed, setHeaderTitle])
 
   useEffect(() => {
     if (!documentTitle) return
@@ -101,39 +107,29 @@ export function PageHeader({
     }
   }, [title, documentTitle])
 
-  const goBack = () => {
-    if (typeof back === 'string') {
-      navigate(back)
-      return
-    }
-    const idx = (window.history.state as { idx?: number } | null)?.idx ?? 0
-    if (idx > 0) navigate(-1)
-    else navigate('/')
-  }
+  const headingAction =
+    isMobile && !ownBar && navActions ? (
+      <div className="flex items-center gap-1">
+        {titleAction}
+        {navActions}
+      </div>
+    ) : (
+      titleAction
+    )
 
   // The bar is the header's sibling, not its child: a sticky element only sticks inside its
   // parent, so inside the short <header> it would scroll away with the title. Here its parent is
   // the <Page>, so it stays pinned for the whole page.
   return (
     <>
-      {bar ? (
+      {ownBar ? (
         <div
           ref={barRef}
           className={cn('ui-chrome bleed-x page-x sticky top-(--app-header-h) z-30', collapsed && 'glass-bar')}
         >
           <div className="relative flex h-(--page-bar-h) items-center gap-1">
             <div className="flex min-w-0 flex-1 items-center gap-1">
-              {back ? (
-                <Button
-                  variant="ghost"
-                  size="icon"
-                  onClick={goBack}
-                  aria-label={t('actions.back')}
-                  className="-ml-2 size-11 text-primary hover:bg-transparent hover:text-primary/80 md:-ml-1 md:size-8 md:text-foreground md:hover:bg-accent"
-                >
-                  <ChevronLeft className="size-7 md:size-5" strokeWidth={isMobile ? 2 : 1.75} />
-                </Button>
-              ) : null}
+              {back ? <BackButton target={typeof back === 'string' ? { to: back } : {}} /> : null}
               {!isMobile ? (
                 <span
                   aria-hidden={!collapsed}
@@ -178,10 +174,10 @@ export function PageHeader({
           className={cn(
             'pb-4 md:flex md:items-end md:justify-between md:gap-6 md:pb-6',
             // Without a bar the title keeps the place it has below one.
-            bar ? 'pt-1 md:pt-2' : 'pt-12 md:pt-14',
+            ownBar ? 'pt-1 md:pt-2' : 'pt-12 md:pt-14',
           )}
         >
-          <div className={cn('min-w-0', titleAction && 'flex items-center justify-between gap-3 md:block')}>
+          <div className={cn('min-w-0', headingAction && 'flex items-center justify-between gap-3 md:block')}>
             <div className="flex min-w-0 flex-wrap items-baseline gap-x-3">
               <h1
                 ref={titleRef}
@@ -191,7 +187,7 @@ export function PageHeader({
               </h1>
               {subtitle ? <div className="tnum min-w-0 text-[15px] text-muted-foreground md:text-sm">{subtitle}</div> : null}
             </div>
-            {titleAction ? <div className="shrink-0 md:hidden">{titleAction}</div> : null}
+            {headingAction ? <div className="shrink-0 md:hidden">{headingAction}</div> : null}
           </div>
           {actions ? <div className="mt-4 flex flex-wrap items-center gap-2 md:mt-0 md:shrink-0">{actions}</div> : null}
         </div>

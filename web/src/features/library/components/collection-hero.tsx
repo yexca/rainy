@@ -32,7 +32,12 @@ export interface CollectionHeroProps {
   description?: ReactNode
   /** Play / Shuffle buttons: rendered stretched on phones, inline on desktop. */
   playButtons?: (layout: 'inline' | 'stretch') => ReactNode
-  /** Desktop-only trailing controls next to the buttons (star, "…"). */
+  /**
+   * Compact controls before `trailing` (star): on phones they flank the buttons, this one on the
+   * left; on desktop both follow them.
+   */
+  leading?: ReactNode
+  /** Compact controls after the buttons ("…"). */
   trailing?: ReactNode
   className?: string
 }
@@ -85,9 +90,11 @@ export function CollectionHero({
   meta,
   description,
   playButtons,
+  leading,
   trailing,
   className,
 }: CollectionHeroProps) {
+  const controls = leading || trailing
   const circle = shape === 'circle'
   const [discFailed, setDiscFailed] = useState('')
   const peek = !!disc && !circle && discFailed !== disc
@@ -162,14 +169,26 @@ export function CollectionHero({
         ) : null}
         {playButtons ? (
           <>
-            <div className="mt-5 w-full md:hidden">{playButtons('stretch')}</div>
+            <div className="mt-5 flex w-full items-center gap-2 md:hidden">
+              {leading}
+              <div className="min-w-0 flex-1">{playButtons('stretch')}</div>
+              {trailing}
+            </div>
             <div className="mt-6 hidden items-center gap-2 md:flex">
               {playButtons('inline')}
-              {trailing ? <div className="ml-2 flex items-center gap-1">{trailing}</div> : null}
+              {controls ? (
+                <div className="ml-2 flex items-center gap-1">
+                  {leading}
+                  {trailing}
+                </div>
+              ) : null}
             </div>
           </>
-        ) : trailing ? (
-          <div className="mt-6 hidden items-center gap-1 md:flex">{trailing}</div>
+        ) : controls ? (
+          <div className="mt-5 flex items-center gap-1 md:mt-6">
+            {leading}
+            {trailing}
+          </div>
         ) : null}
       </div>
     </div>

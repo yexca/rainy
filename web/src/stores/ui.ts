@@ -32,8 +32,8 @@ export interface UIState {
   closeSegments: () => void
 
   /**
-   * The title of a page without a top bar of its own (`PageHeader bar={false}`), for the app
-   * header; `shown` once the page's large title has scrolled away.
+   * The title of a page without a top bar of its own (`PageHeader bar={false}`; on phones also a
+   * page with a back button), for the app header; `shown` once the page's title has scrolled away.
    */
   headerTitle: HeaderTitle | null
   setHeaderTitle: (headerTitle: HeaderTitle | null) => void
@@ -53,6 +53,14 @@ export interface UIState {
 export interface HeaderTitle {
   title: string
   shown: boolean
+  /** Phones: the app header puts a back button in place of the logo. */
+  back?: BackTarget
+}
+
+/** Where a back button goes: `to`, else history back, else `fallback` (default Home). */
+export interface BackTarget {
+  to?: string
+  fallback?: string
 }
 
 const closed: TrackSelectionDialog = { open: false, trackIds: [] }

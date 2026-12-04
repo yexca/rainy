@@ -8,7 +8,7 @@ import { Page } from '@/components/page'
 import { Button } from '@/components/ui/button'
 import { Skeleton } from '@/components/ui/skeleton'
 import { usePlayer } from '@/features/player/store'
-import { useIsDesktop, useIsMobile } from '@/hooks/use-media-query'
+import { useIsDesktop } from '@/hooks/use-media-query'
 import type { ArtistDetail, Track } from '@/lib/api/types'
 import { cn } from '@/lib/utils'
 
@@ -35,7 +35,6 @@ const TOP_COLLAPSED = 5
 export default function ArtistPage() {
   const { t } = useTranslation('library')
   const { id = '' } = useParams()
-  const isMobile = useIsMobile()
   const isDesktop = useIsDesktop()
   const query = useQuery(artistQuery(id))
   const artist = query.data
@@ -49,18 +48,7 @@ export default function ArtistPage() {
         {artist ? (
           <ArtworkBackdrop key={artist.coverArt} coverArt={artist.coverArt} className="bleed-x h-[30rem] md:h-[24rem]" />
         ) : null}
-        <DetailNavBar
-          title={artist?.name ?? ''}
-          watch={titleEl}
-          actions={
-            artist && isMobile ? (
-              <>
-                <StarButton type="artist" item={artist} size="lg" className="text-primary hover:text-primary/80" />
-                <ArtistActionsMenu artist={artist} className="-mr-2.5 text-primary" />
-              </>
-            ) : undefined
-          }
-        />
+        <DetailNavBar title={artist?.name ?? ''} watch={titleEl} parent="/artists" />
         {query.isPending ? (
           <>
             <CollectionHeroSkeleton shape="circle" />
@@ -128,12 +116,8 @@ function ArtistContent({
             onShuffle={() => play({ kind: 'artist', id: artist.id, name: artist.name }, 'shuffle')}
           />
         )}
-        trailing={
-          <>
-            <StarButton type="artist" item={artist} />
-            <ArtistActionsMenu artist={artist} className="md:size-9" />
-          </>
-        }
+        leading={<StarButton type="artist" item={artist} />}
+        trailing={<ArtistActionsMenu artist={artist} className="md:size-9" />}
       />
 
       {top.length > 0 ? (

@@ -1,37 +1,36 @@
-import { ChevronLeft } from 'lucide-react'
-import { useEffect, useRef, useState, type ReactNode } from 'react'
-import { useTranslation } from 'react-i18next'
-import { useNavigate } from 'react-router'
+import { useEffect, useRef, useState } from 'react'
 
-import { Button } from '@/components/ui/button'
+import { BackButton } from '@/components/back-button'
 import { useIsMobile } from '@/hooks/use-media-query'
 import { cn } from '@/lib/utils'
+import { useUI } from '@/stores/ui'
 
 export interface DetailNavBarProps {
-  /** Shown centred (phones) / left (desktop) once `watch` scrolls under the bar. */
+  /** Shown once `watch` scrolls under the bar (on phones, in the app header). */
   title: string
   /** The hero title element; the bar turns into glass with a small title once it is hidden. */
   watch: HTMLElement | null
-  /** Compact controls on the right. */
-  actions?: ReactNode
-  /** Back target; default: history back (or Home). */
-  backTo?: string
+  /** Where the back button goes without history to go back through (default Home). */
+  parent?: string
   /** Transparent until collapsed (for pages with an artwork backdrop). */
   className?: string
 }
 
 /**
- * Sticky top bar for detail pages (album, artist, playlist, genre): back button, a title that
- * fades in when the hero title scrolls away, and actions. Mirrors `PageHeader`'s bar, for pages
- * whose title lives in a custom hero instead of a large title. Must be a direct child of `<Page>`
- * (or of a wrapper spanning the whole page) so it stays sticky.
+ * Sticky top bar for detail pages (album, artist, playlist): back button and a title that fades
+ * in when the hero title scrolls away. Mirrors `PageHeader`'s bar, for pages whose title lives in
+ * a custom hero instead of a large title. Must be a direct child of `<Page>` (or of a wrapper
+ * spanning the whole page) so it stays sticky.
+ *
+ * Phones draw no bar: the app header shows the back button in place of the logo and, once the
+ * hero title has scrolled away, the title (`useUI.headerTitle`). An empty band keeps the hero
+ * where it sits below a bar.
  */
-export function DetailNavBar({ title, watch, actions, backTo, className }: DetailNavBarProps) {
-  const { t } = useTranslation()
+export function DetailNavBar({ title, watch, parent, className }: DetailNavBarProps) {
   const isMobile = useIsMobile()
-  const navigate = useNavigate()
   const barRef = useRef<HTMLDivElement>(null)
   const [collapsed, setCollapsed] = useState(false)
+  const setHeaderTitle = useUI((s) => s.setHeaderTitle)
 
   useEffect(() => {
     const bar = barRef.current
@@ -47,6 +46,12 @@ export function DetailNavBar({ title, watch, actions, backTo, className }: Detai
   }, [watch, isMobile])
 
   useEffect(() => {
+    if (!isMobile) return
+    setHeaderTitle({ title, shown: collapsed, back: { fallback: parent } })
+    return () => setHeaderTitle(null)
+  }, [isMobile, title, collapsed, parent, setHeaderTitle])
+
+  useEffect(() => {
     if (!title) return
     const previous = document.title
     document.title = `${title} · Rainy`
@@ -55,14 +60,14 @@ export function DetailNavBar({ title, watch, actions, backTo, className }: Detai
     }
   }, [title])
 
-  const goBack = () => {
-    if (backTo) {
-      navigate(backTo)
-      return
-    }
-    const idx = (window.history.state as { idx?: number } | null)?.idx ?? 0
-    if (idx > 0) navigate(-1)
-    else navigate('/')
+  if (isMobile) {
+    return (
+      <>
+        {/* Where a bar would stick: the hero title is collapsed once it has scrolled above this line. */}
+        <div ref={barRef} aria-hidden className="sticky top-(--app-header-h) h-0" />
+        <div aria-hidden className="h-11" />
+      </>
+    )
   }
 
   return (
@@ -74,43 +79,17 @@ export function DetailNavBar({ title, watch, actions, backTo, className }: Detai
         className,
       )}
     >
-      <div className="relative flex h-11 items-center gap-1 md:h-12">
-        <div className="flex min-w-0 flex-1 items-center gap-1">
-          <Button
-            variant="ghost"
-            size="icon"
-            onClick={goBack}
-            aria-label={t('common:actions.back')}
-            className="-ml-2 size-11 text-primary hover:bg-transparent hover:text-primary/80 md:-ml-1 md:size-8 md:text-foreground md:hover:bg-accent"
-          >
-            <ChevronLeft className="size-7 md:size-5" strokeWidth={isMobile ? 2 : 1.75} />
-          </Button>
-          {!isMobile ? (
-            <span
-              aria-hidden={!collapsed}
-              className={cn(
-                'truncate text-sm font-semibold transition-opacity duration-200',
-                collapsed ? 'opacity-100' : 'opacity-0',
-              )}
-            >
-              {title}
-            </span>
-          ) : null}
-        </div>
-        {isMobile ? (
-          <div className="pointer-events-none absolute inset-x-24 flex justify-center">
-            <span
-              aria-hidden={!collapsed}
-              className={cn(
-                'truncate text-[17px] font-semibold transition-opacity duration-200',
-                collapsed ? 'opacity-100' : 'opacity-0',
-              )}
-            >
-              {title}
-            </span>
-          </div>
-        ) : null}
-        {actions ? <div className="flex shrink-0 items-center gap-0.5">{actions}</div> : null}
+      <div className="flex h-12 min-w-0 items-center gap-1">
+        <BackButton target={{ fallback: parent }} />
+        <span
+          aria-hidden={!collapsed}
+          className={cn(
+            'truncate text-sm font-semibold transition-opacity duration-200',
+            collapsed ? 'opacity-100' : 'opacity-0',
+          )}
+        >
+          {title}
+        </span>
       </div>
     </div>
   )

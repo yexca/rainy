@@ -63,6 +63,11 @@ Changes through v0.3.1 are summarized in [v0.3.1](v0.3.1.md).
   text field.
 - The **Queue** / **Lyrics** switch in the side panel keeps its size and place
   when the lyrics' translation and picture-in-picture buttons appear.
+- On phones, pages with a back button, such as Albums or an album, no longer
+  add a second bar below the header: the back button takes the logo's place
+  and the page title appears beside it as you scroll. An album's, artist's or
+  playlist's favorite and "…" buttons sit beside **Play** and **Shuffle**, and
+  back from an album opened by a link goes to Albums instead of Home.
 
 </details>
 

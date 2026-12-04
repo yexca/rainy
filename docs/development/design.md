@@ -237,6 +237,12 @@ two-column reading layout inside the centered column.
 - Home's title is a greeting, so it gets no top bar of its own
   (`PageHeader bar={false}`): while scrolling, the app header shows it after
   the logo, and styles with the sidebar chrome show nothing.
+- Phones keep the app header on screen, so a page with a back button (list
+  pages under Library and Manage, and album, artist, and playlist pages) has
+  no top bar of its own either: the back button takes the logo's place in the
+  app header, and while scrolling the title appears beside it. The page's
+  compact buttons sit beside its large title, and a detail page's favorite and
+  "…" buttons flank its Play and Shuffle buttons.
 - Section titles are `text-xl font-semibold`; body text is `text-sm`; secondary
   text uses `text-muted-foreground`.
 - Desktop list rows are 48 px. Mobile rows are 60 px with 44 px artwork and

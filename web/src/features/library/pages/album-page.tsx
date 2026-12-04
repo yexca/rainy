@@ -9,7 +9,6 @@ import { DiscFace } from '@/components/disc-face'
 import { Page } from '@/components/page'
 import { Segmented } from '@/components/segmented'
 import { usePlayer } from '@/features/player/store'
-import { useIsMobile } from '@/hooks/use-media-query'
 import type { AlbumDetail, Track } from '@/lib/api/types'
 import { formatDurationLong } from '@/lib/format'
 import { currentLocale } from '@/lib/i18n'
@@ -37,7 +36,6 @@ const NO_TRACKS: Track[] = []
 export default function AlbumPage() {
   const { t } = useTranslation('library')
   const { id = '' } = useParams()
-  const isMobile = useIsMobile()
   const query = useQuery(albumQuery(id))
   const album = query.data
   const [titleEl, setTitleEl] = useState<HTMLHeadingElement | null>(null)
@@ -55,18 +53,7 @@ export default function AlbumPage() {
     <Page {...coverTheme}>
       <div className="relative isolate">
         {album ? <ArtworkBackdrop key={album.coverArt} coverArt={album.coverArt} className="bleed-x h-[34rem] md:h-[26rem]" /> : null}
-        <DetailNavBar
-          title={album?.name ?? ''}
-          watch={titleEl}
-          actions={
-            album && isMobile ? (
-              <>
-                <StarButton type="album" item={album} size="lg" className="text-primary hover:text-primary/80" />
-                <AlbumActionsMenu album={album} className="-mr-2.5 text-primary" />
-              </>
-            ) : undefined
-          }
-        />
+        <DetailNavBar title={album?.name ?? ''} watch={titleEl} parent={asProgram ? '/radio' : '/albums'} />
         {query.isPending ? (
           <>
             <CollectionHeroSkeleton />
@@ -182,12 +169,8 @@ function AlbumContent({
           />
           )
         }
-        trailing={
-          <>
-            <StarButton type="album" item={album} />
-            <AlbumActionsMenu album={album} className="md:size-9" />
-          </>
-        }
+        leading={<StarButton type="album" item={album} />}
+        trailing={<AlbumActionsMenu album={album} className="md:size-9" />}
       />
 
       {offered ? (

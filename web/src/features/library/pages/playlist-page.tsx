@@ -91,7 +91,7 @@ export default function PlaylistPage() {
 
   const editable = !!playlist && !playlist.readonly
   const menu = playlist && (editable || playlist.tracks.length > 0) ? (
-    <ActionMenu label={t('common:actions.more')} className={isMobile ? '-mr-2.5 text-primary' : 'md:size-9'}>
+    <ActionMenu label={t('common:actions.more')} className="md:size-9">
       <PlaylistActionItems
         playlist={playlist}
         editable={editable}
@@ -108,28 +108,7 @@ export default function PlaylistPage() {
         {playlist && playlist.songCount > 0 ? (
           <ArtworkBackdrop key={playlist.coverArt} coverArt={playlist.coverArt} className="bleed-x h-[34rem] md:h-[26rem]" />
         ) : null}
-        <DetailNavBar
-          title={playlist?.name ?? ''}
-          watch={titleEl}
-          actions={
-            isMobile && playlist ? (
-              editing ? null : (
-                <>
-                  {editable && playlist.tracks.length > 1 ? (
-                    <Button
-                      variant="ghost"
-                      onClick={() => setEditing(true)}
-                      className="h-11 px-2 text-[17px] text-primary hover:bg-transparent hover:text-primary"
-                    >
-                      {t('common:actions.edit')}
-                    </Button>
-                  ) : null}
-                  {menu}
-                </>
-              )
-            ) : undefined
-          }
-        />
+        <DetailNavBar title={playlist?.name ?? ''} watch={titleEl} parent="/playlists" />
         {query.isPending ? (
           <>
             <CollectionHeroSkeleton />
@@ -154,17 +133,27 @@ export default function PlaylistPage() {
             editing={editing}
             onEditingChange={setEditing}
             titleRef={setTitleEl}
-            trailing={
-              <>
-                {editable && !editing && query.data.tracks.length > 1 ? (
+            leading={
+              editable && !editing && query.data.tracks.length > 1 ? (
+                isMobile ? (
+                  <Button
+                    variant="ghost"
+                    size="icon"
+                    onClick={() => setEditing(true)}
+                    aria-label={t('playlist.reorder')}
+                    className="size-11 rounded-full text-muted-foreground"
+                  >
+                    <ArrowUpDown className="size-5" strokeWidth={1.75} aria-hidden />
+                  </Button>
+                ) : (
                   <Button variant="ghost" onClick={() => setEditing(true)} className="h-9 gap-2">
                     <ArrowUpDown className="size-4" strokeWidth={1.75} aria-hidden />
                     {t('playlist.reorder')}
                   </Button>
-                ) : null}
-                {menu}
-              </>
+                )
+              ) : null
             }
+            trailing={menu}
           />
         )}
       </div>
@@ -193,6 +182,7 @@ function PlaylistContent({
   editing,
   onEditingChange,
   titleRef,
+  leading,
   trailing,
 }: {
   playlist: PlaylistDetail
@@ -200,6 +190,7 @@ function PlaylistContent({
   editing: boolean
   onEditingChange: (editing: boolean) => void
   titleRef: (el: HTMLHeadingElement | null) => void
+  leading: ReactNode
   trailing: ReactNode
 }) {
   const { t } = useTranslation('library')
@@ -268,6 +259,7 @@ function PlaylistContent({
             onShuffle={() => usePlayer.getState().playTracks(tracks, undefined, { shuffle: true })}
           />
         )}
+        leading={leading}
         trailing={trailing}
       />
 
