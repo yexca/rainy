@@ -208,7 +208,8 @@ name that is taken gets a ` (1)` suffix.
 
 At the top of **Add**, the chips beside **Upload**, **Links**, and **Online**
 set where music goes, shared by all three: the library (when there are
-several) and the folder (type a path or **Browse**).
+several) and the folder (type a path or **Browse**). Until an administrator
+adds a library, nothing can be added.
 
 By default every file you add — picked, dragged in, downloaded from a link, or
 taken from an online catalogue — is **organized by tags**: Rainy places it with

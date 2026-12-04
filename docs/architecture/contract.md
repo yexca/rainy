@@ -1911,6 +1911,7 @@ served. Downloads (single files and album zips) need download permission: admin,
 | POST | `/api/manage/rename/preview` | `{trackIds, pattern}` | `{items: RenamePlan[]}` |
 | POST | `/api/manage/rename` | `{trackIds, pattern}` | `BatchResult` |
 | GET | `/api/manage/placement` | | `Placement` (`settings.organizeByTags` and `settings.renamePattern`, for managers who cannot read the settings) |
+| GET | `/api/manage/libraries` | | `LibraryInfo[]`: the active libraries, by id, with `path` empty (host paths stay in `/api/admin/libraries`); the upload, download and folder targets of managers, who read every library; `[]` until an admin adds one |
 | POST | `/api/manage/upload` | multipart: `files` (repeated; ≤ 1000 files, ≤ 2 GiB each, ≤ 32 GiB per request, else 413), `libraryId`, `dir?`, `organize?` | `BatchResult` (with `untagged`) |
 | POST | `/api/manage/delete` | `{trackIds}` | `BatchResult` (files moved to trash) |
 | GET | `/api/manage/trash` | | `TrashEntry[]` |
@@ -2544,8 +2545,8 @@ features only through the player store, types and dock and the shell slots liste
   root so shuffled lists don't reshuffle under the user. Inside the library feature, `lib/star.ts` (`useToggleStar`,
   `patchStarred`) patches starred state into cached queries; the player has its own `hooks/use-toggle-star.ts`.
 - `@/lib/admin-queries` — `adminKeys` and the admin `queryOptions` (`librariesQuery`, `settingsQuery`, …) plus
-  `DEFAULT_RENAME_PATTERN`; `@/hooks/use-libraries` — `useLibraries()` (managers who cannot list libraries get the
-  default library), `useOptionalSettings()`, `useDefaultRenamePattern()`. Shared by the admin and manage areas.
+  `DEFAULT_RENAME_PATTERN`; `@/hooks/use-libraries` — `useLibraries()` (the active libraries: administrators'
+  from `/admin/libraries`, other managers' from `/manage/libraries`; empty until one is added), `useOptionalSettings()`, `useDefaultRenamePattern()`. Shared by the admin and manage areas.
 - `@/features/library/components/track-actions` — `<TrackActionsMenu tracks={Track[]} context?:{playlistId?:string, position?:number} trigger?>` renders a "…" button (DropdownMenu on desktop, Drawer action sheet on mobile) with: Play next, Add to queue, Add to playlist, Go to album, Go to artist, Star/Unstar, Songs… (a single track with `segmentCount > 0` → `openSegments`), Download, Edit tags (managers → `openTagEditor`), Remove from playlist (when in playlist context).
 
 ### 9.3 Design system
@@ -2638,8 +2639,8 @@ features only through the player store, types and dock and the shell slots liste
   carries the number of staged downloads (`stagingCountQuery`, `/manage/staging/count`) as a badge and is left out while there are none, unless it is
   open (`SectionTabs` `badges` / `hidden`). Add groups Upload, Links and Online: each of the three pages starts with
   `AddBar` — the source switch (`SubTabs`, pill links to the three routes) on the left and the destination chips on the right:
-  library (only with several), folder (a popover with the path input and a Browse button opening `FolderPicker`; an
-  invalid path turns the chip red with the error under the bar), organizing (a chip reading "By tags" / "As is" whose
+  library (only with several; with none, a notice under the bar and nothing is added), folder (a popover with the path
+  input and a Browse button opening `FolderPicker`; an invalid path turns the chip red with the error under the bar), organizing (a chip reading "By tags" / "As is" whose
   popover shows the pattern from `GET /manage/placement` and, for administrators, a link to the server settings), and on
   Links and Online a "Review first" toggle. The destination (`useDestination`) is kept while switching pages; the
   server job list (`DownloadJobs`, links on Links, online music on Online; `useJobNotifications` toasts finished jobs

@@ -544,6 +544,8 @@ export const api = {
         request<{ items: RenamePlan[] }>('/manage/rename/preview', { ...opts, method: 'POST', body }),
       apply: (body: RenameInput) => request<BatchResult>('/manage/rename', { method: 'POST', body }),
     },
+    /** The active libraries, without host paths: upload, download and folder targets. */
+    libraries: (opts?: CallOptions) => request<LibraryInfo[]>('/manage/libraries', opts),
     /** Whether uploads and downloads are organized by tags, and the pattern used. */
     placement: (opts?: CallOptions) => request<Placement>('/manage/placement', opts),
     upload: (input: UploadInput, opts: UploadCallOptions = {}) => {

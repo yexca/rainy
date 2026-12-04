@@ -42,6 +42,10 @@ export default function UploadPage() {
 
   const enqueue = (files: PickedFile[]) => {
     if (files.length === 0) return
+    if (!target.libraryId) {
+      toast.error(t('upload.noLibrary'))
+      return
+    }
     if (target.invalidDir) {
       toast.error(t('upload.invalidDir'))
       return

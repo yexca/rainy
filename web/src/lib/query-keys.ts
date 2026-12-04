@@ -40,6 +40,8 @@ export const queryKeys = {
   /** `/api/me/scrobbling`. */
   scrobbling: ['scrobbling'] as const,
   manage: ['manage'] as const,
+  /** Active libraries for managers' pickers (`/api/manage/libraries`). */
+  manageLibraries: ['manage', 'libraries'] as const,
   /** Manage placement status (`/api/manage/placement`); admin settings changes invalidate it. */
   managePlacement: ['manage', 'placement'] as const,
   admin: ['admin'] as const,

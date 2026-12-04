@@ -182,7 +182,9 @@ folder structure and names; a request's optional `organize` flag overrides
 it, and a download job keeps the value it started with. Managers, who cannot
 read server settings, see the current placement and pattern through
 `GET /api/manage/placement`, shown in the destination chips that the Upload, Links, and
-Online pages under **Tracks → Add** share. Imported tracks without an
+Online pages under **Tracks → Add** share. They choose the target library
+from `GET /api/manage/libraries` (the active libraries, without host paths);
+until an administrator adds one, nothing can be added. Imported tracks without an
 artist or album tag are reported back so the web app can offer the tag
 editor.
 

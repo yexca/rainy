@@ -453,6 +453,7 @@
     "folderPlaceholder": "Library root",
     "browse": "Browse",
     "invalidDir": "The folder can't contain “.” or “..” segments.",
+    "noLibrary": "No library yet. An administrator adds one under Libraries.",
     "organize": "Organize by tags",
     "organizeOff": "Files keep their names",
     "byTags": "By tags",

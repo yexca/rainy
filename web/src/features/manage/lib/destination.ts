@@ -39,7 +39,10 @@ export function cleanDir(dir: string): string {
 }
 
 export interface DestinationTarget {
+  /** The chosen active library, else the first one; `0` while none is known. */
   libraryId: number
+  /** There is no active library yet: nothing can be added until an admin adds one. */
+  noLibrary: boolean
   library: LibraryInfo | undefined
   /** Cleaned folder (`cleanDir`). */
   dir: string
@@ -62,15 +65,18 @@ export interface DestinationTarget {
 
 /** The destination as the API wants it. */
 export function useDestinationTarget(): DestinationTarget {
-  const { libraries } = useLibraries()
+  const { libraries, isLoading, error } = useLibraries()
   const libraryId = useDestination((s) => s.libraryId)
   const dir = useDestination((s) => s.dir)
   const review = useDestination((s) => s.review)
   const placement = useQuery({ ...placementQuery, staleTime: 60_000 }).data
-  const effective = libraryId ?? libraries[0]?.id ?? 1
+  // A chosen library counts while the list loads and as long as it is still active.
+  const chosen = libraryId !== null && (isLoading || libraries.some((l) => l.id === libraryId))
+  const effective = chosen ? libraryId : (libraries[0]?.id ?? 0)
   const clean = cleanDir(dir)
   return {
     libraryId: effective,
+    noLibrary: !isLoading && !error && libraries.length === 0,
     library: libraries.find((l) => l.id === effective),
     dir: clean,
     invalidDir: clean.split('/').some((p) => p === '..' || p === '.'),

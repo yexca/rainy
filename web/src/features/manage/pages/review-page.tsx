@@ -355,7 +355,7 @@ function ReviewDialog({
 }) {
   const { t } = useTranslation('manage')
   const queryClient = useQueryClient()
-  const { libraries, limited } = useLibraries()
+  const { libraries } = useLibraries()
   const [form, setForm] = useState<ReviewForm>(() => formFromTags(item.tags))
   const [libraryId, setLibraryId] = useState(item.libraryId)
   const [dir, setDir] = useState(item.dir)
@@ -456,7 +456,7 @@ function ReviewDialog({
 
         <section className="grid gap-3 rounded-xl border p-4">
           <h3 className="text-sm font-semibold">{t('upload.target')}</h3>
-          {!limited && libraries.length > 1 ? (
+          {libraries.length > 1 ? (
             <div className="grid gap-1.5">
               <Label className="text-[13px] font-medium text-foreground/75">{t('filters.library')}</Label>
               <Select value={String(libraryId)} onValueChange={(v) => setLibraryId(Number(v))}>

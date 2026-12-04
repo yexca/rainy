@@ -199,6 +199,10 @@ function OnlineSearch() {
   const allSelected = songs.length > 0 && songs.every((s) => selected.has(songKey(s)))
   const someSelected = songs.some((s) => selected.has(songKey(s)))
   const download = (list: OnlineSong[]) => {
+    if (!target.libraryId) {
+      toast.error(t('upload.noLibrary'))
+      return
+    }
     if (target.invalidDir) {
       toast.error(t('upload.invalidDir'))
       return

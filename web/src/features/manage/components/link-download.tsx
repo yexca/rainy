@@ -35,6 +35,7 @@ function loadFormat(): DownloadFormat {
 }
 
 export interface LinkDownloadProps {
+  /** `0`: no library to download into yet. */
   libraryId: number
   dir: string
   invalidDir: boolean
@@ -71,7 +72,7 @@ export function LinkDownload({ libraryId, dir, invalidDir, review }: LinkDownloa
 
   const site = detectSite(url)
   const data = status.data
-  const canStart = !!data?.enabled && data.ready && url.trim() !== '' && !invalidDir && !start.isPending
+  const canStart = !!data?.enabled && data.ready && libraryId > 0 && url.trim() !== '' && !invalidDir && !start.isPending
 
   return (
     <section className="grid gap-4 rounded-xl border p-4 sm:p-5" aria-label={t('download.title')}>

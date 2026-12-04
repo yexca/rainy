@@ -105,6 +105,10 @@ Changes through v0.3.1 are summarized in [v0.3.1](v0.3.1.md).
   sign-in's cookies before bilibili ends the session, checking twice a day
   while downloads from links are allowed. Turn it off to keep the server from
   contacting bilibili on its own.
+- Managers who are not administrators upload, download and browse folders in
+  the server's current libraries and can choose among them, instead of always
+  targeting the first library ever added, which may have been removed. Until
+  an administrator adds a library, **Tracks → Add** and **Folders** say so.
 
 </details>
 

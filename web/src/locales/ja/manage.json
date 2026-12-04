@@ -453,6 +453,7 @@
     "folderPlaceholder": "ライブラリのルート",
     "browse": "参照",
     "invalidDir": "フォルダーパスに「.」や「..」を含めることはできません。",
+    "noLibrary": "ライブラリがまだありません。管理者が「ライブラリ」で追加します。",
     "organize": "タグで自動整理",
     "organizeOff": "元のファイル名を保持",
     "byTags": "タグで整理",

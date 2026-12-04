@@ -1,10 +1,11 @@
 /**
  * React Query keys and queries of the admin API, shared by the admin and manage areas. Keys start
- * with the `admin` root so `library` server events refresh them (see `LIBRARY_QUERY_ROOTS`).
+ * with the `admin` (or `manage`) root so `library` server events refresh them (see `LIBRARY_QUERY_ROOTS`).
  */
 import { queryOptions } from '@tanstack/react-query'
 
 import { api } from '@/lib/api/endpoints'
+import { queryKeys } from '@/lib/query-keys'
 
 export const adminKeys = {
   all: ['admin'] as const,
@@ -26,6 +27,12 @@ export const librariesQuery = queryOptions({
   queryKey: adminKeys.libraries,
   queryFn: ({ signal }) => api.admin.libraries.list({ signal }),
   select: (libraries) => libraries.filter((library) => !library.removedAt),
+})
+
+/** The active libraries as managers read them (no host paths): their pickers and folder browsing. */
+export const manageLibrariesQuery = queryOptions({
+  queryKey: queryKeys.manageLibraries,
+  queryFn: ({ signal }) => api.manage.libraries({ signal }),
 })
 
 /** Every library, removed ones (`removedAt` set) included: the Libraries page. */

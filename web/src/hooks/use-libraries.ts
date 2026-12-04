@@ -2,44 +2,26 @@
 import { useQuery } from '@tanstack/react-query'
 
 import { useAuth } from '@/hooks/use-auth'
-import { DEFAULT_RENAME_PATTERN, librariesQuery, settingsQuery } from '@/lib/admin-queries'
-import { isApiError } from '@/lib/api/client'
+import { DEFAULT_RENAME_PATTERN, librariesQuery, manageLibrariesQuery, settingsQuery } from '@/lib/admin-queries'
 import type { LibraryInfo, Settings } from '@/lib/api/types'
 
-/** Placeholder library used when a manager (non-admin) cannot list libraries. */
-const FALLBACK_LIBRARY: LibraryInfo = {
-  id: 1,
-  name: '',
-  path: '',
-  program: false,
-  createdAt: 0,
-  updatedAt: 0,
-  lastScanAt: 0,
-  removedAt: 0,
-  trackCount: 0,
-  exists: true,
-  writable: true,
-}
-
 export interface LibrariesState {
+  /** The active libraries; empty until an administrator adds one. */
   libraries: LibraryInfo[]
   isLoading: boolean
   error: unknown
-  /** Library details are unavailable to this user (non-admin managers); ids only. */
-  limited: boolean
 }
 
 /**
- * Libraries for pickers (upload target, folder browser). The list endpoint is admin-only, so
- * managers fall back to the default library (#1).
+ * Active libraries for pickers (upload target, folder browser). Admins read the admin list,
+ * which the Libraries page refreshes; managers read `/api/manage/libraries` (no host paths).
  */
 export function useLibraries(): LibrariesState {
   const { isAdmin } = useAuth()
-  const query = useQuery({ ...librariesQuery, enabled: isAdmin })
-  if (!isAdmin) return { libraries: [FALLBACK_LIBRARY], isLoading: false, error: null, limited: true }
-  const forbidden = isApiError(query.error) && query.error.status === 403
-  if (forbidden) return { libraries: [FALLBACK_LIBRARY], isLoading: false, error: null, limited: true }
-  return { libraries: query.data ?? [], isLoading: query.isPending, error: query.error, limited: false }
+  const admin = useQuery({ ...librariesQuery, enabled: isAdmin })
+  const manager = useQuery({ ...manageLibrariesQuery, enabled: !isAdmin })
+  const query = isAdmin ? admin : manager
+  return { libraries: query.data ?? [], isLoading: query.isPending, error: query.error }
 }
 
 /** Server settings when readable (admins); `undefined` otherwise. */

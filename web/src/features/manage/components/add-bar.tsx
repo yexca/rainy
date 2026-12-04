@@ -46,6 +46,7 @@ export function AddBar({ destination = true, review = false }: { destination?: b
           </div>
         ) : null}
       </div>
+      {destination && target.noLibrary ? <p className="text-xs text-destructive sm:text-right">{t('upload.noLibrary')}</p> : null}
       {destination && target.invalidDir ? <p className="text-xs text-destructive sm:text-right">{t('upload.invalidDir')}</p> : null}
     </div>
   )
@@ -53,10 +54,10 @@ export function AddBar({ destination = true, review = false }: { destination?: b
 
 function LibrarySelect() {
   const { t } = useTranslation('manage')
-  const { libraries, limited } = useLibraries()
+  const { libraries } = useLibraries()
   const setLibraryId = useDestination((s) => s.setLibraryId)
   const target = useDestinationTarget()
-  if (limited || libraries.length < 2) return null
+  if (libraries.length < 2) return null
   return (
     <Select value={String(target.libraryId)} onValueChange={(v) => setLibraryId(Number(v))}>
       <SelectTrigger aria-label={t('filters.library')} className={cn(chip, 'w-auto max-w-44 shadow-none')}>

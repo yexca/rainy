@@ -452,6 +452,7 @@
     "folderPlaceholder": "音乐库根目录",
     "browse": "浏览",
     "invalidDir": "文件夹路径中不能包含“.”或“..”。",
+    "noLibrary": "还没有音乐库。管理员可在“音乐库”中添加。",
     "organize": "按标签自动整理",
     "organizeOff": "保留原文件名",
     "byTags": "按标签整理",

@@ -32,6 +32,7 @@ func (a *API) routesManage(r chi.Router) {
 	r.Post("/tracks/{id}/relink", a.manageRelink)
 	r.Post("/rename/preview", a.manageRenamePreview)
 	r.Post("/rename", a.manageRename)
+	r.Get("/libraries", a.manageLibraries)
 	r.Get("/placement", a.managePlacement)
 	r.Post("/upload", a.manageUpload)
 	r.Post("/delete", a.manageDelete)
@@ -322,6 +323,26 @@ func (a *API) manageRename(w http.ResponseWriter, r *http.Request) {
 	}
 	res, err := a.app.Manage.Rename(r.Context(), userFrom(r), body.TrackIDs, body.Pattern)
 	writeBatch(w, r, res, err)
+}
+
+// manageLibraries lists the active libraries for the upload, download and folder pickers.
+// Managers read every library, so this is the whole active list, without host paths (those
+// stay in GET /api/admin/libraries) and without removed libraries.
+func (a *API) manageLibraries(w http.ResponseWriter, r *http.Request) {
+	infos, err := a.libraryInfos(r.Context())
+	if err != nil {
+		writeErr(w, r, err)
+		return
+	}
+	out := make([]LibraryInfo, 0, len(infos))
+	for _, info := range infos {
+		if info.Removed() {
+			continue
+		}
+		info.Path = ""
+		out = append(out, info)
+	}
+	writeJSON(w, http.StatusOK, out)
 }
 
 // placement tells managers (who cannot read the settings) where uploads and downloads go

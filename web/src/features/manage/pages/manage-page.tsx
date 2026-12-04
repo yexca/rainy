@@ -188,7 +188,7 @@ export default function ManagePage() {
   const rescan = async (tracks: Track[]) => {
     let targets: { libraryId: number; dir: string }[]
     if (tracks.length === 0) {
-      targets = [{ libraryId: filters.libraryId ?? libraries[0]?.id ?? 1, dir: filters.dirPrefix }]
+      targets = [{ libraryId: filters.libraryId ?? libraries[0]?.id ?? 0, dir: filters.dirPrefix }]
     } else {
       const dirs = new Map<string, { libraryId: number; dir: string }>()
       for (const track of tracks) dirs.set(`${track.libraryId}:${track.dir}`, { libraryId: track.libraryId, dir: track.dir })

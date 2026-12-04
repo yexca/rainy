@@ -99,7 +99,7 @@ export default function FoldersPage() {
   const { t } = useTranslation('manage')
   const isMobile = useIsMobile()
   const [searchParams, setSearchParams] = useSearchParams()
-  const { libraries, limited } = useLibraries()
+  const { libraries, isLoading: librariesLoading, error: librariesError } = useLibraries()
   const openTagEditor = useUI((s) => s.openTagEditor)
   const currentTrack = useCurrentTrack()
   const isPlaying = usePlayer((s) => s.isPlaying)
@@ -107,7 +107,9 @@ export default function FoldersPage() {
   const togglePlay = usePlayer((s) => s.togglePlay)
 
   const urlLib = Number.parseInt(searchParams.get('libraryId') ?? '', 10)
-  const libraryId = Number.isFinite(urlLib) && urlLib > 0 ? urlLib : (libraries[0]?.id ?? 1)
+  // `0` until the libraries load, and while there is none: folder queries wait for an id.
+  const libraryId = Number.isFinite(urlLib) && urlLib > 0 ? urlLib : (libraries[0]?.id ?? 0)
+  const noLibrary = libraryId === 0 && !librariesLoading && !librariesError
   const library = libraries.find((l) => l.id === libraryId)
   const rootLabel = t('folders.root')
   const rawDir = searchParams.get('dir') ?? ''
@@ -232,6 +234,7 @@ export default function FoldersPage() {
     queries: queriedDirs.map((d) => ({
       queryKey: manageKeys.folders(libraryId, d),
       queryFn: ({ signal }: { signal: AbortSignal }) => api.manage.folders.list({ libraryId, dir: d }, { signal }),
+      enabled: libraryId > 0,
       staleTime: 30_000,
     })),
   })
@@ -250,6 +253,7 @@ export default function FoldersPage() {
   const listing = useQuery({
     queryKey: manageKeys.folders(libraryId, dir),
     queryFn: ({ signal }) => api.manage.folders.list({ libraryId, dir }, { signal }),
+    enabled: libraryId > 0,
     staleTime: 30_000,
   })
   const data = listing.data
@@ -381,7 +385,7 @@ export default function FoldersPage() {
   const writable = data ? data.writable : (library?.writable ?? true)
   const managerLink = `/manage?${new URLSearchParams({
     ...(dir ? { dirPrefix: dir } : {}),
-    ...(limited ? {} : { libraryId: String(libraryId) }),
+    libraryId: String(libraryId),
   })}`
   const uploadLink = `/manage/upload?${new URLSearchParams({
     libraryId: String(libraryId),
@@ -421,7 +425,7 @@ export default function FoldersPage() {
                 onToggleExpand={toggleExpand}
               />
             ) : null}
-            {!limited && libraries.length > 1 ? (
+            {libraries.length > 1 ? (
               <Select value={String(libraryId)} onValueChange={(v) => navigate({ libraryId: Number(v), dir: '' })}>
                 <SelectTrigger className="h-8 w-auto max-w-36 shrink-0 gap-1.5 px-2.5 text-xs">
                   <HardDrive className="size-3.5 shrink-0" />
@@ -466,7 +470,7 @@ export default function FoldersPage() {
               </Button>
             ) : null}
 
-            {writable ? (
+            {writable && libraryId > 0 ? (
               <Button
                 asChild
                 variant="ghost"
@@ -480,77 +484,79 @@ export default function FoldersPage() {
               </Button>
             ) : null}
 
-            <DropdownMenu>
-              <DropdownMenuTrigger asChild>
-                <Button
-                  type="button"
-                  variant="outline"
-                  size={isMobile ? 'icon' : 'sm'}
-                  className={cn(isMobile ? 'size-11' : 'h-8 gap-1.5 px-2.5 text-xs')}
-                  aria-label={t('folders.actions')}
-                >
-                  {rescan.isPending ? <RefreshCw className="size-4 animate-spin" /> : <MoreHorizontal className="size-4" />}
-                  {isMobile ? null : <span>{t('folders.actions')}</span>}
-                </Button>
-              </DropdownMenuTrigger>
-              <DropdownMenuContent align="end" className="min-w-56 rounded-xl">
-                <DropdownMenuItem onSelect={() => rescan.mutate()} disabled={rescan.isPending}>
-                  <FolderSync />
-                  {t('folders.rescan')}
-                </DropdownMenuItem>
-                <DropdownMenuItem asChild>
-                  <Link to={managerLink}>
-                    <LibraryBig />
-                    {t('folders.openInManager')}
-                  </Link>
-                </DropdownMenuItem>
-                {dir ? (
-                  <ProgramFolderMenuItem
-                    status={programHere}
-                    disabled={programs.toggle.isPending}
-                    onToggle={(mark) => programs.toggle.mutate({ path: dir, mark })}
-                  />
-                ) : null}
-                {indexedTrackIds.length > 0 ? (
-                  <>
-                    <DropdownMenuSeparator />
-                    {!allSelected ? (
-                      <DropdownMenuItem onSelect={toggleSelectAll}>
-                        <CheckSquare />
-                        {t('folders.selectAllInFolder')}
-                      </DropdownMenuItem>
-                    ) : null}
-                    <DropdownMenuItem onSelect={() => openTagEditor(targetIds)}>
-                      <Tags />
-                      {selectedIds.length > 0
-                        ? t('folders.editSelected', { count: selectedIds.length })
-                        : t('folders.editAll', { count: indexedTrackIds.length })}
-                    </DropdownMenuItem>
-                    {writable ? (
-                      <>
-                        <DropdownMenuItem onSelect={() => setDialog({ kind: 'cover', trackIds: targetIds })}>
-                          <ImageIcon />
-                          {t('actions.cover')}
+            {libraryId > 0 ? (
+              <DropdownMenu>
+                <DropdownMenuTrigger asChild>
+                  <Button
+                    type="button"
+                    variant="outline"
+                    size={isMobile ? 'icon' : 'sm'}
+                    className={cn(isMobile ? 'size-11' : 'h-8 gap-1.5 px-2.5 text-xs')}
+                    aria-label={t('folders.actions')}
+                  >
+                    {rescan.isPending ? <RefreshCw className="size-4 animate-spin" /> : <MoreHorizontal className="size-4" />}
+                    {isMobile ? null : <span>{t('folders.actions')}</span>}
+                  </Button>
+                </DropdownMenuTrigger>
+                <DropdownMenuContent align="end" className="min-w-56 rounded-xl">
+                  <DropdownMenuItem onSelect={() => rescan.mutate()} disabled={rescan.isPending}>
+                    <FolderSync />
+                    {t('folders.rescan')}
+                  </DropdownMenuItem>
+                  <DropdownMenuItem asChild>
+                    <Link to={managerLink}>
+                      <LibraryBig />
+                      {t('folders.openInManager')}
+                    </Link>
+                  </DropdownMenuItem>
+                  {dir ? (
+                    <ProgramFolderMenuItem
+                      status={programHere}
+                      disabled={programs.toggle.isPending}
+                      onToggle={(mark) => programs.toggle.mutate({ path: dir, mark })}
+                    />
+                  ) : null}
+                  {indexedTrackIds.length > 0 ? (
+                    <>
+                      <DropdownMenuSeparator />
+                      {!allSelected ? (
+                        <DropdownMenuItem onSelect={toggleSelectAll}>
+                          <CheckSquare />
+                          {t('folders.selectAllInFolder')}
                         </DropdownMenuItem>
-                        <DropdownMenuItem onSelect={() => setDialog({ kind: 'rename', trackIds: targetIds })}>
-                          <PencilLine />
-                          {t('actions.rename')}
-                        </DropdownMenuItem>
-                      </>
-                    ) : null}
-                    {writable && selectedIds.length > 0 ? (
-                      <DropdownMenuItem
-                        variant="destructive"
-                        onSelect={() => setDialog({ kind: 'delete', trackIds: selectedIds })}
-                      >
-                        <Trash2 />
-                        {t('actions.delete')}
+                      ) : null}
+                      <DropdownMenuItem onSelect={() => openTagEditor(targetIds)}>
+                        <Tags />
+                        {selectedIds.length > 0
+                          ? t('folders.editSelected', { count: selectedIds.length })
+                          : t('folders.editAll', { count: indexedTrackIds.length })}
                       </DropdownMenuItem>
-                    ) : null}
-                  </>
-                ) : null}
-              </DropdownMenuContent>
-            </DropdownMenu>
+                      {writable ? (
+                        <>
+                          <DropdownMenuItem onSelect={() => setDialog({ kind: 'cover', trackIds: targetIds })}>
+                            <ImageIcon />
+                            {t('actions.cover')}
+                          </DropdownMenuItem>
+                          <DropdownMenuItem onSelect={() => setDialog({ kind: 'rename', trackIds: targetIds })}>
+                            <PencilLine />
+                            {t('actions.rename')}
+                          </DropdownMenuItem>
+                        </>
+                      ) : null}
+                      {writable && selectedIds.length > 0 ? (
+                        <DropdownMenuItem
+                          variant="destructive"
+                          onSelect={() => setDialog({ kind: 'delete', trackIds: selectedIds })}
+                        >
+                          <Trash2 />
+                          {t('actions.delete')}
+                        </DropdownMenuItem>
+                      ) : null}
+                    </>
+                  ) : null}
+                </DropdownMenuContent>
+              </DropdownMenu>
+            ) : null}
           </div>
         </div>
 
@@ -641,7 +647,11 @@ export default function FoldersPage() {
             ) : null}
 
             {/* Folder contents */}
-            {listing.isPending ? (
+            {noLibrary ? (
+              <EmptyState icon={HardDrive} title={t('upload.noLibrary')} />
+            ) : libraryId === 0 && librariesError ? (
+              <ErrorState error={librariesError} />
+            ) : listing.isPending ? (
               <PageLoader className="min-h-64" />
             ) : listing.isError ? (
               <ErrorState
