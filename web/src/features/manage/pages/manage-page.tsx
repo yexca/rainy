@@ -1,5 +1,4 @@
 import { keepPreviousData, useQuery, useQueryClient } from '@tanstack/react-query'
-import { useWindowVirtualizer } from '@tanstack/react-virtual'
 import {
   FolderSync,
   ImagePlus,
@@ -36,6 +35,7 @@ import {
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { useLibraries } from '@/hooks/use-libraries'
 import { useIsMobile } from '@/hooks/use-media-query'
+import { usePageVirtualizer } from '@/hooks/use-page-virtualizer'
 import { api, type TrackSort } from '@/lib/api/endpoints'
 import type { Track } from '@/lib/api/types'
 import { toastError } from '@/lib/batch'
@@ -107,7 +107,7 @@ export default function ManagePage() {
   const total = first.data?.total ?? 0
   const [listRef, scrollMargin] = useScrollMargin<HTMLDivElement>()
   const rowHeight = isMobile ? MOBILE_ROW_HEIGHT : DESKTOP_ROW_HEIGHT
-  const virtualizer = useWindowVirtualizer({
+  const virtualizer = usePageVirtualizer({
     count: total,
     estimateSize: () => rowHeight,
     overscan: 12,

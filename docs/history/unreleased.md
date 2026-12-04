@@ -50,6 +50,9 @@ Changes through v0.3.1 are summarized in [v0.3.1](v0.3.1.md).
   playing song slides out from behind the cover and spins, and so does its
   picture beside the disc's songs. In the full-screen player, the disc spins
   out from behind the cover while the song plays.
+- Opening a page with a long list, such as an album from its artist's page,
+  starts at the top again instead of where the previous page was scrolled,
+  and going back returns to where you were.
 
 </details>
 

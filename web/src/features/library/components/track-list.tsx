@@ -1,4 +1,3 @@
-import { useWindowVirtualizer } from '@tanstack/react-virtual'
 import { Clock3, Flame, MessageSquareQuote, Pause, Play, Star } from 'lucide-react'
 import { memo, useCallback, useEffect, useMemo, useState, type KeyboardEvent, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
@@ -10,6 +9,7 @@ import { ContextMenu, ContextMenuContent, ContextMenuTrigger } from '@/component
 import { Skeleton } from '@/components/ui/skeleton'
 import { usePlayer } from '@/features/player/store'
 import { useIsMobile } from '@/hooks/use-media-query'
+import { usePageVirtualizer } from '@/hooks/use-page-virtualizer'
 import type { Track } from '@/lib/api/types'
 import { formatDuration, formatNumber } from '@/lib/format'
 import { albumPath } from '@/lib/paths'
@@ -109,7 +109,7 @@ export function TrackList({
   const trackHeight = isMobile ? (isAlbum ? HEIGHT.mobileAlbumTrack : HEIGHT.mobileTrack) : HEIGHT.desktopTrack
   const headerHeight = isMobile ? HEIGHT.mobileHeader : HEIGHT.desktopHeader
 
-  const virtualizer = useWindowVirtualizer({
+  const virtualizer = usePageVirtualizer({
     count: rows.count,
     estimateSize: (i) => (rows.loaded[i]?.type === 'header' ? headerHeight : trackHeight),
     overscan: 12,

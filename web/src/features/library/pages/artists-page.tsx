@@ -1,5 +1,4 @@
 import { useInfiniteQuery, useQuery } from '@tanstack/react-query'
-import { useWindowVirtualizer } from '@tanstack/react-virtual'
 import { ChevronRight, MicVocal, Users } from 'lucide-react'
 import { useCallback, useEffect, useMemo } from 'react'
 import { useTranslation } from 'react-i18next'
@@ -12,6 +11,7 @@ import { Page } from '@/components/page'
 import { PageHeader } from '@/components/page-header'
 import { Skeleton } from '@/components/ui/skeleton'
 import { useIsMobile } from '@/hooks/use-media-query'
+import { usePageVirtualizer } from '@/hooks/use-page-virtualizer'
 import type { ArtistIndexParams, ArtistSort, SortOrder } from '@/lib/api/endpoints'
 import type { Artist } from '@/lib/api/types'
 import { formatNumber } from '@/lib/format'
@@ -200,7 +200,7 @@ function ArtistsList({
   const { rows, letterRows } = useMemo(() => buildArtistRows(sections, columns, mobile), [sections, columns, mobile])
   const total = sections.reduce((n, s) => n + s.count, 0)
 
-  const virtualizer = useWindowVirtualizer({
+  const virtualizer = usePageVirtualizer({
     count: rows.length,
     estimateSize: (i) => {
       const row = rows[i]

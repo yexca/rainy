@@ -1,4 +1,3 @@
-import { useWindowVirtualizer } from '@tanstack/react-virtual'
 import { CircleAlert, CircleCheck, FileAudio, FolderUp, RotateCw, Tags, Upload, X } from 'lucide-react'
 import { useEffect, useRef, useState, type CSSProperties, type DragEvent } from 'react'
 import { useTranslation } from 'react-i18next'
@@ -9,6 +8,7 @@ import { Page } from '@/components/page'
 import { PageHeader } from '@/components/page-header'
 import { Button } from '@/components/ui/button'
 import { Progress } from '@/components/ui/progress'
+import { usePageVirtualizer } from '@/hooks/use-page-virtualizer'
 import { toastError } from '@/lib/batch'
 import { formatBytes, formatNumber } from '@/lib/format'
 import { cn } from '@/lib/utils'
@@ -145,7 +145,7 @@ function UploadQueue() {
   const entries = useUploadQueue((s) => s.entries)
   const { cancelAll, retryFailed, clearFinished } = useUploadQueue.getState()
   const [listRef, scrollMargin] = useScrollMargin<HTMLUListElement>()
-  const virtualizer = useWindowVirtualizer({ count: entries.length, estimateSize: () => 56, overscan: 10, scrollMargin })
+  const virtualizer = usePageVirtualizer({ count: entries.length, estimateSize: () => 56, overscan: 10, scrollMargin })
 
   const activeCount = entries.filter((e) => e.status === 'queued' || e.status === 'uploading').length
 

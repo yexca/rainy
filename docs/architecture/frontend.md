@@ -59,6 +59,12 @@ visible list. The name view takes its letters, counts, and offsets from
 before the artists load; only the pages around the visible rows are fetched,
 and a letter jump loads from that letter's offset.
 
+The document is the scroll container, and React Router's scroll restoration
+puts a new page at the top and a page reached with Back where it was. Lists in
+the page use `usePageVirtualizer` instead of TanStack's `useWindowVirtualizer`:
+it starts the virtualizer from the window's offset when it attaches, so a list
+rendered during navigation does not scroll back to the previous page's offset.
+
 ## Player and PWA
 
 One audio element plays the current track while a second one buffers the next

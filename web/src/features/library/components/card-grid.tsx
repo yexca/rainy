@@ -1,7 +1,7 @@
-import { useWindowVirtualizer } from '@tanstack/react-virtual'
 import { useEffect, type ReactNode } from 'react'
 
 import { useIsMobile } from '@/hooks/use-media-query'
+import { usePageVirtualizer } from '@/hooks/use-page-virtualizer'
 import { cn } from '@/lib/utils'
 
 import { useElementGeometry } from '../lib/use-element-geometry'
@@ -79,7 +79,7 @@ export function VirtualCardGrid<T>({
   const rowCount = Math.ceil(count / columns)
   const rowHeight = Math.round(itemWidth + captionHeight + rowGap)
 
-  const virtualizer = useWindowVirtualizer({
+  const virtualizer = usePageVirtualizer({
     count: rowCount,
     estimateSize: () => rowHeight,
     overscan: 3,
