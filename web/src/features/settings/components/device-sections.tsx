@@ -55,6 +55,7 @@ const SHORTCUTS = [
   { keys: ['Shift', '←'], label: 'shortcuts.previous' },
   { keys: ['Shift', '→'], label: 'shortcuts.next' },
   { keys: ['M'], label: 'shortcuts.mute' },
+  { keys: ['Esc'], label: 'shortcuts.leaveFocus' },
 ] as const
 
 /** Keyboard shortcuts: Quick actions and the player (hidden on touch-only devices). */

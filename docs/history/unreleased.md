@@ -57,6 +57,10 @@ Changes through v0.3.1 are summarized in [v0.3.1](v0.3.1.md).
   spans several years. An album whose songs each carry their own day, such as
   uploads collected into one album, can switch to the same **Timeline**; it
   opens as **Album** until you pick it.
+- After you click a button or slider, Space and the arrow keys still play,
+  pause and seek instead of pressing that button again or moving the slider; a
+  control you reach with Tab keeps them. **Esc** leaves the focused button or
+  text field.
 
 </details>
 

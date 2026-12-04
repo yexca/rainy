@@ -59,6 +59,12 @@ the Media Session API.
 | ← / → | Back or forward 5 seconds |
 | Shift+← / Shift+→ | Previous or next song |
 | M | Mute or unmute |
+| Esc | Leave the focused button or text field |
+
+Space and the arrow keys control playback even after you click a button or
+slider. A control you reach with Tab shows a focus ring and keeps these keys:
+Space presses the button, and the arrow keys move the slider. Text fields always
+keep every key; Esc clears a search field, and a second Esc leaves it.
 
 ## Queue
 

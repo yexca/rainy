@@ -139,6 +139,7 @@
     "previous": "前の曲",
     "next": "次の曲",
     "mute": "ミュート / ミュート解除",
+    "leaveFocus": "ボタンや入力欄から抜ける",
     "space": "Space"
   },
   "scrobbling": {

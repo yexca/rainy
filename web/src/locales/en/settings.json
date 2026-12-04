@@ -139,6 +139,7 @@
     "previous": "Previous song",
     "next": "Next song",
     "mute": "Mute / unmute",
+    "leaveFocus": "Leave a button or text field",
     "space": "Space"
   },
   "scrobbling": {
