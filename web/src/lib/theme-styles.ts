@@ -118,15 +118,29 @@ export const STYLE_DEFAULT_ACCENT: Readonly<Record<Style, Accent>> = {
 }
 
 /**
- * The colour from storage: the saved one, or what `style` starts with. `legacyImmersive` is the
- * switch immersive mode had before it became the `cover` colour (`'1'` / `'0'`); while it is set
- * it decides: on is the cover (whatever highlight went with it), off keeps the saved highlight.
+ * The colour from storage: the saved one, or what `style` starts with. `current` says the saved
+ * colour was stored since immersive mode became the `cover` colour (`storeAccent` marks it).
+ *
+ * Before that, immersive mode was its own switch and the colour only a highlight. Read the old
+ * way: `legacyImmersive` is that switch (`'1'` / `'0'`), and while it is set it decides — on is
+ * the cover, off keeps the saved highlight. Unset, the style decided, and only `apple` started
+ * immersive: a highlight saved there (`original` was the cover's own; another one kept its hue on
+ * the cover's surfaces, which the `cover` colour no longer offers) showed the app in the cover's
+ * colours, so it is the cover now.
  */
-export function storedAccent(saved: unknown, legacyImmersive: unknown, style: Style): Accent {
+export function storedAccent(saved: unknown, legacyImmersive: unknown, style: Style, current = false): Accent {
   const accent = parseAccent(saved)
-  if (legacyImmersive === '1') return 'cover'
-  if (legacyImmersive === '0') return accent && accent !== 'cover' ? accent : 'original'
+  if (!current) {
+    if (legacyImmersive === '1') return 'cover'
+    if (legacyImmersive === '0') return accent && accent !== 'cover' ? accent : 'original'
+    if (accent && STYLE_DEFAULT_ACCENT[style] === 'cover') return 'cover'
+  }
   return accent ?? STYLE_DEFAULT_ACCENT[style]
+}
+
+/** Whether `storedAccent` read the old model from what is saved: then it is stored again, marked current, once. */
+export function accentNeedsMigration(saved: unknown, legacyImmersive: unknown, current: boolean): boolean {
+  return !current && (parseAccent(saved) !== null || legacyImmersive === '1' || legacyImmersive === '0')
 }
 
 /**

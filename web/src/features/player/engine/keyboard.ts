@@ -7,7 +7,14 @@
  */
 import { isImeKeyEvent } from '@/lib/ime'
 
-import { type FocusKind, type ShortcutAction, type ShortcutContext, shortcutFor } from '../lib/shortcut-keys'
+import {
+  type FocusKind,
+  MODAL_SELECTOR,
+  OVERLAY_SELECTOR,
+  type ShortcutAction,
+  type ShortcutContext,
+  shortcutFor,
+} from '../lib/shortcut-keys'
 import { usePlayback, usePlayer } from '../store'
 
 const SEEK_STEP = 5
@@ -52,14 +59,14 @@ function focusKind(target: EventTarget | null): FocusKind {
   return 'button'
 }
 
-/** A modal (dialog, sheet, menu) is open: its own keyboard handling wins. */
+/** A modal (dialog, sheet, menu, a select's options) is open: its own keyboard handling wins. */
 function modalOpen(): boolean {
-  return document.querySelector('[role="dialog"][data-state="open"], [role="alertdialog"], [role="menu"]') !== null
+  return document.querySelector(MODAL_SELECTOR) !== null
 }
 
 /** Something Escape closes is open, Now Playing included. */
 function overlayOpen(): boolean {
-  return document.querySelector('[role="dialog"], [role="alertdialog"], [role="menu"]') !== null
+  return document.querySelector(OVERLAY_SELECTOR) !== null
 }
 
 /**

@@ -45,11 +45,30 @@ export function withoutSkipped<T>(tracks: readonly T[], rules: readonly SkipRule
  * order of `all`: each after the nearest entry of `all` before it that is in `queue`, the leading
  * ones before the first such entry. Returns a copy of `queue` unchanged when no other entry of
  * `all` is in it any more (the queue was replaced since), and skips entries already back.
+ *
+ * With `current` (the entry playing), none lands before it, where it would never play: those go
+ * right after it, still in the order of `all` — the songs skipped from the start of a list that
+ * began with the first song kept, or that was shuffled around it.
  */
-export function withSkippedBack<T>(queue: readonly T[], all: readonly T[], skipped: ReadonlySet<T>): T[] {
+export function withSkippedBack<T>(queue: readonly T[], all: readonly T[], skipped: ReadonlySet<T>, current?: T): T[] {
   const out = queue.slice()
   const present = new Set(out)
   if (!all.some((t) => !skipped.has(t) && present.has(t))) return out
+  const restored = (t: T) => skipped.has(t) && !present.has(t)
+  const back = placeSkipped(out, all, skipped, present)
+  const at = current === undefined ? -1 : back.indexOf(current)
+  if (at <= 0) return back
+  const behind = back.slice(0, at).filter(restored)
+  if (behind.length === 0) return back
+  const moved = new Set(behind)
+  const rest = back.filter((t) => !moved.has(t))
+  const after = rest.indexOf(current as T) + 1
+  return [...rest.slice(0, after), ...behind, ...rest.slice(after)]
+}
+
+function placeSkipped<T>(queue: readonly T[], all: readonly T[], skipped: ReadonlySet<T>, inQueue: ReadonlySet<T>): T[] {
+  const out = queue.slice()
+  const present = new Set(inQueue)
   let anchor: T | undefined
   const leading: T[] = []
   for (const t of all) {

@@ -18,6 +18,7 @@ import {
   accentAttribute,
   accentChoices,
   accentForStyle,
+  accentNeedsMigration,
   accentSwatch,
   isAccent,
   isStyle,
@@ -78,13 +79,16 @@ describe('style presets', () => {
 })
 
 describe('stored colour', () => {
-  it('reads the saved colour, else what the style starts with', () => {
-    assert.equal(storedAccent('pink', null, 'apple'), 'pink')
-    assert.equal(storedAccent('cover', null, 'anthropic'), 'cover')
-    assert.equal(storedAccent('rose', null, 'apple'), 'pink')
-    for (const value of [null, '', 'cobalt']) {
-      assert.equal(storedAccent(value, null, 'apple'), 'cover')
-      assert.equal(storedAccent(value, null, 'openai'), 'original')
+  it('reads a colour stored since the cover became one as it is, else what the style starts with', () => {
+    assert.equal(storedAccent('pink', null, 'apple', true), 'pink')
+    assert.equal(storedAccent('original', null, 'apple', true), 'original')
+    assert.equal(storedAccent('cover', null, 'anthropic', true), 'cover')
+    assert.equal(storedAccent('rose', null, 'apple', true), 'pink')
+    for (const current of [true, false]) {
+      for (const value of [null, '', 'cobalt']) {
+        assert.equal(storedAccent(value, null, 'apple', current), 'cover')
+        assert.equal(storedAccent(value, null, 'openai', current), 'original')
+      }
     }
   })
 
@@ -94,6 +98,24 @@ describe('stored colour', () => {
     assert.equal(storedAccent('pink', '0', 'apple'), 'pink')
     assert.equal(storedAccent(null, '0', 'apple'), 'original')
     assert.equal(storedAccent('cover', '0', 'apple'), 'original')
+  })
+
+  it('keeps an old apple highlight saved without the switch immersive, as apple started', () => {
+    for (const value of ['original', 'pink', 'rose', 'green']) assert.equal(storedAccent(value, null, 'apple'), 'cover')
+    // The other styles started without immersive mode: their highlight stays.
+    assert.equal(storedAccent('pink', null, 'anthropic'), 'pink')
+    assert.equal(storedAccent('original', null, 'openai'), 'original')
+  })
+
+  it('stores an old colour again once, and leaves an unset one to the style', () => {
+    assert.equal(accentNeedsMigration('original', null, false), true)
+    assert.equal(accentNeedsMigration(null, '1', false), true)
+    assert.equal(accentNeedsMigration(null, '0', false), true)
+    // Once stored again it is current: a later `original` on apple stays `original`.
+    assert.equal(accentNeedsMigration('original', null, true), false)
+    assert.equal(storedAccent('original', null, 'apple', true), 'original')
+    assert.equal(accentNeedsMigration(null, null, false), false)
+    assert.equal(accentNeedsMigration('cobalt', null, false), false)
   })
 })
 
@@ -280,6 +302,35 @@ describe('accents', () => {
     }
     assert.deepEqual(object('accents'), Object.fromEntries(STYLES.map((style) => [style, styleAccents(style).slice(1)])))
     assert.deepEqual(object('retired'), RETIRED_ACCENTS)
+  })
+
+  it('paints the accent the stored colour resolves to, old colours included', () => {
+    const html = readFileSync(new URL('../index.html', import.meta.url), 'utf8')
+    const script = /<script>([\s\S]*?)<\/script>/.exec(html)?.[1]
+    assert.ok(script, 'the pre-paint script')
+    assert.ok(script.includes('rainy.accent'), 'the pre-paint script reads the colour')
+    const prePaint = new Function('localStorage', 'document', 'window', script) as (...args: unknown[]) => void
+    const paint = (stored: Record<string, string | null>): string | undefined => {
+      const attributes: Record<string, string> = {}
+      const root = { classList: { toggle() {} }, style: {}, setAttribute: (name: string, value: string) => (attributes[name] = value) }
+      prePaint(
+        { getItem: (key: string) => stored[key] ?? null },
+        { documentElement: root, querySelectorAll: () => [] },
+        { matchMedia: () => ({ matches: false }) },
+      )
+      return attributes['data-accent']
+    }
+    for (const style of STYLES) {
+      for (const saved of [null, 'original', 'cover', 'pink', 'blue', 'rose', 'cobalt']) {
+        for (const legacy of [null, '1', '0']) {
+          for (const current of [false, true]) {
+            const stored = { 'rainy.style': style, 'rainy.accent': saved, 'rainy.immersive': legacy, 'rainy.accent.model': current ? '2' : null }
+            const expected = accentAttribute(resolveAccent(storedAccent(saved, legacy, style, current), style))
+            assert.equal(paint(stored), expected, JSON.stringify(stored))
+          }
+        }
+      }
+    }
   })
 })
 

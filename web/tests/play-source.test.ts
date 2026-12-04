@@ -2,7 +2,7 @@
 import assert from 'node:assert/strict'
 import { describe, it } from 'node:test'
 
-import { playSource } from '../src/features/player/lib/play-source.ts'
+import { pageItem, playSource } from '../src/features/player/lib/play-source.ts'
 
 const SONG = { albumId: 'a1', album: 'Album One', program: false }
 
@@ -44,6 +44,26 @@ describe('playSource', () => {
   it('ignores a restored from that is not an in-app path', () => {
     for (const from of ['https://example.com/', '//example.com/x', '/\\example.com', 'albums/a1', 42]) {
       assert.equal(playSource({ ...SONG, from: from as string })?.path, '/albums/a1')
+    }
+  })
+
+  it('passes over a page that no longer resolves', () => {
+    const entry = { ...SONG, from: '/playlists/p1', fromName: 'Road trip' }
+    const gone = (...paths: string[]) => (path: string) => paths.includes(path)
+    // The playlist was deleted (or hidden from this user): back to the song's album.
+    assert.deepEqual(playSource(entry, gone('/playlists/p1')), { path: '/albums/a1', name: 'Album One', kind: 'album' })
+    // The album is gone too: nowhere to go.
+    assert.equal(playSource(entry, gone('/playlists/p1', '/albums/a1')), null)
+    assert.equal(playSource({ ...SONG, from: '/albums/a1' }, gone('/albums/a1')), null)
+  })
+
+  it('knows which pages show an item that can disappear', () => {
+    assert.deepEqual(pageItem('/playlists/p%201'), { kind: 'playlist', id: 'p 1' })
+    assert.deepEqual(pageItem('/albums/a1?x=1'), { kind: 'album', id: 'a1' })
+    assert.deepEqual(pageItem('/radio/programs/show'), { kind: 'album', id: 'show' })
+    assert.deepEqual(pageItem('/artists/ar1/'), { kind: 'artist', id: 'ar1' })
+    for (const path of ['/', '/daily', '/albums', '/search?q=x', '/albums/a1/extra', '/playlists/%E0']) {
+      assert.equal(pageItem(path), null, path)
     }
   })
 

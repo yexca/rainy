@@ -56,6 +56,11 @@
           var accent = localStorage.getItem('rainy.accent') || 'original'
           if (Object.prototype.hasOwnProperty.call(retired, accent)) accent = retired[accent]
           if (accents[style].indexOf(accent) < 0) accent = 'original'
+          // Mirrors storedAccent: a colour saved before rainy.accent.model is the cover under the old immersive switch, or under apple's while that is unset.
+          var immersive = localStorage.getItem('rainy.immersive')
+          if (localStorage.getItem('rainy.accent.model') !== '2' && (immersive === '1' || (immersive !== '0' && style === 'apple'))) {
+            accent = 'original'
+          }
           var dark =
             theme === 'dark' ||
             (theme !== 'light' && window.matchMedia('(prefers-color-scheme: dark)').matches)

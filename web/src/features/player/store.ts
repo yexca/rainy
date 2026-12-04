@@ -208,16 +208,19 @@ function withoutSkippedSongs(all: PlayableTrack[], keep?: number): QueueFilter<P
   return result
 }
 
-/** The skip toast's undo: puts the `skipped` entries of `all` back into the queue. */
+/**
+ * The skip toast's undo: puts the `skipped` entries of `all` back into the queue, none before the
+ * current entry (they would never play), in the unshuffled order too.
+ */
 function restoreSkipped(all: readonly PlayableTrack[], skipped: ReadonlySet<PlayableTrack>): void {
   const { queue, index, originalQueue } = usePlayer.getState()
-  const nextQueue = withSkippedBack(queue, all, skipped)
+  const current = queue[index] as PlayableTrack | undefined
+  const nextQueue = withSkippedBack(queue, all, skipped, current)
   if (nextQueue.length === queue.length) return
-  const current = queue[index]
   usePlayer.setState({
     queue: nextQueue,
     index: current ? nextQueue.indexOf(current) : index,
-    originalQueue: originalQueue ? withSkippedBack(originalQueue, all, skipped) : null,
+    originalQueue: originalQueue ? withSkippedBack(originalQueue, all, skipped, current) : null,
   })
 }
 

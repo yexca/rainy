@@ -38,7 +38,9 @@ installed as an app (PWA).
   artist, mix, search, or other page you started it on, or the song's album
   when there is none (for example, songs infinite mode added). Click it to go
   back there. In the floating window and the full-screen player, double-clicking
-  the artwork does the same.
+  the artwork does the same. If that playlist, album, or artist has been
+  deleted or you can no longer see it, its page says it was not found, and
+  from then on the link goes to the song's album instead.
 
 Now Playing shows large artwork over a background made from the cover's colors,
 a scrubber with elapsed and remaining time, transport controls, a star, and a

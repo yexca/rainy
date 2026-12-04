@@ -26,13 +26,32 @@ function isInAppPath(path: unknown): path is string {
 }
 
 /**
+ * The album (or program), artist or playlist an in-app page shows: the pages that stop resolving
+ * when the item is deleted or the user loses access to it. `null` for any other page.
+ */
+export function pageItem(path: string): { kind: 'album' | 'artist' | 'playlist'; id: string } | null {
+  const match = /^\/(albums|radio\/programs|artists|playlists)\/([^/?#]+)\/?(?:[?#].*)?$/.exec(path)
+  if (!match) return null
+  let id: string
+  try {
+    id = decodeURIComponent(match[2])
+  } catch {
+    return null
+  }
+  return { kind: match[1] === 'artists' ? 'artist' : match[1] === 'playlists' ? 'playlist' : 'album', id }
+}
+
+/**
  * The page `entry` was played from: its `from` (restored queues may carry anything), else its
- * album's; `null` for a live radio entry without `from` or a song without an album.
+ * album's; `null` for a live radio entry without `from` or a song without an album. A page known
+ * to be `missing` (it no longer resolves) is passed over: a missing `from` falls back to the
+ * album, and a missing album leaves nowhere to go.
  */
 export function playSource(
   entry: Pick<PlayableTrack, 'from' | 'fromName' | 'isRadio' | 'albumId' | 'album' | 'program'>,
+  missing: (path: string) => boolean = () => false,
 ): PlaySource | null {
-  if (isInAppPath(entry.from)) {
+  if (isInAppPath(entry.from) && !missing(entry.from)) {
     const url = new URL(entry.from, 'http://rainy.invalid')
     const name = typeof entry.fromName === 'string' && entry.fromName.trim() ? entry.fromName : null
     if (url.pathname === '/') return { path: entry.from, name, kind: 'home' }
@@ -41,5 +60,7 @@ export function playSource(
     return { path: entry.from, name, kind: 'page' }
   }
   if (entry.isRadio || !entry.albumId) return null
-  return { path: albumPath({ id: entry.albumId, program: entry.program }), name: entry.album || null, kind: 'album' }
+  const path = albumPath({ id: entry.albumId, program: entry.program })
+  if (missing(path)) return null
+  return { path, name: entry.album || null, kind: 'album' }
 }

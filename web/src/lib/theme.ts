@@ -7,6 +7,7 @@ import {
   DEFAULT_STYLE,
   STYLE_CHROME,
   accentAttribute,
+  accentNeedsMigration,
   isStyle,
   storedAccent,
   themeColor,
@@ -30,6 +31,12 @@ export const ACCENT_STORAGE_KEY = 'rainy.accent'
  * read while set, removed when a colour is stored.
  */
 export const LEGACY_IMMERSIVE_STORAGE_KEY = 'rainy.immersive'
+/**
+ * `'2'` marks `rainy.accent` as stored since immersive mode became the `cover` colour; without it
+ * a saved colour is read the old way (`storedAccent`) once and stored again, marked.
+ */
+export const ACCENT_MODEL_STORAGE_KEY = 'rainy.accent.model'
+const ACCENT_MODEL = '2'
 
 /** Tokens that replace the theme on `<html>` (immersive mode; a `CoverTheme` from the library). */
 export interface ThemeOverride {
@@ -79,9 +86,18 @@ export function readStyle(): Style {
   return isStyle(value) ? value : DEFAULT_STYLE
 }
 
-/** The saved colour (`storedAccent`: or the style's, or the old immersive switch's); `resolveAccent` gives what a style shows for it. */
+/**
+ * The saved colour (`storedAccent`: or the style's, or what a colour saved before immersive mode
+ * became the `cover` colour meant, stored again the first time it is read); `resolveAccent` gives
+ * what a style shows for it.
+ */
 export function readAccent(style: Style = readStyle()): Accent {
-  return storedAccent(readStorage(ACCENT_STORAGE_KEY), readStorage(LEGACY_IMMERSIVE_STORAGE_KEY), style)
+  const saved = readStorage(ACCENT_STORAGE_KEY)
+  const legacy = readStorage(LEGACY_IMMERSIVE_STORAGE_KEY)
+  const current = readStorage(ACCENT_MODEL_STORAGE_KEY) === ACCENT_MODEL
+  const accent = storedAccent(saved, legacy, style, current)
+  if (accentNeedsMigration(saved, legacy, current)) storeAccent(accent)
+  return accent
 }
 
 export function storeTheme(theme: Theme): void {
@@ -93,6 +109,7 @@ export function storeStyle(style: Style): void {
 }
 
 export function storeAccent(accent: Accent): void {
+  writeStorage(ACCENT_MODEL_STORAGE_KEY, ACCENT_MODEL)
   writeStorage(ACCENT_STORAGE_KEY, accent)
   removeStorage(LEGACY_IMMERSIVE_STORAGE_KEY)
 }

@@ -31,13 +31,22 @@ export interface ShortcutKey {
   repeat: boolean
 }
 
+/** An open select's list of options (Radix Select content), opened by a click or a key: Space picks the option. */
+const OPEN_SELECT = '[role="listbox"][data-state="open"]'
+
+/** What makes `ShortcutContext.modal`: an open modal dialog or sheet, a menu, or a select's options. */
+export const MODAL_SELECTOR = ['[role="dialog"][data-state="open"]', '[role="alertdialog"]', '[role="menu"]', OPEN_SELECT].join(', ')
+
+/** What makes `ShortcutContext.overlay`: any dialog (Now Playing included), a menu, or a select's options. */
+export const OVERLAY_SELECTOR = ['[role="dialog"]', '[role="alertdialog"]', '[role="menu"]', OPEN_SELECT].join(', ')
+
 export interface ShortcutContext {
   focus: FocusKind
   /** The focused element got focus from a pointer (mouse, touch, pen), not from the keyboard. */
   pointerFocus: boolean
-  /** A modal dialog, sheet or menu is open: its keys win. */
+  /** A modal dialog, sheet, menu or select's options are open (`MODAL_SELECTOR`): its keys win. */
   modal: boolean
-  /** Something Escape closes is open (any dialog or menu, Now Playing included). */
+  /** Something Escape closes is open (`OVERLAY_SELECTOR`: any dialog, menu or select's options, Now Playing included). */
   overlay: boolean
   hasTrack: boolean
   /** The current entry is a radio station (no seeking). */

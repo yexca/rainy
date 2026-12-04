@@ -11,46 +11,18 @@ import { usePlayer } from '@/features/player/store'
 import { api } from '@/lib/api/endpoints'
 import type { Track } from '@/lib/api/types'
 import { errorMessage } from '@/lib/errors'
-import { albumPath, artistPath, playlistPath } from '@/lib/paths'
 
+import { collectionPath, type CollectionSource } from './collection-source'
 import { albumQuery, artistQuery, playlistQuery } from './queries'
+
+export { collectionPath, type CollectionSource } from './collection-source'
 
 /** Max tracks queued by "play all" style actions. */
 export const MAX_QUEUE = 1000
 /** Size of server-side random picks ("Shuffle all", genre shuffle). */
 export const SHUFFLE_SIZE = 300
 
-/** A collection to play; `name` is what Now Playing calls it ("Playing from"). */
-export type CollectionSource =
-  | { kind: 'album'; id: string; name?: string }
-  | { kind: 'artist'; id: string; name?: string }
-  | { kind: 'playlist'; id: string; name?: string }
-  | { kind: 'genre'; name: string }
-  | { kind: 'starred' }
-  | { kind: 'library' }
-
 export type QueueMode = 'play' | 'shuffle' | 'next' | 'queue'
-
-/**
- * The page a collection's songs are played from (the queue entries' `from`); `undefined` for a
- * library shuffle, which has no page of its own: the page it was started on.
- */
-export function collectionPath(source: CollectionSource): string | undefined {
-  switch (source.kind) {
-    case 'album':
-      return albumPath({ id: source.id, program: false })
-    case 'artist':
-      return artistPath(source.id)
-    case 'playlist':
-      return playlistPath(source.id)
-    case 'genre':
-      return `/albums?genre=${encodeURIComponent(source.name)}`
-    case 'starred':
-      return '/favorites'
-    case 'library':
-      return undefined
-  }
-}
 
 /** Hook returning a loader for the tracks of a collection (cached through React Query). */
 export function useCollectionTracks() {
@@ -100,9 +72,8 @@ export function usePlayCollection() {
         }
         const player = usePlayer.getState()
         const from = collectionPath(source)
-        const fromName =
-          source.kind === 'starred' ? t('common:nav.favorites') : source.kind === 'library' ? undefined : source.name
-        const opts = from === undefined ? {} : { from, fromName }
+        // Without a page of its own: the page open now, with its title (the store's default).
+        const opts = from === undefined || !('id' in source) ? {} : { from, fromName: source.name }
         switch (mode) {
           case 'play':
             player.playTracks(tracks, undefined, { shuffle: false, ...opts })

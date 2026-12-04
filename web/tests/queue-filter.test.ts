@@ -112,6 +112,33 @@ describe('withSkippedBack', () => {
     assert.deepEqual(withSkippedBack(once, all, skipped), once)
   })
 
+  it('puts songs skipped from the start of a list after the current song, which would never play them', () => {
+    // playTracks(all): the first kept song plays, at index 0.
+    const r = withoutSkipped(all, BOTH)
+    const back = withSkippedBack(r.tracks, all, skippedOf(r), r.tracks[0])
+    assert.deepEqual(ids(back), ['a', 'intro', 'mix', 'a-inst', 'b'])
+    assert.equal(back.indexOf(r.tracks[0]), 0)
+  })
+
+  it('puts them after the current song in a shuffled queue too', () => {
+    const r = withoutSkipped(all, BOTH)
+    const [a, b] = r.tracks
+    // Shuffled around `b`: `a`, which the skipped songs follow, now plays after it.
+    const back = withSkippedBack([b, a], all, skippedOf(r), b)
+    assert.deepEqual(ids(back), ['b', 'intro', 'a', 'mix', 'a-inst'])
+    // Shuffled around `a`: the leading intro would land before it.
+    assert.deepEqual(ids(withSkippedBack([a, b], all, skippedOf(r), a)), ['a', 'intro', 'mix', 'a-inst', 'b'])
+  })
+
+  it('moves only restored songs from before the current one, not what was already played', () => {
+    const r = withoutSkipped(all, BOTH)
+    const [a, b] = r.tracks
+    const played = track('played')
+    // A song picked later in the list: the skipped ones after `a` would land before `b`.
+    const back = withSkippedBack([played, a, b], all, skippedOf(r), b)
+    assert.deepEqual(ids(back), ['played', 'a', 'b', 'intro', 'mix', 'a-inst'])
+  })
+
   it('leaves a queue that no longer holds the list alone', () => {
     const r = withoutSkipped(all, BOTH)
     const other = [track('x')]

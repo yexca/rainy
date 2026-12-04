@@ -2,7 +2,13 @@
 import assert from 'node:assert/strict'
 import { describe, it } from 'node:test'
 
-import { type ShortcutContext, type ShortcutKey, shortcutFor } from '../src/features/player/lib/shortcut-keys.ts'
+import {
+  MODAL_SELECTOR,
+  OVERLAY_SELECTOR,
+  type ShortcutContext,
+  type ShortcutKey,
+  shortcutFor,
+} from '../src/features/player/lib/shortcut-keys.ts'
 
 const base: ShortcutContext = {
   focus: 'none',
@@ -51,6 +57,18 @@ describe('shortcutFor', () => {
   it('leaves Space and the arrows to an open dialog or menu', () => {
     assert.equal(shortcutFor(press(' '), ctx({ focus: 'button', pointerFocus: true, modal: true })), null)
     assert.equal(shortcutFor(press('ArrowRight'), ctx({ modal: true })), null)
+  })
+
+  it('counts the open options of a select as modal, so Space picks one even when a click opened it', () => {
+    const parts = (selector: string) => selector.split(',').map((s) => s.trim())
+    // Radix Select content: role="listbox" with data-state="open" while it shows.
+    assert.ok(parts(MODAL_SELECTOR).includes('[role="listbox"][data-state="open"]'))
+    assert.ok(parts(OVERLAY_SELECTOR).includes('[role="listbox"][data-state="open"]'))
+    // A click focuses the highlighted option: pointer focus on a widget, which the player would otherwise take.
+    const open = ctx({ focus: 'widget', pointerFocus: true, modal: true, overlay: true })
+    assert.equal(shortcutFor(press(' '), open), null)
+    assert.equal(shortcutFor(press('ArrowLeft'), open), null)
+    assert.equal(shortcutFor(press('Escape'), open), null)
   })
 
   it('does nothing without a track and does not seek a radio station', () => {
