@@ -223,8 +223,8 @@ its album and song counts cover music only.
 **Radio → Programs**, the tab the **Radio** page opens on, shows each program
 as a card with its number of episodes and how far you got, the most recently
 active first. A program opens its page, which stays under **Radio** in the
-sidebar wherever you opened it from. Episodes are listed with their month and
-day, under year headings when the program spans several years, and each
+sidebar wherever you opened it from. Episodes are listed by date with their
+month and day, under year headings when the program spans several years, and each
 episode shows **Played**, or a thin bar with the time left when you stopped
 partway. **Continue** plays from the first episode you have not
 finished; **Play** starts a program you have not listened to yet.

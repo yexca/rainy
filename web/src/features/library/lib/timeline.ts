@@ -70,15 +70,43 @@ export function hasEpisodeDates(tracks: readonly Dated[]): boolean {
   return tracks.some((t) => (trackDate(t)?.month ?? 0) > 0)
 }
 
-/** The earliest and latest dates of the songs, or `null` without any. */
+/** Compares only the parts both dates know, so `2021` and `2021-03-01` compare equal. */
+function compareKnown(a: TrackDate, b: TrackDate): number {
+  if (a.year !== b.year || !a.month || !b.month) return a.year - b.year
+  if (a.month !== b.month || !a.day || !b.day) return a.month - b.month
+  return a.day - b.day
+}
+
+const precision = (date: TrackDate) => (date.day ? 3 : date.month ? 2 : 1)
+
+/**
+ * The earliest and latest dates of the songs, or `null` without any. A year or month alone gives
+ * way to a fuller date within it at the same end (`2021-03-01` over `2021`).
+ */
 export function dateSpan(tracks: readonly Dated[]): { first: TrackDate; last: TrackDate } | null {
   let first: TrackDate | null = null
   let last: TrackDate | null = null
   for (const track of tracks) {
     const date = trackDate(track)
     if (!date) continue
-    if (!first || dateKey(date) < dateKey(first)) first = date
-    if (!last || dateKey(date) > dateKey(last)) last = date
+    const toFirst = first ? compareKnown(date, first) : -1
+    if (toFirst < 0 || (toFirst === 0 && first && precision(date) > precision(first))) first = date
+    const toLast = last ? compareKnown(date, last) : 1
+    if (toLast > 0 || (toLast === 0 && last && precision(date) > precision(last))) last = date
   }
   return first && last ? { first, last } : null
+}
+
+/**
+ * The songs in timeline order: by date, a year or month alone before the days within it, songs
+ * without a date last, and songs of one date in album order. Each year then heads one section,
+ * and the list plays in the order it shows.
+ */
+export function timelineOrder<T extends Dated>(tracks: readonly T[]): T[] {
+  const keyed = tracks.map((track, index) => ({ track, index, date: trackDate(track) }))
+  keyed.sort((a, b) => {
+    if (!a.date || !b.date) return a.date ? -1 : b.date ? 1 : a.index - b.index
+    return a.date.year - b.date.year || a.date.month - b.date.month || a.date.day - b.date.day || a.index - b.index
+  })
+  return keyed.map((k) => k.track)
 }

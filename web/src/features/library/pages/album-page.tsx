@@ -11,7 +11,7 @@ import { Segmented } from '@/components/segmented'
 import { usePlayer } from '@/features/player/store'
 import type { AlbumDetail, Track } from '@/lib/api/types'
 import { formatDurationLong } from '@/lib/format'
-import { currentLocale } from '@/lib/i18n'
+import { currentLocale, resolveLocale } from '@/lib/i18n'
 import { albumPath } from '@/lib/paths'
 
 import { AlbumCard } from '../components/album-card'
@@ -28,7 +28,7 @@ import { formatGenres, formatQuality, formatReleaseDate, totalDuration } from '.
 import { useEpisodePositions } from '../lib/programs'
 import { albumListQuery, albumQuery } from '../lib/queries'
 import { useAlbumLayout } from '../lib/album-layout'
-import { dateKey, dateSpan, hasEpisodeDates, offersTimeline, trackDate, type TrackDate } from '../lib/timeline'
+import { dateKey, dateSpan, hasEpisodeDates, offersTimeline, timelineOrder, trackDate, type TrackDate } from '../lib/timeline'
 import { useCoverTheme } from '../lib/use-cover-theme'
 
 const NO_TRACKS: Track[] = []
@@ -85,11 +85,10 @@ function AlbumContent({
   album: AlbumDetail
   titleRef: (el: HTMLHeadingElement | null) => void
 }) {
-  const { t } = useTranslation('library')
-  const tracks = album.tracks
+  const { t, i18n } = useTranslation('library')
   const multiDisc = album.discs.length > 1 || album.discCount > 1
   // A program show plays in order and resumes episodes where the listener stopped.
-  const { positions, loading: positionsLoading } = useEpisodePositions(album.program ? tracks : NO_TRACKS)
+  const { positions, loading: positionsLoading } = useEpisodePositions(album.program ? album.tracks : NO_TRACKS)
   const progressOf = useCallback(
     (track: Track) => <EpisodeProgressMark track={track} positionMs={positions.get(track.id)} />,
     [positions],
@@ -97,19 +96,26 @@ function AlbumContent({
 
   // Episodes and uploads that each carry their own date read better by date than by number: a
   // program show always (once its episodes have dates), another album when the listener picks it.
-  const offered = useMemo(() => !album.program && offersTimeline(tracks), [album.program, tracks])
+  const offered = useMemo(() => !album.program && offersTimeline(album.tracks), [album.program, album.tracks])
   const [layout, setLayout] = useAlbumLayout(album.id)
-  const timeline = album.program ? hasEpisodeDates(tracks) : offered && layout === 'timeline'
+  const timeline = album.program ? hasEpisodeDates(album.tracks) : offered && layout === 'timeline'
+  // The timeline lists (and plays) the songs by date, so each year heads one section.
+  const tracks = useMemo(() => (timeline ? timelineOrder(album.tracks) : album.tracks), [timeline, album.tracks])
   const span = useMemo(() => (timeline ? dateSpan(tracks) : null), [timeline, tracks])
   const multiYear = !!span && span.first.year !== span.last.year
   const yearSectionOf = useCallback((track: Track): TrackSection => {
     const year = trackDate(track)?.year ?? 0
     return { key: String(year), label: year > 0 ? String(year) : t('album.undated') }
   }, [t])
-  const monthFormat = useMemo(() => new Intl.DateTimeFormat(currentLocale(), { month: 'short', timeZone: 'UTC' }), [])
+  const language = i18n.resolvedLanguage ?? i18n.language
+  const monthFormat = useMemo(
+    () => new Intl.DateTimeFormat(resolveLocale(language), { month: 'short', timeZone: 'UTC' }),
+    [language],
+  )
+  // A song without a month shows a dash rather than its track number, so the column holds dates only.
   const dateOf = useCallback((track: Track) => {
     const date = trackDate(track)
-    return date && date.month > 0 ? <DateMark date={date} monthFormat={monthFormat} /> : null
+    return date && date.month > 0 ? <DateMark date={date} monthFormat={monthFormat} /> : '–'
   }, [monthFormat])
 
   const discArt = useMemo(() => new Map(album.discArt.map((d) => [d.disc, d.coverArt])), [album.discArt])

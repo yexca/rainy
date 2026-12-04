@@ -2774,10 +2774,15 @@ features only through the player store, types and dock and the shell slots liste
   show always uses the timeline once an episode has a month; another album offers an Album / Timeline `Segmented`
   above its songs when `offersTimeline` holds (at least four in five songs carry a day, and more than half of those
   days differ), defaulting to Album; the choice is kept per album in this browser (`lib/album-layout.ts`
-  `useAlbumLayout`, localStorage `rainy.library.timelineAlbums`, the 500 most recent). The timeline shows each song's
-  month and day in place of its number (`TrackList` `numberOf`), groups songs under year headings instead of discs when
-  they span years (in track order, undated songs under "No date"), shows the year range in the hero, and replaces the
-  footer's release date and ℗ line with the first and last dates.
+  `useAlbumLayout` over `lib/timeline-albums.ts`, unit-tested: held in memory and saved to localStorage
+  `rainy.library.timelineAlbums`, the 500 most recent, so the switch works while storage is unavailable or full).
+  The timeline lists the songs by date (`timelineOrder`:
+  a year or month alone before the days within it, undated songs last, ties in album order), and its row, Play,
+  Shuffle and Continue play in that order. It shows each song's month and day in place of its number (`TrackList`
+  `numberOf`; a dash for a song without a month), groups songs under year headings instead of discs when they span
+  years (undated songs under "No date", each heading once), shows the year range in the hero, and replaces the
+  footer's release date and ℗ line with the first and last dates (`dateSpan`, preferring a full date over a year or
+  month alone at either end).
 - **Settings → Scrobbling** (`ScrobblingSection`, `/settings/scrobbling`): per service the linked account, a pause switch, the waiting
   plays, the last sent time and last error, "Connect again" when the service revoked access, and Disconnect with a
   confirmation. Last.fm "Connect" asks `/me/scrobbling/lastfm/auth` with the callback `<origin>/settings/lastfm` and navigates

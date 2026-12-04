@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { describe, it } from 'node:test'
 
-import { dateSpan, hasEpisodeDates, offersTimeline, parseTrackDate } from '../src/features/library/lib/timeline.ts'
+import { dateSpan, hasEpisodeDates, offersTimeline, parseTrackDate, timelineOrder } from '../src/features/library/lib/timeline.ts'
 
 const song = (date: string, year = 0) => ({ date, year })
 
@@ -38,5 +38,27 @@ describe('album timeline', () => {
     assert.equal(dateSpan([song('')]), null)
     assert.equal(hasEpisodeDates([song('2019', 2019), song('2019-04')]), true)
     assert.equal(hasEpisodeDates([song('2019', 2019)]), false)
+  })
+
+  it('prefers a full date over a year or month alone at either end', () => {
+    const span = dateSpan([song('2021', 2021), song('2021-03-01'), song('2022-05-05'), song('2022-05'), song('2021-06')])
+    assert.deepEqual(span, { first: { year: 2021, month: 3, day: 1 }, last: { year: 2022, month: 5, day: 5 } })
+    // A year alone is still the end when no date within it is fuller.
+    const yearEnd = dateSpan([song('2020-01-01'), song('2023', 2023)])
+    assert.deepEqual(yearEnd?.last, { year: 2023, month: 0, day: 0 })
+  })
+
+  it('orders songs by date, keeping each year together and undated songs last', () => {
+    const titled = (title: string, date: string, year = 0) => ({ title, date, year })
+    const order = timelineOrder([
+      titled('a', '2018-07-01'),
+      titled('b', ''),
+      titled('c', '2018-05-29'),
+      titled('d', '2019-01-02'),
+      titled('e', '2018', 2018),
+      titled('f', '2018-05-29'),
+      titled('g', ''),
+    ])
+    assert.deepEqual(order.map((t) => t.title), ['e', 'c', 'f', 'a', 'd', 'b', 'g'])
   })
 })
