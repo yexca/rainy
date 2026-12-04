@@ -2481,7 +2481,9 @@ features only through the player store, types and dock and the shell slots liste
   least the limit), then instrumental versions (`lib/instrumentals.ts`, while `skipInstrumentals` is on; default on: the
   title marks an instrumental, off-vocal or karaoke version, see below). All prefs live in `usePlaybackPrefs`, persisted as
   `rainy.playback`; radio and program episodes never match. `playTracks`, `playNext` and `addToQueue` leave out what the
-  rules match and toast how many (`player:skipped.long`, `.instrumental`, or `.both`). The song at an explicit
+  rules match and toast how many (`player:skipped.long`, `.instrumental`, or `.both`) with an undo icon button
+  (`components/skipped-toast.tsx`) that puts them back (`withSkippedBack`: after the entry each followed in the list,
+  in both orders, nothing when the queue no longer holds the list). The song at an explicit
   `startIndex` always stays (callers playing a whole list pass `undefined`); a rule the picked song matches, or one that
   would leave no song, leaves nothing out, so an album of long pieces or of instrumental versions plays through.
   `appendAuto` drops matching suggestions silently. `restoreQueue` never filters.

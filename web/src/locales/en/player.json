@@ -101,7 +101,8 @@
     "instrumental_one": "Left out {{count}} instrumental version",
     "instrumental_other": "Left out {{count}} instrumental versions",
     "both_one": "Left out {{count}} long song or instrumental version",
-    "both_other": "Left out {{count}} long songs and instrumental versions"
+    "both_other": "Left out {{count}} long songs and instrumental versions",
+    "undo": "Undo"
   },
   "errors": {
     "playback": "Can't play “{{title}}”",

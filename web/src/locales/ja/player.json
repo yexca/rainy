@@ -101,7 +101,8 @@
     "instrumental_one": "インストゥルメンタル版{{count}}曲を除外しました",
     "instrumental_other": "インストゥルメンタル版{{count}}曲を除外しました",
     "both_one": "長時間の曲・インストゥルメンタル版{{count}}曲を除外しました",
-    "both_other": "長時間の曲・インストゥルメンタル版{{count}}曲を除外しました"
+    "both_other": "長時間の曲・インストゥルメンタル版{{count}}曲を除外しました",
+    "undo": "元に戻す"
   },
   "errors": {
     "playback": "「{{title}}」を再生できません",

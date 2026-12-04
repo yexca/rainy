@@ -39,3 +39,32 @@ export function withoutSkipped<T>(tracks: readonly T[], rules: readonly SkipRule
   }
   return { tracks: out.map((i) => tracks[i]), index: picked < 0 ? -1 : out.indexOf(picked), skipped }
 }
+
+/**
+ * Puts the `skipped` entries of `all` (a list `withoutSkipped` filtered) back into `queue`, in the
+ * order of `all`: each after the nearest entry of `all` before it that is in `queue`, the leading
+ * ones before the first such entry. Returns a copy of `queue` unchanged when no other entry of
+ * `all` is in it any more (the queue was replaced since), and skips entries already back.
+ */
+export function withSkippedBack<T>(queue: readonly T[], all: readonly T[], skipped: ReadonlySet<T>): T[] {
+  const out = queue.slice()
+  const present = new Set(out)
+  if (!all.some((t) => !skipped.has(t) && present.has(t))) return out
+  let anchor: T | undefined
+  const leading: T[] = []
+  for (const t of all) {
+    if (present.has(t)) {
+      if (leading.length > 0) out.splice(out.indexOf(t), 0, ...leading.splice(0))
+      anchor = t
+    } else if (skipped.has(t)) {
+      if (anchor === undefined) {
+        leading.push(t)
+        continue
+      }
+      out.splice(out.indexOf(anchor) + 1, 0, t)
+      present.add(t)
+      anchor = t
+    }
+  }
+  return out
+}

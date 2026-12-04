@@ -61,7 +61,8 @@ the Media Session API.
   the artwork and controls up and opens the queue in a card below them, so the
   queue and the lyrics can be open at the same time.
 - Long songs (10 minutes or longer by default) are left out when you play a
-  list or add several songs, and a message says how many. The song you tap
+  list or add several songs, and a message says how many; its undo button
+  puts them back. The song you tap
   always plays, and when it is a long song the list's other long songs stay
   in the queue too, so an album of long pieces plays through from there. A
   list of only long songs is queued as it is. Turn this off or change the

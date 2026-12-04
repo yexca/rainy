@@ -4,7 +4,7 @@ import { describe, it } from 'node:test'
 
 import { isInstrumental } from '../src/features/player/lib/instrumentals.ts'
 import { isLongTrack } from '../src/features/player/lib/long-tracks.ts'
-import { withoutSkipped, type SkipRule } from '../src/features/player/lib/queue-filter.ts'
+import { withoutSkipped, withSkippedBack, type SkipRule } from '../src/features/player/lib/queue-filter.ts'
 
 interface Item {
   id: string
@@ -82,5 +82,39 @@ describe('withoutSkipped', () => {
     assert.deepEqual(ids(r.tracks), ids(list))
     assert.equal(r.index, 1)
     assert.deepEqual(r.skipped, { long: 0, instrumental: 0 })
+  })
+})
+
+describe('withSkippedBack', () => {
+  const all = [
+    track('intro', 240, 'intro (Instrumental)'),
+    track('a'),
+    track('mix', 3600),
+    track('a-inst', 240, 'a (Instrumental)'),
+    track('b'),
+  ]
+  const skippedOf = (r: { tracks: Item[] }) => new Set(all.filter((t) => !r.tracks.includes(t)))
+
+  it('puts skipped songs back next to the songs they followed', () => {
+    const r = withoutSkipped(all, BOTH)
+    const before = track('before')
+    const after = track('after')
+    const queue = [before, ...r.tracks, after]
+    assert.deepEqual(ids(withSkippedBack(queue, all, skippedOf(r))), ['before', ...ids(all), 'after'])
+  })
+
+  it('keeps later queue changes and puts nothing back twice', () => {
+    const r = withoutSkipped(all, BOTH)
+    const skipped = skippedOf(r)
+    // `a` was removed since: the songs after it follow the intro instead.
+    const once = withSkippedBack([r.tracks[1]], all, skipped)
+    assert.deepEqual(ids(once), ['intro', 'mix', 'a-inst', 'b'])
+    assert.deepEqual(withSkippedBack(once, all, skipped), once)
+  })
+
+  it('leaves a queue that no longer holds the list alone', () => {
+    const r = withoutSkipped(all, BOTH)
+    const other = [track('x')]
+    assert.deepEqual(withSkippedBack(other, all, skippedOf(r)), other)
   })
 })

@@ -11,7 +11,6 @@
  * even when the same track is queued twice (shuffle/unshuffle, removals and drag-and-drop rely
  * on it; see {@link entryKey}).
  */
-import { toast } from 'sonner'
 import { create, type StoreApi, type UseBoundStore } from 'zustand'
 import { createJSONStorage, persist } from 'zustand/middleware'
 
@@ -19,6 +18,7 @@ import { MOBILE_QUERY } from '@/hooks/use-media-query'
 import type { Track } from '@/lib/api/types'
 import i18n from '@/lib/i18n'
 
+import { toastSkipped } from './components/skipped-toast'
 import { autoEntries, manualInsertAt } from './lib/infinite'
 import { isInstrumental } from './lib/instrumentals'
 import { isLongTrack } from './lib/long-tracks'
@@ -31,7 +31,7 @@ import {
   type NowPlayingLyrics,
   type NowPlayingSurface,
 } from './lib/now-playing-lyrics'
-import { withoutSkipped, type QueueFilter, type SkipRule } from './lib/queue-filter'
+import { withoutSkipped, withSkippedBack, type QueueFilter, type SkipRule } from './lib/queue-filter'
 import { longTrackLimit, usePlaybackPrefs, type PlaybackPrefs } from './prefs'
 import type { PlayableTrack, PlayerPanel, RepeatMode } from './types'
 
@@ -157,10 +157,13 @@ function skipRules(prefs: PlaybackPrefs): SkipRule<PlayableTrack>[] {
   return rules
 }
 
-/** Leaves skipped songs out per the playback prefs (`lib/queue-filter.ts`) and says how many. */
-function withoutSkippedSongs(tracks: readonly PlayableTrack[], keep?: number): QueueFilter<PlayableTrack> {
+/**
+ * Leaves skipped songs out of new queue entries per the playback prefs (`lib/queue-filter.ts`) and
+ * says how many, with an undo that puts them back next to the entries they followed.
+ */
+function withoutSkippedSongs(all: PlayableTrack[], keep?: number): QueueFilter<PlayableTrack> {
   const prefs = usePlaybackPrefs.getState()
-  const result = withoutSkipped(tracks, skipRules(prefs), keep)
+  const result = withoutSkipped(all, skipRules(prefs), keep)
   const { long, instrumental } = result.skipped
   const message =
     long > 0 && instrumental > 0
@@ -170,8 +173,25 @@ function withoutSkippedSongs(tracks: readonly PlayableTrack[], keep?: number): Q
         : instrumental > 0
           ? i18n.t('player:skipped.instrumental', { count: instrumental })
           : null
-  if (message) toast(message, { id: 'queue-skipped' })
+  if (message) {
+    const kept = new Set(result.tracks)
+    const skipped = new Set(all.filter((t) => !kept.has(t)))
+    toastSkipped(message, () => restoreSkipped(all, skipped))
+  }
   return result
+}
+
+/** The skip toast's undo: puts the `skipped` entries of `all` back into the queue. */
+function restoreSkipped(all: readonly PlayableTrack[], skipped: ReadonlySet<PlayableTrack>): void {
+  const { queue, index, originalQueue } = usePlayer.getState()
+  const nextQueue = withSkippedBack(queue, all, skipped)
+  if (nextQueue.length === queue.length) return
+  const current = queue[index]
+  usePlayer.setState({
+    queue: nextQueue,
+    index: current ? nextQueue.indexOf(current) : index,
+    originalQueue: originalQueue ? withSkippedBack(originalQueue, all, skipped) : null,
+  })
 }
 
 export const usePlayer: UseBoundStore<StoreApi<PlayerState>> = create<PlayerState>()(
@@ -195,8 +215,11 @@ export const usePlayer: UseBoundStore<StoreApi<PlayerState>> = create<PlayerStat
         if (tracks.length === 0) return
         // The song at an explicit start index was picked by the user: it always stays, and when
         // it is long the list's other long songs stay too.
-        const kept = withoutSkippedSongs(tracks, startIndex === undefined ? undefined : clampIndex(startIndex, tracks.length))
-        const list = entries(kept.tracks)
+        const kept = withoutSkippedSongs(
+          entries(tracks),
+          startIndex === undefined ? undefined : clampIndex(startIndex, tracks.length),
+        )
+        const list = kept.tracks
         const picked = startIndex === undefined ? undefined : kept.index
         const doShuffle = opts?.shuffle ?? get().shuffle
         if (doShuffle) {
@@ -223,7 +246,7 @@ export const usePlayer: UseBoundStore<StoreApi<PlayerState>> = create<PlayerStat
 
       playNext: (tracks) => {
         if (tracks.length === 0) return 0
-        const added = entries(withoutSkippedSongs(tracks).tracks)
+        const added = withoutSkippedSongs(entries(tracks)).tracks
         const { queue, index, originalQueue } = get()
         if (index < 0 || queue.length === 0) {
           set({ queue: added, originalQueue: null, index: 0, isPlaying: true })
@@ -242,7 +265,7 @@ export const usePlayer: UseBoundStore<StoreApi<PlayerState>> = create<PlayerStat
       addToQueue: (tracks) => {
         if (tracks.length === 0) return 0
         const { queue, index, originalQueue } = get()
-        const added = entries(withoutSkippedSongs(tracks).tracks)
+        const added = withoutSkippedSongs(entries(tracks)).tracks
         if (index < 0 || queue.length === 0) {
           set({ queue: added, originalQueue: null, index: 0, isPlaying: true })
           return added.length
