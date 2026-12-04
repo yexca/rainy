@@ -8,10 +8,13 @@ import (
 	"net/http/httptest"
 	"net/url"
 	"os"
+	"path/filepath"
 	"strings"
 	"sync"
 	"testing"
 	"time"
+
+	"rainy/internal/util"
 )
 
 // Synthetic sign-in values; none of them may appear in a stored file in plain text or in
@@ -36,6 +39,9 @@ type fakeBilibili struct {
 	refreshed url.Values
 	confirmed url.Values
 	cookies   []string // Cookie headers received after the sign-in
+	// confirmCode answers confirm/refresh; onRefresh runs before cookie/refresh answers.
+	confirmCode int
+	onRefresh   func()
 }
 
 func (f *fakeBilibili) handler(t *testing.T) http.Handler {
@@ -86,6 +92,9 @@ func (f *fakeBilibili) handler(t *testing.T) http.Handler {
 		f.mu.Lock()
 		f.refreshed = r.PostForm
 		f.mu.Unlock()
+		if f.onRefresh != nil {
+			f.onRefresh()
+		}
 		http.SetCookie(w, &http.Cookie{Name: "SESSDATA", Value: fakeNextSess, Domain: ".bilibili.com", Path: "/", MaxAge: 3600})
 		http.SetCookie(w, &http.Cookie{Name: "bili_jct", Value: fakeNextCSRF, Domain: ".bilibili.com", Path: "/"})
 		writeBili(w, 0, map[string]any{"status": 0, "refresh_token": fakeNextToken})
@@ -95,7 +104,7 @@ func (f *fakeBilibili) handler(t *testing.T) http.Handler {
 		f.mu.Lock()
 		f.confirmed = r.PostForm
 		f.mu.Unlock()
-		writeBili(w, 0, nil)
+		writeBili(w, f.confirmCode, nil)
 	})
 	return mux
 }
@@ -222,6 +231,44 @@ func TestBilibiliQRExpiresAndCancels(t *testing.T) {
 	}
 }
 
+func TestBilibiliQRCanceledAfterItsConfirmationStoresNothing(t *testing.T) {
+	f := &fakeBilibili{}
+	s := newBiliTestService(t, f)
+	// Hold the poller between bilibili's confirmation and storing it.
+	s.biliMu.Lock()
+	if _, err := s.StartBilibiliQR(context.Background()); err != nil {
+		s.biliMu.Unlock()
+		t.Fatal(err)
+	}
+	deadline := time.Now().Add(5 * time.Second)
+	for {
+		f.mu.Lock()
+		n := f.polls
+		f.mu.Unlock()
+		if n >= 2 {
+			break
+		}
+		if time.Now().After(deadline) {
+			s.biliMu.Unlock()
+			t.Fatal("the sign-in was never confirmed")
+		}
+		time.Sleep(time.Millisecond)
+	}
+	time.Sleep(50 * time.Millisecond) // let the poller read the confirmation
+	st := s.CancelBilibiliQR()
+	s.biliMu.Unlock()
+	s.Close() // waits for the poller
+	if st.State != QRExpired || s.BilibiliQR().State != QRExpired {
+		t.Errorf("canceled sign-in = %+v, now %+v", st, s.BilibiliQR())
+	}
+	if _, _, ok := s.loadCookies(SiteBilibili); ok {
+		t.Error("a canceled sign-in stored its cookies")
+	}
+	if _, ok := s.loadBiliLogin(); ok {
+		t.Error("a canceled sign-in stored its record")
+	}
+}
+
 func TestBilibiliQRRefusesUnexpectedAnswers(t *testing.T) {
 	cases := map[string]http.HandlerFunc{
 		"redirect": func(w http.ResponseWriter, r *http.Request) {
@@ -276,7 +323,7 @@ func TestBilibiliQRCanceledRequest(t *testing.T) {
 func TestBilibiliRefreshRenewsTheCookies(t *testing.T) {
 	f := &fakeBilibili{}
 	f.info = func(w http.ResponseWriter, _ *http.Request) {
-		writeBili(w, 0, map[string]any{"refresh": true, "timestamp": time.Now().UnixMilli()})
+		writeBili(w, 0, map[string]any{"refresh": true, "timestamp": util.NowMs()})
 	}
 	s := newBiliTestService(t, f)
 	signInByQR(t, s)
@@ -341,6 +388,77 @@ func TestBilibiliRefreshEndedSession(t *testing.T) {
 	}
 	if s.biliRefreshDue(time.Now().Add(48 * time.Hour)) {
 		t.Error("an ended session is checked again")
+	}
+}
+
+func TestBilibiliRefreshPendingConfirmation(t *testing.T) {
+	const pending = "synthetic-refresh-token-0000"
+	cases := []struct {
+		name        string
+		code        int
+		wantErr     bool
+		wantPending string
+	}{
+		{"refused token is dropped", -400, false, ""},
+		{"risk control is retried", -412, true, pending},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			f := &fakeBilibili{confirmCode: tc.code}
+			f.info = func(w http.ResponseWriter, _ *http.Request) { writeBili(w, 0, map[string]any{"refresh": false}) }
+			s := newBiliTestService(t, f)
+			signInByQR(t, s)
+			login, _ := s.loadBiliLogin()
+			login.PendingConfirm = pending
+			if err := s.saveBiliLogin(login); err != nil {
+				t.Fatal(err)
+			}
+
+			err := s.RefreshBilibili(context.Background())
+			if (err != nil) != tc.wantErr {
+				t.Fatalf("err = %v, want error %v", err, tc.wantErr)
+			}
+			if got := f.confirmed.Get("refresh_token"); got != pending {
+				t.Errorf("confirmed token = %q", got)
+			}
+			login, _ = s.loadBiliLogin()
+			if login.PendingConfirm != tc.wantPending {
+				t.Errorf("pending confirmation = %q, want %q", login.PendingConfirm, tc.wantPending)
+			}
+			if checked, wantChecked := len(f.cookies) == 1, !tc.wantErr; checked != wantChecked {
+				t.Errorf("cookie/info requests = %d", len(f.cookies))
+			}
+		})
+	}
+}
+
+func TestBilibiliRefreshKeepsTheRecordWhenTheCookiesCannotBeStored(t *testing.T) {
+	f := &fakeBilibili{}
+	f.info = func(w http.ResponseWriter, _ *http.Request) {
+		writeBili(w, 0, map[string]any{"refresh": true, "timestamp": util.NowMs()})
+	}
+	s := newBiliTestService(t, f)
+	signInByQR(t, s)
+	// Writing the renewed cookies fails: a directory now holds their path.
+	f.onRefresh = func() {
+		p := s.cookiePath(SiteBilibili)
+		if err := os.Remove(p); err != nil {
+			t.Error(err)
+		}
+		if err := os.MkdirAll(filepath.Join(p, "blocker"), 0o700); err != nil {
+			t.Error(err)
+		}
+	}
+
+	if err := s.RefreshBilibili(context.Background()); err == nil {
+		t.Fatal("a refresh whose cookies were not stored succeeded")
+	}
+	if f.confirmed != nil {
+		t.Error("confirmed a refresh whose cookies were not stored")
+	}
+	login, _ := s.loadBiliLogin()
+	if login.RefreshToken != fakeToken || login.PendingConfirm != "" || login.RefreshedAt != 0 || login.Error != RefreshFailed {
+		t.Errorf("stored sign-in = %+v", login)
 	}
 }
 

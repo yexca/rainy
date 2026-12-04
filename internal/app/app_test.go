@@ -11,7 +11,7 @@ import (
 
 	"rainy/internal/config"
 	"rainy/internal/db"
-	"rainy/internal/model"
+	"rainy/internal/demo"
 )
 
 func testConfig(t *testing.T, music string) *config.Config {
@@ -107,20 +107,39 @@ func TestFailedPreMigrationBackupStopsTheUpgrade(t *testing.T) {
 	}
 }
 
-// A removed library stays removed after a restart, and BeforePurge takes a snapshot.
+// demoConfig is testConfig in RAINY_MODE=demo, with the credits file demo mode requires.
+func demoConfig(t *testing.T, music string) *config.Config {
+	t.Helper()
+	c := testConfig(t, music)
+	c.Mode = config.ModeDemo
+	if err := os.MkdirAll(c.DataDir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	credits := `{"albums":[{"title":"Example Album","artist":"Example Artist","license":{"name":"CC0 1.0"},
+  "sources":[{"name":"Example Archive","url":"https://archive.example.org/example-album"}]}]}`
+	if err := os.WriteFile(filepath.Join(c.DataDir, demo.CreditsFile), []byte(credits), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	return c
+}
+
+// Demo mode creates its library from the music directory, but only when no library exists:
+// one removed on purpose stays removed after a restart instead of being created again.
+// BeforePurge takes a snapshot.
 func TestRemovedLibraryStaysRemoved(t *testing.T) {
 	ctx := context.Background()
 	music := t.TempDir()
-	cfg := testConfig(t, music)
+	cfg := demoConfig(t, music)
 	a, err := New(ctx, cfg)
 	if err != nil {
 		t.Fatal(err)
 	}
-	lib := &model.Library{Name: "Music", Path: music}
-	if err := a.Store.CreateLibrary(ctx, lib); err != nil {
-		t.Fatal(err)
+	libs, err := a.Store.ListLibraries(ctx)
+	if err != nil || len(libs) != 1 || libs[0].Path != music {
+		_ = a.Close()
+		t.Fatalf("demo library %+v %v", libs, err)
 	}
-	if _, err := a.Store.RemoveLibrary(ctx, lib.ID); err != nil {
+	if _, err := a.Store.RemoveLibrary(ctx, libs[0].ID); err != nil {
 		t.Fatal(err)
 	}
 	name, err := a.BeforePurge(ctx)
@@ -136,7 +155,51 @@ func TestRemovedLibraryStaysRemoved(t *testing.T) {
 	}
 	defer func() { _ = a.Close() }()
 	all, _ := a.Store.ListLibrariesWithRemoved(ctx)
-	if len(all) != 1 || !all[0].Removed() {
+	if len(all) != 1 || all[0].ID != libs[0].ID || !all[0].Removed() {
 		t.Fatalf("libraries after restart %+v", all)
+	}
+}
+
+// The bilibili sign-in is renewed in the background only while both yt-dlp and the renewal
+// setting are on: never by default, and never in demo mode, whatever is stored.
+func TestBilibiliRefreshNeedsBothSettings(t *testing.T) {
+	ctx := context.Background()
+	set := func(a *App, enabled, refresh bool) {
+		t.Helper()
+		s, err := a.Store.GetSettings(ctx, a.DefaultSettings())
+		if err != nil {
+			t.Fatal(err)
+		}
+		s.YtdlpEnabled, s.YtdlpBilibiliRefresh = enabled, refresh
+		if err := a.Store.SaveSettings(ctx, s); err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	a, err := New(ctx, testConfig(t, t.TempDir()))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = a.Close() }()
+	if a.bilibiliRefreshAllowed(ctx) {
+		t.Fatal("renewal on by default")
+	}
+	for _, c := range []struct{ enabled, refresh, want bool }{
+		{false, false, false}, {true, false, false}, {false, true, false}, {true, true, true},
+	} {
+		set(a, c.enabled, c.refresh)
+		if got := a.bilibiliRefreshAllowed(ctx); got != c.want {
+			t.Errorf("ytdlpEnabled=%v ytdlpBilibiliRefresh=%v: renewal %v, want %v", c.enabled, c.refresh, got, c.want)
+		}
+	}
+
+	d, err := New(ctx, demoConfig(t, t.TempDir()))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = d.Close() }()
+	set(d, true, true)
+	if d.bilibiliRefreshAllowed(ctx) {
+		t.Fatal("renewal allowed in demo mode")
 	}
 }

@@ -24,6 +24,7 @@ import (
 	"time"
 
 	"rainy/internal/outbound"
+	"rainy/internal/util"
 	"rainy/internal/util/qrsvg"
 )
 
@@ -222,18 +223,30 @@ func (s *Service) biliRequest(ctx context.Context, method, rawURL string, form u
 	return out, nil
 }
 
-// biliCodeError is a passport answer with a code other than 0. -101 (not signed in) is
-// errBiliNotSignedIn.
+// biliCodeError is a passport answer with a code other than 0: errBiliNotSignedIn for -101
+// (not signed in), else a biliCodedError.
 func biliCodeError(a *biliAnswer) error {
 	if a.Code == -101 {
 		return errBiliNotSignedIn
 	}
-	switch a.Code {
-	case -352, -412:
-		return fmt.Errorf("%w: bilibili refused the request (risk control, code %d); try again later", ErrUpstream, a.Code)
-	}
-	return fmt.Errorf("%w: bilibili answered code %d", ErrUpstream, a.Code)
+	return biliCodedError{code: a.Code}
 }
+
+// biliCodedError is a passport answer with a code other than 0 and -101. It wraps
+// ErrUpstream.
+type biliCodedError struct{ code int }
+
+func (e biliCodedError) Error() string {
+	if e.riskControl() {
+		return fmt.Sprintf("%v: bilibili refused the request (risk control, code %d); try again later", ErrUpstream, e.code)
+	}
+	return fmt.Sprintf("%v: bilibili answered code %d", ErrUpstream, e.code)
+}
+
+func (biliCodedError) Unwrap() error { return ErrUpstream }
+
+// riskControl reports a refusal that bilibili lifts by itself after a while.
+func (e biliCodedError) riskControl() bool { return e.code == -352 || e.code == -412 }
 
 // ---- QR sign-in
 
@@ -327,6 +340,11 @@ func (s *Service) CancelBilibiliQR() QRState {
 func (s *Service) finishQR(generation int, state, msg string) {
 	s.qrMu.Lock()
 	defer s.qrMu.Unlock()
+	s.finishQRLocked(generation, state, msg)
+}
+
+// finishQRLocked is finishQR for callers that hold qrMu.
+func (s *Service) finishQRLocked(generation int, state, msg string) {
 	if generation != s.qr.generation || !s.qr.active() {
 		return
 	}
@@ -403,17 +421,31 @@ func (s *Service) pollBilibiliQR(ctx context.Context, generation int, key string
 		if biliTokenPattern.MatchString(data.RefreshToken) {
 			login.RefreshToken = data.RefreshToken
 		}
-		s.biliMu.Lock()
-		err = s.storeBilibili(kept, &login)
-		s.biliMu.Unlock()
-		if err != nil {
+		if err := s.storeQRSignIn(ctx, generation, kept, &login); err != nil {
 			slog.Error("ytdlp: storing the bilibili sign-in", "err", err)
 			s.finishQR(generation, QRFailed, "the sign-in could not be stored on the server")
-			return
 		}
-		s.finishQR(generation, QRSignedIn, "")
 		return
 	}
+}
+
+// storeQRSignIn stores the confirmed sign-in generation and marks it signed in, both under
+// qrMu so that CancelBilibiliQR cannot come between them: a sign-in canceled, expired or
+// replaced since its confirmation arrived ends as expired and stores nothing.
+func (s *Service) storeQRSignIn(ctx context.Context, generation int, kept []cookieLine, login *biliLogin) error {
+	s.biliMu.Lock()
+	defer s.biliMu.Unlock()
+	s.qrMu.Lock()
+	defer s.qrMu.Unlock()
+	if ctx.Err() != nil || generation != s.qr.generation || !s.qr.active() {
+		s.finishQRLocked(generation, QRExpired, "")
+		return nil
+	}
+	if err := s.storeBilibili(kept, login); err != nil {
+		return err
+	}
+	s.finishQRLocked(generation, QRSignedIn, "")
+	return nil
 }
 
 // upstreamMessage is err's message without the error kind prefix.
@@ -508,39 +540,48 @@ func (s *Service) biliLoginPath() string {
 	return filepath.Join(s.opt.Dir, "cookies", SiteBilibili+".login.enc")
 }
 
-// storeBilibili stores the bilibili cookies and, when login is not nil, the sign-in record
-// (which is removed when nil). Callers hold biliMu.
+// storeBilibili stores the bilibili cookies and their sign-in record. Callers hold biliMu.
 func (s *Service) storeBilibili(kept []cookieLine, login *biliLogin) error {
-	cookies, err := s.opt.Cipher.Encrypt(formatCookies(SiteBilibili, kept))
+	cookies, record, err := s.sealBilibili(kept, login)
 	if err != nil {
-		return fmt.Errorf("encrypting cookies: %w", err)
-	}
-	var record string
-	if login != nil {
-		plain, err := json.Marshal(login)
-		if err != nil {
-			return err
-		}
-		if record, err = s.opt.Cipher.Encrypt(string(plain)); err != nil {
-			return fmt.Errorf("encrypting the sign-in: %w", err)
-		}
+		return err
 	}
 	s.cookieMu.Lock()
 	defer s.cookieMu.Unlock()
+	_, err = s.writeBilibiliLocked(cookies, record)
+	return err
+}
+
+// sealBilibili encrypts the bilibili cookies and their sign-in record.
+func (s *Service) sealBilibili(kept []cookieLine, login *biliLogin) (cookies, record string, err error) {
+	if cookies, err = s.opt.Cipher.Encrypt(formatCookies(SiteBilibili, kept)); err != nil {
+		return "", "", fmt.Errorf("encrypting cookies: %w", err)
+	}
+	plain, err := json.Marshal(login)
+	if err != nil {
+		return "", "", err
+	}
+	if record, err = s.opt.Cipher.Encrypt(string(plain)); err != nil {
+		return "", "", fmt.Errorf("encrypting the sign-in: %w", err)
+	}
+	return cookies, record, nil
+}
+
+// writeBilibiliLocked replaces the cookie file, then the sign-in record. cookiesSaved
+// reports whether the cookie file was replaced, also when the record then could not be.
+// Callers hold cookieMu.
+func (s *Service) writeBilibiliLocked(cookies, record string) (cookiesSaved bool, err error) {
 	p := s.cookiePath(SiteBilibili)
 	if err := os.MkdirAll(filepath.Dir(p), 0o700); err != nil {
-		return err
+		return false, err
 	}
 	if err := writePrivateFile(p, []byte(cookies)); err != nil {
-		return fmt.Errorf("saving cookies: %w", err)
-	}
-	if login == nil {
-		return s.removeBiliLoginLocked()
+		return false, fmt.Errorf("saving cookies: %w", err)
 	}
 	if err := writePrivateFile(s.biliLoginPath(), []byte(record)); err != nil {
-		return fmt.Errorf("saving the sign-in: %w", err)
+		return true, fmt.Errorf("saving the sign-in: %w", err)
 	}
-	return nil
+	return true, nil
 }
 
 // saveBiliLogin rewrites the sign-in record alone. Callers hold biliMu.
@@ -628,7 +669,7 @@ func (s *Service) RefreshBilibili(ctx context.Context) error {
 	if ctx.Err() != nil {
 		return ctx.Err()
 	}
-	login.CheckedAt = time.Now().UnixMilli()
+	login.CheckedAt = util.NowMs()
 	switch {
 	case err == nil:
 		login.Error = ""
@@ -647,7 +688,15 @@ func (s *Service) RefreshBilibili(ctx context.Context) error {
 // biliMu.
 func (s *Service) refreshBilibili(ctx context.Context, login *biliLogin, kept []cookieLine) error {
 	if login.PendingConfirm != "" {
-		if err := s.confirmBiliRefresh(ctx, kept, login.PendingConfirm); err != nil && !errors.Is(err, errBiliNotSignedIn) {
+		err := s.confirmBiliRefresh(ctx, kept, login.PendingConfirm)
+		var refused biliCodedError
+		switch {
+		case err == nil, errors.Is(err, errBiliNotSignedIn):
+		case errors.As(err, &refused) && !refused.riskControl():
+			// bilibili answered and refuses the old token, and retrying it at every check
+			// would block every later renewal. Its session then ends when bilibili ends it.
+			slog.Warn("ytdlp: bilibili refused confirming the last refresh; dropping it", "err", err)
+		default:
 			return err
 		}
 		login.PendingConfirm = ""
@@ -710,13 +759,21 @@ func (s *Service) refreshBilibili(ctx context.Context, login *biliLogin, kept []
 	for _, c := range fresh {
 		next = setCookie(next, c)
 	}
-	old := login.RefreshToken
-	login.RefreshToken, login.PendingConfirm, login.RefreshedAt = refreshed.RefreshToken, old, time.Now().UnixMilli()
-	if err := s.storeRefreshed(next, *login); err != nil {
+	renewed := *login
+	renewed.RefreshToken, renewed.PendingConfirm, renewed.RefreshedAt = refreshed.RefreshToken, login.RefreshToken, util.NowMs()
+	cookiesSaved, err := s.storeRefreshed(next, renewed)
+	if cookiesSaved {
+		// The renewed cookies are stored: the renewed record belongs to them, also when
+		// writing it failed (RefreshBilibili writes it again).
+		*login = renewed
+	}
+	if err != nil {
+		// Otherwise the record keeps the token of the cookies still stored; recording the
+		// renewal would confirm it at the next check and end their session.
 		return err
 	}
 	// Ends the old cookies' session. A failure is retried at the next check.
-	if err := s.confirmBiliRefresh(ctx, next, old); err != nil {
+	if err := s.confirmBiliRefresh(ctx, next, renewed.PendingConfirm); err != nil {
 		slog.Warn("ytdlp: confirming the bilibili refresh; retrying at the next check", "err", err)
 		return nil
 	}
@@ -724,16 +781,21 @@ func (s *Service) refreshBilibili(ctx context.Context, login *biliLogin, kept []
 	return nil
 }
 
-// storeRefreshed stores renewed cookies unless the sign-in was replaced or removed since
-// the check began.
-func (s *Service) storeRefreshed(kept []cookieLine, login biliLogin) error {
-	s.cookieMu.Lock()
-	_, err := os.Stat(s.biliLoginPath())
-	s.cookieMu.Unlock()
+// storeRefreshed stores renewed cookies and their sign-in record unless the sign-in was
+// replaced or removed since the check began. The check and the writes share one cookieMu
+// section, so a SetCookies or DeleteCookies that comes first wins. cookiesSaved is as in
+// writeBilibiliLocked.
+func (s *Service) storeRefreshed(kept []cookieLine, login biliLogin) (cookiesSaved bool, err error) {
+	cookies, record, err := s.sealBilibili(kept, &login)
 	if err != nil {
-		return errors.New("ytdlp: the bilibili sign-in was replaced during its refresh")
+		return false, err
 	}
-	return s.storeBilibili(kept, &login)
+	s.cookieMu.Lock()
+	defer s.cookieMu.Unlock()
+	if _, err := os.Stat(s.biliLoginPath()); err != nil {
+		return false, errors.New("ytdlp: the bilibili sign-in was replaced during its refresh")
+	}
+	return s.writeBilibiliLocked(cookies, record)
 }
 
 func (s *Service) confirmBiliRefresh(ctx context.Context, kept []cookieLine, oldToken string) error {

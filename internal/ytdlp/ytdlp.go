@@ -101,7 +101,7 @@ type Service struct {
 
 	cookieMu sync.Mutex
 
-	// bilibili QR sign-in and refresh (bilibili.go)
+	// bilibili QR sign-in and refresh (bilibili.go). Lock order: biliMu, qrMu, cookieMu.
 	biliClient   *http.Client
 	biliPassport string // base URLs; tests point them at a fake server
 	biliWWW      string

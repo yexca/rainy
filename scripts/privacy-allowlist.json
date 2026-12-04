@@ -485,9 +485,10 @@
     {
       "url": "https://account.bilibili.com/**",
       "files": [
+        "internal/api/bilibili_qr_test.go",
         "internal/ytdlp/bilibili_test.go"
       ],
-      "reason": "Synthetic QR sign-in link in the bilibili sign-in tests (fake passport server; never fetched)."
+      "reason": "Synthetic QR sign-in link in the bilibili sign-in tests (fake passport server or in-memory stub transport; never fetched)."
     },
     {
       "url": "https://www.bilibili.com",

@@ -148,10 +148,7 @@ func build(ctx context.Context, cfg *config.Config, d *db.DB) (*App, error) {
 	a.Ytdlp = ytdlp.New(ytdlp.Options{
 		Dir: cfg.YtdlpDir(), TmpDir: cfg.TmpDir(), BinaryPath: cfg.YtdlpPath, FFmpegPath: cfg.FFmpegPath,
 		Cipher: crypto, UserAgent: "Rainy/" + buildinfo.Version,
-		BilibiliRefresh: func(ctx context.Context) bool {
-			s := a.Settings(ctx)
-			return s.YtdlpEnabled && s.YtdlpBilibiliRefresh
-		},
+		BilibiliRefresh: a.bilibiliRefreshAllowed,
 	})
 	a.Online = lxmusic.New(lxmusic.Options{Store: st, Metadata: a.Metadata})
 	a.Loudness = loudness.New(loudness.Options{Store: st, Transcoder: a.Transcoder, ReadOnly: cfg.Demo()})
@@ -294,6 +291,14 @@ func (a *App) Settings(ctx context.Context) model.Settings {
 		s = DemoSettings(s)
 	}
 	return s
+}
+
+// bilibiliRefreshAllowed reports whether the bilibili sign-in may be renewed in the
+// background: only while both settings.ytdlpEnabled and settings.ytdlpBilibiliRefresh are
+// on, which they are not by default and never in demo mode (DemoSettings).
+func (a *App) bilibiliRefreshAllowed(ctx context.Context) bool {
+	s := a.Settings(ctx)
+	return s.YtdlpEnabled && s.YtdlpBilibiliRefresh
 }
 
 // DemoSettings returns s as demo mode applies it: every feature that makes outbound
