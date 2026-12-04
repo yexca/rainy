@@ -611,7 +611,8 @@ function SidePanel({ hidden }: { hidden: boolean }) {
           transition={{ type: 'spring', stiffness: 420, damping: 42 }}
         >
           <header className="flex h-14 shrink-0 items-center gap-2 px-3">
-            <div role="tablist" aria-label={t('panel')} className="flex flex-1 rounded-lg bg-muted p-0.5">
+            {/* Fixed width: the view's buttons come and go on the right without moving the switch. */}
+            <div role="tablist" aria-label={t('panel')} className="grid w-48 shrink-0 grid-cols-2 rounded-lg bg-muted p-0.5">
               {(['queue', 'lyrics'] as const).map((p) => (
                 <button
                   key={p}
@@ -620,7 +621,7 @@ function SidePanel({ hidden }: { hidden: boolean }) {
                   aria-selected={panel === p}
                   onClick={() => setPanel(p)}
                   className={cn(
-                    'h-8 flex-1 rounded-md text-sm font-medium transition-[background-color,color,box-shadow] outline-none focus-visible:ring-2 focus-visible:ring-ring/50',
+                    'h-8 truncate rounded-md px-1 text-sm font-medium transition-[background-color,color,box-shadow] outline-none focus-visible:ring-2 focus-visible:ring-ring/50',
                     panel === p ? 'bg-background text-foreground shadow-sm' : 'text-muted-foreground hover:text-foreground',
                   )}
                 >
@@ -628,6 +629,7 @@ function SidePanel({ hidden }: { hidden: boolean }) {
                 </button>
               ))}
             </div>
+            <div className="flex-1" />
             {panel === 'lyrics' ? <TranslationToggle track={track} tone="panel" /> : null}
             {panel === 'lyrics' ? <PipLyricsButton tone="panel" /> : null}
             <button

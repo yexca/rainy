@@ -61,6 +61,8 @@ Changes through v0.3.1 are summarized in [v0.3.1](v0.3.1.md).
   pause and seek instead of pressing that button again or moving the slider; a
   control you reach with Tab keeps them. **Esc** leaves the focused button or
   text field.
+- The **Queue** / **Lyrics** switch in the side panel keeps its size and place
+  when the lyrics' translation and picture-in-picture buttons appear.
 
 </details>
 
