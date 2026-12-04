@@ -8,6 +8,7 @@
 //	rainy backup verify <name>                       check a snapshot before restore
 //	rainy user list                                 list users
 //	rainy user reset-password <username> <password> set a new password (signs the user out everywhere)
+//	rainy user reset-totp <username>                turn two-factor sign-in off (lost authenticator)
 //
 // Configuration comes from RAINY_* environment variables (see docs/architecture/contract.md §4).
 package main
@@ -32,6 +33,7 @@ import (
 	"rainy/internal/buildinfo"
 	"rainy/internal/config"
 	"rainy/internal/db"
+	"rainy/internal/model"
 	"rainy/internal/scanner"
 	"rainy/internal/server"
 	"rainy/internal/store"
@@ -78,6 +80,7 @@ func usage(w io.Writer) {
   rainy backup verify <name>                       check a snapshot before restore
   rainy user list                                 list users
   rainy user reset-password <username> <password> set a new password
+  rainy user reset-totp <username>                turn two-factor sign-in off
 
 Configuration: RAINY_ADDRESS, RAINY_PORT, RAINY_DATA_DIR, RAINY_MUSIC_DIR, RAINY_SCAN_INTERVAL,
 RAINY_SCAN_ON_START, RAINY_FFMPEG_PATH, RAINY_LOG_LEVEL, RAINY_LOG_FORMAT, RAINY_SESSION_TTL,
@@ -224,7 +227,7 @@ func openStore(ctx context.Context) (*store.Store, *auth.Service, func(), error)
 
 func userCmd(args []string, stdout io.Writer) error {
 	if len(args) == 0 {
-		return errors.New("usage: rainy user list | rainy user reset-password <username> <password>")
+		return errors.New("usage: rainy user list | rainy user reset-password <username> <password> | rainy user reset-totp <username>")
 	}
 	ctx := context.Background()
 	switch args[0] {
@@ -264,13 +267,11 @@ func userCmd(args []string, stdout io.Writer) error {
 			return err
 		}
 		defer closeDB()
-		u, err := st.GetUserByUsername(ctx, args[1])
-		if errors.Is(err, store.ErrNotFound) {
-			return fmt.Errorf("user %q not found", args[1])
-		}
+		u, err := userByName(ctx, st, args[1])
 		if err != nil {
 			return err
 		}
+		// ChangePassword also revokes the app password.
 		if err := as.ChangePassword(ctx, u.ID, args[2]); err != nil {
 			return err
 		}
@@ -280,9 +281,45 @@ func userCmd(args []string, stdout io.Writer) error {
 		if err := as.RevokeAPIKey(ctx, u.ID); err != nil {
 			return err
 		}
-		_, _ = fmt.Fprintf(stdout, "Password for %q updated; existing web sessions and API key were revoked.\n", u.Username)
+		revoked := "existing web sessions and API key were revoked"
+		if u.TwoFactor {
+			revoked = "existing web sessions, API key and app password were revoked"
+		}
+		_, _ = fmt.Fprintf(stdout, "Password for %q updated; %s.\n", u.Username, revoked)
+		return nil
+	case "reset-totp":
+		// Recovery for a user, possibly the only administrator, who lost their authenticator.
+		if len(args) != 2 {
+			return errors.New("usage: rainy user reset-totp <username>")
+		}
+		st, as, closeDB, err := openStore(ctx)
+		if err != nil {
+			return err
+		}
+		defer closeDB()
+		u, err := userByName(ctx, st, args[1])
+		if err != nil {
+			return err
+		}
+		if !u.TwoFactor {
+			_, _ = fmt.Fprintf(stdout, "Two-factor sign-in for %q is already off.\n", u.Username)
+			return nil
+		}
+		if err := as.ResetTwoFactor(ctx, u.ID); err != nil {
+			return err
+		}
+		_, _ = fmt.Fprintf(stdout, "Two-factor sign-in for %q turned off and its app password revoked; sign in with the password alone.\n", u.Username)
 		return nil
 	default:
 		return fmt.Errorf("unknown user command %q", args[0])
 	}
+}
+
+// userByName looks a user up for a user command.
+func userByName(ctx context.Context, st *store.Store, name string) (*model.User, error) {
+	u, err := st.GetUserByUsername(ctx, name)
+	if errors.Is(err, store.ErrNotFound) {
+		return nil, fmt.Errorf("user %q not found", name)
+	}
+	return u, err
 }

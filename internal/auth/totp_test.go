@@ -155,21 +155,30 @@ func TestTwoFactorLogin(t *testing.T) {
 	}
 }
 
+// Wrong codes also count as failed logins of their address (the per-user code budget is
+// in codeguard_test.go).
 func TestTwoFactorWrongCodesCountAsFailedLogins(t *testing.T) {
 	s, _, c := newService(t)
 	u := &model.User{Username: "alice"}
 	if err := s.CreateUser(ctx, u, "secret1"); err != nil {
 		t.Fatal(err)
 	}
-	secret, _ := enable(t, s, c, u)
-	for range maxFailures {
+	if err := s.CreateUser(ctx, &model.User{Username: "bob"}, "secret2"); err != nil {
+		t.Fatal(err)
+	}
+	enable(t, s, c, u)
+	for range codeMaxFailures {
 		if _, _, err := s.LoginWithCode(ctx, "alice", "secret1", "000000", "", "198.51.100.9"); !errors.Is(err, ErrTOTPInvalid) {
 			t.Fatalf("wrong code: %v", err)
 		}
 	}
-	c.add(totpPeriod * time.Second)
-	if _, _, err := s.LoginWithCode(ctx, "alice", "secret1", totpCode(secret, totpStep(c.now())), "", "198.51.100.10"); !errors.Is(err, ErrRateLimited) {
-		t.Fatalf("after %d wrong codes: %v", maxFailures, err)
+	for range maxFailures - codeMaxFailures {
+		if _, _, err := s.Login(ctx, "bob", "wrong", "", "198.51.100.9"); !errors.Is(err, ErrInvalidCredentials) {
+			t.Fatalf("wrong password: %v", err)
+		}
+	}
+	if _, _, err := s.Login(ctx, "bob", "secret2", "", "198.51.100.9"); !errors.Is(err, ErrRateLimited) {
+		t.Fatalf("after %d failures from one address: %v", maxFailures, err)
 	}
 }
 
@@ -204,8 +213,22 @@ func TestTwoFactorEnrollment(t *testing.T) {
 		t.Fatalf("expired setup: %v", err)
 	}
 
-	enable(t, s, c, u)
+	_, app := enable(t, s, c, u)
+	// A second setup confirmed with a stale user (two confirmations racing) is refused and
+	// leaves the first one's secret and app password in place.
+	stale, err := s.BeginTwoFactor(u)
+	if err != nil {
+		t.Fatal(err)
+	}
+	before, _ := st.GetUser(ctx, u.ID)
+	staleSecret, _ := totpEncoding.DecodeString(stale.Secret)
+	if _, err := s.EnableTwoFactor(ctx, u, "secret1", totpCode(staleSecret, totpStep(c.now())+1)); !errors.Is(err, ErrTwoFactorOn) {
+		t.Fatalf("a racing enable: %v", err)
+	}
 	fresh, _ := st.GetUser(ctx, u.ID)
+	if fresh.TOTPSecretEnc != before.TOTPSecretEnc || !s.CheckSubsonicPassword(fresh, app) {
+		t.Fatal("a racing enable replaced the secret or the app password")
+	}
 	if _, err := s.BeginTwoFactor(fresh); !errors.Is(err, ErrTwoFactorOn) {
 		t.Fatalf("setup while on: %v", err)
 	}
@@ -217,5 +240,22 @@ func TestTwoFactorEnrollment(t *testing.T) {
 	}
 	if _, err := s.NewAppPassword(ctx, fresh); !errors.Is(err, ErrTwoFactorOff) {
 		t.Fatalf("app password while off: %v", err)
+	}
+}
+
+// ChangePassword, which every password reset goes through, revokes the app password.
+func TestChangePasswordRevokesTheAppPassword(t *testing.T) {
+	s, st, c := newService(t)
+	u := &model.User{Username: "alice"}
+	if err := s.CreateUser(ctx, u, "secret1"); err != nil {
+		t.Fatal(err)
+	}
+	_, app := enable(t, s, c, u)
+	if err := s.ChangePassword(ctx, u.ID, "secret2"); err != nil {
+		t.Fatal(err)
+	}
+	fresh, _ := st.GetUser(ctx, u.ID)
+	if !fresh.TwoFactor || fresh.HasAppPassword || s.CheckSubsonicPassword(fresh, app) || s.CheckSubsonicPassword(fresh, "secret2") {
+		t.Fatalf("after the password change: %+v", fresh)
 	}
 }

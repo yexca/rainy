@@ -54,7 +54,9 @@ type Service struct {
 	crypto  *Crypto
 	ttl     time.Duration
 	limiter *limiter
-	now     func() time.Time
+	// codes is the per-user budget of wrong two-factor codes (codeguard.go).
+	codes *codeGuard
+	now   func() time.Time
 	// dummyEnc is compared against for unknown usernames so login timing does not reveal
 	// whether a username exists.
 	dummyEnc string
@@ -69,6 +71,7 @@ func NewService(st *store.Store, c *Crypto, sessionTTL time.Duration) *Service {
 	}
 	s := &Service{st: st, crypto: c, ttl: sessionTTL, now: time.Now, enroll: enrollments{open: map[string]*enrollment{}}}
 	s.limiter = newLimiter(maxFailures, failureWindow, lockoutPeriod, func() time.Time { return s.now() })
+	s.codes = newCodeGuard(func() time.Time { return s.now() })
 	s.dummyEnc, _ = c.Encrypt("rainy-dummy-password")
 	return s
 }
@@ -138,7 +141,10 @@ func (s *Service) CheckPassword(u *model.User, password string) bool {
 	return subtle.ConstantTimeCompare([]byte(plain), []byte(password)) == 1
 }
 
-// ChangePassword validates and stores a new password. Existing sessions are kept.
+// ChangePassword validates and stores a new password and revokes the app password (two-factor
+// sign-in stays on; the user makes a new app password) and clears the user's wrong-code
+// budget. Existing sessions and the API key are kept: each caller decides which of those
+// to end.
 func (s *Service) ChangePassword(ctx context.Context, userID, password string) error {
 	if err := ValidatePassword(password); err != nil {
 		return err
@@ -147,7 +153,11 @@ func (s *Service) ChangePassword(ctx context.Context, userID, password string) e
 	if err != nil {
 		return err
 	}
-	return s.st.SetUserPassword(ctx, userID, enc)
+	if err := s.st.SetUserPassword(ctx, userID, enc); err != nil {
+		return err
+	}
+	s.codes.reset(userID)
+	return nil
 }
 
 // Login checks credentials and creates a session. It returns ErrRateLimited when the IP
@@ -159,7 +169,8 @@ func (s *Service) Login(ctx context.Context, username, password, userAgent, ip s
 
 // LoginWithCode is Login with the two-factor code of a user who has it on. A correct
 // password without a code is ErrTOTPRequired (not counted as a failure); a wrong or reused
-// code is ErrTOTPInvalid and counts as a failed login. The code of a user without
+// code is ErrTOTPInvalid and counts as a failed login and against the user's wrong-code
+// budget, which is ErrTOTPLocked once spent (codeguard.go). The code of a user without
 // two-factor sign-in is ignored.
 func (s *Service) LoginWithCode(ctx context.Context, username, password, code, userAgent, ip string) (string, *model.User, error) {
 	username = strings.TrimSpace(username)
@@ -196,7 +207,9 @@ func (s *Service) LoginWithCode(ctx context.Context, username, password, code, u
 			s.limiter.finish(false, ipKey, userKey)
 			return "", nil, ErrTOTPRequired
 		}
-		if err := s.checkTOTP(ctx, u, code); err != nil {
+		// Only reached with the correct password, so nobody without it can spend the
+		// user's code budget.
+		if err := s.checkCode(ctx, u, code); err != nil {
 			failed := errors.Is(err, ErrTOTPInvalid)
 			s.limiter.finish(failed, ipKey, userKey)
 			return "", nil, err

@@ -259,6 +259,11 @@ func (a *API) updateUser(q *request) (*Response, error) {
 		if newPassword, err = passwordParam(q); err != nil {
 			return nil, err
 		}
+		// As in changePassword: an API key must not set its own account's password, which
+		// would skip proving the current one.
+		if q.viaAPIKey && u.ID == q.user.ID {
+			return nil, newError(codeNotAuthorized, "Password changes require username and password authentication")
+		}
 		if err := auth.ValidatePassword(newPassword); err != nil {
 			return nil, err
 		}

@@ -49,8 +49,8 @@ Rainy shows an **app password** instead, once, when you turn it on:
 
 Apps that use an API key keep working. If the app password leaks, choose
 **New app password** in **Settings → Account**: the old one stops working at
-once. Changing your account password also revokes it, so create a new one
-afterwards. An app signed in with the app password cannot change your
+once. Changing your account password, or an administrator resetting it, also
+revokes it, so create a new one afterwards. An app signed in with the app password cannot change your
 password or manage users; do that in the web app.
 
 ## Transcoding

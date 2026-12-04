@@ -38,10 +38,10 @@ func TestNativeTwoFactorSignIn(t *testing.T) {
 		return serve(nativeRequest(t, "POST", "/auth/login", "", body))
 	}
 
-	setup := serve(nativeRequest(t, "POST", "/auth/setup", "", map[string]string{"username": "root", "password": "s3cret!"}))
+	setup := serve(nativeRequest(t, "POST", "/auth/setup", "", map[string]string{"username": "root", "password": "example-root"}))
 	nativeExpect(t, setup, 201)
 	own := nativeSessionCookie(setup)
-	other := nativeSessionCookie(login(map[string]string{"username": "root", "password": "s3cret!"}))
+	other := nativeSessionCookie(login(map[string]string{"username": "root", "password": "example-root"}))
 	as := func(req *http.Request) *http.Request { return nativeWithCookie(req, own) }
 
 	// Setup: the secret and its QR code.
@@ -49,11 +49,11 @@ func TestNativeTwoFactorSignIn(t *testing.T) {
 	if len(enr.Secret) != 32 || enr.QR == nil || enr.QR.Size == 0 || enr.URI == "" || enr.ExpiresAt == 0 {
 		t.Fatalf("setup = %+v", enr)
 	}
-	if code := nativeErrorCode(t, serve(as(nativeRequest(t, "PUT", "/me/totp", "", map[string]string{"password": "s3cret!", "code": "000000"}))), 400); code != CodeTOTPInvalid {
+	if code := nativeErrorCode(t, serve(as(nativeRequest(t, "PUT", "/me/totp", "", map[string]string{"password": "example-root", "code": "000000"}))), 400); code != CodeTOTPInvalid {
 		t.Fatalf("wrong code: %s", code)
 	}
 	nativeErrorCode(t, serve(as(nativeRequest(t, "PUT", "/me/totp", "", map[string]string{"password": "wrong", "code": testTOTP(t, enr.Secret, 0)}))), 403)
-	app := nativeJSON[appPasswordResponse](t, serve(as(nativeRequest(t, "PUT", "/me/totp", "", map[string]string{"password": "s3cret!", "code": testTOTP(t, enr.Secret, 0)}))), 200)
+	app := nativeJSON[appPasswordResponse](t, serve(as(nativeRequest(t, "PUT", "/me/totp", "", map[string]string{"password": "example-root", "code": testTOTP(t, enr.Secret, 0)}))), 200)
 	if app.AppPassword == "" {
 		t.Fatal("no app password")
 	}
@@ -66,17 +66,17 @@ func TestNativeTwoFactorSignIn(t *testing.T) {
 	nativeErrorCode(t, serve(as(nativeRequest(t, "POST", "/me/totp/setup", "", nil))), 409)
 
 	// Login asks for the code.
-	if code := nativeErrorCode(t, login(map[string]string{"username": "root", "password": "s3cret!"}), 401); code != CodeTOTPRequired {
+	if code := nativeErrorCode(t, login(map[string]string{"username": "root", "password": "example-root"}), 401); code != CodeTOTPRequired {
 		t.Fatalf("login without a code: %s", code)
 	}
 	if code := nativeErrorCode(t, login(map[string]string{"username": "root", "password": "wrong", "code": testTOTP(t, enr.Secret, 1)}), 401); code != CodeUnauthorized {
 		t.Fatalf("wrong password: %s", code)
 	}
-	if code := nativeErrorCode(t, login(map[string]string{"username": "root", "password": "s3cret!", "code": "123 45"}), 401); code != CodeTOTPInvalid {
+	if code := nativeErrorCode(t, login(map[string]string{"username": "root", "password": "example-root", "code": "123 45"}), 401); code != CodeTOTPInvalid {
 		t.Fatalf("malformed code: %s", code)
 	}
 	code := testTOTP(t, enr.Secret, 1)
-	u := nativeJSON[model.User](t, login(map[string]string{"username": "root", "password": "s3cret!", "code": code}), 200)
+	u := nativeJSON[model.User](t, login(map[string]string{"username": "root", "password": "example-root", "code": code}), 200)
 	if !u.TwoFactor {
 		t.Fatalf("login user = %+v", u)
 	}
@@ -87,13 +87,37 @@ func TestNativeTwoFactorSignIn(t *testing.T) {
 		t.Fatal("the app password did not change")
 	}
 	// A code works once.
-	nativeErrorCode(t, serve(as(nativeRequest(t, "DELETE", "/me/totp", "", map[string]string{"password": "s3cret!", "code": code}))), 400)
+	nativeErrorCode(t, serve(as(nativeRequest(t, "DELETE", "/me/totp", "", map[string]string{"password": "example-root", "code": code}))), 400)
+
+	// An administrator cannot reset their own without the password and a code.
+	nativeErrorCode(t, serve(as(nativeRequest(t, "DELETE", "/admin/users/"+me.ID+"/totp", "", nil))), 403)
+	if me = nativeJSON[model.User](t, serve(as(nativeRequest(t, "GET", "/me", "", nil))), 200); !me.TwoFactor || !me.HasAppPassword {
+		t.Fatalf("after a refused self reset: %+v", me)
+	}
+
+	// Changing the own password revokes the app password and keeps two-factor sign-in on.
+	nativeExpect(t, serve(as(nativeRequest(t, "PUT", "/me/password", "", map[string]string{"currentPassword": "example-root", "newPassword": "example-new"}))), 204)
+	if me = nativeJSON[model.User](t, serve(as(nativeRequest(t, "GET", "/me", "", nil))), 200); !me.TwoFactor || me.HasAppPassword {
+		t.Fatalf("after the password change: %+v", me)
+	}
+
+	// Another user's two-factor sign-in.
+	bob := nativeJSON[model.User](t, serve(as(nativeRequest(t, "POST", "/admin/users", "", map[string]string{"username": "bob", "password": "example-bob"}))), 201)
+	bobCookie := nativeSessionCookie(login(map[string]string{"username": "bob", "password": "example-bob"}))
+	asBob := func(req *http.Request) *http.Request { return nativeWithCookie(req, bobCookie) }
+	bobEnr := nativeJSON[totpSetupResponse](t, serve(asBob(nativeRequest(t, "POST", "/me/totp/setup", "", nil))), 200)
+	nativeJSON[appPasswordResponse](t, serve(asBob(nativeRequest(t, "PUT", "/me/totp", "", map[string]string{"password": "example-bob", "code": testTOTP(t, bobEnr.Secret, 0)}))), 200)
+
+	// An administrator's password reset revokes their app password too.
+	bob = nativeJSON[model.User](t, serve(as(nativeRequest(t, "PUT", "/admin/users/"+bob.ID, "", map[string]string{"password": "example-bob-reset"}))), 200)
+	if !bob.TwoFactor || bob.HasAppPassword {
+		t.Fatalf("after the admin password reset: %+v", bob)
+	}
 
 	// An administrator's reset turns it off without a code.
-	me = nativeJSON[model.User](t, serve(as(nativeRequest(t, "DELETE", "/admin/users/"+me.ID+"/totp", "", nil))), 200)
-	if me.TwoFactor || me.HasAppPassword {
-		t.Fatalf("after the reset: %+v", me)
+	bob = nativeJSON[model.User](t, serve(as(nativeRequest(t, "DELETE", "/admin/users/"+bob.ID+"/totp", "", nil))), 200)
+	if bob.TwoFactor || bob.HasAppPassword {
+		t.Fatalf("after the reset: %+v", bob)
 	}
-	nativeExpect(t, login(map[string]string{"username": "root", "password": "s3cret!"}), 200)
-	nativeErrorCode(t, serve(as(nativeRequest(t, "POST", "/me/app-password", "", nil))), 409)
+	nativeExpect(t, login(map[string]string{"username": "bob", "password": "example-bob-reset"}), 200)
 }

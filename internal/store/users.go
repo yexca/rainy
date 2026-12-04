@@ -222,10 +222,11 @@ func (s *Store) CountUsers(ctx context.Context) (int, error) {
 	return n, err
 }
 
-// SetUserPassword stores a new encrypted password.
+// SetUserPassword stores a new encrypted password and removes the app password, so every
+// password reset also revokes the Subsonic credential that stands in for the password.
 func (s *Store) SetUserPassword(ctx context.Context, id, passwordEnc string) error {
 	return requireAffected(s.db.W.ExecContext(ctx,
-		`UPDATE users SET password_enc = ?, updated_at = ? WHERE id = ?`, passwordEnc, util.NowMs(), id))
+		`UPDATE users SET password_enc = ?, app_password_enc = '', updated_at = ? WHERE id = ?`, passwordEnc, util.NowMs(), id))
 }
 
 // SetUserAPIKeyHash sets (or clears, with nil) the user's API key hash.
@@ -321,12 +322,30 @@ func (s *Store) PurgeExpiredSessions(ctx context.Context) error {
 
 // ---- two-factor sign-in
 
-// SetUserTwoFactor turns two-factor sign-in on (a non-empty encrypted secret and app
-// password, with the step of the code that confirmed it) or off (both "", step 0).
-func (s *Store) SetUserTwoFactor(ctx context.Context, id, secretEnc string, step int64, appPasswordEnc string) error {
+// EnableUserTwoFactor turns two-factor sign-in on with an encrypted secret and app
+// password and the step of the code that confirmed it. It reports false and changes
+// nothing when the user is unknown or already has it on, so of two concurrent setups only
+// one wins.
+func (s *Store) EnableUserTwoFactor(ctx context.Context, id, secretEnc string, step int64, appPasswordEnc string) (bool, error) {
+	if secretEnc == "" {
+		return false, errors.New("turning two-factor sign-in on needs a secret")
+	}
+	res, err := s.db.W.ExecContext(ctx,
+		`UPDATE users SET totp_secret_enc = ?, totp_last_step = ?, app_password_enc = ?, updated_at = ?
+		 WHERE totp_secret_enc = '' AND id = ?`,
+		secretEnc, step, appPasswordEnc, util.NowMs(), id)
+	if err != nil {
+		return false, err
+	}
+	n, err := res.RowsAffected()
+	return n == 1, err
+}
+
+// ClearUserTwoFactor turns two-factor sign-in off and removes the app password.
+func (s *Store) ClearUserTwoFactor(ctx context.Context, id string) error {
 	return requireAffected(s.db.W.ExecContext(ctx,
-		`UPDATE users SET totp_secret_enc = ?, totp_last_step = ?, app_password_enc = ?, updated_at = ? WHERE id = ?`,
-		secretEnc, step, appPasswordEnc, util.NowMs(), id))
+		`UPDATE users SET totp_secret_enc = '', totp_last_step = 0, app_password_enc = '', updated_at = ? WHERE id = ?`,
+		util.NowMs(), id))
 }
 
 // SpendTOTPStep records that a code of step was accepted for the user. It reports false

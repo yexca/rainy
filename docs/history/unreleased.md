@@ -77,13 +77,21 @@ Changes through v0.3.1 are summarized in [v0.3.1](v0.3.1.md).
 - **Two-factor sign-in**: each user can turn it on in **Settings → Account**
   with an authenticator app. Signing in on the web then asks for a code after
   the password, and turning it on signs out the user's other browsers.
+  After 5 wrong codes the code step locks for 15 minutes, and each further
+  lock doubles up to a day, so a leaked password alone cannot guess its way
+  past the code.
 - While two-factor sign-in is on, Subsonic apps sign in with a generated
   **app password** (or an API key) instead of the account password. A new
-  app password replaces the old one at once, changing the account password
-  revokes it, and an app signed in with it cannot change passwords or manage
-  users.
-- Administrators can turn two-factor sign-in off for a user who lost their
-  authenticator in **Admin → Users**, which also shows who has it on.
+  app password replaces the old one at once, every change or reset of the
+  account password revokes it, and an app signed in with it cannot change
+  passwords or manage users.
+- Administrators can turn two-factor sign-in off for another user who lost
+  their authenticator in **Admin → Users**, which also shows who has it on.
+  Their own is turned off only in **Settings → Account** with the password and
+  a code; `rainy user reset-totp <username>` turns it off from the host when
+  the only administrator loses their authenticator.
+- An administrator changes their own password only in **Settings → Account**
+  with the current password: **Admin → Users** resets other users' passwords.
 
 </details>
 

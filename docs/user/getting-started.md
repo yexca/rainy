@@ -75,9 +75,13 @@ managers always see every library.
 Everyone can protect their account with two-factor sign-in in **Settings →
 Account**, which asks for a code from an authenticator app when signing in on
 the web; Subsonic apps then use an app password
-([Clients](clients.md#two-factor-sign-in)). If someone loses their
+([Clients](clients.md#two-factor-sign-in)). If someone else loses their
 authenticator, choose **Turn off two-factor sign-in** in their row's menu or
-user dialog; they then sign in with their password alone.
+user dialog; they then sign in with their password alone. Your own two-factor
+sign-in is turned off only in **Settings → Account**, with your password and a
+code. If you lose your authenticator and no other administrator can help,
+turn it off from the host with `rainy user reset-totp <username>`
+([Security](../operations/security.md#two-factor-sign-in)).
 
 ## 5. Add More Libraries (Optional)
 

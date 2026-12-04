@@ -163,10 +163,17 @@ func (a *API) endOtherSessions(r *http.Request, userID string) {
 }
 
 // adminResetTOTP turns another user's two-factor sign-in off, for a lost authenticator.
-// The user signs in with the password alone afterwards and Subsonic takes it again.
+// The user signs in with the password alone afterwards and Subsonic takes it again. An
+// administrator's own is refused: turning it off needs the password and a code (meDisableTOTP),
+// so a stolen session must not be able to skip them here. An administrator who lost their
+// authenticator asks another administrator, or runs `rainy user reset-totp` on the host.
 func (a *API) adminResetTOTP(w http.ResponseWriter, r *http.Request) {
 	ctx := r.Context()
 	id := chi.URLParam(r, "id")
+	if id == userFrom(r).ID {
+		writeErr(w, r, forbidden("turn off your own two-factor sign-in in Settings → Account"))
+		return
+	}
 	if _, err := a.app.Store.GetUser(ctx, id); err != nil {
 		writeErr(w, r, err)
 		return

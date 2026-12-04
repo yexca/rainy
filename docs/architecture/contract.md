@@ -451,9 +451,10 @@ func (s *Store) DB() *db.DB   // for package-local specialised queries elsewhere
 CreateUser(ctx, u *model.User) error; GetUser(ctx, id) (*model.User, error) // users carry their library access; an unknown granted library or an invalid folder → ErrInvalid
 GetUserByUsername(ctx, username) (*model.User, error); GetUserByAPIKeyHash(ctx, hash) (*model.User, error)
 ListUsers(ctx) ([]model.User, error); UpdateUser(ctx, u *model.User) error; DeleteUser(ctx, id) error // Create/UpdateUser apply NormalizeLibraries
-CountUsers(ctx) (int, error); SetUserPassword(ctx, id, passwordEnc string) error
+CountUsers(ctx) (int, error); SetUserPassword(ctx, id, passwordEnc string) error // also removes the app password
 SetUserAPIKeyHash(ctx, id string, hash *string) error; TouchUserLogin(ctx, id) error; TouchUserSeen(ctx, id) error
-SetUserTwoFactor(ctx, id, secretEnc string, step int64, appPasswordEnc string) error // on (non-empty secret) or off (all "", 0)
+EnableUserTwoFactor(ctx, id, secretEnc string, step int64, appPasswordEnc string) (bool, error) // false, changing nothing, when already on
+ClearUserTwoFactor(ctx, id) error // turns it off and removes the app password
 SpendTOTPStep(ctx, id string, step int64) (bool, error) // false when that step or a later one was accepted already
 SetUserAppPassword(ctx, id, appPasswordEnc string) error // ErrNotFound unless two-factor sign-in is on
 CreateSession(ctx, *model.Session) error; GetSession(ctx, tokenHash) (*model.Session, error)
@@ -773,19 +774,24 @@ func ValidatePassword(password string) error  // ≥ MinPasswordLength character
 func (s *Service) CreateUser(ctx, u *model.User, password string) error      // validates, encrypts; duplicate username → store.ErrConflict
 func (s *Service) Password(u *model.User) (string, error)                    // plain password, for Subsonic token auth
 func (s *Service) CheckPassword(u *model.User, password string) bool          // constant-time compare after decrypt
-func (s *Service) ChangePassword(ctx, userID, password string) error          // validates; existing sessions are kept
+func (s *Service) ChangePassword(ctx, userID, password string) error          // validates; revokes the app password and clears the
+                                                                              // wrong-code budget; sessions and API key are kept
 func (s *Service) Login(ctx, username, password, userAgent, ip string) (token string, u *model.User, err error) // LoginWithCode with no code
 func (s *Service) LoginWithCode(ctx, username, password, code, userAgent, ip string) (token string, u *model.User, err error)
         // rate limited: ErrRateLimited, ErrInvalidCredentials; with two-factor sign-in on, a correct password without a code
-        // is ErrTOTPRequired (not a failure) and a wrong or reused code ErrTOTPInvalid (a failure)
+        // is ErrTOTPRequired (not a failure) and a wrong or reused code ErrTOTPInvalid (a failure, and one of the
+        // wrong-code budget); ErrTOTPLocked while that budget is spent
 // Two-factor sign-in (RFC 6238 TOTP: SHA-1, 6 digits, 30 s, ±1 step; each accepted step is spent, so a code works once)
 func (s *Service) BeginTwoFactor(u *model.User) (Enrollment, error)  // new secret held in memory for 10 min; ErrTwoFactorOn
 type Enrollment struct { Secret, URI string; ExpiresAt time.Time }   // base32 secret, otpauth:// URI (issuer "Rainy")
 func (s *Service) CancelTwoFactor(userID string)
 func (s *Service) EnableTwoFactor(ctx, u *model.User, password, code string) (appPassword string, err error)
-        // ErrNoEnrollment (none open, expired, or ended after 5 wrong codes), ErrInvalidCredentials, ErrTOTPInvalid
-func (s *Service) DisableTwoFactor(ctx, u *model.User, password, code string) error // removes the app password too
-func (s *Service) ResetTwoFactor(ctx, userID string) error                         // administrator recovery, no code
+        // ErrNoEnrollment (none open, expired, or ended after 5 wrong codes), ErrInvalidCredentials, ErrTOTPInvalid,
+        // ErrTwoFactorOn (already on, also when another confirmation won a race: the update is conditional)
+func (s *Service) DisableTwoFactor(ctx, u *model.User, password, code string) error // removes the app password too; the code
+                                                                                   // counts against the wrong-code budget (ErrTOTPLocked)
+func (s *Service) ResetTwoFactor(ctx, userID string) error                         // recovery, no code: admin for another user, `rainy user reset-totp`;
+                                                                                   // clears the wrong-code budget
 func (s *Service) NewAppPassword(ctx, u *model.User) (string, error)              // replaces it; ErrTwoFactorOff
 func (s *Service) SubsonicPassword(u *model.User) (string, error)  // app password while two-factor sign-in is on ("" = none), else Password
 func (s *Service) CheckSubsonicPassword(u *model.User, password string) bool // constant time; "" never matches
@@ -817,10 +823,17 @@ func ClearSessionCookie(w http.ResponseWriter, r *http.Request)
 func WriteError(w http.ResponseWriter, status int, code, msg string) // the §7 error envelope; api writes its errors with it
 var ErrInvalidCredentials, ErrRateLimited, ErrDecrypt error
 var ErrTOTPRequired, ErrTOTPInvalid, ErrNoEnrollment, ErrTwoFactorOn, ErrTwoFactorOff error
+var ErrTOTPLocked error // errors.Is(ErrTOTPLocked, ErrRateLimited)
 var ErrValidation error // wrapped by ErrInvalidUsername, ErrWeakPassword
 ```
 Login rate limit: in-memory, per (ip) and per (username): 10 failures / 10 min → locked for 5 min. Unknown usernames
 are compared against a dummy password so the timing does not reveal whether an account exists.
+
+Two-factor wrong-code budget: in-memory, per user ID, apart from the login rate limit and only reached after the correct
+password (so it cannot be spent or used to lock a user out without the password, and users without two-factor sign-in
+never touch it). 5 wrong codes (sign-in or `DisableTwoFactor`; in-flight checks count) lock the code step for 15 min,
+also for the right code (`ErrTOTPLocked`); each further lock doubles, up to 24 h. A correct code, `ChangePassword` and
+`ResetTwoFactor` clear it, as does 24 h without a wrong code after the last lock ends. A restart clears it.
 
 App password: 16 random characters from the lowercase base32 alphabet in four groups of four (80 bits), generated by the
 server, stored encrypted like `password_enc` (Subsonic token authentication needs the plain text), and returned only by
@@ -1672,7 +1685,10 @@ stored.
 - Auth: `u` + (`p` plain or `enc:<hex>`) | (`t`=md5(password+`s`), `s`) | `apiKey` (OpenSubsonic).
   For a user with two-factor sign-in on, `p` and `t` check the app password (§5.5) and the account password answers
   40; a request signed in with the app password gets error 50 from `createUser`, `updateUser`, `deleteUser` and
-  `changePassword`, whose changes are made in the web app. API keys work as for any user.
+  `changePassword`, whose changes are made in the web app. API keys work as for any user, except that a request
+  signed in with an API key gets error 50 from `changePassword` and from `updateUser` setting the caller's own
+  password, which needs the current one. A new password set through `updateUser` or `changePassword` signs the user
+  out everywhere and revokes their API key and app password.
   Error codes: 0 generic, 10 missing parameter, 40 wrong credentials, 43 multiple conflicting auth, 44 invalid API key,
   50 not authorized, 70 not found. Every mechanism is supported, so 41 and 42 are never returned. Failed
   authentications are rate limited: 20 failures within 10 minutes per IP or per username lock that key for 5 minutes.
@@ -1771,7 +1787,7 @@ stored.
 | GET | `/api/auth/status` (public) | | `{initialized:boolean, user:User|null, version:string, demo:boolean}` (`demo`: RAINY_MODE=demo) |
 | GET | `/api/demo` | | `DemoInfo` `{contact, credits}` (`RAINY_DEMO_CONTACT`, `App.DemoCredits`); `404 not_found` unless RAINY_MODE=demo |
 | POST | `/api/auth/setup` (public, only when 0 users) | `{username,password}` | 201 `User` (+cookie) — creates admin; 403 once set up |
-| POST | `/api/auth/login` (public) | `{username,password,code?}` | `User` (+cookie); 401 wrong credentials, 429 locked (§5.5). With two-factor sign-in on: 401 `totp_required` for a correct password without `code`, 401 `totp_invalid` for a wrong or reused code |
+| POST | `/api/auth/login` (public) | `{username,password,code?}` | `User` (+cookie); 401 wrong credentials, 429 locked (§5.5). With two-factor sign-in on: 401 `totp_required` for a correct password without `code`, 401 `totp_invalid` for a wrong or reused code, 429 `rate_limited` while the user's wrong-code budget is spent (§5.5) |
 | POST | `/api/auth/logout` (public, so an expired session can clear its cookie) | | 204 |
 | GET | `/api/me` | | `User` |
 | PUT | `/api/me` | `{displayName? (≤ 100), email? (≤ 254, valid address)}` | `User` |
@@ -1781,7 +1797,7 @@ stored.
 | POST | `/api/me/totp/setup` | | `TotpSetup` (a new secret held 10 min, replacing an open setup); 409 while two-factor sign-in is on |
 | DELETE | `/api/me/totp/setup` | | 204 (ends the open setup) |
 | PUT | `/api/me/totp` | `{password,code}` | `{appPassword}` (shown once): turns two-factor sign-in on with the open setup and ends the user's other sessions; 403 wrong password, 400 `totp_invalid`, 409 no open setup (expired, or ended after 5 wrong codes), 429 after too many wrong attempts |
-| DELETE | `/api/me/totp` | `{password,code}` | `User`: turns it off and removes the app password; 403, 400 `totp_invalid`, 409 when off, 429 as above |
+| DELETE | `/api/me/totp` | `{password,code}` | `User`: turns it off and removes the app password; 403, 400 `totp_invalid`, 409 when off, 429 as above or while the wrong-code budget is spent (§5.5) |
 | POST | `/api/me/app-password` | | `{appPassword}` (shown once; the old one stops working); 409 while two-factor sign-in is off |
 
 ### 7.2 Library
@@ -2015,9 +2031,9 @@ removed (never the library root).
 |---|---|---|---|
 | GET | `/api/admin/users` | | `User[]` |
 | POST | `/api/admin/users` | `{username,password,displayName?,email?,isAdmin?,canManage?,canDownload?,restrictLibraries?,libraryIds?,libraryFolders?}` | 201 `User` (400 for an unknown library or an invalid folder; `libraryFolders` are `{libraryId, path}` with library-relative paths, browsed with `GET /api/manage/folders`; admins and managers are never restricted) |
-| PUT | `/api/admin/users/{id}` | same fields optional + `password?` | `User` (403 when removing your own admin role; a new password for another user signs them out everywhere) |
+| PUT | `/api/admin/users/{id}` | same fields optional + `password?` | `User` (403 when removing your own admin role or setting your own `password`, which needs the current one through `PUT /api/me/password`; another user's new password revokes their app password and API key and signs them out everywhere) |
 | DELETE | `/api/admin/users/{id}` | | 204 (403 for your own account) |
-| DELETE | `/api/admin/users/{id}/totp` | | `User`: turns the user's two-factor sign-in off and removes their app password (recovery for a lost authenticator) |
+| DELETE | `/api/admin/users/{id}/totp` | | `User`: turns another user's two-factor sign-in off and removes their app password (recovery for a lost authenticator); 403 for your own account, which needs `DELETE /api/me/totp` (or `rainy user reset-totp` on the host) |
 | GET | `/api/admin/libraries` | | `LibraryInfo[]` (active and removed libraries, by id; `removedAt` tells them apart) |
 | POST | `/api/admin/libraries` | `{name, path, program?}` | 201 `LibraryInfo` (path must be an existing dir; 400 when it overlaps the data dir, 409 when it overlaps another active library; `program` makes it a program library, §5.4). The path of a removed library restores that library instead: 200 `LibraryInfo` with the same id, the submitted name and program flag, and a scan |
 | PUT | `/api/admin/libraries/{id}` | `{name?, path?, program?}` | `LibraryInfo` (same path rules; an omitted field keeps its value; 409 for a removed library) |
@@ -2668,7 +2684,7 @@ features only through the player store, types and dock and the shell slots liste
   Save sends `PATCH` and shows the new target, "Save and import" saves first. Imports toast imported / skipped / failed
   counts and prompt for untagged tracks (`promptUntagged`).
 - **Folder browser** `/manage/folders` (`lib/folder-explorer.ts`, unit-tested): top path breadcrumb bar (with optional multi-library selector; Upload here and an Actions menu with rescan, open in manager, mark / unmark as program folder (`lib/program-folders.ts`; not at the root, not inside a marked folder or a program library), and selection actions; a "Program folder" badge on a marked folder and an "In a program folder" one below it, on the bar and on subfolder tiles, and a "Program library" badge on the bar anywhere in a program library; icon only on phones), progressive folder tree sidebar (collapsible rail on wide panels, drawer / popover picker on compact viewports), subfolder and per-track playback / actions, multi-select tag editing / cover / rename / delete, content grouped into folders, audio, images, lyrics & text, and other files (group headings appear only when a folder holds more than one kind), image thumbnail gallery and text / timed-LRC lightbox (`FolderPreviewDialog`; text keyed by path and mtime; timed LRC rows in time order, one per timestamp of a stacked line, `[key:value]` header lines hidden), **Doctor** (shows the last check, 'Last checked …' in the subtitle; only **Refresh** or, before the first check, **Check library** runs one (`POST /issues/check`), and the summary is polled while `running`; checks with issues as count cards, healthy checks as a row of chips; the first check with issues opens by default, `?type=` picks another; its list has quick actions, and each listed page writes its `total` back into the cached summary counts), **Trash** (restore / purge), **History** (edit log with readable diffs).
-- **Admin**: users (table + dialog; roles: admin, manager, download; library access: an All / Selected segmented control; for a listener on Selected, one lazily loaded tree with each library as a tri-state root (checked = whole library, which replaces its folder grants; dash = some folders), the selections listed as removable chips, the tree in a second pane of a widened dialog on tablets and desktops and on a page of its own in the phone sheet (pure grant transitions in `features/admin/lib/library-grants.ts`, unit-tested); Cancel and Save sit in the sticky footer; the table shows library and folder count badges and a two-factor badge; the row menu and the dialog offer "Turn off two-factor sign-in" with confirmation for a user who has it on), libraries & scan (a scan panel with quick/full scan for all libraries, live progress via `/api/events`, and after a scan the file count with only the non-zero change counters, or "No changes"; cards with path, counts, writable badge, a "Programs" badge for a program library, and per-library quick/full scan only when there is more than one library; the add / edit dialog has a "Program library" switch), server settings form, system info (versions, ffmpeg, sizes, clear cache; commit and build date only when the build has them). Page subtitles carry only counts (libraries, users).
+- **Admin**: users (table + dialog; roles: admin, manager, download; library access: an All / Selected segmented control; for a listener on Selected, one lazily loaded tree with each library as a tri-state root (checked = whole library, which replaces its folder grants; dash = some folders), the selections listed as removable chips, the tree in a second pane of a widened dialog on tablets and desktops and on a page of its own in the phone sheet (pure grant transitions in `features/admin/lib/library-grants.ts`, unit-tested); Cancel and Save sit in the sticky footer; the table shows library and folder count badges and a two-factor badge; the row menu and the dialog offer "Turn off two-factor sign-in" with confirmation for another user who has it on, never for your own account), libraries & scan (a scan panel with quick/full scan for all libraries, live progress via `/api/events`, and after a scan the file count with only the non-zero change counters, or "No changes"; cards with path, counts, writable badge, a "Programs" badge for a program library, and per-library quick/full scan only when there is more than one library; the add / edit dialog has a "Program library" switch), server settings form, system info (versions, ffmpeg, sizes, clear cache; commit and build date only when the build has them). Page subtitles carry only counts (libraries, users).
   The Settings tab groups General / yt-dlp / Sources / Scrobbling / System, switched by a pill control at the top of each page (`SubTabs` in `layouts/sub-tabs.tsx`, shared with Tracks → Add; the pages come from `groupedPages`). *Scrobbling* (`ScrobblingSettings`): the `lastfmEnabled` and
   `listenBrainzEnabled` switches (saved immediately), the Last.fm API key and write-only shared secret with a link to create an
   API account with its configured / missing status, the number of linked users under each switch, and one "Your account" card

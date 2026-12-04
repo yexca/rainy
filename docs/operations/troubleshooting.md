@@ -100,6 +100,17 @@ to match the configured runtime user:
 docker compose exec rainy rainy user reset-password <username> '<new-password>'
 ```
 
+## A Lost Authenticator
+
+When a user who has turned on two-factor sign-in loses their authenticator,
+another administrator turns it off in **Admin → Users**. For the only
+administrator, turn it off from the host, adding `-u <PUID>:<PGID>` as above
+for a non-root deployment:
+
+```sh
+docker compose exec rainy rainy user reset-totp <username>
+```
+
 ## Related Docs
 
 - [Docker](docker.md)

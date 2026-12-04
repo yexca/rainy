@@ -230,16 +230,23 @@ func (s *Service) EnableTwoFactor(ctx context.Context, u *model.User, password, 
 	if err != nil {
 		return "", err
 	}
-	// The confirming code's step is spent, so the same code cannot sign in.
-	if err := s.st.SetUserTwoFactor(ctx, u.ID, secretEnc, step, appEnc); err != nil {
+	// The confirming code's step is spent, so the same code cannot sign in. The update only
+	// applies while two-factor sign-in is still off: u may be stale when two confirmations
+	// race, and the loser must not replace the winner's secret and app password.
+	on, err := s.st.EnableUserTwoFactor(ctx, u.ID, secretEnc, step, appEnc)
+	if err != nil {
 		return "", err
 	}
 	s.CancelTwoFactor(u.ID)
+	if !on {
+		return "", ErrTwoFactorOn
+	}
 	return appPassword, nil
 }
 
 // DisableTwoFactor turns two-factor sign-in off after checking the account password
-// (ErrInvalidCredentials) and a current code (ErrTOTPInvalid). The app password goes too.
+// (ErrInvalidCredentials) and a current code (ErrTOTPInvalid, counted against the
+// wrong-code budget like sign-in; ErrTOTPLocked once spent). The app password goes too.
 func (s *Service) DisableTwoFactor(ctx context.Context, u *model.User, password, code string) error {
 	if u.TOTPSecretEnc == "" {
 		return ErrTwoFactorOff
@@ -247,17 +254,22 @@ func (s *Service) DisableTwoFactor(ctx context.Context, u *model.User, password,
 	if !s.CheckPassword(u, password) {
 		return ErrInvalidCredentials
 	}
-	if err := s.checkTOTP(ctx, u, code); err != nil {
+	if err := s.checkCode(ctx, u, code); err != nil {
 		return err
 	}
-	return s.st.SetUserTwoFactor(ctx, u.ID, "", 0, "")
+	return s.st.ClearUserTwoFactor(ctx, u.ID)
 }
 
-// ResetTwoFactor turns a user's two-factor sign-in off without a code: an administrator's
-// recovery for a lost authenticator.
+// ResetTwoFactor turns a user's two-factor sign-in off without a code and removes the app
+// password. It is the recovery for a lost authenticator, by an administrator for another
+// user or by `rainy user reset-totp` on the host.
 func (s *Service) ResetTwoFactor(ctx context.Context, userID string) error {
 	s.CancelTwoFactor(userID)
-	return s.st.SetUserTwoFactor(ctx, userID, "", 0, "")
+	if err := s.st.ClearUserTwoFactor(ctx, userID); err != nil {
+		return err
+	}
+	s.codes.reset(userID)
+	return nil
 }
 
 // NewAppPassword replaces the app password of a user with two-factor sign-in on and
@@ -275,6 +287,18 @@ func (s *Service) NewAppPassword(ctx context.Context, u *model.User) (string, er
 		return "", err
 	}
 	return appPassword, s.st.SetUserAppPassword(ctx, u.ID, enc)
+}
+
+// checkCode is checkTOTP within u's wrong-code budget: ErrTOTPLocked while it is spent, a
+// wrong code counts against it and a correct one clears it. Callers check the account
+// password first.
+func (s *Service) checkCode(ctx context.Context, u *model.User, code string) error {
+	if !s.codes.acquire(u.ID) {
+		return ErrTOTPLocked
+	}
+	err := s.checkTOTP(ctx, u, code)
+	s.codes.finish(u.ID, errors.Is(err, ErrTOTPInvalid), err == nil)
+	return err
 }
 
 // checkTOTP checks code against u's secret and spends its step. A code of a step already

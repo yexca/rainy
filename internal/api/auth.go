@@ -265,7 +265,7 @@ func (a *API) meChangePassword(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	// Revoke all other web sessions (keeping the caller's own session) and revoke any API key
-	// so stolen credentials do not survive.
+	// so stolen credentials do not survive. ChangePassword already removed the app password.
 	keepHash := ""
 	if token, _ := auth.RequestToken(r); token != "" {
 		keepHash = auth.HashToken(token)
@@ -275,11 +275,6 @@ func (a *API) meChangePassword(w http.ResponseWriter, r *http.Request) {
 	}
 	if err := a.app.Auth.RevokeAPIKey(ctx, u.ID); err != nil {
 		slog.Warn("auth: revoking api key after password change", "user", u.ID, "err", err)
-	}
-	if u.TwoFactor {
-		if err := a.app.Store.SetUserAppPassword(ctx, u.ID, ""); err != nil {
-			slog.Warn("auth: revoking app password after password change", "user", u.ID, "err", err)
-		}
 	}
 	writeNoContent(w)
 }

@@ -18,9 +18,13 @@ rainy backup create <name>                       snapshot database and secret.ke
 rainy backup verify <name>                       validate a snapshot before restore
 rainy user list                                 list users
 rainy user reset-password <username> <password> set a new password
+rainy user reset-totp <username>                turn two-factor sign-in off
 ```
 
-`reset-password` also signs the user out everywhere. Configuration comes only
+`reset-password` also signs the user out everywhere and revokes the user's API
+key and app password. `reset-totp` turns two-factor sign-in off and removes the
+app password, for a user (the only administrator included) who lost their
+authenticator. Configuration comes only
 from `RAINY_*` environment variables; see
 [Configuration](../operations/configuration.md).
 

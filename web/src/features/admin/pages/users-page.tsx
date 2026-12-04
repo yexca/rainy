@@ -29,7 +29,6 @@ import { api } from '@/lib/api/endpoints'
 import type { User } from '@/lib/api/types'
 import { errorMessage } from '@/lib/errors'
 import { formatRelative } from '@/lib/format'
-import { authQueryKey } from '@/lib/query-client'
 import { initials } from '@/lib/utils'
 
 import { PasswordDialog } from '../components/password-dialog'
@@ -66,8 +65,6 @@ export default function UsersPage() {
       await api.admin.users.resetTotp(twoFactorOff.id)
       toast.success(t('users.twoFactorReset', { name: twoFactorOff.username }))
       void queryClient.invalidateQueries({ queryKey: adminKeys.users })
-      // Your own account: Settings → Account reads the signed-in user.
-      if (twoFactorOff.id === me?.id) void queryClient.invalidateQueries({ queryKey: authQueryKey })
     } catch (error) {
       toast.error(errorMessage(error, t))
       throw error
@@ -177,11 +174,14 @@ export default function UsersPage() {
                             <Pencil />
                             {t('common:actions.edit')}
                           </DropdownMenuItem>
-                          <DropdownMenuItem onSelect={a.reset}>
-                            <KeyRound />
-                            {t('users.resetTitle')}
-                          </DropdownMenuItem>
-                          {user.twoFactor ? (
+                          {/* Your own password and two-factor sign-in need proof: Settings → Account. */}
+                          {!a.isSelf ? (
+                            <DropdownMenuItem onSelect={a.reset}>
+                              <KeyRound />
+                              {t('users.resetTitle')}
+                            </DropdownMenuItem>
+                          ) : null}
+                          {user.twoFactor && !a.isSelf ? (
                             <DropdownMenuItem onSelect={a.twoFactorOff}>
                               <ShieldOff />
                               {t('users.twoFactorOff')}

@@ -20,8 +20,50 @@ func (f *fixture) turnOnTwoFactor(name, appPassword string) {
 	c := f.app.Auth.Crypto()
 	secret, _ := c.Encrypt("JBSWY3DPEHPK3PXPJBSWY3DPEHPK3PXP")
 	app, _ := c.Encrypt(appPassword)
-	if err := f.app.Store.SetUserTwoFactor(ctx, u.ID, secret, 1, app); err != nil {
+	if on, err := f.app.Store.EnableUserTwoFactor(ctx, u.ID, secret, 1, app); err != nil || !on {
+		f.t.Fatalf("turning two-factor sign-in on: %v, %v", on, err)
+	}
+}
+
+// hasAppPassword reports whether name has an app password stored.
+func (f *fixture) hasAppPassword(name string) bool {
+	f.t.Helper()
+	u, err := f.app.Store.GetUserByUsername(context.Background(), name)
+	if err != nil {
 		f.t.Fatal(err)
+	}
+	return u.HasAppPassword
+}
+
+// An administrator's password reset through Subsonic revokes the user's app password.
+func TestPasswordResetRevokesTheAppPassword(t *testing.T) {
+	f := newFixture(t)
+	const app = "abcd-efgh-ijkl-mnop"
+
+	f.turnOnTwoFactor("alice", app)
+	f.ok("updateUser", f.adminParams(), "username", "alice", "password", "newpass1")
+	if f.hasAppPassword("alice") {
+		t.Error("updateUser kept alice's app password")
+	}
+	if code := f.failCode("ping", creds("alice", app)); code != codeWrongCredentials {
+		t.Errorf("revoked app password after updateUser: code %d", code)
+	}
+
+	alice, err := f.app.Store.GetUserByUsername(context.Background(), "alice")
+	if err != nil {
+		t.Fatal(err)
+	}
+	next, err := f.app.Auth.NewAppPassword(context.Background(), alice)
+	if err != nil {
+		t.Fatal(err)
+	}
+	f.ok("ping", creds("alice", next))
+	f.ok("changePassword", f.adminParams(), "username", "alice", "password", "newpass2")
+	if f.hasAppPassword("alice") {
+		t.Error("an administrator's changePassword kept alice's app password")
+	}
+	if code := f.failCode("ping", creds("alice", next)); code != codeWrongCredentials {
+		t.Errorf("revoked app password after changePassword: code %d", code)
 	}
 }
 

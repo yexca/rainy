@@ -376,6 +376,13 @@ func TestAdminUsers(t *testing.T) {
 	if code := mgCode(t, e.do("DELETE", "/admin/users/"+e.admin.ID, tok, nil), 403); code != CodeForbidden {
 		t.Fatal(code)
 	}
+	// Your own password needs the current one (PUT /me/password), so a stolen session cannot set it here.
+	if code := mgCode(t, e.do("PUT", "/admin/users/"+e.admin.ID, tok, map[string]any{"password": "example-taken-over", "displayName": "X"}), 403); code != CodeForbidden {
+		t.Fatal(code)
+	}
+	if u, _ := e.app.Store.GetUser(context.Background(), e.admin.ID); e.app.Auth.CheckPassword(u, "example-taken-over") || u.DisplayName == "X" {
+		t.Fatal("a refused own-password change still changed the account")
+	}
 
 	// Promote bob, then bob demotes the original admin: bob remains the only admin.
 	up := mgDecode[model.User](t, e.do("PUT", "/admin/users/"+created.ID, tok, map[string]any{"isAdmin": true, "displayName": "Robert"}), 200)

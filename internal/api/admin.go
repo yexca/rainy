@@ -244,6 +244,12 @@ func (a *API) adminUpdateUser(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	if body.Password != nil {
+		// Your own password needs the current one (PUT /me/password), so a stolen session or
+		// API key cannot set a new one here and take the account over.
+		if u.ID == me.ID {
+			writeErr(w, r, forbidden("change your own password in Settings → Account"))
+			return
+		}
 		if err := auth.ValidatePassword(*body.Password); err != nil {
 			writeErr(w, r, err)
 			return
@@ -258,14 +264,12 @@ func (a *API) adminUpdateUser(w http.ResponseWriter, r *http.Request) {
 			writeErr(w, r, err)
 			return
 		}
-		if u.ID != me.ID {
-			// Someone else's password was reset: sign them out everywhere and revoke their API key.
-			if err := a.app.Store.DeleteUserSessions(ctx, u.ID); err != nil {
-				slog.Warn("admin: revoking sessions after password reset", "user", u.ID, "err", err)
-			}
-			if err := a.app.Auth.RevokeAPIKey(ctx, u.ID); err != nil {
-				slog.Warn("admin: revoking api key after password reset", "user", u.ID, "err", err)
-			}
+		// Someone else's password was reset: sign them out everywhere and revoke their API key.
+		if err := a.app.Store.DeleteUserSessions(ctx, u.ID); err != nil {
+			slog.Warn("admin: revoking sessions after password reset", "user", u.ID, "err", err)
+		}
+		if err := a.app.Auth.RevokeAPIKey(ctx, u.ID); err != nil {
+			slog.Warn("admin: revoking api key after password reset", "user", u.ID, "err", err)
 		}
 	}
 	updated, err := a.app.Store.GetUser(ctx, u.ID)

@@ -36,9 +36,10 @@ credentials would cross the internet unencrypted.
 - Downloads are governed by the per-user download permission and the global
   **Allow downloads** setting.
 - An administrator can reset another user's password, which also ends all of
-  that user's web sessions. The `rainy user reset-password` command does the
-  same from the host. Neither revokes the user's API key; the user revokes it
-  in **Settings → Apps**.
+  that user's web sessions and revokes their API key and app password. The
+  `rainy user reset-password` command does the same from the host. Their own
+  password is changed only in **Settings → Account** with the current one, so
+  a stolen session or API key cannot set a new password and keep the account.
 - `RAINY_MODE=development` signs every native API request without a valid
   session in as `RAINY_DEV_USER`, an administrator by default. Use it only for
   a local preview; never on a server anyone else can reach.
@@ -71,14 +72,41 @@ authenticator app after the password. Each code works once, and wrong codes
 count against the sign-in limit above. Turning it on signs the user's other
 browsers out.
 
+Wrong codes also have a budget of their own per user: after 5 wrong codes the
+code step locks for 15 minutes, even for the right code, and each further lock
+doubles, up to 24 hours. A correct code, a password change or reset, and an
+administrator's two-factor reset clear it; so does a day without a wrong code
+after the last lock ends. Codes are checked only after the correct password,
+so nobody without it can spend the budget or lock the user out, and users
+without two-factor sign-in are never affected. Someone who has the password
+gets a handful of guesses a day instead of thousands; change a password that
+may have leaked. Turning two-factor sign-in off in **Settings → Account**
+counts its code against the same budget. The budget is kept in memory and
+resets when Rainy restarts.
+
 While it is on, Subsonic clients cannot use the account password: they sign
 in with a random app password the server generates, or with an API key. A
 leaked account password therefore does not open the account from a Subsonic
 client. A request signed in with the app password cannot create, change, or
 delete users or change passwords; those changes are made in the web app.
-Making a new app password stops the old one at once, and changing the account
-password revokes it. An administrator can turn two-factor sign-in off for a
-user who lost their authenticator in **Admin → Users**.
+Making a new app password stops the old one at once, and every change or reset
+of the account password revokes it. An API key, by contrast, is not a
+password: it keeps working without a code on the web API and in Subsonic
+clients until it is revoked in **Settings → Apps** or the password changes, so
+revoke it when you turn two-factor sign-in on if it may have leaked.
+
+An administrator can turn two-factor sign-in off for another user who lost
+their authenticator in **Admin → Users**. Administrators turn off their own
+only in **Settings → Account**, with the password and a current code, so a
+stolen session cannot remove it. When the only administrator loses their
+authenticator, turn it off from the host:
+
+```sh
+docker compose exec rainy rainy user reset-totp <username>
+```
+
+The user then signs in with the password alone and can turn two-factor
+sign-in on again with a new secret.
 
 ## Subsonic Credentials
 

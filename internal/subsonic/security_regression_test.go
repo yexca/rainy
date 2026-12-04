@@ -27,6 +27,17 @@ func TestAPIKeyCannotChangePasswordAndPasswordChangeRevokesCredentials(t *testin
 		t.Fatalf("apiKey changePassword code = %d, want %d", code, codeNotAuthorized)
 	}
 
+	// Nor may an administrator's API key set its own account's password through updateUser.
+	adminKey, err := f.app.Auth.GenerateAPIKey(ctx, f.admin.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	adminKeyAuth := url.Values{"apiKey": {adminKey}, "v": {"1.16.1"}, "c": {"test"}}
+	if code := f.failCode("updateUser", adminKeyAuth, "username", "admin", "password", "hijacked-pass"); code != codeNotAuthorized {
+		t.Fatalf("apiKey updateUser of own password code = %d, want %d", code, codeNotAuthorized)
+	}
+	f.ok("ping", f.adminParams())
+
 	// Password-authenticated changePassword succeeds and revokes existing sessions + API key.
 	f.ok("changePassword", f.aliceParams(), "username", "alice", "password", "new-alice-pass")
 	if _, err := f.app.Auth.SessionUser(ctx, sessTok); err == nil {

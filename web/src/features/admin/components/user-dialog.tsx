@@ -344,13 +344,15 @@ function UserForm({
 
           {user && (onResetPassword || onDelete) ? (
             <div className="flex flex-wrap gap-2">
-              {onResetPassword ? (
+              {/* Your own password needs the current one, and your own two-factor sign-in the password
+                  and a code: both are in Settings → Account. */}
+              {onResetPassword && !isSelf ? (
                 <Button type="button" variant="outline" size="sm" className="max-sm:h-10" onClick={() => onResetPassword(user)}>
                   <KeyRound />
                   {t('users.resetTitle')}
                 </Button>
               ) : null}
-              {onResetTwoFactor && user.twoFactor ? (
+              {onResetTwoFactor && user.twoFactor && !isSelf ? (
                 <Button type="button" variant="outline" size="sm" className="max-sm:h-10" onClick={() => onResetTwoFactor(user)}>
                   <ShieldOff />
                   {t('users.twoFactorOff')}
