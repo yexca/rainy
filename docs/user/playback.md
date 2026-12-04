@@ -43,7 +43,9 @@ installed as an app (PWA).
 Now Playing shows large artwork over a background made from the cover's colors,
 a scrubber with elapsed and remaining time, transport controls, a star, and a
 "…" menu. On iPhone and iPad, an AirPlay button appears when AirPlay devices are
-available.
+available. In the full-screen player, a song whose disc has
+[disc art](library.md#covers-and-lyrics) shows that disc spinning out from
+behind the cover while it plays; pausing slides it back.
 
 Lock screens, headsets, car displays, and media keys control playback through
 the Media Session API.

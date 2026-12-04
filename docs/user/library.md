@@ -99,7 +99,10 @@ articles such as "The" and "La" are ignored when sorting; the list is
   the disc in its folder (`CD2/disc.jpg`), or to the first disc when it sits
   in the album folder. On the album page the first disc slides out from
   behind the cover, and multi-disc albums show each disc next to its songs.
-  Album downloads include disc art.
+  While a song from the album plays, its disc takes that place and spins, and
+  its picture next to the songs spins too; pausing stops them where they are.
+  An album whose cover is its disc spins its cover. Album downloads include
+  disc art.
 - **Artist images** are `artist.*` files in the folder above the album folder,
   else in the album folder itself; otherwise the cover of the artist's most
   recent album is used.

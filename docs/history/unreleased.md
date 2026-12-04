@@ -46,6 +46,10 @@ Changes through v0.3.1 are summarized in [v0.3.1](v0.3.1.md).
 - A dialog that stays open when you press outside it, such as a confirmation
   or a dialog whose request is running, pulses briefly. The close button of a
   dialog whose request is running is disabled.
+- Disc art turns while its disc plays: on the album page, the disc of the
+  playing song slides out from behind the cover and spins, and so does its
+  picture beside the disc's songs. In the full-screen player, the disc spins
+  out from behind the cover while the song plays.
 
 </details>
 

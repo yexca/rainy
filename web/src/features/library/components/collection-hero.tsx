@@ -2,8 +2,9 @@ import type { LucideIcon } from 'lucide-react'
 import { useState, type ReactNode, type Ref } from 'react'
 
 import { CoverArt } from '@/components/cover-art'
+import { DiscFace } from '@/components/disc-face'
 import { Skeleton } from '@/components/ui/skeleton'
-import { coverSrcSet, coverUrlForPixels } from '@/lib/cover'
+import { coverUrlForPixels } from '@/lib/cover'
 import { cn } from '@/lib/utils'
 
 import { useImmersive } from '../lib/use-cover-theme'
@@ -13,6 +14,11 @@ export interface CollectionHeroProps {
   shape?: 'square' | 'circle'
   /** Disc art that peeks out from behind the (square) artwork, like a record from its sleeve. */
   disc?: string
+  /**
+   * The disc on show is the one in the player, playing or paused: the peeking disc stays out and
+   * turns while it plays, as does a circular cover (an album whose only picture is its disc).
+   */
+  discState?: 'playing' | 'paused'
   icon?: LucideIcon
   /** Small label above the title on desktop ("Album", "Playlist", …). */
   kind?: ReactNode
@@ -70,6 +76,7 @@ export function CollectionHero({
   coverArt,
   shape = 'square',
   disc,
+  discState,
   icon,
   kind,
   title,
@@ -84,6 +91,9 @@ export function CollectionHero({
   const circle = shape === 'circle'
   const [discFailed, setDiscFailed] = useState('')
   const peek = !!disc && !circle && discFailed !== disc
+  const cover = (shadow: string) => (
+    <CoverArt coverArt={coverArt} size={300} fluid priority shape={shape} icon={icon} alt={title} className={shadow} />
+  )
   return (
     <div className={cn('flex flex-col items-center gap-5 pt-2 pb-6 md:flex-row md:items-end md:gap-8 md:pt-4 md:pb-8', className)}>
       <div
@@ -95,30 +105,39 @@ export function CollectionHero({
         )}
       >
         {peek ? (
-          // An explicit height keeps the disc inside the cover's top and bottom edges (an <img> with
-          // only top and bottom insets takes its height from its width instead).
-          <img
-            src={coverUrlForPixels(disc, 300)}
-            srcSet={coverSrcSet(disc, 300)}
-            alt=""
+          // An explicit height keeps the disc inside the cover's top and bottom edges (the width
+          // follows from the aspect ratio). Shadow and ring stay on this frame, which does not turn.
+          <span
             aria-hidden
-            decoding="async"
-            onError={() => setDiscFailed(disc)}
-            className="absolute top-[4%] left-[22%] aspect-square h-[92%] w-auto rounded-full object-cover shadow-lg ring-1 shadow-black/15 ring-black/5 transition-transform duration-500 ease-out group-hover:translate-x-[8%] motion-reduce:transition-none dark:ring-white/10"
-          />
+            className={cn(
+              'absolute top-[4%] left-[22%] aspect-square h-[92%] rounded-full shadow-lg ring-1 shadow-black/15 ring-black/5 transition-transform duration-500 ease-out group-hover:translate-x-[8%] motion-reduce:transition-none dark:ring-white/10',
+              // The disc in play stays out.
+              discState && 'translate-x-[8%]',
+            )}
+          >
+            <DiscFace
+              // Upright again once its music leaves the player.
+              key={discState ? 'in-player' : 'idle'}
+              coverArt={disc}
+              size={300}
+              spinning={discState === 'playing'}
+              onError={() => setDiscFailed(disc)}
+              className="block size-full"
+            />
+          </span>
         ) : null}
         {/* The loading placeholder is see-through in immersive mode: keep the disc behind it hidden. */}
         {peek ? <div aria-hidden className="absolute inset-0 rounded-lg bg-background" /> : null}
-        <CoverArt
-          coverArt={coverArt}
-          size={300}
-          fluid
-          priority
-          shape={shape}
-          icon={icon}
-          alt={title}
-          className="shadow-xl shadow-black/10 dark:shadow-black/40"
-        />
+        {circle ? (
+          // A circular cover turns as a disc does; its shadow stays below, on the frame.
+          <div className="rounded-full shadow-xl shadow-black/10 dark:shadow-black/40">
+            <div className={cn(discState && 'animate-disc-spin', discState !== 'playing' && '[animation-play-state:paused]')}>
+              {cover('shadow-none')}
+            </div>
+          </div>
+        ) : (
+          cover('shadow-xl shadow-black/10 dark:shadow-black/40')
+        )}
       </div>
       <div className="flex w-full min-w-0 flex-col items-center text-center md:items-start md:text-left">
         {kind ? (

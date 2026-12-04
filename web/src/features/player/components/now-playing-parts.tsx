@@ -5,6 +5,7 @@ import { useTranslation } from 'react-i18next'
 import { useNavigate } from 'react-router'
 
 import { CoverArt } from '@/components/cover-art'
+import { DiscFace } from '@/components/disc-face'
 import { TrackActionsMenu } from '@/features/library/components/track-actions'
 import { cn } from '@/lib/utils'
 
@@ -102,17 +103,23 @@ export function Marquee({ children, className }: { children: ReactNode; classNam
 
 /**
  * Large artwork that springs smaller while paused (Apple Music behaviour). With `opensSource`, a
- * double-click goes to the page the song was played from (`hooks/use-play-source.ts`).
+ * double-click goes to the page the song was played from (`hooks/use-play-source.ts`). A `disc`
+ * (the picture of the disc the song is on) waits behind the cover; with `discOut` it slides out to
+ * the right and turns, and back in it hides.
  */
 export function NowPlayingArtwork({
   track,
   playing,
   opensSource,
+  disc,
+  discOut = false,
   className,
 }: {
   track: PlayableTrack
   playing: boolean
   opensSource?: boolean
+  disc?: string
+  discOut?: boolean
   className?: string
 }) {
   const source = usePlaySource(track)
@@ -127,6 +134,7 @@ export function NowPlayingArtwork({
       animate={{ scale: playing ? 1 : 0.8 }}
       transition={{ type: 'spring', stiffness: 260, damping: 22 }}
     >
+      {disc ? <DiscBehind key={disc} disc={disc} out={discOut} spinning={discOut && playing} /> : null}
       <CoverArt
         coverArt={track.coverArt}
         size={512}
@@ -143,6 +151,35 @@ export function NowPlayingArtwork({
         )}
       />
     </motion.div>
+  )
+}
+
+/**
+ * The disc behind the Now Playing cover. In, it sits wholly behind the cover and is faded out too:
+ * the artwork flight hides the cover while the stage opens and closes, and the disc must not show
+ * through. A new disc (keyed by its art) starts in and then slides out.
+ */
+function DiscBehind({ disc, out, spinning }: { disc: string; out: boolean; spinning: boolean }) {
+  const [failed, setFailed] = useState(false)
+  const [placed, setPlaced] = useState(false)
+  useEffect(() => {
+    // Two frames: the browser has drawn it in before it is moved out, so the move animates.
+    let frame = requestAnimationFrame(() => {
+      frame = requestAnimationFrame(() => setPlaced(true))
+    })
+    return () => cancelAnimationFrame(frame)
+  }, [])
+  if (failed) return null
+  return (
+    <span
+      aria-hidden
+      className={cn(
+        'absolute top-[4%] left-[4%] aspect-square h-[92%] rounded-full shadow-[0_14px_36px_-12px_rgba(0,0,0,0.5)] ring-1 ring-white/10 transition-[translate,opacity] duration-700 ease-out motion-reduce:transition-none',
+        out && placed ? 'translate-x-[20%]' : 'opacity-0',
+      )}
+    >
+      <DiscFace coverArt={disc} size={512} spinning={spinning} onError={() => setFailed(true)} className="block size-full" />
+    </span>
   )
 }
 

@@ -21,6 +21,7 @@ import { cn } from '@/lib/utils'
 import { usePlayerDock } from '../dock'
 import { flyArtwork } from '../hooks/artwork-flight'
 import { useCoverColor } from '../hooks/use-cover-color'
+import { useDiscArt } from '../hooks/use-disc-art'
 import { useHeldWhileExiting } from '../hooks/use-held-while-exiting'
 import { FULL_CLIP_PATH, insetClipPath, rectCentreIn } from '../lib/dock'
 import { LANDSCAPE_PHONE_QUERY } from '../lib/now-playing-lyrics'
@@ -398,6 +399,22 @@ function useArtworkFlight(reduce: boolean) {
   }, [isPresent, reduce])
 }
 
+/**
+ * Whether the disc behind the stage's cover is out: while the song plays, once the cover has flown
+ * in (the flight hides the real cover, which would leave the disc on its own) and until the stage
+ * starts to close.
+ */
+function useStageDiscOut(playing: boolean, reduce: boolean): boolean {
+  const isPresent = useIsPresent()
+  const [landed, setLanded] = useState(reduce)
+  useEffect(() => {
+    if (reduce) return
+    const timer = window.setTimeout(() => setLanded(true), STAGE_OPEN_S * 1000)
+    return () => window.clearTimeout(timer)
+  }, [reduce])
+  return playing && (landed || reduce) && isPresent
+}
+
 function StageNowPlaying({ track }: { track: PlayableTrack }) {
   const { t } = useTranslation('player')
   const ref = useRef<HTMLDivElement>(null)
@@ -410,6 +427,9 @@ function StageNowPlaying({ track }: { track: PlayableTrack }) {
   const isPlaying = usePlayer((s) => s.isPlaying)
   const palette = useCoverColor(track.coverArt)
   useModalSurface(ref, palette.top)
+  // The disc the song is on slides out from behind the large cover and turns while it plays.
+  const disc = useDiscArt(track)
+  const discOut = useStageDiscOut(isPlaying, reduceMotion)
   // Lyrics take the right column (the shared `panel`); the queue is a card under the controls,
   // independent of it, so both can be open.
   const lyricsOpen = panel === 'lyrics'
@@ -486,7 +506,7 @@ function StageNowPlaying({ track }: { track: PlayableTrack }) {
                     data-player-artwork="stage"
                     className="mx-auto w-[min(100%,calc(100dvh-380px))] min-w-40"
                   >
-                    <NowPlayingArtwork track={track} playing={isPlaying} opensSource />
+                    <NowPlayingArtwork track={track} playing={isPlaying} opensSource disc={disc} discOut={discOut} />
                   </motion.div>
                   <NowPlayingTitle track={track} className="mt-7" />
                 </>

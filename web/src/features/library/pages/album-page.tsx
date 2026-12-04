@@ -5,11 +5,11 @@ import { useTranslation } from 'react-i18next'
 import { Navigate, useLocation, useMatch, useParams } from 'react-router'
 
 import { ArtistLinks } from '@/components/artist-links'
+import { DiscFace } from '@/components/disc-face'
 import { Page } from '@/components/page'
 import { usePlayer } from '@/features/player/store'
 import { useIsMobile } from '@/hooks/use-media-query'
 import type { AlbumDetail, Track } from '@/lib/api/types'
-import { coverSrcSet, coverUrl } from '@/lib/cover'
 import { formatDurationLong } from '@/lib/format'
 import { currentLocale } from '@/lib/i18n'
 import { albumPath } from '@/lib/paths'
@@ -115,14 +115,7 @@ function AlbumContent({
         label: (
           <span className="flex items-center gap-2">
             {art ? (
-              <img
-                src={coverUrl(art, 28)}
-                srcSet={coverSrcSet(art, 28)}
-                alt=""
-                aria-hidden
-                decoding="async"
-                className="-my-1 size-7 rounded-full object-cover ring-1 ring-black/5 dark:ring-white/10"
-              />
+              <SectionDisc albumId={album.id} disc={disc} art={art} />
             ) : (
               <Disc3 className="size-4" strokeWidth={1.75} aria-hidden />
             )}
@@ -132,8 +125,12 @@ function AlbumContent({
         ),
       }
     },
-    [t, discArt],
+    [t, discArt, album.id],
   )
+  // The disc in the player, when it is one of this album's and has a picture: it turns in the hero.
+  const playingDisc = usePlayingDisc(album.id)
+  const playingArt = playingDisc ? discArt.get(playingDisc.disc) : undefined
+  const discState = playingArt ? playingDisc?.state : undefined
 
   const meta = [formatGenres(album.genre), album.year > 0 ? String(album.year) : ''].filter(Boolean).join(' · ')
   const quality = useMemo(() => formatQuality(tracks), [tracks])
@@ -141,10 +138,12 @@ function AlbumContent({
   return (
     <>
       <CollectionHero
-        coverArt={album.coverArt}
-        // Without a cover the album shows its disc; otherwise the disc slides out from behind it.
+        // Without a cover the album shows its disc (the one playing, if it has a picture); otherwise
+        // that disc slides out from behind the cover.
+        coverArt={album.coverIsDisc ? (playingArt ?? album.coverArt) : album.coverArt}
         shape={album.coverIsDisc ? 'circle' : 'square'}
-        disc={album.coverIsDisc ? undefined : album.discArt[0]?.coverArt}
+        disc={album.coverIsDisc ? undefined : (playingArt ?? album.discArt[0]?.coverArt)}
+        discState={discState}
         kind={album.program ? t('programs.kind') : album.compilation ? t('album.compilation') : t('album.kind')}
         title={album.name}
         titleRef={titleRef}
@@ -231,5 +230,33 @@ function MoreByArtist({ album }: { album: AlbumDetail }) {
         <AlbumCard key={other.id} album={other} subtitle="year" />
       ))}
     </HorizontalShelf>
+  )
+}
+
+/**
+ * The disc of this album in the player, and whether it is playing or paused; `null` while the
+ * player has another album's song (or a radio station) or nothing.
+ */
+function usePlayingDisc(albumId: string): { disc: number; state: 'playing' | 'paused' } | null {
+  const disc = usePlayer((s) => {
+    const track = s.index >= 0 ? s.queue[s.index] : undefined
+    return track && !track.isRadio && track.albumId === albumId ? track.discNumber || 1 : 0
+  })
+  const playing = usePlayer((s) => s.isPlaying)
+  return disc ? { disc, state: playing ? 'playing' : 'paused' } : null
+}
+
+/** A disc's picture in its section heading, turning while that disc plays. */
+function SectionDisc({ albumId, disc, art }: { albumId: string; disc: number; art: string }) {
+  const playing = usePlayingDisc(albumId)
+  const inPlayer = playing?.disc === disc
+  return (
+    <DiscFace
+      key={inPlayer ? 'in-player' : 'idle'}
+      coverArt={art}
+      size={28}
+      spinning={inPlayer && playing.state === 'playing'}
+      className="-my-1 size-7 ring-1 ring-black/5 dark:ring-white/10"
+    />
   )
 }

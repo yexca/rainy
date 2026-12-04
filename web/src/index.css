@@ -610,6 +610,8 @@
   --animate-nav-progress: nav-progress 1.1s ease-in-out infinite;
   /* The mascot companion swaying to the music. */
   --animate-mascot-sway: mascot-sway 2.4s ease-in-out infinite;
+  /* A disc's printed face turning while its music plays (components/disc-face.tsx). */
+  --animate-disc-spin: disc-spin 8s linear infinite;
   /* Volume bars in the player bar: `--beat` (0..1) is how far they jump from a dot. */
   --animate-volume-beat: volume-beat 1s ease-in-out infinite;
   /* Skeletons (ui/skeleton.tsx): hidden for their first 150ms, so a fast load never flashes */
@@ -636,6 +638,12 @@
     }
     50% {
       transform: rotate(1.5deg) translateY(-2px);
+    }
+  }
+
+  @keyframes disc-spin {
+    to {
+      transform: rotate(1turn);
     }
   }
 
