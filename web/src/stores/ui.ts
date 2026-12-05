@@ -32,8 +32,8 @@ export interface UIState {
   closeSegments: () => void
 
   /**
-   * The title of a page without a top bar of its own (`PageHeader bar={false}`; on phones also a
-   * page with a back button), for the app header; `shown` once the page's title has scrolled away.
+   * The title of a page without a top bar of its own (`PageHeader bar={false}`, and every page on
+   * phones), for the app header; `shown` once the page's title has scrolled away.
    */
   headerTitle: HeaderTitle | null
   setHeaderTitle: (headerTitle: HeaderTitle | null) => void
@@ -48,6 +48,13 @@ export interface UIState {
   /** Mascot companion in the bottom-right corner on tablets and desktops (persisted). */
   mascotCompanion: boolean
   setMascotCompanion: (on: boolean) => void
+
+  /**
+   * Whether Radio had a station or a program show when last looked up (persisted), so phones lay
+   * out the tab bar for it before the lists load (`useRadioAvailable`).
+   */
+  radioTab: boolean
+  setRadioTab: (radioTab: boolean) => void
 }
 
 export interface HeaderTitle {
@@ -92,12 +99,20 @@ export const useUI = create<UIState>()(
       setMascotArt: (mascotArt) => set({ mascotArt }),
       mascotCompanion: true,
       setMascotCompanion: (mascotCompanion) => set({ mascotCompanion }),
+
+      radioTab: false,
+      setRadioTab: (radioTab) => set((s) => (s.radioTab === radioTab ? s : { radioTab })),
     }),
     {
       name: 'rainy.ui',
       version: 1,
       storage: createJSONStorage(() => localStorage),
-      partialize: (s) => ({ sidebarOpen: s.sidebarOpen, mascotArt: s.mascotArt, mascotCompanion: s.mascotCompanion }),
+      partialize: (s) => ({
+        sidebarOpen: s.sidebarOpen,
+        mascotArt: s.mascotArt,
+        mascotCompanion: s.mascotCompanion,
+        radioTab: s.radioTab,
+      }),
     },
   ),
 )

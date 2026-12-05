@@ -2456,7 +2456,7 @@ features only through the player store, types and dock and the shell slots liste
   invalidates the `['auth']` query so the router redirects to `/login`.
 - `@/lib/cover` — `coverUrl(coverArt: string, size: number): string` snaps size to 64/128/256/512/1024 (device-pixel aware), returns `''` for empty ids.
 - `@/lib/format` — `formatDuration(sec)`, `formatDurationLong(sec)`, `formatBytes(n)`, `formatDate(ms)`, `formatRelative(ms)`, `formatBitrate`.
-- `@/stores/ui` — `useUI` zustand store: `tagEditor: {open: boolean, trackIds: string[]}`, `openTagEditor(ids)`, `closeTagEditor()`, `addToPlaylist: {open, trackIds}`, `openAddToPlaylist(ids)`, `closeAddToPlaylist()`, `segments: {open, track: Track | null}`, `openSegments(track)`, `closeSegments()`; `headerTitle: {title: string, shown: boolean, back?: {to?: string, fallback?: string}} | null`, `setHeaderTitle(v)` (the title a page without a top bar of its own hands to the app header, and on phones its back button's target, see §9.3); persisted as `rainy.ui`: `sidebarOpen`/`setSidebarOpen(b)`, `mascotArt`/`setMascotArt(b)` (mascot illustrations, default on), `mascotCompanion`/`setMascotCompanion(b)` (corner companion, default on).
+- `@/stores/ui` — `useUI` zustand store: `tagEditor: {open: boolean, trackIds: string[]}`, `openTagEditor(ids)`, `closeTagEditor()`, `addToPlaylist: {open, trackIds}`, `openAddToPlaylist(ids)`, `closeAddToPlaylist()`, `segments: {open, track: Track | null}`, `openSegments(track)`, `closeSegments()`; `headerTitle: {title: string, shown: boolean, back?: {to?: string, fallback?: string}} | null`, `setHeaderTitle(v)` (the title a page without a top bar of its own hands to the app header, and on phones its back button's target, see §9.3); persisted as `rainy.ui`: `sidebarOpen`/`setSidebarOpen(b)`, `mascotArt`/`setMascotArt(b)` (mascot illustrations, default on), `mascotCompanion`/`setMascotCompanion(b)` (corner companion, default on), `radioTab`/`setRadioTab(b)` (whether Radio last had something to show, for `useRadioAvailable` before its lists load, default off).
   The shell mounts `<TagEditorHost/>` (from `@/features/manage/tag-editor-host`) and `<AddToPlaylistHost/>` (from `@/features/library/components/add-to-playlist-host`), which also mounts `<SegmentsHost/>`: the songs of one track's file, with Play songs (all in order) and Add to queue.
 - `@/features/player/store` — `usePlayer` zustand store (persisted as `rainy.player`: `volume`, `muted`, `repeat`, `infinite`, `nowPlayingLyrics`):
   ```ts
@@ -2551,8 +2551,9 @@ features only through the player store, types and dock and the shell slots liste
   `DEFAULT_RENAME_PATTERN`; `@/hooks/use-libraries` — `useLibraries()` (the active libraries: administrators'
   from `/admin/libraries`, other managers' from `/manage/libraries`; empty until one is added), `useOptionalSettings()`, `useDefaultRenamePattern()`. Shared by the admin and manage areas.
 - `@/lib/radio-queries` — `radiosQuery()` (`['radios']`) and `programsQuery()` (`['programs']`); `@/hooks/use-radio-available` —
-  `useRadioAvailable(enabled = true)` (a station or a program show exists; `false` while loading or disabled). Shared by
-  the Radio page and the phone tab bar (§9.3 Layout).
+  `useRadioAvailable(enabled = true)` (a station or a program show exists, `radioAvailable` in `@/lib/radio-available`,
+  unit-tested; until both lists have loaded, or when they fail, the last answer seen in this browser, `useUI.radioTab`;
+  `false` when disabled). Shared by the Radio page and the phone tab bar (§9.3 Layout).
 - `@/features/library/components/track-actions` — `<TrackActionsMenu tracks={Track[]} context?:{playlistId?:string, position?:number} trigger?>` renders a "…" button (DropdownMenu on desktop, Drawer action sheet on mobile) with: Play next, Add to queue, Add to playlist, Go to album, Go to artist, Star/Unstar, Songs… (a single track with `segmentCount > 0` → `openSegments`), Download, Edit tags (managers → `openTagEditor`), Remove from playlist (when in playlist context).
 
 ### 9.3 Design system
