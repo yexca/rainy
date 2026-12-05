@@ -2778,7 +2778,8 @@ features only through the player store, types and dock and the shell slots liste
   (`components/song-shelf.tsx`, on `HorizontalShelf` with `itemSize="column"`) with inline `tablist` capsule pills beside the
   heading (`availablePickModes` / `resolvePickMode` over `Quick picks`, `Try new`, `On repeat`, `Rediscover`; when only one
   mode has tracks, the shelf uses that mode's label directly without pills) and a "show other songs" refresh button on every
-  mode but `onRepeat` (it refetches every mode). `Try new` rows add ` · ` and the translated `SongPicks.reasons` entry
+  mode but `onRepeat` (it refetches every mode). Below 768px `SectionHeader` puts the pills of a header with actions
+  on their own row under the title, so refresh and play stay beside the title. `Try new` rows add ` · ` and the translated `SongPicks.reasons` entry
   after the artist (`SongRow` `note`). Columns hold four rows (60px, 56px from 768px; 44px artwork, title, artist, the
   track menu, a context menu): one column and a peek of the next on phones, two from 640px, three side by side from 1024px. A row plays the active mode's
   list from that song (or toggles the current one) and shows the playing indicator over its artwork; the play button

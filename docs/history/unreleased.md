@@ -90,6 +90,8 @@ Changes through v0.3.1 are summarized in [v0.3.1](v0.3.1.md).
   timer instead of replacing it. A saved Inactivity setting carries over.
 - The Daily Mix and Weekly Mix pages, the playlist order editor, the empty
   search page and the idle bottom bar leave out their explanatory lines.
+- On phones, **Picked for You** keeps its refresh and play buttons beside the
+  title, with the mode pills on a row below.
 
 </details>
 
