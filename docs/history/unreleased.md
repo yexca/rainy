@@ -70,6 +70,10 @@ Changes through v0.3.1 are summarized in [v0.3.1](v0.3.1.md).
   and the page title appears beside it as you scroll. An album's, artist's or
   playlist's favorite and "…" buttons sit beside **Play** and **Shuffle**, and
   back from an album opened by a link goes to Albums instead of Home.
+- No phone page adds a second bar below the header any more: on Library,
+  Playlists, Manage, Settings and the other pages without a back button, the
+  page title appears in the header after the logo as you scroll, like Home's
+  greeting.
 
 </details>
 

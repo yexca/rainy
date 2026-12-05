@@ -145,7 +145,9 @@ the page background (the cover's colour fields in immersive mode) and fades
 out towards the content, so pages dissolve under the chrome without a
 backdrop blur.
 The mobile bottom tab bar holds **Home**, **Playlists**, **Library**, and
-**Manage** (for managers). Page top bars stick right below the header.
+**Manage** (for managers). From tablets up, page top bars stick right below
+the header; phones have none (see
+[Typography and Density](#typography-and-density)).
 
 That is the `anthropic` layout. From tablets up each style arranges the same
 controls its own way; phones always get the header above.
@@ -230,17 +232,17 @@ two-column reading layout inside the centered column.
 
 ## Typography and Density
 
-- Page titles are large and bold. While scrolling, the title collapses into
-  the page's top bar (centered on mobile) and takes its subtitle along: beside
-  it on larger screens, on a smaller line below it on mobile (`PageHeader`
-  handles this).
-- Home's title is a greeting, so it gets no top bar of its own
+- Page titles are large and bold. On tablets and desktops the title collapses
+  into the page's top bar while scrolling, with its subtitle beside it
+  (`PageHeader` handles this).
+- Home's title is a greeting, so it gets no top bar of its own at any width
   (`PageHeader bar={false}`): while scrolling, the app header shows it after
   the logo, and styles with the sidebar chrome show nothing.
-- Phones keep the app header on screen, so a page with a back button (list
-  pages under Library and Manage, and album, artist, and playlist pages) has
-  no top bar of its own either: the back button takes the logo's place in the
-  app header, and while scrolling the title appears beside it. The page's
+- Phones keep the app header on screen and show no second bar below it: no
+  page has a top bar of its own. While scrolling, the title appears in the app
+  header after the logo, as on Home; on a page with a back button (list pages
+  under Library and Manage, and album, artist, and playlist pages) the back
+  button takes the logo's place and the title appears beside it. The page's
   compact buttons sit beside its large title, and a detail page's favorite and
   "…" buttons flank its Play and Shuffle buttons.
 - Section titles are `text-xl font-semibold`; body text is `text-sm`; secondary

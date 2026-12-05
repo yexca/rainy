@@ -17,20 +17,17 @@ export interface PageHeaderProps {
   actions?: ReactNode
   /** Compact control aligned inline to the right of the heading on mobile. */
   titleAction?: ReactNode
-  /**
-   * Compact icon buttons in the top bar; on phones without one (`back` or `bar={false}`) they sit
-   * beside the large title instead.
-   */
+  /** Compact icon buttons in the top bar; on phones (no top bar) they sit beside the large title. */
   navActions?: ReactNode
   /**
    * Back button: `true` = history back (falls back to Home), a string = link target. On phones it
-   * takes the logo's place in the app header, and the page has no top bar of its own.
+   * takes the logo's place in the app header.
    */
   back?: boolean | string
   /**
-   * `false`: no top bar of its own. The collapsed title shows in the app header instead (styles
-   * without an app header show none), so on tablets and desktops `back` and `navActions` have
-   * nowhere to go.
+   * `false`: no top bar of its own on tablets and desktops either. The collapsed title shows in
+   * the app header instead (styles without an app header show none), so `back` and `navActions`
+   * have nowhere to go there.
    */
   bar?: boolean
   /** Extra content below the title block (tabs, filters, search field…). */
@@ -43,12 +40,13 @@ export interface PageHeaderProps {
 /**
  * Page title block.
  *
- * - Mobile: iOS large title (34/41 bold). Once it scrolls under the top bar, the bar shows a
- *   small centred title (17px semibold; 15px with the subtitle on a 12px line below it). With
- *   `back` there is no bar: the app header shows the back button and, on scroll, the title.
+ * - Mobile: iOS large title (34/41 bold) and no top bar of its own, so a phone shows one header:
+ *   once the title scrolls away, the app header shows it after the logo, like Home's greeting;
+ *   with `back`, the back button takes the logo's place and the title follows it.
  * - Desktop: `text-3xl` title with subtitle + actions; on scroll the bar shows the title with
  *   the subtitle beside it.
- * - `bar={false}`: the bar is left out and the app header shows the title on scroll.
+ * - `bar={false}`: the bar is left out on every screen and the app header shows the title on
+ *   scroll.
  *
  * Must be rendered directly inside a `.page-x` container (`<Page>`): the sticky bar bleeds to the
  * edges and, rendered beside the `<header>`, sticks for as long as that container scrolls.
@@ -67,8 +65,9 @@ export function PageHeader({
   className,
 }: PageHeaderProps) {
   const isMobile = useIsMobile()
-  // Phones keep the app header on screen: a page's back button and small title go there.
-  const ownBar = bar && !(isMobile && back)
+  // Phones keep the app header on screen and draw no second bar: the back button and the small
+  // title go there.
+  const ownBar = bar && !isMobile
   const barRef = useRef<HTMLDivElement>(null)
   const titleRef = useRef<HTMLHeadingElement>(null)
   const [collapsed, setCollapsed] = useState(false)
@@ -108,7 +107,7 @@ export function PageHeader({
   }, [title, documentTitle])
 
   const headingAction =
-    isMobile && !ownBar && navActions ? (
+    isMobile && navActions ? (
       <div className="flex items-center gap-1">
         {titleAction}
         {navActions}
@@ -127,40 +126,20 @@ export function PageHeader({
           ref={barRef}
           className={cn('ui-chrome bleed-x page-x sticky top-(--app-header-h) z-30', collapsed && 'glass-bar')}
         >
-          <div className="relative flex h-(--page-bar-h) items-center gap-1">
+          <div className="flex h-(--page-bar-h) items-center gap-1">
             <div className="flex min-w-0 flex-1 items-center gap-1">
               {back ? <BackButton target={typeof back === 'string' ? { to: back } : {}} /> : null}
-              {!isMobile ? (
-                <span
-                  aria-hidden={!collapsed}
-                  className={cn(
-                    'flex min-w-0 items-baseline gap-2 transition-opacity duration-200',
-                    collapsed ? 'opacity-100' : 'opacity-0',
-                  )}
-                >
-                  <span className="truncate text-sm font-semibold">{title}</span>
-                  {subtitle ? <span className="tnum shrink-0 text-xs text-muted-foreground">{subtitle}</span> : null}
-                </span>
-              ) : null}
+              <span
+                aria-hidden={!collapsed}
+                className={cn(
+                  'flex min-w-0 items-baseline gap-2 transition-opacity duration-200',
+                  collapsed ? 'opacity-100' : 'opacity-0',
+                )}
+              >
+                <span className="truncate text-sm font-semibold">{title}</span>
+                {subtitle ? <span className="tnum shrink-0 text-xs text-muted-foreground">{subtitle}</span> : null}
+              </span>
             </div>
-            {isMobile ? (
-              <div className="pointer-events-none absolute inset-x-14 flex justify-center">
-                <span
-                  aria-hidden={!collapsed}
-                  className={cn(
-                    'flex min-w-0 flex-col items-center transition-opacity duration-200',
-                    collapsed ? 'opacity-100' : 'opacity-0',
-                  )}
-                >
-                  <span className={cn('max-w-full truncate font-semibold', subtitle ? 'text-[15px] leading-5' : 'text-[17px]')}>
-                    {title}
-                  </span>
-                  {subtitle ? (
-                    <span className="tnum max-w-full truncate text-xs leading-4 text-muted-foreground">{subtitle}</span>
-                  ) : null}
-                </span>
-              </div>
-            ) : null}
             {navActions ? <div className="flex shrink-0 items-center gap-1">{navActions}</div> : null}
           </div>
         </div>
