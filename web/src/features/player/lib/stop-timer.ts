@@ -2,27 +2,30 @@
  * Auto-stop timer (docs/architecture/contract.md §9.4). Pure helpers so they can be unit tested
  * without a DOM; the store lives in `../stop-timer.ts` and `engine/stop-timer.ts` runs it.
  *
- * - `sleep`: playback stops once, the picked time after the timer was set.
- * - `idle`: playback stops when the app saw no activity for the picked time. Every activity
- *   restarts the count, and the mode stays on (and is remembered) until it is turned off.
+ * Two independent parts, either or both on; whichever is due first stops playback:
+ * - `sleep`: a one-shot timer, either a time (`endsAt`) or the end of the song that is playing.
+ * - `idle` ("When you're away"): stops playback when the app saw no activity for `minutes`. Every
+ *   activity restarts the count; it stays on (and is remembered) until it is turned off.
  */
 
-export const TIMER_MODES = ['sleep', 'idle'] as const
-export type TimerMode = (typeof TIMER_MODES)[number]
+/** Sleep times offered in the panel (minutes). */
+export const SLEEP_MINUTES = [15, 30, 45, 60] as const
 
-/** Times offered in the picker (minutes). */
-export const TIMER_MINUTES = [15, 30, 45, 60, 90, 120] as const
+/** Idle times offered in the panel and in Settings → Playback (minutes). */
+export const IDLE_MINUTES = [15, 30, 45, 60, 90, 120] as const
 
-/** Longest custom time (minutes): a day. */
+/** Longest time (minutes): a day. */
 export const TIMER_MAX_MINUTES = 1440
 
-/** Minutes typed into the custom field: whole, 1 to {@link TIMER_MAX_MINUTES}; `null` otherwise. */
-export function parseMinutes(text: string): number | null {
-  const trimmed = text.trim()
-  if (!/^\d+$/.test(trimmed)) return null
-  const minutes = Number(trimmed)
-  return minutes >= 1 && minutes <= TIMER_MAX_MINUTES ? minutes : null
-}
+/** Shortest custom sleep time (minutes), and the custom stepper's first value. */
+export const CUSTOM_MIN_MINUTES = 5
+export const CUSTOM_DEFAULT_MINUTES = 20
+
+/** What "+10 min" adds to a running sleep timer (minutes). */
+export const EXTEND_MINUTES = 10
+
+/** Playback fades out over the last this many seconds before the timer stops it. */
+export const FADE_SECONDS = 10
 
 /** Toast shown when the timer stopped playback (sonner id). */
 export const STOP_TOAST_ID = 'stop-timer'
@@ -30,38 +33,118 @@ export const STOP_TOAST_ID = 'stop-timer'
 /** Activity closer together than this keeps the deadline (ms): pointer moves arrive in bursts. */
 const TOUCH_INTERVAL = 5000
 
-export interface StopTimer {
-  mode: TimerMode | null
+export type SleepTimer = { kind: 'time'; minutes: number; endsAt: number } | { kind: 'track' }
+
+export interface IdleTimer {
+  on: boolean
   minutes: number
-  /** When playback stops (epoch ms). `null`: off, or `idle` waiting for the next activity. */
+  /** When playback stops (epoch ms). `null`: off, or waiting for the next activity. */
   endsAt: number | null
 }
 
-export const TIMER_OFF: StopTimer = { mode: null, minutes: 30, endsAt: null }
-
-export function startTimer(mode: TimerMode, minutes: number, now: number): StopTimer {
-  return { mode, minutes, endsAt: now + minutes * 60_000 }
+export interface StopTimer {
+  sleep: SleepTimer | null
+  idle: IdleTimer
 }
 
-/** Activity at `now`: `idle` counts again from here. Returns `timer` itself when nothing changes. */
-export function touchTimer<T extends StopTimer>(timer: T, now: number): T {
-  if (timer.mode !== 'idle') return timer
-  const endsAt = now + timer.minutes * 60_000
-  if (timer.endsAt !== null && Math.abs(endsAt - timer.endsAt) < TOUCH_INTERVAL) return timer
-  return { ...timer, endsAt }
+export const IDLE_OFF: IdleTimer = { on: false, minutes: 30, endsAt: null }
+export const TIMER_OFF: StopTimer = { sleep: null, idle: IDLE_OFF }
+
+/** Whole minutes from 1 to {@link TIMER_MAX_MINUTES}; `null` otherwise. */
+export function validMinutes(value: unknown): number | null {
+  return typeof value === 'number' && Number.isInteger(value) && value >= 1 && value <= TIMER_MAX_MINUTES ? value : null
 }
 
-/** The deadline passed: `sleep` is done, `idle` waits for the next activity. */
-export function expireTimer(timer: StopTimer): StopTimer {
-  return timer.mode === 'idle' ? { ...TIMER_OFF, mode: 'idle', minutes: timer.minutes } : TIMER_OFF
+/** A sleep timer that stops `minutes` from `now`. */
+export function sleepFor(minutes: number, now: number): SleepTimer {
+  return { kind: 'time', minutes, endsAt: now + minutes * 60_000 }
 }
 
-/** Only `idle` survives a reload: playback restores paused, so a sleep countdown is over by then. */
-export function sanitizeTimer(input: Partial<StopTimer> | null | undefined): StopTimer {
-  const p = input ?? {}
-  const minutes = typeof p.minutes === 'number' ? parseMinutes(String(p.minutes)) : null
+/** "+10 min": moves a time sleep timer's deadline later (counting from now once it is past). */
+export function extendSleep(sleep: SleepTimer | null, minutes: number, now: number): SleepTimer | null {
+  if (sleep?.kind !== 'time') return sleep
+  const endsAt = Math.max(sleep.endsAt, now) + minutes * 60_000
+  return { kind: 'time', minutes: Math.round((endsAt - now) / 60_000), endsAt }
+}
+
+/** Turns "When you're away" on (counting from `now`) or off, keeping its time. */
+export function setIdle(idle: IdleTimer, on: boolean, now: number): IdleTimer {
+  return { on, minutes: idle.minutes, endsAt: on ? now + idle.minutes * 60_000 : null }
+}
+
+/** A new idle time; a running count starts again from `now`. */
+export function setIdleMinutes(idle: IdleTimer, minutes: number, now: number): IdleTimer {
+  return { on: idle.on, minutes, endsAt: idle.on ? now + minutes * 60_000 : null }
+}
+
+/** Activity at `now`: the idle count starts again. Returns `idle` itself when nothing changes. */
+export function touchIdle(idle: IdleTimer, now: number): IdleTimer {
+  if (!idle.on) return idle
+  const endsAt = now + idle.minutes * 60_000
+  if (idle.endsAt !== null && Math.abs(endsAt - idle.endsAt) < TOUCH_INTERVAL) return idle
+  return { ...idle, endsAt }
+}
+
+/** Which deadline has passed at `now`: the sleep timer's first, then the idle one. */
+export function dueTimer(timer: StopTimer, now: number): 'sleep' | 'idle' | null {
+  if (timer.sleep?.kind === 'time' && now >= timer.sleep.endsAt) return 'sleep'
+  if (timer.idle.on && timer.idle.endsAt !== null && now >= timer.idle.endsAt) return 'idle'
+  return null
+}
+
+/**
+ * The timer after it stopped playback: a sleep timer is done; "When you're away" stays on and
+ * waits for the next activity. A part that was not due is left as it is.
+ */
+export function expireTimer(timer: StopTimer, part: 'sleep' | 'idle'): StopTimer {
+  if (part === 'sleep') return { ...timer, sleep: null }
+  return { ...timer, idle: { ...timer.idle, endsAt: null } }
+}
+
+/** The earliest time-based deadline (epoch ms), or `null`. */
+export function nextDeadline(timer: StopTimer): number | null {
+  const deadlines = [timer.sleep?.kind === 'time' ? timer.sleep.endsAt : null, timer.idle.on ? timer.idle.endsAt : null]
+  const set = deadlines.filter((d) => d !== null)
+  return set.length > 0 ? Math.min(...set) : null
+}
+
+/**
+ * Volume factor for the fade-out before a stop: 1 until {@link FADE_SECONDS} before it, then down
+ * to 0. `secondsLeft` is `null` when nothing is due.
+ */
+export function fadeFactor(secondsLeft: number | null): number {
+  if (secondsLeft === null || secondsLeft >= FADE_SECONDS) return 1
+  return Math.max(0, secondsLeft / FADE_SECONDS)
+}
+
+/**
+ * The persisted part: "When you're away" on/off and its time. A sleep timer never survives a
+ * reload (playback restores paused). Version 1 stored `{mode: 'sleep' | 'idle', minutes}`.
+ */
+export function sanitizeTimer(input: unknown): StopTimer {
+  const p = (input ?? {}) as { idle?: Partial<IdleTimer>; mode?: unknown; minutes?: unknown }
+  if (p.idle && typeof p.idle === 'object') {
+    const minutes = validMinutes(p.idle.minutes)
+    if (minutes === null) return TIMER_OFF
+    return { sleep: null, idle: { on: p.idle.on === true, minutes, endsAt: null } }
+  }
+  const minutes = validMinutes(p.minutes)
   if (p.mode !== 'idle' || minutes === null) return TIMER_OFF
-  return { mode: 'idle', minutes, endsAt: null }
+  return { sleep: null, idle: { on: true, minutes, endsAt: null } }
+}
+
+/** The custom stepper: 5 minutes at a time up to an hour, then 15, within its range. */
+export function stepMinutes(minutes: number, direction: 1 | -1): number {
+  const step = minutes > 60 || (minutes === 60 && direction === 1) ? 15 : 5
+  const next = minutes + direction * step
+  return Math.min(TIMER_MAX_MINUTES, Math.max(CUSTOM_MIN_MINUTES, next))
+}
+
+/** The idle times to offer, with a saved time that is not one of them. */
+export function idleOptions(minutes: number): number[] {
+  const list: number[] = [...IDLE_MINUTES]
+  if (!list.includes(minutes)) list.push(minutes)
+  return list.sort((a, b) => a - b)
 }
 
 /** Whole seconds left until `endsAt`, rounded up. */

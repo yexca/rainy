@@ -378,12 +378,19 @@ The player is Rainy's signature surface. Changes must keep this behavior:
   the progress, and hovering previews that time. Queue and lyrics open in a
   360 px side panel.
 - **Auto-stop timer.** One timer button (Now Playing, floating window; the
-  player bar's options menu) opens a small panel: a tab per mode, a line saying
-  what the mode does, the times to pick from, and a field for any number of
-  minutes. Sleep stops playback once after the time; Inactivity stops it when
-  nothing was operated for that long and stays on until turned off. The button is tinted while a mode is on, and the panel
-  shows what is running with a way to turn it off. When the timer stops the
-  music, a message stays on screen until it is closed or playback resumes.
+  player bar's options menu) opens a small panel that leads with what is
+  running. With nothing running it lists the ways to stop: at the end of this
+  song, in 15 to 60 minutes, or a custom time on a − / + stepper. A running
+  sleep timer takes the top as a large countdown with the clock time it stops
+  at, "+10 min" and "Turn off", and the list folds away under "Change time".
+  "When you're away" (stop after a time without activity) is a switch at the
+  bottom rather than a mode, because it is a standing preference rather than a
+  one-off: it runs beside a sleep timer, stays on until turned off, and is also
+  in Settings. Outside the panel the button carries the minutes left (or a note
+  for the end of the song), so a glance tells how long the music has. Playback
+  fades out over the last ten seconds instead of cutting off, the end-of-song
+  option never stops mid-song, and the message left behind has an undo icon
+  that resumes playback.
 - **Player layouts (tablet and desktop).** The layout menu (the floating
   window's layout button, the top of the bar's options menu) lists three
   options, top to bottom: full screen, a floating window in the bottom-right

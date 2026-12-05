@@ -28,6 +28,7 @@ import i18n from '@/lib/i18n'
 import { isIOS } from '@/lib/platform'
 import { authQueryKey, queryClient } from '@/lib/query-client'
 
+import { announceStop } from '../components/stop-toast'
 import { canControlVolume, supportsAirPlay } from '../lib/audio-support'
 import { LoudnessLookup } from '../lib/loudness'
 import { RESUME_MIN_SECONDS } from '../lib/program-resume'
@@ -51,6 +52,7 @@ import {
 import { ProgramResume } from './program-resume'
 import { QueueSync } from './queue-sync'
 import { Scrobbler } from './scrobbler'
+import { stopsAtTrackEnd } from './stop-timer'
 
 /** Start buffering the next track this many seconds before the current one ends. */
 const PRELOAD_BEFORE_END = 20
@@ -214,6 +216,10 @@ export class PlayerEngine {
     this.cleanups.push(
       usePlayer.subscribe((state, prev) => this.onPlayerChange(state, prev)),
       usePlaybackPrefs.subscribe((prefs, prev) => this.onPrefsChange(prefs, prev)),
+      // The auto-stop timer's fade-out before it stops playback.
+      useStopTimer.subscribe((state, prev) => {
+        if (state.fade !== prev.fade && canControlVolume()) this.setElementVolume()
+      }),
       usePlayback.getState().registerSeekHandler((time) => this.onSeek(time)),
       installKeyboardShortcuts(),
     )
@@ -634,7 +640,7 @@ export class PlayerEngine {
   }
 
   private setElementVolume(): void {
-    const gain = sliderToGain(usePlayer.getState().volume) * this.normalization
+    const gain = sliderToGain(usePlayer.getState().volume) * this.normalization * useStopTimer.getState().fade
     this.el.volume = Math.min(1, Math.max(0, gain))
   }
 
@@ -864,7 +870,10 @@ export class PlayerEngine {
     this.clearSegmentTimer()
     const before = this.currentKey
     this.programs.finished()
-    usePlayer.getState().onTrackEnded()
+    // "At the end of this song": the next entry loads paused.
+    const stop = stopsAtTrackEnd()
+    usePlayer.getState().onTrackEnded(stop)
+    if (stop) announceStop('sleep')
     if (this.disposed || this.currentKey !== before) return
     // Same entry again (repeat one, or repeat all with a single entry): replay it.
     const loaded = this.loaded

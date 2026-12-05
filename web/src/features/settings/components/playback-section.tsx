@@ -3,14 +3,17 @@ import { useTranslation } from 'react-i18next'
 
 import { Segmented } from '@/components/segmented'
 import { Input } from '@/components/ui/input'
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { Switch } from '@/components/ui/switch'
 import {
   canControlVolume,
   canPlayFormat,
   clampLongTrackMinutes,
+  idleOptions,
   MAX_LONG_TRACK_MINUTES,
   MIN_LONG_TRACK_MINUTES,
   usePlaybackPrefs,
+  useStopTimer,
 } from '@/features/player/settings-api'
 import { usePlayer } from '@/features/player/store'
 import type { ReplayGainMode, StreamQuality, TranscodeFormat } from '@/features/player/types'
@@ -37,6 +40,10 @@ export function PlaybackSection() {
   const setPrefs = usePlaybackPrefs((s) => s.setPrefs)
   const infinite = usePlayer((s) => s.infinite)
   const toggleInfinite = usePlayer((s) => s.toggleInfinite)
+  const awayOn = useStopTimer((s) => s.idle.on)
+  const awayMinutes = useStopTimer((s) => s.idle.minutes)
+  const setAway = useStopTimer((s) => s.setIdle)
+  const setAwayMinutes = useStopTimer((s) => s.setIdleMinutes)
   const volumeControl = canControlVolume()
   const opusSupported = canPlayFormat('opus')
 
@@ -102,6 +109,25 @@ export function PlaybackSection() {
       <SettingsRow label={t('playback.infinite')} description={t('playback.infiniteHint')} htmlFor="settings-infinite">
         <Switch id="settings-infinite" checked={infinite} onCheckedChange={(checked) => checked !== infinite && toggleInfinite()} />
       </SettingsRow>
+      <SettingsRow label={t('playback.away')} description={t('playback.awayHint')} htmlFor="settings-away">
+        <Switch id="settings-away" checked={awayOn} onCheckedChange={setAway} />
+      </SettingsRow>
+      {awayOn ? (
+        <SettingsRow label={t('playback.awayMinutes')} htmlFor="settings-away-minutes">
+          <Select value={String(awayMinutes)} onValueChange={(value) => setAwayMinutes(Number(value))}>
+            <SelectTrigger id="settings-away-minutes" className="h-11 w-32 md:h-9">
+              <SelectValue />
+            </SelectTrigger>
+            <SelectContent>
+              {idleOptions(awayMinutes).map((m) => (
+                <SelectItem key={m} value={String(m)}>
+                  {t('common:duration.minutes', { minutes: m })}
+                </SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
+        </SettingsRow>
+      ) : null}
       <SettingsRow
         label={t('playback.skipLong')}
         description={t('playback.skipLongHint', { minutes: longTrackMinutes })}

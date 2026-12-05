@@ -79,6 +79,15 @@ Changes through v0.3.1 are summarized in [v0.3.1](v0.3.1.md).
   (**Home · Library · Radio · Playlists**) and **Manage** moves to a button in
   the top-right corner, and the Library page leaves Radio out of its list.
   The buttons in the top-right corner sit closer together.
+- The **Auto-stop timer** panel leads with what is running: a large countdown,
+  the time the music stops, **+10 min** and **Turn off**. It can stop **At the
+  end of this song**, offers 15 to 60 minutes and a custom time set with − and
+  +, and the timer button shows the minutes left. Playback fades out over the
+  last ten seconds, and the message afterwards has an undo button that resumes
+  playback.
+- **Inactivity** is now **When you're away**, a switch at the bottom of the
+  timer panel and in **Settings → Playback** that runs alongside the sleep
+  timer instead of replacing it. A saved Inactivity setting carries over.
 
 </details>
 

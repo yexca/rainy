@@ -20,14 +20,14 @@ import { pipLyricsSupport, togglePipLyrics, usePipLyrics } from '../pip/pip-lyri
 import { useStopTimer } from '../stop-timer'
 import { useCurrentTrack } from '../store'
 import { DockModeItems } from './dock-mode-menu'
-import { TimerPanelContent } from './stop-timer-button'
+import { TimerGlyph, TimerPanelContent } from './stop-timer-button'
 import { ModeToggle } from './transport'
 
 /**
  * Right end of the bottom bar: the "Player options" menu (layout, lyrics in the bar,
  * picture-in-picture lyrics, auto-stop timer) and, while picture-in-picture lyrics or a timer is
- * on, a tinted button for
- * each beside it, so a running mode stays in view and one press away. The timer panel opens
+ * on, a tinted button for each beside it, so a running mode stays in view and one press away; the
+ * timer's shows the minutes left on a sleep timer. The timer panel opens
  * above this group, from the menu or from the timer button. `onMenuOpenChange` keeps the
  * auto-hiding bar up while the menu or the panel is open.
  */
@@ -38,7 +38,7 @@ export function BarOptions({ onMenuOpenChange }: { onMenuOpenChange?: (open: boo
   const barLyricsSupported = useBarLyricsSupported()
   const barLyrics = usePlayerDock((s) => s.barLyrics)
   const setBarLyrics = usePlayerDock((s) => s.setBarLyrics)
-  const timerOn = useStopTimer((s) => s.mode !== null)
+  const timerOn = useStopTimer((s) => s.sleep !== null || s.idle.on)
   const hasTrack = !!useCurrentTrack()
   const [panelOpen, setPanelOpen] = useState(false)
   const menuButton = useRef<HTMLButtonElement>(null)
@@ -92,8 +92,8 @@ export function BarOptions({ onMenuOpenChange }: { onMenuOpenChange?: (open: boo
 
           {timerOn ? (
             <PopoverTrigger asChild>
-              <ModeToggle tone="bar" active aria-label={timerLabel} className="size-8 rounded-md">
-                <Timer className="size-[18px]" strokeWidth={1.9} />
+              <ModeToggle tone="bar" active aria-label={timerLabel} className="flex h-8 min-w-8 items-center gap-1 rounded-md px-1.5">
+                <TimerGlyph iconClassName="size-[16px]" textClassName="text-xs" withIcon />
               </ModeToggle>
             </PopoverTrigger>
           ) : null}

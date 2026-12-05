@@ -105,8 +105,11 @@ export interface PlayerState {
   clearQueue(): void
   /** Remove everything after the current track. */
   clearUpcoming(): void
-  /** Called by the audio engine when a track finishes (handles repeat-one). */
-  onTrackEnded(): void
+  /**
+   * Called by the audio engine when a track finishes (handles repeat-one). With `stop` (the
+   * auto-stop timer ends here) it moves on to the next entry without playing it.
+   */
+  onTrackEnded(stop?: boolean): void
   setVolume(v: number): void
   toggleMute(): void
   toggleShuffle(): void
@@ -222,6 +225,22 @@ function restoreSkipped(all: readonly PlayableTrack[], skipped: ReadonlySet<Play
     index: current ? nextQueue.indexOf(current) : index,
     originalQueue: originalQueue ? withSkippedBack(originalQueue, all, skipped, current) : null,
   })
+}
+
+/** Move to the next entry and play it (`play`), or load it paused (the auto-stop timer ended). */
+function advance(play: boolean): void {
+  const { queue, index, repeat, infinite } = usePlayer.getState()
+  if (queue.length === 0) return
+  if (index < queue.length - 1) {
+    usePlayer.setState({ index: index + 1, isPlaying: play })
+  } else if (repeat === 'all') {
+    usePlayer.setState({ index: 0, isPlaying: play })
+  } else {
+    // End of the queue: stop on the last track, rewound. Infinite mode continues as soon as more
+    // songs arrive, unless the auto-stop timer stopped playback here.
+    usePlayer.setState({ isPlaying: false, awaitingMore: play && infinite && !queue[index]?.isRadio })
+    usePlayback.getState().seek(0)
+  }
 }
 
 export const usePlayer: UseBoundStore<StoreApi<PlayerState>> = create<PlayerState>()(
@@ -355,20 +374,7 @@ export const usePlayer: UseBoundStore<StoreApi<PlayerState>> = create<PlayerStat
       pause: () => set({ isPlaying: false }),
       togglePlay: () => (get().isPlaying ? get().pause() : get().play()),
 
-      next: () => {
-        const { queue, index, repeat } = get()
-        if (queue.length === 0) return
-        if (index < queue.length - 1) {
-          set({ index: index + 1, isPlaying: true })
-        } else if (repeat === 'all') {
-          set({ index: 0, isPlaying: true })
-        } else {
-          // End of the queue: stop on the last track, rewound. Infinite mode continues as soon
-          // as more songs arrive.
-          set({ isPlaying: false, awaitingMore: get().infinite && !queue[index]?.isRadio })
-          usePlayback.getState().seek(0)
-        }
-      },
+      next: () => advance(true),
 
       prev: () => {
         const { queue, index, repeat } = get()
@@ -430,13 +436,13 @@ export const usePlayer: UseBoundStore<StoreApi<PlayerState>> = create<PlayerStat
         })
       },
 
-      onTrackEnded: () => {
+      onTrackEnded: (stop = false) => {
         if (get().repeat === 'one') {
           usePlayback.getState().seek(0)
-          set({ isPlaying: true })
+          set({ isPlaying: !stop })
           return
         }
-        get().next()
+        advance(!stop)
       },
 
       setVolume: (v) => {

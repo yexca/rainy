@@ -25,7 +25,8 @@ installed as an app (PWA).
     hovering shows the time at the pointer. Open the queue or lyrics in a
     side panel. **Player options** also holds [lyrics in the bar](#lyrics),
     picture-in-picture lyrics, and the auto-stop timer; while picture-in-picture
-    lyrics or the timer is on, its highlighted button sits next to the menu. The tab above the bar hides it, and its pin chooses between
+    lyrics or the timer is on, its highlighted button sits next to the menu
+    (the timer's shows the minutes left). The tab above the bar hides it, and its pin chooses between
     keeping the bar open and hiding it until the pointer reaches the bottom
     edge.
   - **Floating window** is a small Now Playing window in the bottom-right
@@ -114,21 +115,32 @@ and the choice is saved on the device.
 ## Auto-Stop Timer
 
 The timer button (in Now Playing and the floating window, and under **Player
-options** in the bottom bar) stops the music for you. Pick a mode at the top, then a time
-from 15 minutes to 2 hours, or type your own number of minutes (up to 1440,
-a full day) and choose **Start**:
+options** in the bottom bar) stops the music for you. Under **Stop playback**,
+choose:
 
-- **Sleep** stops playback once, that long after you set it. The panel shows
-  the time left.
-- **Inactivity** stops playback when you haven't used Rainy for that long.
-  Moving the pointer, tapping, typing, scrolling, or using the lock screen and
-  media keys to skip or seek starts the count again. It stays on until you
-  turn it off and is remembered on the device.
+- **At the end of this song**, which stops when the song that is playing
+  ends; the next song waits, paused.
+- **In 15 min** to **In 60 min**.
+- **Custom time**, then set the minutes with − and + (5 minutes up to a full
+  day) and choose **Start**.
 
-The button is highlighted while a timer is on; open it and choose **Turn off**
-to cancel. When a timer stops the music, a message says so until you close it
-or start playback again. Only what you do in Rainy counts as activity, so with
-Inactivity on, music stops while you work in other apps.
+While the timer runs, the panel shows how long is left and when the music
+stops; **+10 min** adds time, **Turn off** cancels, and **Change time** picks a
+different option. The timer button shows the minutes left (or a note for the
+end of the song) without opening it. The timer is not kept when you reload
+the page.
+
+**When you're away** at the bottom of the panel stops playback when you haven't
+used Rainy for the time below it (15 minutes to 2 hours). Moving the pointer,
+tapping, typing, scrolling, or using the lock screen and media keys to skip or
+seek starts the count again. It works alongside the timer, whichever comes
+first, stays on until you turn it off, and is remembered on the device; it is
+also in **Settings → Playback**. Only what you do in Rainy counts as activity,
+so with it on, music stops while you work in other apps.
+
+The music fades out over the last ten seconds before it stops. A message then
+says why until you close it or start playback again; its undo button resumes
+playback.
 
 ## Lyrics
 
