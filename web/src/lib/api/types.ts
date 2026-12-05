@@ -175,7 +175,7 @@ export interface MetadataResult {
   date: string; genre: string; duration: number; coverUrl: string; thumbUrl: string   // 0 / '' = unknown
 }
 export interface MetadataLyrics { text: string; translation: string }
-export type DownloadSite = 'youtube' | 'bilibili'
+export type DownloadSite = 'youtube' | 'bilibili' | 'soundcloud'
 export type DownloadFormat = 'best' | 'm4a' | 'mp3' | 'opus'
 export type DownloadJobStatus = 'queued' | 'running' | 'importing' | 'done' | 'error' | 'canceled'
 export type DownloadJobKind = 'link' | 'online'

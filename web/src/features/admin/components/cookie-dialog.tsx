@@ -19,6 +19,13 @@ export const COOKIE_EXTENSION_URL = 'https://chromewebstore.google.com/detail/ge
 
 const MAX_FILE = 512 * 1024
 
+/** The domain whose cookies the server keeps, by site (mirrors `internal/ytdlp/sites.go`). */
+const COOKIE_DOMAINS: Record<DownloadSite, string> = {
+  youtube: 'youtube.com',
+  bilibili: 'bilibili.com',
+  soundcloud: 'soundcloud.com',
+}
+
 export interface CookieDialogProps {
   site: DownloadSite | null
   onOpenChange: (open: boolean) => void
@@ -64,7 +71,7 @@ export function CookieDialog({ site, onOpenChange }: CookieDialogProps) {
   })
 
   const siteName = site ? t(`ytdlp.sites.${site}`) : ''
-  const domain = site === 'youtube' ? 'youtube.com' : 'bilibili.com'
+  const domain = site ? COOKIE_DOMAINS[site] : ''
 
   if (!acknowledged) {
     return (

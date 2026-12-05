@@ -498,17 +498,18 @@
     "imported_other": "{{count}} without an artist or album tag"
   },
   "download": {
-    "title": "From a YouTube or bilibili link",
+    "title": "From a YouTube, bilibili, or SoundCloud link",
     "statusError": "Couldn't load the download status.",
     "disabled": "Downloading from links is turned off.",
     "notInstalled": "yt-dlp isn't installed on the server yet.",
     "askAdmin": "An administrator can set it up in Settings → yt-dlp.",
     "openSettings": "Open settings",
     "link": "Link",
-    "linkPlaceholder": "Paste a YouTube or bilibili link",
+    "linkPlaceholder": "YouTube, bilibili, or SoundCloud link",
     "sites": {
       "youtube": "YouTube",
-      "bilibili": "bilibili"
+      "bilibili": "bilibili",
+      "soundcloud": "SoundCloud"
     },
     "format": "Audio format",
     "formats": {

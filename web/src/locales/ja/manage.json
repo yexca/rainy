@@ -498,17 +498,18 @@
     "imported_other": "{{count}} 件にアーティストまたはアルバムタグがありません"
   },
   "download": {
-    "title": "YouTube または bilibili のリンクからダウンロード",
+    "title": "YouTube、bilibili、SoundCloud のリンクからダウンロード",
     "statusError": "ダウンロード状況を読み込めませんでした。",
     "disabled": "リンクダウンロードは無効になっています。",
     "notInstalled": "サーバーに yt-dlp がまだインストールされていません。",
     "askAdmin": "管理者が「設定 → yt-dlp」でセットアップできます。",
     "openSettings": "設定を開く",
     "link": "リンク",
-    "linkPlaceholder": "YouTube または bilibili のリンクを貼り付け",
+    "linkPlaceholder": "YouTube・bilibili・SoundCloud のリンク",
     "sites": {
       "youtube": "YouTube",
-      "bilibili": "bilibili"
+      "bilibili": "bilibili",
+      "soundcloud": "SoundCloud"
     },
     "format": "音声形式",
     "formats": {

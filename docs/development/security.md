@@ -47,7 +47,7 @@ policy: each package below adds its own controls.
 | Package | Admin setting | Destinations | Package-specific controls |
 | --- | --- | --- | --- |
 | `internal/metasearch` (online metadata in the tag editor; managers search) | `onlineMetadata` | Fixed API URLs of NetEase Cloud Music, QQ Music, Kugou, Kuwo, and the iTunes Search API | Redirects stay on the same host over HTTPS (at most three); covers are fetched only from the provider image hosts in `coverHosts` |
-| `internal/ytdlp` (link downloads; managers submit links, administrators install yt-dlp) | `ytdlpEnabled` | YouTube and bilibili through yt-dlp; GitHub for the yt-dlp binary; `b23.tv` share links | See below |
+| `internal/ytdlp` (link downloads; managers submit links, administrators install yt-dlp) | `ytdlpEnabled` | YouTube, bilibili, and SoundCloud through yt-dlp; GitHub for the yt-dlp binary; `b23.tv` and `on.soundcloud.com` share links | See below |
 | `internal/lxmusic` (online music; administrators import source scripts) | `lxSourcesEnabled` | Catalogue search APIs, script links, and whatever source scripts request | Public internet addresses only, checked on the URL, after DNS resolution on every dialled address, and on every redirect (at most five); a configured proxy is exempt from the address check |
 | `internal/scrobble` (Last.fm and ListenBrainz) | `lastfmEnabled`, `listenBrainzEnabled` | The fixed Last.fm and ListenBrainz API URLs | Redirects are never followed |
 
@@ -66,10 +66,11 @@ Every outbound client keeps these rules:
 
 yt-dlp runs with a fixed argument list (`--ignore-config`,
 `--no-plugin-dirs`, the generic extractor disabled, the link last after `--`),
-only for links whose host exactly matches the YouTube and bilibili allow list,
-and writes only into its work directory. Rainy resolves a `b23.tv` share link
-itself without following the redirect and accepts it only when it points at a
-bilibili video. The yt-dlp binary comes from the official GitHub release:
+only for links whose host exactly matches the YouTube, bilibili, and
+SoundCloud allow list, and writes only into its work directory. Rainy resolves
+a `b23.tv` or `on.soundcloud.com` share link itself without following the
+redirect and accepts it only when it points at a link of the same site. The
+yt-dlp binary comes from the official GitHub release:
 Rainy reads the latest tag from the GitHub API, builds the download URLs from
 that validated tag instead of following a URL from the response, follows
 redirects only over HTTPS to GitHub hosts, and verifies the binary against

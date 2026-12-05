@@ -83,8 +83,9 @@ To try it from a Subsonic app, sign in with:
 - **Recover from mistakes:** a restorable trash and a complete edit history.
 - **Made for CJK libraries:** garbled GBK, Big5, and Shift-JIS tags are repaired
   when read and can be written back as UTF-8.
-- **Add music:** uploads and, when an administrator enables them, YouTube and
-  bilibili links through yt-dlp and lx-music compatible music sources.
+- **Add music:** uploads and, when an administrator enables them, YouTube,
+  bilibili, and SoundCloud links through yt-dlp and lx-music compatible music
+  sources.
 
 ### Connect
 

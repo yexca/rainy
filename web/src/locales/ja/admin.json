@@ -223,8 +223,8 @@
       "binary": "yt-dlp",
       "cookies": "サインイン Cookie"
     },
-    "enable": "YouTube と bilibili からのダウンロードを許可",
-    "enableHelp": "ライブラリ管理者は「トラック → 追加 → リンク」に URL を貼り付けて、サーバー側で yt-dlp を使って音声をダウンロードし、ライブラリに追加できます。サーバーが YouTube または bilibili に接続するのは誰かがダウンロードを開始したときのみで、GitHub に接続するのは更新の確認またはインストール時のみです。",
+    "enable": "YouTube、bilibili、SoundCloud からのダウンロードを許可",
+    "enableHelp": "ライブラリ管理者は「トラック → 追加 → リンク」に URL を貼り付けて、サーバー側で yt-dlp を使って音声をダウンロードし、ライブラリに追加できます。サーバーが YouTube、bilibili、SoundCloud に接続するのは誰かがダウンロードを開始したときのみで、GitHub に接続するのは更新の確認またはインストール時のみです。",
     "version": "インストール済みバージョン",
     "unmanagedHelp": "サーバー管理者によって管理されています（RAINY_YTDLP_PATH）。そちらから更新してください。",
     "notInstalled": "未インストール",
@@ -252,7 +252,8 @@
     },
     "sites": {
       "youtube": "YouTube",
-      "bilibili": "bilibili"
+      "bilibili": "bilibili",
+      "soundcloud": "SoundCloud"
     },
     "warning": {
       "title": "Cookie はアカウントの鍵と同じです",
@@ -263,7 +264,7 @@
       "accept": "理解しました"
     },
     "cookies": {
-      "help": "任意です。サインイン Cookie を設定すると、yt-dlp でメンバー限定動画や年齢制限付き動画、より高音質な音声をダウンロードできるようになります。公開動画は Cookie なしでも利用できます。",
+      "help": "任意です。サインイン Cookie を設定すると、yt-dlp でメンバー限定動画や年齢制限付き動画、より高音質な音声、SoundCloud のアップロード者が提供する元ファイルをダウンロードできるようになります。公開動画や公開トラックは Cookie なしでも利用できます。",
       "none": "未設定",
       "count_one": "{{formatted}}個の Cookie",
       "count_other": "{{formatted}}個の Cookie",

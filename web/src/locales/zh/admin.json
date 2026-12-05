@@ -223,8 +223,8 @@
       "binary": "yt-dlp",
       "cookies": "登录 Cookie"
     },
-    "enable": "允许从 YouTube 和哔哩哔哩下载",
-    "enableHelp": "管理者可以在「曲目 → 添加 → 链接下载」中粘贴链接，服务器使用 yt-dlp 下载音频并加入音乐库。只有在有人开始下载时，服务器才会访问 YouTube 或哔哩哔哩；只有在检查或安装更新时才会访问 GitHub。",
+    "enable": "允许从 YouTube、哔哩哔哩和 SoundCloud 下载",
+    "enableHelp": "管理者可以在「曲目 → 添加 → 链接下载」中粘贴链接，服务器使用 yt-dlp 下载音频并加入音乐库。只有在有人开始下载时，服务器才会访问 YouTube、哔哩哔哩或 SoundCloud；只有在检查或安装更新时才会访问 GitHub。",
     "version": "已安装版本",
     "unmanagedHelp": "由服务器运维者管理（RAINY_YTDLP_PATH），请在那里更新。",
     "notInstalled": "未安装",
@@ -252,7 +252,8 @@
     },
     "sites": {
       "youtube": "YouTube",
-      "bilibili": "哔哩哔哩"
+      "bilibili": "哔哩哔哩",
+      "soundcloud": "SoundCloud"
     },
     "warning": {
       "title": "Cookie 就是您账户的钥匙",
@@ -263,7 +264,7 @@
       "accept": "我已了解"
     },
     "cookies": {
-      "help": "可选。提供登录 Cookie 后，yt-dlp 可以下载会员专属、有年龄限制的视频以及更高音质的音频。不提供时仍可下载公开视频。",
+      "help": "可选。提供登录 Cookie 后，yt-dlp 可以下载会员专属、有年龄限制的视频、更高音质的音频，以及 SoundCloud 上传者提供的原始文件。不提供时仍可下载公开的视频和曲目。",
       "none": "未设置",
       "count_other": "{{formatted}} 个 Cookie",
       "updated": "{{when}}更新",

@@ -5,7 +5,8 @@ Library managers and administrators can change the music library from the
 **Library tools**, and (for administrators) **Admin**. Each entry's pages are
 tabs at the top of the page. **Tracks** has **Metadata** (the track table and
 tag editor), **Add** (switch between **Upload** for files from this device,
-**Links** for YouTube and bilibili, and **Online** for online music), and
+**Links** for YouTube, bilibili, and SoundCloud, and **Online** for online
+music), and
 **Review** (downloads waiting to be checked; the tab shows their number and
 appears only while some are waiting); **Library tools** has **Folders**,
 **Doctor**, **Trash**, and **History**; **Admin** has **Libraries**,
@@ -231,32 +232,37 @@ Uploads through a reverse proxy are limited by the proxy's body size; see
 
 ### Download from a Link
 
-**Links** downloads the audio of a YouTube or bilibili video into the
-same destination as Upload.
-Paste a link (bilibili share text such as `【Title】 https://b23.tv/…` works
-too), choose the audio format, and select **Download**. **Original (no
+**Links** downloads the audio of a YouTube or bilibili video or a SoundCloud
+track, playlist, or album into the same destination as Upload.
+Paste a link (share text such as bilibili's `【Title】 https://b23.tv/…` or a
+SoundCloud app share with an `https://on.soundcloud.com/…` link works too),
+choose the audio format, and select **Download**. **Original (no
 conversion)** keeps the site's audio stream (Opus from YouTube, AAC from
-bilibili); M4A, MP3, and Opus convert it. **Whole playlist** downloads up to
-100 entries of the playlist or multi-part video the link belongs to. Files go
+bilibili, AAC from SoundCloud, or the uploader's original file when a
+SoundCloud track offers a download and the server is signed in); M4A, MP3,
+and Opus convert it. **Whole playlist** downloads up to 100 entries of the
+playlist or multi-part video the link belongs to. Files go
 to the chosen destination and are organized by tags like uploads; when
-organizing is off they are named after the video title, and playlist entries
-go into a folder named after the playlist, numbered in playlist order. Rainy
-writes the title, artist (the channel when nothing better is known), album,
+organizing is off they are named after the video or track title, and playlist
+entries go into a folder named after the playlist, numbered in playlist order.
+Rainy writes the title, artist (the channel or uploader when nothing better is
+known), album,
 date, the source link as the comment, album artist and track number when
 known, and a square cover cut from the thumbnail; fix the rest in the tag
 editor. Downloads run on the server, so you can leave the page; a server
 restart cancels unfinished downloads, and live streams are skipped. Only
 download what you have the right to keep; what the server sends where is in
-[Privacy](../privacy.md#downloads-from-youtube-and-bilibili).
+[Privacy](../privacy.md#downloads-from-links).
 
 An administrator sets this up in **Admin → Settings → yt-dlp**:
 
-1. Turn on **Allow downloads from YouTube and bilibili**.
+1. Turn on **Allow downloads from YouTube, bilibili, and SoundCloud**.
 2. Select **Install yt-dlp**. Rainy downloads the official release from GitHub
    and verifies it. YouTube changes often: use **Check for updates** now and
    then and update when a new version is available.
 3. Optionally add **sign-in cookies** for members-only, age-restricted, or
-   higher-quality downloads. Export them with the
+   higher-quality downloads, and for the original files SoundCloud uploaders
+   offer. Export them with the
    [Get cookies.txt LOCALLY](https://chromewebstore.google.com/detail/get-cookiestxt-locally/cclelndahbckbenkjhflpdbgdldlbecc)
    browser extension for the current site only, then paste the file or choose
    it. For YouTube, sign in from a private window and close it after

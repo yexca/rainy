@@ -469,6 +469,50 @@
       "reason": "bilibili share-link host: synthetic examples in comments, docs and tests. Rainy resolves one redirect of such a link only when a manager starts a download (downloads from links enabled)."
     },
     {
+      "url": "https://soundcloud.com/**",
+      "files": [
+        "internal/ytdlp/sites_test.go"
+      ],
+      "reason": "Synthetic SoundCloud links in the link-validation and share-link tests (stub transport; never fetched)."
+    },
+    {
+      "url": "https://www.soundcloud.com/**",
+      "files": [
+        "internal/ytdlp/sites_test.go"
+      ],
+      "reason": "Synthetic SoundCloud links in the link-validation tests (never fetched). Checks that www. is rewritten to soundcloud.com."
+    },
+    {
+      "url": "https://m.soundcloud.com/**",
+      "files": [
+        "internal/ytdlp/sites_test.go"
+      ],
+      "reason": "Synthetic SoundCloud links in the link-validation and share-link tests (stub transport; never fetched). Checks that m. is rewritten to soundcloud.com."
+    },
+    {
+      "url": "https://api.soundcloud.com/**",
+      "files": [
+        "internal/ytdlp/sites_test.go",
+        "web/tests/downloads.test.ts"
+      ],
+      "reason": "Synthetic SoundCloud API links in the link-validation tests (never fetched). Only the site's own pages are accepted, so these must be rejected."
+    },
+    {
+      "url": "https://w.soundcloud.com/**",
+      "files": [
+        "internal/ytdlp/sites_test.go"
+      ],
+      "reason": "Synthetic SoundCloud embedded-player link in the link-validation tests (never fetched). Its url parameter could name any page, so it must be rejected."
+    },
+    {
+      "url": "https://on.soundcloud.com/**",
+      "files": [
+        "internal/ytdlp/sites_test.go",
+        "docs/user/management.md"
+      ],
+      "reason": "SoundCloud share-link host: synthetic examples in docs and tests (stub transport; never fetched). Rainy resolves one redirect of such a link only when a manager starts a download (downloads from links enabled)."
+    },
+    {
       "url": "https://passport.bilibili.com",
       "files": [
         "internal/ytdlp/bilibili.go"

@@ -53,7 +53,7 @@ type App struct {
 	Loudness   *loudness.Service // measured loudness of files, for players
 	Manage     *manage.Service
 	Metadata   *metasearch.Service // online metadata lookup; only used when settings.onlineMetadata is on
-	Ytdlp      *ytdlp.Service      // downloads from YouTube / bilibili; only used when settings.ytdlpEnabled is on
+	Ytdlp      *ytdlp.Service      // downloads from YouTube / bilibili / SoundCloud; only used when settings.ytdlpEnabled is on
 	Online     *lxmusic.Service    // online music search and lx-music sources; only used when settings.lxSourcesEnabled is on
 	Listening  *listening.Service  // listening reports from the play history
 	Recommend  *recommend.Service  // infinite-mode mixes and daily mixes from the user's library and plays

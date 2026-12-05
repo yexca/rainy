@@ -11,9 +11,10 @@ import (
 	"rainy/internal/ytdlp"
 )
 
-// Downloads from YouTube and bilibili with yt-dlp (contract §7.6 and §7.7). Starting a
-// download, checking for a yt-dlp update and installing it send requests to third-party
-// services, so they answer 403 unless an administrator turned on settings.ytdlpEnabled.
+// Downloads from YouTube, bilibili and SoundCloud with yt-dlp (contract §7.6 and §7.7).
+// Starting a download, checking for a yt-dlp update and installing it send requests to
+// third-party services, so they answer 403 unless an administrator turned on
+// settings.ytdlpEnabled.
 // Cookies are write-only: they are stored encrypted on the server and no endpoint returns
 // them.
 //
@@ -49,7 +50,7 @@ func (a *API) manageDownloads(w http.ResponseWriter, r *http.Request) {
 // requireYtdlp writes the 403 and returns false while downloads are turned off.
 func (a *API) requireYtdlp(w http.ResponseWriter, r *http.Request) bool {
 	if !a.app.Settings(r.Context()).YtdlpEnabled {
-		writeErr(w, r, forbidden("downloads from YouTube and bilibili are turned off; an administrator can enable them in Settings → yt-dlp"))
+		writeErr(w, r, forbidden("downloads from links are turned off;an administrator can enable them in Settings → yt-dlp"))
 		return false
 	}
 	return true

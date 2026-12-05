@@ -22,7 +22,7 @@ import (
 	"rainy/internal/ytdlp"
 )
 
-// Downloads from YouTube and bilibili (docs/architecture/contract.md §7.6 "downloads").
+// Downloads from YouTube, bilibili and SoundCloud (docs/architecture/contract.md §7.6 "downloads").
 //
 // A job runs yt-dlp in a private work directory under <data>/tmp, writes the tags derived
 // from yt-dlp's metadata (and a square cover cropped from the thumbnail) through TagLib, and
@@ -72,7 +72,7 @@ type DownloadRequest struct {
 
 // Download job kinds.
 const (
-	JobKindLink   = "link"   // yt-dlp, from a YouTube / bilibili link
+	JobKindLink   = "link"   // yt-dlp, from a YouTube / bilibili / SoundCloud link
 	JobKindOnline = "online" // an online music search result, through lx-music sources (online.go)
 )
 

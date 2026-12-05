@@ -67,10 +67,10 @@ until an administrator enables its server setting:
 - Online metadata lookup (`internal/metasearch`, `onlineMetadata`) searches
   the catalogues and fetches lyrics and covers (from the providers' image
   hosts only) when a manager searches from the tag editor or picks a result.
-- Link downloads (`internal/ytdlp`, `ytdlpEnabled`) contact YouTube or
-  bilibili when a manager starts a download (through the yt-dlp process, plus
-  resolving bilibili short links), and GitHub when an administrator checks for
-  or installs a yt-dlp update.
+- Link downloads (`internal/ytdlp`, `ytdlpEnabled`) contact YouTube,
+  bilibili, or SoundCloud when a manager starts a download (through the yt-dlp
+  process, plus resolving bilibili and SoundCloud short links), and GitHub when
+  an administrator checks for or installs a yt-dlp update.
 - Online music (`internal/lxmusic`, `lxSourcesEnabled`) searches the online
   catalogues, fetches lyrics and covers, and downloads audio when a manager
   asks; it downloads source scripts when an administrator imports or refreshes

@@ -118,6 +118,11 @@ Changes through v0.3.1 are summarized in [v0.3.1](v0.3.1.md).
 <details>
 <summary><strong>Library Management</strong></summary>
 
+- **Tracks → Add → Links** downloads from SoundCloud too: track, playlist, and
+  album links, and `on.soundcloud.com` share links from the SoundCloud app.
+  With SoundCloud sign-in cookies in **Admin → Settings → yt-dlp**, it gets
+  higher-quality audio and the original files that uploaders offer. The setting
+  is **Allow downloads from YouTube, bilibili, and SoundCloud**.
 - **Sign in with QR code** in **Admin → Settings → yt-dlp** signs the server
   in to bilibili by scanning a code with the bilibili app, instead of pasting
   cookies.

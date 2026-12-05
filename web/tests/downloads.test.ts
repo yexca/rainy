@@ -18,6 +18,8 @@ describe('detectSite', () => {
     assert.equal(detectSite('https://music.youtube.com/watch?v=synthetic01'), 'youtube')
     assert.equal(detectSite('【Synthetic title-哔哩哔哩】 https://b23.tv/Synth01'), 'bilibili')
     assert.equal(detectSite('https://m.bilibili.com/video/BV1Synthetic'), 'bilibili')
+    assert.equal(detectSite('soundcloud.com/synthetic-artist/synthetic-track'), 'soundcloud')
+    assert.equal(detectSite('Listen to Synthetic Track on #SoundCloud\nhttps://on.soundcloud.com/Synth01'), 'soundcloud')
   })
 
   it('rejects other hosts, look-alikes, credentials and ports', () => {
@@ -27,6 +29,7 @@ describe('detectSite', () => {
       'https://evil.example.com/watch?v=synthetic01',
       'https://www.youtube.com.example.com/watch',
       'https://live.bilibili.com/1',
+      'https://api.soundcloud.com/tracks/1',
       withUrl((u) => {
         u.username = 'user'
       }),

@@ -1,4 +1,4 @@
-/** Helpers for download jobs: links from YouTube / bilibili and online music (`/api/manage/downloads`). */
+/** Helpers for download jobs: links from YouTube / bilibili / SoundCloud and online music (`/api/manage/downloads`). */
 // Relative `.ts` import and no runtime imports, so node --test (tests/downloads.test.ts) can load it.
 import type { DownloadJob, DownloadSite } from '../../../lib/api/types.ts'
 
@@ -17,6 +17,10 @@ const SITE_HOSTS: Record<string, DownloadSite> = {
   'm.bilibili.com': 'bilibili',
   'space.bilibili.com': 'bilibili',
   'b23.tv': 'bilibili',
+  'soundcloud.com': 'soundcloud',
+  'www.soundcloud.com': 'soundcloud',
+  'm.soundcloud.com': 'soundcloud',
+  'on.soundcloud.com': 'soundcloud',
 }
 
 /**

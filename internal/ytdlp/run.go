@@ -24,7 +24,8 @@ import (
 )
 
 // Audio formats. FormatBest keeps the original audio stream (Opus from YouTube, AAC from
-// bilibili) without re-encoding; the others convert with ffmpeg.
+// bilibili, AAC or the uploader's original file from SoundCloud) without re-encoding; the
+// others convert with ffmpeg.
 const (
 	FormatBest = "best"
 	FormatM4A  = "m4a"
@@ -281,8 +282,10 @@ func (s *Service) Download(ctx context.Context, req Request, progress func(Progr
 	return items, nil
 }
 
-// resolveShort follows one redirect of a b23.tv share link and validates where it points.
+// resolveShort follows one redirect of a share link (b23.tv, on.soundcloud.com) and checks
+// that it leads to the same site.
 func (s *Service) resolveShort(ctx context.Context, t Target) (Target, error) {
+	wrong := fmt.Errorf("%w: the share link does not lead to %s", ErrInvalid, sites[t.Site].shareTarget)
 	ctx, cancel := context.WithTimeout(ctx, 20*time.Second)
 	defer cancel()
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, t.URL, nil)
@@ -303,11 +306,11 @@ func (s *Service) resolveShort(ctx context.Context, t Target) (Target, error) {
 	_ = resp.Body.Close()
 	loc, err := resp.Location()
 	if err != nil || resp.StatusCode < 300 || resp.StatusCode > 399 {
-		return Target{}, fmt.Errorf("%w: the share link does not lead to a bilibili video", ErrInvalid)
+		return Target{}, wrong
 	}
 	next, err := ParseURL(loc.String())
-	if err != nil || next.Site != SiteBilibili || next.Short() {
-		return Target{}, fmt.Errorf("%w: the share link does not lead to a bilibili video", ErrInvalid)
+	if err != nil || next.Site != t.Site || next.Short() {
+		return Target{}, wrong
 	}
 	return next, nil
 }

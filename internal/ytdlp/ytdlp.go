@@ -1,4 +1,4 @@
-// Package ytdlp downloads audio from YouTube and bilibili with yt-dlp
+// Package ytdlp downloads audio from YouTube, bilibili and SoundCloud with yt-dlp
 // (https://github.com/yt-dlp/yt-dlp) and manages the yt-dlp binary and the sign-in cookies
 // it may use (docs/architecture/contract.md §5.14).
 //

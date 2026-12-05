@@ -266,7 +266,7 @@ export interface EncodingResult { items: EncodingFix[]; result?: BatchResult }
 export interface EditLogParams extends PageParams { trackId?: string }
 export interface Purged { purged: number }
 export interface StartDownloadInput {
-  /** A YouTube or bilibili link (share text containing one is accepted). */
+  /** A YouTube, bilibili or SoundCloud link (share text containing one is accepted). */
   url: string
   libraryId: number
   dir?: string
@@ -615,7 +615,7 @@ export const api = {
       /** A result's cover (or thumbnail) proxied through the server — for `<img src>` and `fetch`. */
       coverUrl: (url: string) => apiUrl('/manage/metadata/cover', { url }),
     },
-    /** Downloads from YouTube / bilibili (starting one is 403 unless `settings.ytdlpEnabled`). */
+    /** Downloads from YouTube / bilibili / SoundCloud (starting one is 403 unless `settings.ytdlpEnabled`). */
     downloads: {
       status: (opts?: CallOptions) => request<DownloadsStatus>('/manage/downloads', opts),
       start: (body: StartDownloadInput) => request<DownloadJob>('/manage/downloads', { method: 'POST', body }),

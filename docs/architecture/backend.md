@@ -53,7 +53,7 @@ are documented in [Database](../operations/database.md#backups).
 | `loudness` | On-demand loudness of files without ReplayGain tags, stored per file version |
 | `manage` | Tag editing, covers, lyrics, rename, upload, trash, the library doctor, and the edit log |
 | `metasearch` | Opt-in online metadata lookup for the tag editor, and the cover proxy for its providers' image hosts |
-| `ytdlp` | Opt-in downloads from YouTube and bilibili: the yt-dlp binary (install, update), encrypted sign-in cookies, the bilibili QR sign-in and its renewal, and yt-dlp runs |
+| `ytdlp` | Opt-in downloads from YouTube, bilibili, and SoundCloud: the yt-dlp binary (install, update), encrypted sign-in cookies, the bilibili QR sign-in and its renewal, and yt-dlp runs |
 | `lxmusic` | Opt-in online music: song search in the five lx-music catalogues and lx-music custom source scripts run in a sandboxed goja interpreter |
 | `listening` | Listening reports from the play history: totals, the timeline, the hour-of-week clock, and top lists |
 | `recommend` | Songs picked from the user's own library and plays: infinite-mode mixes, the stored daily and weekly mixes, and the home page's song picks |

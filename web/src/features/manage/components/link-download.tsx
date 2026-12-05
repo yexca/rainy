@@ -44,8 +44,8 @@ export interface LinkDownloadProps {
 }
 
 /**
- * The Links tab (Tracks → Links): the server downloads the audio of a YouTube or
- * bilibili video with yt-dlp and imports it like an upload (same destination, organized by
+ * The Links tab (Tracks → Links): the server downloads the audio of a YouTube or bilibili
+ * video or a SoundCloud track with yt-dlp and imports it like an upload (same destination, organized by
  * tags when the server setting says so). Jobs run on the server, so they keep going when the page is closed.
  */
 export function LinkDownload({ libraryId, dir, invalidDir, review }: LinkDownloadProps) {

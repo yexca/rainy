@@ -495,17 +495,18 @@
     "imported_other": "{{count}} 首缺少艺人或专辑标签"
   },
   "download": {
-    "title": "从 YouTube 或哔哩哔哩链接下载",
+    "title": "从 YouTube、哔哩哔哩或 SoundCloud 链接下载",
     "statusError": "无法读取下载状态。",
     "disabled": "链接下载已关闭。",
     "notInstalled": "服务器尚未安装 yt-dlp。",
     "askAdmin": "管理员可以在 设置 → yt-dlp 中进行设置。",
     "openSettings": "打开设置",
     "link": "链接",
-    "linkPlaceholder": "粘贴 YouTube 或哔哩哔哩链接（可直接粘贴分享文本）",
+    "linkPlaceholder": "粘贴 YouTube、哔哩哔哩或 SoundCloud 链接（可直接粘贴分享文本）",
     "sites": {
       "youtube": "YouTube",
-      "bilibili": "哔哩哔哩"
+      "bilibili": "哔哩哔哩",
+      "soundcloud": "SoundCloud"
     },
     "format": "音频格式",
     "formats": {

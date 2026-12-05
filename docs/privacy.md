@@ -12,9 +12,9 @@ Rainy updates, or any other project-operated service. By default the server
 makes no outbound network requests of its own: covers, lyrics, similar songs,
 and artist information all come from your own files and database. All data
 stays on your instance unless you, a user, or a client app sends it elsewhere.
-The exceptions are the opt-in online metadata lookup, downloads from YouTube
-and bilibili, online music through music sources, and scrobbling to Last.fm
-and ListenBrainz, all described below. Each is an administrator setting that
+The exceptions are the opt-in online metadata lookup, downloads from links
+(YouTube, bilibili, and SoundCloud), online music through music sources, and
+scrobbling to Last.fm and ListenBrainz, all described below. Each is an administrator setting that
 is off by default. Their outbound requests honor the `HTTPS_PROXY`,
 `HTTP_PROXY`, and `NO_PROXY` environment variables, and each service's own
 privacy policy applies to the requests it receives.
@@ -55,9 +55,10 @@ change only when the manager saves. Rainy does not store search terms or
 results on the server, and the logs record only the provider and error of a
 failed lookup.
 
-## Downloads from YouTube and Bilibili
+## Downloads from Links
 
-An administrator can turn on **Allow downloads from YouTube and bilibili** in
+An administrator can turn on **Allow downloads from YouTube, bilibili, and
+SoundCloud** in
 **Admin → yt-dlp**. It is off by default. While it is off, none of
 the requests below are made.
 
@@ -68,10 +69,12 @@ the requests below are made.
   the server's IP address and a `Rainy/<version>` user agent.
 - **Downloading.** Only when a manager starts a download, the server runs
   yt-dlp, which contacts YouTube (`youtube.com`, `googlevideo.com`, and other
-  Google hosts) or bilibili (`bilibili.com`, its CDNs, and `b23.tv` for share
-  links, which Rainy resolves itself) to fetch the video page, the audio, and
-  the thumbnail. The site sees the server's IP address and the requested
-  video. Nothing about your library, users, or listening is sent.
+  Google hosts), bilibili (`bilibili.com`, its CDNs, and `b23.tv` for share
+  links), or SoundCloud (`soundcloud.com`, its API and CDN hosts, and
+  `on.soundcloud.com` for share links) to fetch the page, the audio, and the
+  thumbnail. Rainy resolves share links itself by reading their redirect. The
+  site sees the server's IP address and the requested video or track. Nothing
+  about your library, users, or listening is sent.
 - **Sign-in cookies (optional).** An administrator can paste cookies exported
   from their browser so downloads run as their account. Cookies are account
   credentials. Rainy keeps only the cookies of the site's own domain, stores

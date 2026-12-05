@@ -223,8 +223,8 @@
       "binary": "yt-dlp",
       "cookies": "Sign-in cookies"
     },
-    "enable": "Allow downloads from YouTube and bilibili",
-    "enableHelp": "Managers can paste a link in Tracks → Add → Links; the server downloads the audio with yt-dlp and adds it to the library. The server contacts YouTube or bilibili only when someone starts a download, and GitHub only when you check for or install an update.",
+    "enable": "Allow downloads from YouTube, bilibili, and SoundCloud",
+    "enableHelp": "Managers can paste a link in Tracks → Add → Links; the server downloads the audio with yt-dlp and adds it to the library. The server contacts YouTube, bilibili, or SoundCloud only when someone starts a download, and GitHub only when you check for or install an update.",
     "version": "Installed version",
     "unmanagedHelp": "Managed by the server operator (RAINY_YTDLP_PATH); update it there.",
     "notInstalled": "Not installed",
@@ -252,7 +252,8 @@
     },
     "sites": {
       "youtube": "YouTube",
-      "bilibili": "bilibili"
+      "bilibili": "bilibili",
+      "soundcloud": "SoundCloud"
     },
     "warning": {
       "title": "Cookies are the keys to your account",
@@ -263,7 +264,7 @@
       "accept": "I understand"
     },
     "cookies": {
-      "help": "Optional. With sign-in cookies, yt-dlp can download members-only or age-restricted videos and higher-quality audio. Public videos work without them.",
+      "help": "Optional. With sign-in cookies, yt-dlp can download members-only or age-restricted videos, higher-quality audio, and the original files SoundCloud uploaders offer. Public videos and tracks work without them.",
       "none": "Not set",
       "count_one": "{{formatted}} cookie",
       "count_other": "{{formatted}} cookies",

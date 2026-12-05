@@ -34,7 +34,7 @@ func TestYtdlpEndpoints(t *testing.T) {
 	link := "https://www.youtube.com/watch?v=synthetic01"
 
 	status := mgDecode[downloadsStatus](t, e.do("GET", "/manage/downloads", e.mgrTok, nil), http.StatusOK)
-	if status.Enabled || status.Ready || len(status.Sites) != 2 || status.Jobs == nil || len(status.Jobs) != 0 {
+	if status.Enabled || status.Ready || len(status.Sites) != len(ytdlp.Sites) || status.Jobs == nil || len(status.Jobs) != 0 {
 		t.Fatalf("initial status %+v", status)
 	}
 
@@ -91,7 +91,7 @@ func TestYtdlpEndpoints(t *testing.T) {
 		}
 	}
 	info := mgDecode[ytdlpInfo](t, e.do("GET", "/admin/ytdlp", e.adminTok, nil), http.StatusOK)
-	if !info.Enabled || !info.Managed || len(info.Cookies) != 2 || !info.Cookies[1].Configured || info.Cookies[0].Configured {
+	if !info.Enabled || !info.Managed || len(info.Cookies) != len(ytdlp.Sites) || !info.Cookies[1].Configured || info.Cookies[0].Configured {
 		t.Fatalf("admin info %+v", info)
 	}
 	status = mgDecode[downloadsStatus](t, e.do("GET", "/manage/downloads", e.mgrTok, nil), http.StatusOK)

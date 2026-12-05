@@ -74,7 +74,7 @@ export interface NavSection {
 
 /**
  * Tracks: the track table + tag editor, and the ways of adding music (upload from this device,
- * YouTube / bilibili links, online search). Used often, so it comes first.
+ * YouTube / bilibili / SoundCloud links, online search). Used often, so it comes first.
  */
 export const TRACKS_SECTION: NavSection = {
   labelKey: 'nav.tracks',

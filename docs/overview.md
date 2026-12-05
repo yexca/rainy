@@ -38,8 +38,9 @@ Rainy currently includes:
   Session integration, and PWA installation.
 - Management features: tag editing with opt-in online metadata lookup, cover
   art, lyrics, rename and organize, upload, trash, a library doctor, a folder
-  browser, and an edit history, plus opt-in downloads from YouTube and bilibili
-  links and online music through lx-music compatible music sources.
+  browser, and an edit history, plus opt-in downloads from YouTube, bilibili,
+  and SoundCloud links and online music through lx-music compatible music
+  sources.
 - A per-user listening report (plays over time, when you listen, top artists,
   albums, songs, and genres, with a recap for each month and year) and play
   history, with opt-in scrobbling to Last.fm and ListenBrainz.

@@ -102,6 +102,28 @@ func TestExpiredLoginCookieIsNotSignedIn(t *testing.T) {
 	}
 }
 
+// yt-dlp signs in to SoundCloud with the oauth_token cookie of soundcloud.com.
+func TestSoundCloudSignInCookie(t *testing.T) {
+	kept, dropped, err := parseCookies(SiteSoundCloud, cookieFile(
+		".soundcloud.com\tTRUE\t/\tTRUE\t"+future()+"\toauth_token\tsynthetic-token",
+		".soundcloud.com\tTRUE\t/\tTRUE\t0\tsc_anonymous_id\tsynthetic",
+		".youtube.com\tTRUE\t/\tTRUE\t0\tSID\t"+valueOther,
+	))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if info := summarize(SiteSoundCloud, kept, time.Now()); len(kept) != 2 || dropped != 1 || !info.SignedIn || info.ExpiresAt == 0 {
+		t.Errorf("kept %d, dropped %d, summary %+v", len(kept), dropped, info)
+	}
+	kept, _, err = parseCookies(SiteSoundCloud, cookieFile(".soundcloud.com\tTRUE\t/\tTRUE\t0\tsc_anonymous_id\tsynthetic"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if info := summarize(SiteSoundCloud, kept, time.Now()); info.SignedIn {
+		t.Errorf("cookies without oauth_token reported as signed in: %+v", info)
+	}
+}
+
 func TestCookieStorageIsEncryptedAndPrivate(t *testing.T) {
 	s := newTestService(t)
 	res, err := s.SetCookies(SiteBilibili, cookieFile(
@@ -134,7 +156,7 @@ func TestCookieStorageIsEncryptedAndPrivate(t *testing.T) {
 	}
 
 	infos := s.Cookies()
-	if len(infos) != 2 || infos[0].Site != SiteYouTube || infos[0].Configured || !infos[1].Configured || infos[1].Count != 1 {
+	if len(infos) != len(Sites) || infos[0].Site != SiteYouTube || infos[0].Configured || !infos[1].Configured || infos[1].Count != 1 || infos[2].Configured {
 		t.Fatalf("Cookies() = %+v", infos)
 	}
 	if !s.HasCookies(SiteBilibili) || s.HasCookies(SiteYouTube) {

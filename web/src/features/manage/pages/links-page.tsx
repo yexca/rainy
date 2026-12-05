@@ -9,7 +9,7 @@ import { TracksTabs } from '../components/tracks-tabs'
 import { useDestinationTarget } from '../lib/destination'
 
 /**
- * Tracks → Links: download the audio of YouTube and bilibili videos with yt-dlp into the
+ * Tracks → Links: download the audio of YouTube, bilibili and SoundCloud links with yt-dlp into the
  * destination shared with Upload and Online. Jobs run on the server.
  */
 export default function LinksPage() {

@@ -67,7 +67,7 @@ rainy/
 │   ├── lyrics/                  LRC parsing, sidecar/embedded lyrics loading
 │   ├── manage/                  tag editing, covers, lyrics, rename, upload, trash, doctor, edit log
 │   ├── metasearch/              opt-in online metadata lookup (NetEase, QQ Music, Kugou, Kuwo, iTunes)
-│   ├── ytdlp/                   opt-in downloads from YouTube / bilibili: yt-dlp binary, cookies, runs
+│   ├── ytdlp/                   opt-in downloads from YouTube / bilibili / SoundCloud: yt-dlp binary, cookies, runs
 │   ├── lxmusic/                 opt-in online music: catalogue search, lx-music source scripts (goja sandbox), downloads of their links
 │   ├── listening/               listening reports from the play history (§5.17)
 │   ├── recommend/               infinite-mode mixes, daily and weekly mixes and home song picks from the user's library and plays (§5.18)
@@ -355,7 +355,7 @@ type Settings struct {
     EnableDownloads   bool   `json:"enableDownloads"`   // default true
     OnlineMetadata    bool   `json:"onlineMetadata"`    // default false: allow managers to search online catalogues (§5.13)
     OnlineMetadataChinaIP bool `json:"onlineMetadataChinaIp"` // default false: metasearch.Options.ChinaIP (§5.13)
-    YtdlpEnabled      bool   `json:"ytdlpEnabled"`      // default false: allow downloads from YouTube / bilibili with yt-dlp (§5.14)
+    YtdlpEnabled      bool   `json:"ytdlpEnabled"`      // default false: allow downloads from YouTube / bilibili / SoundCloud with yt-dlp (§5.14)
     YtdlpBilibiliRefresh bool `json:"ytdlpBilibiliRefresh"` // default true: renew a bilibili QR sign-in in the background (§5.14)
     LxSourcesEnabled  bool   `json:"lxSourcesEnabled"`  // default false: allow online music and lx-music source scripts (§5.15)
     LxSourceMode      string `json:"lxSourceMode"`      // default "auto" (enabled sources by priority) | "fixed" (only LxSourceID)
@@ -1250,7 +1250,7 @@ lookup); iTunes and cover downloads never do.
 Kugou's search endpoint is plain HTTP only; everything else uses HTTPS.
 
 ### 5.14 ytdlp
-Downloads audio from YouTube and bilibili with the external `yt-dlp` program and manages its binary and
+Downloads audio from YouTube, bilibili and SoundCloud with the external `yt-dlp` program and manages its binary and
 sign-in cookies. Used only by the §7.6 `/manage/downloads` and §7.7 `/admin/ytdlp` endpoints, which refuse
 every action that contacts another service (start a download, check for an update, install) with
 `403 forbidden` unless `settings.ytdlpEnabled` is on. It never writes into a library: manage imports the
@@ -1273,7 +1273,7 @@ func (s *Service) BilibiliQR() QRState; func (s *Service) CancelBilibiliQR() QRS
 func (s *Service) RefreshBilibili(ctx) error             // one renewal check of the QR sign-in; no-op without one
 func (s *Service) Download(ctx, req Request, progress func(Progress)) ([]Item, error) // partial results + error for playlists
 func ParseURL(text string) (Target, error)              // ErrInvalid; Target{Site, URL}
-var Sites = []string{"youtube", "bilibili"}; func ValidSite(id string) bool; func ValidFormat(f string) bool
+var Sites = []string{"youtube", "bilibili", "soundcloud"}; func ValidSite(id string) bool; func ValidFormat(f string) bool
 type Request struct { Target Target; Format string /*best|m4a|mp3|opus*/; Playlist bool; Dir string /*caller-owned work dir*/ }
 type Item struct { Path, Thumbnail, ID, Title string; Artists []string; Album string; AlbumArtists []string
     TrackNumber int; Date, WebpageURL, PlaylistTitle string; PlaylistIndex int }
@@ -1291,9 +1291,11 @@ var ErrInvalid, ErrNotInstalled, ErrUnmanaged, ErrBusy, ErrUpstream, ErrUnsuppor
 ```
 Rules:
 - **Links**: only the exact hosts `youtube.com`, `www.`/`m.`/`music.youtube.com`, `youtu.be`, `bilibili.com`,
-  `www.`/`m.`/`space.bilibili.com` and `b23.tv`; http(s) only, no user info, no port, ≤ 2048 bytes; the first URL
-  in pasted share text is used. `m.` hosts are rewritten to `www.`. A `b23.tv` share link is resolved by one
-  redirect that must lead to bilibili (yt-dlp has no extractor for it).
+  `www.`/`m.`/`space.bilibili.com`, `b23.tv`, `soundcloud.com`, `www.`/`m.soundcloud.com` and `on.soundcloud.com`;
+  http(s) only, no user info, no port, ≤ 2048 bytes; the first URL in pasted share text is used. YouTube and
+  bilibili `m.` hosts are rewritten to `www.`, SoundCloud `www.` and `m.` to `soundcloud.com`, and SoundCloud's share
+  parameters (`si`, `utm_*`) are dropped. A `b23.tv` or `on.soundcloud.com` share link is resolved by one redirect
+  that must lead to a non-share link of the same site (yt-dlp has no extractor for them).
 - **Invocation** (fixed argument list, no shell): `--ignore-config --no-plugin-dirs --use-extractors default,-generic`,
   `--match-filters !is_live`, `--max-filesize 2G`, `-f bestaudio/best -x` (`--audio-format <f> --audio-quality 0`
   unless `best`), `--write-thumbnail --convert-thumbnails jpg`, `--no-playlist` (or `--yes-playlist
@@ -1311,7 +1313,7 @@ Rules:
   atomically replaces `<data>/ytdlp/yt-dlp`. Redirects stay on `github.com` / `*.githubusercontent.com` (HTTPS);
   sizes are capped (2 MiB JSON, 256 MiB binary). With `RAINY_YTDLP_PATH`, Rainy never installs or updates.
 - **Cookies** are credentials: a Netscape `cookies.txt` (≤ 512 KiB, ≤ 2000 cookies) is filtered to the site's own
-  domain (`youtube.com` / `bilibili.com` and subdomains), encrypted with `secret.key` (AES-GCM, like passwords) and
+  domain (`youtube.com` / `bilibili.com` / `soundcloud.com` and subdomains), encrypted with `secret.key` (AES-GCM, like passwords) and
   written 0600 to `<data>/ytdlp/cookies/<site>.enc`. No endpoint returns them, logs and errors never quote them, and a
   run gets a private plain-text copy in its work dir that is deleted with it. Undecryptable files are ignored.
 - **bilibili QR sign-in**: `StartBilibiliQR` asks `passport.bilibili.com/x/passport-login/web/qrcode/generate` for a
@@ -1975,7 +1977,7 @@ The `/metadata/search`, `/lyrics`, and `/cover` endpoints answer `403 forbidden`
 is `400`, a provider failure `503 unavailable` (§5.13).
 
 `POST /downloads` answers `403 forbidden` while `settings.ytdlpEnabled` is off, `400` for a link that is not a
-supported YouTube / bilibili link or a bad target, and `409 conflict` when yt-dlp is not installed or cannot run,
+supported YouTube / bilibili / SoundCloud link or a bad target, and `409 conflict` when yt-dlp is not installed or cannot run,
 ffmpeg is missing, or 20 jobs are already waiting. Jobs live in memory (the newest 200 finished ones are kept; a
 restart cancels running jobs), run two at a time for at most 3 hours, and re-check the setting when they start.
 A job downloads into `<data>/tmp/ytdlp-job-<id>/`, writes the tags of `ytdlp.Item.Tags()` and a centre-cropped square
@@ -2245,7 +2247,7 @@ export interface MetadataResult {
   date: string; genre: string; duration: number; coverUrl: string; thumbUrl: string   // 0 / '' = unknown
 }
 export interface MetadataLyrics { text: string; translation: string }
-export type DownloadSite = 'youtube' | 'bilibili'
+export type DownloadSite = 'youtube' | 'bilibili' | 'soundcloud'
 export type DownloadFormat = 'best' | 'm4a' | 'mp3' | 'opus'
 export type DownloadJobStatus = 'queued' | 'running' | 'importing' | 'done' | 'error' | 'canceled'
 export type DownloadJobKind = 'link' | 'online'
@@ -2430,7 +2432,7 @@ web/src/
 | `/about` | About Rainy: tagline, version, Subsonic compatibility, overview, AI models used, reference projects, technologies, license (linked from the sidebar footer and the account menu) | settings |
 | `/manage` | Tracks → Metadata (track table + tag editor) | manage |
 | `/manage/upload` | Tracks → Add → Upload (files and folders from this device) | manage |
-| `/manage/links` | Tracks → Add → Links (YouTube / bilibili downloads with yt-dlp) | manage |
+| `/manage/links` | Tracks → Add → Links (YouTube / bilibili / SoundCloud downloads with yt-dlp) | manage |
 | `/manage/online` | Tracks → Add → Online (online music search + downloads) | manage |
 | `/manage/folders` | Folder browser | manage |
 | `/manage/doctor` | Library doctor | manage |
@@ -2687,7 +2689,7 @@ features only through the player store, types and dock and the shell slots liste
 - **Tag editor** (`TagEditorHost`, opened via `useUI.openTagEditor(ids)`): right-side Sheet (desktop, ~560px) / full-screen Drawer (mobile). Tabs: *Details* (common fields; with multiple tracks selected, differing values show a "Multiple values" placeholder and are only written if edited — each field has a revert button; artist, album artist, composer and genre are `MultiValueInput` chips — `;` or Enter adds one, clicking a chip takes it back into the text field and committing puts it back at its position (`lib/multi-value.ts`), Backspace on an empty field removes the last one), *Cover* (preview, which is also the file picker; drop/paste/upload, remove, apply to whole album, save as folder image), *Lyrics* (textarea with LRC highlighting, "insert timestamp at current playback time" button that also restamps following lines sharing the old timestamps, target embedded / .lrc; `analyzeBilingual` runs on every edit and, when most non-Chinese lines (credit lines such as `词：…` excepted) are `original 中文` or `original「中文」`, shows a banner with a preview and "Split lines" → `toPairedLrc` rewrites timed lines as same-timestamp pairs, original first; nothing is applied without the user; a "Bilingual" badge marks already paired text), *Songs* (one track: the segments of its `.cue` sheet — paste a timeline (`lib/segments.ts` `parseTimeline`: one song per line, `03:21 Song / Original artist`, `1:02:03 - Song`, `03:21~07:45 Song`, list markers ignored; a song without an end runs to the next), then edit each song's title, original artist, start and end (`h:mm:ss`, `m:ss`, `.fff`), take a time from playback of the whole file ("Now") or play from 3 s before it; rows are checked like the server does and block saving while invalid; saved with `PUT /manage/tracks/{id}/segments`), *All tags* (raw key/value table incl. custom keys, add/remove), *File* (read-only file info, including the embedded pictures). *Search online* (`OnlineDialog`, `lib/online.ts`): pick a catalogue, search (prefilled with title + artist, or album + album artist for several tracks), open a result to see current → new values with checkboxes (fields that would change are pre-selected; with several tracks only album-level fields are offered), plus the cover (proxied through `/manage/metadata/cover`) and, for one track, lyrics with an optional translation paired as same-timestamp lines; "Fill in editor" only changes the draft — the user saves as usual. When `onlineMetadata` is off the dialog explains how to enable it. Tools menu with preview-before-apply: auto-number tracks (by current order), tags from filename pattern, find & replace in a field (regex optional), case transforms, copy field to field, clear field. Save → `POST /api/manage/tags` with per-track diffs only; show per-track errors.
 - **Rename / organize** dialog: pattern input with token chips + saved default from settings, live preview table (from → to, status badges), apply.
 - **Upload** `/manage/upload`: drag & drop zone (files + folders), per-file progress (XHR upload progress), target library + folder picker; files picked or dropped (folders included) are placed like every other import.
-- **Links** `/manage/links` (`LinkDownload` below `AddBar`): YouTube / bilibili link (share text accepted; `detectSite` shows a site chip), audio format
+- **Links** `/manage/links` (`LinkDownload` below `AddBar`): YouTube / bilibili / SoundCloud link (share text accepted; `detectSite` shows a site chip), audio format
   (original / M4A / MP3 / Opus, remembered), "whole playlist", same destination; the job list polls
   `/manage/downloads` every second while a job is active (progress, entry n/m, speed, ETA, cancel / retry / remove, Edit tags
   when done) and toasts + refreshes the library when a job this page saw finishes. When the feature is off or yt-dlp is not

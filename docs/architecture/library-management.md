@@ -79,8 +79,8 @@ not contact them and the proxy cannot reach other addresses. See
 ## Downloads from Links
 
 With the administrator setting `ytdlpEnabled` on (off by default), managers can
-paste a YouTube or bilibili link in Tracks → Add → Links. The server runs
-[yt-dlp](https://github.com/yt-dlp/yt-dlp) through `internal/ytdlp` with a fixed
+paste a YouTube, bilibili, or SoundCloud link in Tracks → Add → Links. The
+server runs [yt-dlp](https://github.com/yt-dlp/yt-dlp) through `internal/ytdlp` with a fixed
 argument list in a work directory under `<data>/tmp`: configuration files,
 plugins, and the generic extractor are disabled, and only links to the
 supported hosts are accepted, so yt-dlp cannot be pointed at other servers.
