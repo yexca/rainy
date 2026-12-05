@@ -9,7 +9,7 @@
 import { toast } from 'sonner'
 
 import { announceStop } from '../components/stop-toast'
-import { dueTimer, FADE_SECONDS, fadeFactor, nextDeadline, STOP_TOAST_ID } from '../lib/stop-timer'
+import { dueTimer, endsOnItsOwn, FADE_SECONDS, fadeFactor, nextDeadline, songSecondsLeft, STOP_TOAST_ID } from '../lib/stop-timer'
 import { usePipLyrics } from '../pip/pip-lyrics'
 import { usePlayback, usePlayer } from '../store'
 import { useStopTimer } from '../stop-timer'
@@ -37,6 +37,8 @@ export class StopTimerEngine {
   private readonly cleanups: (() => void)[] = []
   /** When the playback position last arrived (epoch ms), to run the song's clock in between. */
   private positionAt = Date.now()
+  /** When playback last started or stopped (epoch ms): a pause is not played time. */
+  private playingSince = Date.now()
 
   start(): void {
     this.cleanups.push(
@@ -48,17 +50,25 @@ export class StopTimerEngine {
         if (state.window !== prev.window) this.watch()
       }),
       usePlayer.subscribe((state, prev) => {
+        const track = state.queue[state.index]
+        // "At the end of this song" cannot stop a live stream or an empty queue: it turns off.
+        if (track !== prev.queue[prev.index] && !endsOnItsOwn(track)) {
+          const timer = useStopTimer.getState()
+          if (timer.sleep?.kind === 'track') timer.cancelSleep()
+        }
         if (state.isPlaying === prev.isPlaying) return
+        this.playingSince = Date.now()
         if (state.isPlaying) {
           toast.dismiss(STOP_TOAST_ID)
           touch()
         }
         this.schedule()
       }),
-      // Browsers hold timers back in background tabs; playback progress keeps arriving.
+      // Browsers hold timers back in background tabs; playback progress keeps arriving. It also
+      // moves the song's end (a seek, another song), so the next wake-up is set again.
       usePlayback.subscribe((state, prev) => {
         if (state.currentTime !== prev.currentTime) this.positionAt = Date.now()
-        if (!this.check()) this.fade()
+        if (!this.check()) this.schedule()
       }),
     )
     this.schedule()
@@ -79,7 +89,6 @@ export class StopTimerEngine {
     const now = Date.now()
     const deadline = nextDeadline(useStopTimer.getState())
     const left = this.fade(now)
-    if (deadline === null && (left === null || left >= FADE_SECONDS)) return
     let wait = deadline === null ? Infinity : Math.max(0, deadline - now)
     if (left !== null && usePlayer.getState().isPlaying) {
       wait = Math.min(wait, left > FADE_SECONDS ? (left - FADE_SECONDS) * 1000 : FADE_STEP_MS)
@@ -99,8 +108,15 @@ export class StopTimerEngine {
     if (deadline !== null) lefts.push((deadline - now) / 1000)
     if (timer.sleep?.kind === 'track') {
       const { currentTime, duration } = usePlayback.getState()
-      const running = usePlayer.getState().isPlaying ? (now - this.positionAt) / 1000 : 0
-      if (Number.isFinite(duration) && duration > 0) lefts.push(duration - currentTime - running)
+      const song = songSecondsLeft({
+        currentTime,
+        duration,
+        playing: usePlayer.getState().isPlaying,
+        positionAt: this.positionAt,
+        playingSince: this.playingSince,
+        now,
+      })
+      if (song !== null) lefts.push(song)
     }
     return lefts.length > 0 ? Math.min(...lefts) : null
   }

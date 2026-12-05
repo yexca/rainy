@@ -4,6 +4,7 @@ import { describe, it } from 'node:test'
 
 import {
   dueTimer,
+  endsOnItsOwn,
   expireTimer,
   extendSleep,
   fadeFactor,
@@ -15,6 +16,7 @@ import {
   setIdle,
   setIdleMinutes,
   sleepFor,
+  songSecondsLeft,
   stepMinutes,
   TIMER_OFF,
   touchIdle,
@@ -147,5 +149,33 @@ describe('remainingSeconds', () => {
     assert.equal(remainingSeconds(10_000, 0), 10)
     assert.equal(remainingSeconds(10_000, 9_001), 1)
     assert.equal(remainingSeconds(10_000, 12_000), 0)
+  })
+})
+
+describe('endsOnItsOwn', () => {
+  it('lets "At the end of this song" stop a song, not a live stream or nothing', () => {
+    assert.equal(endsOnItsOwn({}), true)
+    assert.equal(endsOnItsOwn({ isRadio: true }), false)
+    assert.equal(endsOnItsOwn(undefined), false)
+  })
+})
+
+describe('songSecondsLeft', () => {
+  const song = { currentTime: 100, duration: 160, playing: true, positionAt: 0, playingSince: 0, now: 0 }
+
+  it('runs the position on between updates while playing', () => {
+    assert.equal(songSecondsLeft({ ...song, positionAt: 1_000, now: 3_000 }), 58)
+    assert.equal(songSecondsLeft({ ...song, playing: false, positionAt: 1_000, now: 3_000 }), 60)
+  })
+
+  it('does not count a pause as played time', () => {
+    // The last position arrived before a five-minute pause; playback resumed a moment ago.
+    const resumed = songSecondsLeft({ ...song, positionAt: 0, playingSince: 5 * MIN, now: 5 * MIN + 500 })
+    assert.equal(resumed, 59.5)
+  })
+
+  it('has no answer without a duration', () => {
+    assert.equal(songSecondsLeft({ ...song, duration: 0 }), null)
+    assert.equal(songSecondsLeft({ ...song, duration: Number.POSITIVE_INFINITY }), null)
   })
 })

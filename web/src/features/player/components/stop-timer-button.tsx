@@ -13,6 +13,7 @@ import { cn } from '@/lib/utils'
 
 import {
   CUSTOM_DEFAULT_MINUTES,
+  endsOnItsOwn,
   EXTEND_MINUTES,
   idleOptions,
   remainingSeconds,
@@ -193,7 +194,7 @@ function SleepOptions({ onPicked }: { onPicked: () => void }) {
     <div role="group" aria-label={t('timer.stopPlayback')} className="grid">
       <p className="px-2 pt-1 pb-1.5 text-xs font-medium text-muted-foreground">{t('timer.stopPlayback')}</p>
       {/* A live stream never ends. */}
-      <PanelRow icon={<Music />} disabled={!track || track.isRadio} onClick={() => pick(sleepAtTrackEnd)}>
+      <PanelRow icon={<Music />} disabled={!endsOnItsOwn(track)} onClick={() => pick(sleepAtTrackEnd)}>
         {t('timer.atTrackEnd')}
       </PanelRow>
       {SLEEP_MINUTES.map((minutes) => (

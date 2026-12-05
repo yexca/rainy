@@ -147,6 +147,29 @@ export function idleOptions(minutes: number): number[] {
   return list.sort((a, b) => a - b)
 }
 
+/** Whether "At the end of this song" can stop on this entry: something is loaded and it ends (not a live stream). */
+export function endsOnItsOwn(track: { isRadio?: boolean } | null | undefined): boolean {
+  return !!track && !track.isRadio
+}
+
+/**
+ * Seconds left in the song for "At the end of this song", `null` without a known duration. While
+ * playing, the position runs on from when it last arrived (`positionAt`), but not from before
+ * playback started (`playingSince`): time spent paused is not played time.
+ */
+export function songSecondsLeft(song: {
+  currentTime: number
+  duration: number
+  playing: boolean
+  positionAt: number
+  playingSince: number
+  now: number
+}): number | null {
+  if (!Number.isFinite(song.duration) || song.duration <= 0) return null
+  const running = song.playing ? Math.max(0, song.now - Math.max(song.positionAt, song.playingSince)) / 1000 : 0
+  return song.duration - song.currentTime - running
+}
+
 /** Whole seconds left until `endsAt`, rounded up. */
 export function remainingSeconds(endsAt: number, now: number): number {
   return Math.max(0, Math.ceil((endsAt - now) / 1000))

@@ -119,7 +119,8 @@ options** in the bottom bar) stops the music for you. Under **Stop playback**,
 choose:
 
 - **At the end of this song**, which stops when the song that is playing
-  ends; the next song waits, paused.
+  ends; the next song waits, paused. A radio station never ends, so this
+  option is off for one and turns off when playback moves to one.
 - **In 15 min** to **In 60 min**.
 - **Custom time**, then set the minutes with − and + (5 minutes up to a full
   day) and choose **Start**.

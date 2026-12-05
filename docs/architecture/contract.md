@@ -2601,7 +2601,8 @@ features only through the player store, types and dock and the shell slots liste
   is on and shows `TimerGlyph`: the time left on a time sleep timer (`player:timer.shortMinutes`, rounded up, then
   `shortSeconds` under a minute; ticking every second), a `Music` icon for the end of the song, otherwise the `Timer` icon.
   It opens a popover (`TimerPanelContent`, 288px): with no sleep timer, "Stop playback" and its options — "At the end of this
-  song" (disabled with nothing loaded or for radio, which never ends), `SLEEP_MINUTES` (15, 30, 45, 60 min) and "Custom
+  song" (disabled where `endsOnItsOwn(track)` is false: nothing loaded, or radio, which never ends; a running one turns
+  off when the current entry becomes such an entry), `SLEEP_MINUTES` (15, 30, 45, 60 min) and "Custom
   time", which turns into a − / minutes / + stepper (`stepMinutes`: 5 min steps up to an hour, then 15, from
   `CUSTOM_MIN_MINUTES` = 5 to `TIMER_MAX_MINUTES` = 1440, starting at 20) with "Start"; picking one starts it. With a sleep
   timer running, the panel leads with its status: a large countdown (for the end of the song, the song's time left) over
@@ -2613,7 +2614,8 @@ features only through the player store, types and dock and the shell slots liste
   song" is taken by the audio engine's `ended` handling (`stopsAtTrackEnd`), which calls `onTrackEnded(true)`: the next
   entry loads paused (repeat-one rewinds paused; at the end of the queue it stops as usual, without waiting for infinite
   mode). Over the last `FADE_SECONDS` (10) before a stop while playing, `fade` falls from 1 to 0 (`fadeFactor`, in 100 ms
-  steps; for the end of the song from the playback position, run on between updates) and the engine multiplies the element
+  steps; the wake-up is set again on every `usePlayback` update; for the end of the song from the playback position, run
+  on between updates but not across a pause, `songSecondsLeft`) and the engine multiplies the element
   volume by it (not where `canControlVolume()` is false); it is 1 again once playback is paused, and activity that restarts
   the idle count restores it. When something was playing, a toast (`components/stop-toast.tsx`, `announceStop`:
   `player:timer.stoppedSleep` / `stoppedIdle`) stays until it is closed or playback starts again; its ghost `Undo2` icon
