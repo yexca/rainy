@@ -50,7 +50,7 @@ func (a *API) manageDownloads(w http.ResponseWriter, r *http.Request) {
 // requireYtdlp writes the 403 and returns false while downloads are turned off.
 func (a *API) requireYtdlp(w http.ResponseWriter, r *http.Request) bool {
 	if !a.app.Settings(r.Context()).YtdlpEnabled {
-		writeErr(w, r, forbidden("downloads from links are turned off;an administrator can enable them in Settings → yt-dlp"))
+		writeErr(w, r, forbidden("downloads from links are turned off; an administrator can enable them in Settings → yt-dlp"))
 		return false
 	}
 	return true
