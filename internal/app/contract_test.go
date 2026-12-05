@@ -46,7 +46,7 @@ func TestServiceJSONMatchesTSContract(t *testing.T) {
 		{"MetadataProvider", metasearch.ProviderInfo{}, `id lyrics regions`},
 		{"TrackTags", manage.TrackTags{}, `track tags pictures file writable lyrics lrc lrcFile lrcShared lyricsPriority`},
 		{"DownloadJob", manage.DownloadJob{}, `id kind url site title status phase progress item items speed eta error
-			libraryId dir organize review format playlist trackIds untagged stagedIds errors createdBy createdAt startedAt finishedAt online`},
+			libraryId dir organize review format playlist needsPlaylist trackIds untagged stagedIds errors createdBy createdAt startedAt finishedAt online`},
 		{"StagedItem", manage.StagedItem{}, `id kind source site title name format size duration libraryId dir organize
 			createdBy createdAt tags hasCover target error conflict`},
 		{"StagedConflict", manage.StagedConflict{}, `exists sameSource similar`},
