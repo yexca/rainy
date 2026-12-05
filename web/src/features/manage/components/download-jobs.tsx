@@ -54,7 +54,8 @@ function DownloadRow({ job, onRemove }: { job: DownloadJob; onRemove: () => void
   const queryClient = useQueryClient()
   const active = isActiveJob(job)
   const retry = useMutation({
-    mutationFn: async () => {
+    /** `asPlaylist`: start a link job again with the whole playlist (after `needsPlaylist`). */
+    mutationFn: async (asPlaylist: boolean) => {
       if (job.online) {
         const { song, quality, lyrics, cover } = job.online
         await api.manage.online.download({
@@ -65,7 +66,7 @@ function DownloadRow({ job, onRemove }: { job: DownloadJob; onRemove: () => void
       }
       await api.manage.downloads.start({
         url: job.url, libraryId: job.libraryId, dir: job.dir || undefined, organize: job.organize,
-        format: job.format || undefined, playlist: job.playlist, review: job.review,
+        format: job.format || undefined, playlist: asPlaylist || job.playlist, review: job.review,
       })
     },
     onSuccess: () => {
@@ -87,7 +88,10 @@ function DownloadRow({ job, onRemove }: { job: DownloadJob; onRemove: () => void
           {name}
         </p>
         {job.status === 'running' && job.progress >= 0 ? <Progress value={job.progress * 100} className="h-1" /> : null}
-        <p className={cn('truncate text-xs', job.status === 'error' ? 'text-destructive' : 'text-muted-foreground')} title={job.error || undefined}>
+        <p
+          className={cn('text-xs', job.status === 'error' ? 'text-destructive' : 'text-muted-foreground', job.needsPlaylist ? 'text-pretty' : 'truncate')}
+          title={job.error || undefined}
+        >
           <JobDetail job={job} />
         </p>
       </div>
@@ -115,8 +119,13 @@ function DownloadRow({ job, onRemove }: { job: DownloadJob; onRemove: () => void
           <Tags />
         </Button>
       ) : null}
-      {job.status === 'error' || job.status === 'canceled' ? (
-        <Button variant="ghost" size="icon-sm" className="max-sm:size-10" aria-label={t('upload.retry')} title={t('upload.retry')} onClick={() => retry.mutate()} disabled={retry.isPending}>
+      {job.status === 'error' && job.needsPlaylist ? (
+        <Button variant="outline" size="sm" className="shrink-0 max-sm:size-10" title={t('download.downloadPlaylist')} onClick={() => retry.mutate(true)} disabled={retry.isPending}>
+          <ListMusic />
+          <span className="max-sm:sr-only">{t('download.downloadPlaylist')}</span>
+        </Button>
+      ) : job.status === 'error' || job.status === 'canceled' ? (
+        <Button variant="ghost" size="icon-sm" className="max-sm:size-10" aria-label={t('upload.retry')} title={t('upload.retry')} onClick={() => retry.mutate(false)} disabled={retry.isPending}>
           <RotateCw />
         </Button>
       ) : null}
@@ -170,6 +179,8 @@ function JobDetail({ job }: { job: DownloadJob }) {
     if (job.untagged?.length) parts.push(t('untagged.imported', { count: job.untagged.length }))
     if (via) parts.push(via)
     if (job.error) parts.push(job.error)
+  } else if (job.status === 'error' && job.needsPlaylist) {
+    parts.push(t('download.needsPlaylist'))
   } else if (job.status === 'error' || job.status === 'canceled') {
     parts.push(job.error || t(`download.status.${job.status}`))
   } else {

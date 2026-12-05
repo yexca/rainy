@@ -160,7 +160,10 @@ func buildArgs(in argsInput) []string {
 	if in.playlist {
 		a = append(a, "--yes-playlist", "--playlist-items", "1:"+strconv.Itoa(MaxPlaylistItems))
 	} else {
-		a = append(a, "--no-playlist")
+		// --no-playlist only picks the video of a link to a video in a playlist; a link to the
+		// playlist itself still lists its entries, so at most the first one is taken (and
+		// Download stops before it, see parser.single).
+		a = append(a, "--no-playlist", "--playlist-items", "1")
 	}
 	if in.jsName != "" {
 		a = append(a, "--js-runtimes", in.jsName+":"+in.jsPath)
@@ -172,7 +175,8 @@ func buildArgs(in argsInput) []string {
 }
 
 // Download runs yt-dlp for req and returns the downloaded audio files. With playlists some
-// entries may fail: the items that did succeed are returned together with the error.
+// entries may fail: the items that did succeed are returned together with the error. Without
+// req.Playlist, a link to a playlist itself downloads nothing and returns ErrPlaylist.
 func (s *Service) Download(ctx context.Context, req Request, progress func(Progress)) ([]Item, error) {
 	if progress == nil {
 		progress = func(Progress) {}
@@ -214,7 +218,10 @@ func (s *Service) Download(ctx context.Context, req Request, progress func(Progr
 		jsName: jsName, jsPath: jsPath, playlist: req.Playlist,
 	})
 
-	cmd := exec.CommandContext(ctx, bin, args...)
+	// runCtx also ends the run when the parser finds a playlist that was not asked for.
+	runCtx, stop := context.WithCancel(ctx)
+	defer stop()
+	cmd := exec.CommandContext(runCtx, bin, args...)
 	cmd.Dir = out
 	cmd.Env = childEnv(tmp)
 	cmd.WaitDelay = waitDelay
@@ -236,7 +243,7 @@ func (s *Service) Download(ctx context.Context, req Request, progress func(Progr
 	finished := make(chan struct{})
 	go func() {
 		select {
-		case <-ctx.Done():
+		case <-runCtx.Done():
 			t := time.NewTimer(waitDelay)
 			defer t.Stop()
 			select {
@@ -247,7 +254,7 @@ func (s *Service) Download(ctx context.Context, req Request, progress func(Progr
 		case <-finished:
 		}
 	}()
-	p := &parser{out: out, progress: progress}
+	p := &parser{out: out, progress: progress, single: !req.Playlist, stop: stop}
 	var wg sync.WaitGroup
 	wg.Add(2)
 	go func() { defer wg.Done(); p.read(stdout) }()
@@ -260,6 +267,9 @@ func (s *Service) Download(ctx context.Context, req Request, progress func(Progr
 	items := p.result()
 	if ctx.Err() != nil {
 		return items, ctx.Err()
+	}
+	if p.playlistFound() {
+		return nil, ErrPlaylist
 	}
 	for _, it := range items {
 		if err := defragmentMP4(ctx, ffmpeg, it.Path); err != nil {
@@ -319,12 +329,18 @@ func (s *Service) resolveShort(ctx context.Context, t Target) (Target, error) {
 type parser struct {
 	out      string
 	progress func(Progress)
+	// single is set when the request is not for a playlist: an entry that yt-dlp is about to
+	// download from a playlist of more than one entry (or of unknown size) means the link
+	// is a playlist itself, so the parser records it and calls stop before the download.
+	single bool
+	stop   func()
 
-	mu    sync.Mutex
-	cur   Progress
-	items []Item
-	errs  []string // "ERROR:" lines
-	tail  []string // last other lines of output
+	mu       sync.Mutex
+	cur      Progress
+	items    []Item
+	errs     []string // "ERROR:" lines
+	tail     []string // last other lines of output
+	playlist bool     // a playlist was found while single
 }
 
 func (p *parser) read(r io.Reader) {
@@ -339,6 +355,9 @@ func (p *parser) read(r io.Reader) {
 func (p *parser) line(l string) {
 	p.mu.Lock()
 	defer p.mu.Unlock()
+	if p.playlist {
+		return // the run is being stopped; nothing it prints counts
+	}
 	switch {
 	case strings.HasPrefix(l, markProgress):
 		f := strings.Split(strings.TrimPrefix(l, markProgress), "/")
@@ -368,6 +387,15 @@ func (p *parser) line(l string) {
 			PlaylistCount flexInt `json:"playlist_count"`
 		}
 		if json.Unmarshal([]byte(strings.TrimPrefix(l, markStart)), &v) != nil {
+			return
+		}
+		// A link to a video in a playlist has no playlist_index with --no-playlist; an entry
+		// of the linked playlist itself has one. A playlist of exactly one entry is the video.
+		if p.single && v.PlaylistIndex > 0 && v.PlaylistCount != 1 {
+			p.playlist = true
+			if p.stop != nil {
+				p.stop()
+			}
 			return
 		}
 		p.cur = Progress{Phase: PhaseDownloading, Item: int(v.PlaylistIndex), Items: int(v.NEntries), Title: v.Title, Fraction: 0, ETA: -1}
@@ -458,6 +486,13 @@ func (p *parser) parseItem(js string) (Item, bool) {
 		}
 	}
 	return it, true
+}
+
+// playlistFound reports that the run was stopped because the link is a playlist.
+func (p *parser) playlistFound() bool {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	return p.playlist
 }
 
 func (p *parser) result() []Item {

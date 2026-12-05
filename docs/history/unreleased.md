@@ -123,6 +123,10 @@ Changes through v0.3.1 are summarized in [v0.3.1](v0.3.1.md).
   With SoundCloud sign-in cookies in **Admin → Settings → yt-dlp**, it gets
   higher-quality audio and the original files that uploaders offer. The setting
   is **Allow downloads from YouTube, bilibili, and SoundCloud**.
+- With **Whole playlist** off, a link to a playlist or album itself, such as
+  a SoundCloud set or a YouTube `playlist?list=` link, downloads nothing
+  instead of the whole playlist. The job says why and offers **Download
+  playlist**.
 - **Sign in with QR code** in **Admin → Settings → yt-dlp** signs the server
   in to bilibili by scanning a code with the bilibili app, instead of pasting
   cookies.

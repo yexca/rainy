@@ -1271,7 +1271,8 @@ func (s *Service) Cookies() []CookieInfo; func (s *Service) HasCookies(site stri
 func (s *Service) StartBilibiliQR(ctx) (QRState, error)  // opens a QR sign-in (or returns the open one); ErrUpstream
 func (s *Service) BilibiliQR() QRState; func (s *Service) CancelBilibiliQR() QRState
 func (s *Service) RefreshBilibili(ctx) error             // one renewal check of the QR sign-in; no-op without one
-func (s *Service) Download(ctx, req Request, progress func(Progress)) ([]Item, error) // partial results + error for playlists
+func (s *Service) Download(ctx, req Request, progress func(Progress)) ([]Item, error) // partial results + error for playlists;
+                                                        // ErrPlaylist: without req.Playlist, a link to a playlist itself
 func ParseURL(text string) (Target, error)              // ErrInvalid; Target{Site, URL}
 var Sites = []string{"youtube", "bilibili", "soundcloud"}; func ValidSite(id string) bool; func ValidFormat(f string) bool
 type Request struct { Target Target; Format string /*best|m4a|mp3|opus*/; Playlist bool; Dir string /*caller-owned work dir*/ }
@@ -1287,7 +1288,7 @@ type CookieInfo struct { Site string; Configured bool; Count int; SignedIn bool;
 type CookieSaveResult struct { CookieInfo; Dropped int }
 type QRState struct { State /* ""|waiting|scanned|signed_in|expired|failed */, Error string; ExpiresAt int64; QR *qrsvg.Picture }
                                                         // json: state error expiresAt qr; qr only while waiting or scanned
-var ErrInvalid, ErrNotInstalled, ErrUnmanaged, ErrBusy, ErrUpstream, ErrUnsupportedPlatform, ErrNoFFmpeg error
+var ErrInvalid, ErrNotInstalled, ErrUnmanaged, ErrBusy, ErrUpstream, ErrUnsupportedPlatform, ErrNoFFmpeg, ErrPlaylist error
 ```
 Rules:
 - **Links**: only the exact hosts `youtube.com`, `www.`/`m.`/`music.youtube.com`, `youtu.be`, `bilibili.com`,
@@ -1298,7 +1299,7 @@ Rules:
   that must lead to a non-share link of the same site (yt-dlp has no extractor for them).
 - **Invocation** (fixed argument list, no shell): `--ignore-config --no-plugin-dirs --use-extractors default,-generic`,
   `--match-filters !is_live`, `--max-filesize 2G`, `-f bestaudio/best -x` (`--audio-format <f> --audio-quality 0`
-  unless `best`), `--write-thumbnail --convert-thumbnails jpg`, `--no-playlist` (or `--yes-playlist
+  unless `best`), `--write-thumbnail --convert-thumbnails jpg`, `--no-playlist --playlist-items 1` (or `--yes-playlist
   --playlist-items 1:100`), `--paths <dir>/out -o %(id)s.%(ext)s`, `--cache-dir <data>/ytdlp/cache`,
   `--ffmpeg-location <abs ffmpeg>`, `--js-runtimes <deno|node|quickjs>:<path>` for the first runtime found on
   PATH, `--cookies <dir>/cookies.txt` only when cookies are stored for the site, and the link last after `--`.
@@ -1306,6 +1307,9 @@ Rules:
   audio files inside `<dir>/out`. The process runs in its own process group (killed as a group on cancel),
   with `TMPDIR` inside the work dir. Fragmented (DASH) MP4 results, which bilibili serves and TagLib reads no
   duration from, are remuxed with `ffmpeg -i file:<in> -map 0:a:0 -c copy -movflags +faststart file:<out>`.
+- **Playlist links**: `--no-playlist` only picks the video of a video-in-playlist link. Without `Playlist`, a run whose
+  first entry reports a playlist index and a playlist count other than 1 (a link to a playlist or album itself) is
+  stopped at that entry's `before_dl` marker, before anything is downloaded, and `Download` returns `ErrPlaylist`.
 - **Binary**: managed installs download the platform asset (`yt-dlp_musllinux[_aarch64]` on Alpine, `yt-dlp_linux
   [_aarch64]`, `yt-dlp_macos`, `yt-dlp[_arm64].exe`) from `https://github.com/yt-dlp/yt-dlp/releases/download/<tag>/`,
   where `<tag>` comes from the GitHub releases API and must match `YYYY.MM.DD[.N]` (URLs in the API answer are
@@ -1980,6 +1984,7 @@ is `400`, a provider failure `503 unavailable` (§5.13).
 supported YouTube / bilibili / SoundCloud link or a bad target, and `409 conflict` when yt-dlp is not installed or cannot run,
 ffmpeg is missing, or 20 jobs are already waiting. Jobs live in memory (the newest 200 finished ones are kept; a
 restart cancels running jobs), run two at a time for at most 3 hours, and re-check the setting when they start.
+A link to a playlist itself started without `playlist` downloads nothing and fails with `needsPlaylist` (§5.14).
 A job downloads into `<data>/tmp/ytdlp-job-<id>/`, writes the tags of `ytdlp.Item.Tags()` and a centre-cropped square
 JPEG cover from the thumbnail through TagLib, and then imports the files exactly like an upload (not organized:
 `<dir>/<title>.<ext>`, playlists `<dir>/<playlist>/<NN> <title>.<ext>`; organized: the rename pattern): library lock,
@@ -2255,7 +2260,7 @@ export interface DownloadJob {
   id: string; kind: DownloadJobKind; url: string /*online: the song's catalogue page*/; site: '' | DownloadSite; title: string; status: DownloadJobStatus
   phase: '' | 'downloading' | 'processing'; progress: number /*0…1, -1 unknown*/; item: number; items: number
   speed: number; eta: number; error: string; libraryId: number; dir: string; organize: boolean; review: boolean
-  format: '' | DownloadFormat; playlist: boolean; trackIds: string[]; untagged: string[] /*the trackIds without an artist or album tag*/
+  format: '' | DownloadFormat; playlist: boolean; needsPlaylist: boolean /*error: a playlist link without playlist*/; trackIds: string[]; untagged: string[] /*the trackIds without an artist or album tag*/
   stagedIds: string[] /*review: the staged items*/; errors: ItemError[]
   createdBy: string; createdAt: number; startedAt: number; finishedAt: number
   online: OnlineJob | null
@@ -2692,7 +2697,7 @@ features only through the player store, types and dock and the shell slots liste
 - **Links** `/manage/links` (`LinkDownload` below `AddBar`): YouTube / bilibili / SoundCloud link (share text accepted; `detectSite` shows a site chip), audio format
   (original / M4A / MP3 / Opus, remembered), "whole playlist", same destination; the job list polls
   `/manage/downloads` every second while a job is active (progress, entry n/m, speed, ETA, cancel / retry / remove, Edit tags
-  when done) and toasts + refreshes the library when a job this page saw finishes. When the feature is off or yt-dlp is not
+  when done; a job failed with `needsPlaylist` says so and offers Download playlist, which starts it again with `playlist`) and toasts + refreshes the library when a job this page saw finishes. When the feature is off or yt-dlp is not
   installed, the page says so (admins get a link to Admin → Settings → yt-dlp, `/admin/settings/ytdlp`).
 - **Online** `/manage/online`: when `lxSourcesEnabled` is off or no source is usable, an empty state explains it (admins get
   a link to Admin → Settings → Sources, `/admin/settings/sources`). Otherwise a collapsible "Download options" summary (quality — Hi-Res /

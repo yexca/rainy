@@ -10,6 +10,7 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"time"
 )
 
 const testLink = "https://www.youtube.com/watch?v=synthetic01"
@@ -32,6 +33,10 @@ func TestBuildArgs(t *testing.T) {
 		if slices.Contains(a, flag) {
 			t.Errorf("unexpected %s without being asked for: %v", flag, a)
 		}
+	}
+	// Without a playlist request a link to a playlist yields at most its first entry.
+	if i := slices.Index(a, "--playlist-items"); i < 0 || a[i+1] != "1" {
+		t.Errorf("--playlist-items = %v, want 1", a)
 	}
 
 	in.cookies, in.format, in.playlist, in.jsName, in.jsPath = "/work/cookies.txt", FormatMP3, true, "quickjs", "/usr/bin/qjs"
@@ -116,6 +121,33 @@ func TestParserOutput(t *testing.T) {
 	}
 }
 
+func TestParserStopsAtAnUnaskedPlaylist(t *testing.T) {
+	start := func(fields map[string]any) string { return markStart + mustJSON(t, fields) }
+	cases := []struct {
+		name     string
+		single   bool
+		line     string
+		playlist bool
+	}{
+		{"video", true, start(map[string]any{"id": "synthetic01", "title": "Synthetic"}), false},
+		{"video, null index", true, start(map[string]any{"id": "synthetic01", "playlist_index": nil}), false},
+		{"playlist", true, start(map[string]any{"id": "synthetic01", "playlist_index": 1, "n_entries": 1, "playlist_count": 12}), true},
+		{"playlist of unknown size", true, start(map[string]any{"id": "synthetic01", "playlist_index": 1}), true},
+		{"playlist of one", true, start(map[string]any{"id": "synthetic01", "playlist_index": 1, "playlist_count": 1}), false},
+		{"asked for", false, start(map[string]any{"id": "synthetic01", "playlist_index": 1, "playlist_count": 12}), false},
+	}
+	for _, c := range cases {
+		stopped, updates := false, 0
+		p := &parser{out: t.TempDir(), progress: func(Progress) { updates++ }, single: c.single, stop: func() { stopped = true }}
+		p.line(c.line)
+		// Whatever the run prints after it was stopped does not count.
+		p.line(markProgress + "10/20/NA/5/2")
+		if p.playlistFound() != c.playlist || stopped != c.playlist || (updates == 0) != c.playlist {
+			t.Errorf("%s: playlist %v, stopped %v, %d progress updates", c.name, p.playlistFound(), stopped, updates)
+		}
+	}
+}
+
 func TestItemFallbacks(t *testing.T) {
 	out := t.TempDir()
 	audio := filepath.Join(out, "BV1Synthetic.m4a")
@@ -177,6 +209,47 @@ echo "[rainy-item]{\"filepath\": \"$out/synthetic01.opus\", \"id\": \"synthetic0
 	_, err = s.Download(t.Context(), Request{Target: bad, Dir: t.TempDir()}, nil)
 	if !errors.Is(err, ErrUpstream) || !strings.Contains(err.Error(), "wrong link") {
 		t.Fatalf("err = %v", err)
+	}
+}
+
+// TestDownloadStopsAtAPlaylistLink checks that a link to a playlist itself, without a
+// playlist request, ends the run before anything is downloaded.
+func TestDownloadStopsAtAPlaylistLink(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("the fake yt-dlp is a shell script")
+	}
+	sh, err := os.Executable()
+	if err != nil {
+		t.Fatal(err)
+	}
+	s := newTestService(t)
+	s.opt.FFmpegPath = sh // only looked up; the fake never calls it
+	if err := os.MkdirAll(s.opt.Dir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	fake := `#!/bin/sh
+case "$*" in *--version*) echo 2026.08.19; exit 0;; esac
+out=""; prev=""
+for a in "$@"; do
+  [ "$prev" = "--paths" ] && out="$a"
+  prev="$a"
+done
+echo '[rainy-start]{"id":"synthetic01","title":"Synthetic Song","playlist_index":1,"n_entries":1,"playlist_count":12}'
+sleep 30
+printf 'audio' > "$out/synthetic01.opus"
+echo "[rainy-item]{\"filepath\": \"$out/synthetic01.opus\", \"id\": \"synthetic01\", \"title\": \"Synthetic Song\"}"
+`
+	if err := os.WriteFile(s.binaryPath(), []byte(fake), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	target, _ := ParseURL("https://soundcloud.com/synthetic-artist/sets/synthetic-set")
+	began := time.Now()
+	items, err := s.Download(t.Context(), Request{Target: target, Dir: t.TempDir()}, nil)
+	if !errors.Is(err, ErrPlaylist) || len(items) != 0 {
+		t.Fatalf("items %+v, err = %v; want ErrPlaylist", items, err)
+	}
+	if took := time.Since(began); took > 15*time.Second {
+		t.Errorf("the run was not stopped: took %v", took)
 	}
 }
 

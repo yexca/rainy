@@ -471,9 +471,10 @@
     {
       "url": "https://soundcloud.com/**",
       "files": [
+        "internal/ytdlp/run_test.go",
         "internal/ytdlp/sites_test.go"
       ],
-      "reason": "Synthetic SoundCloud links in the link-validation and share-link tests (stub transport; never fetched)."
+      "reason": "Synthetic SoundCloud links in the link-validation, share-link and playlist-link tests (stub transport or fake yt-dlp; never fetched)."
     },
     {
       "url": "https://www.soundcloud.com/**",

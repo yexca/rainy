@@ -293,6 +293,31 @@ func TestSquareCover(t *testing.T) {
 	}
 }
 
+// A link to a playlist itself, with Whole playlist off, fails in a way the page can offer
+// to start again as a playlist.
+func TestDownloadOfAPlaylistLinkNeedsPlaylist(t *testing.T) {
+	e := newEnvAt(t, t.TempDir(), false)
+	e.enableDownloads(true)
+	e.svc.SetDownloader(&fakeDownloader{err: ytdlp.ErrPlaylist})
+	job, err := e.svc.StartDownload(e.ctx, e.user, DownloadRequest{URL: testLink, LibraryID: e.lib.ID})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if j := e.waitJob(job.ID); j.Status != JobError || !j.NeedsPlaylist || j.Error != ytdlp.ErrPlaylist.Error() || len(j.TrackIDs) != 0 {
+		t.Fatalf("failed job %+v", j)
+	}
+
+	// Any other failure does not ask for the playlist.
+	e.svc.SetDownloader(&fakeDownloader{err: fmt.Errorf("%w: [youtube] synthetic01: Video unavailable", ytdlp.ErrUpstream)})
+	job, err = e.svc.StartDownload(e.ctx, e.user, DownloadRequest{URL: testLink, LibraryID: e.lib.ID})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if j := e.waitJob(job.ID); j.Status != JobError || j.NeedsPlaylist {
+		t.Fatalf("failed job %+v", j)
+	}
+}
+
 func TestDownloadFailureShowsYtdlpMessage(t *testing.T) {
 	e := newEnvAt(t, t.TempDir(), false)
 	e.enableDownloads(true)

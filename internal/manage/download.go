@@ -78,34 +78,35 @@ const (
 
 // DownloadJob is the state of one download (native API shape).
 type DownloadJob struct {
-	ID         string      `json:"id"`
-	Kind       string      `json:"kind"` // link | online
-	URL        string      `json:"url"`
-	Site       string      `json:"site"`
-	Title      string      `json:"title"`
-	Status     string      `json:"status"`   // queued | running | importing | done | error | canceled
-	Phase      string      `json:"phase"`    // while running: downloading | processing
-	Progress   float64     `json:"progress"` // 0…1 overall, -1 = unknown
-	Item       int         `json:"item"`     // current playlist entry (1-based), 0 = unknown
-	Items      int         `json:"items"`    // playlist entries, 0 = unknown
-	Speed      float64     `json:"speed"`    // bytes per second
-	ETA        int         `json:"eta"`      // seconds, -1 = unknown
-	Error      string      `json:"error"`    // failure, or what went wrong for some entries of a finished job
-	LibraryID  int64       `json:"libraryId"`
-	Dir        string      `json:"dir"`
-	Organize   bool        `json:"organize"`
-	Review     bool        `json:"review"` // the files are held for review (staging.go) instead of imported
-	Format     string      `json:"format"`
-	Playlist   bool        `json:"playlist"`
-	TrackIDs   []string    `json:"trackIds"`
-	Untagged   []string    `json:"untagged"`  // the TrackIDs imported without an artist or album tag
-	StagedIDs  []string    `json:"stagedIds"` // review: the staged items waiting for review
-	Errors     []ItemError `json:"errors"`
-	CreatedBy  string      `json:"createdBy"`
-	CreatedAt  int64       `json:"createdAt"`
-	StartedAt  int64       `json:"startedAt"`
-	FinishedAt int64       `json:"finishedAt"`
-	Online     *OnlineJob  `json:"online"` // online downloads only (null for links)
+	ID            string      `json:"id"`
+	Kind          string      `json:"kind"` // link | online
+	URL           string      `json:"url"`
+	Site          string      `json:"site"`
+	Title         string      `json:"title"`
+	Status        string      `json:"status"`   // queued | running | importing | done | error | canceled
+	Phase         string      `json:"phase"`    // while running: downloading | processing
+	Progress      float64     `json:"progress"` // 0…1 overall, -1 = unknown
+	Item          int         `json:"item"`     // current playlist entry (1-based), 0 = unknown
+	Items         int         `json:"items"`    // playlist entries, 0 = unknown
+	Speed         float64     `json:"speed"`    // bytes per second
+	ETA           int         `json:"eta"`      // seconds, -1 = unknown
+	Error         string      `json:"error"`    // failure, or what went wrong for some entries of a finished job
+	LibraryID     int64       `json:"libraryId"`
+	Dir           string      `json:"dir"`
+	Organize      bool        `json:"organize"`
+	Review        bool        `json:"review"` // the files are held for review (staging.go) instead of imported
+	Format        string      `json:"format"`
+	Playlist      bool        `json:"playlist"`
+	NeedsPlaylist bool        `json:"needsPlaylist"` // failed: the link is a playlist itself and Playlist was off; nothing was downloaded
+	TrackIDs      []string    `json:"trackIds"`
+	Untagged      []string    `json:"untagged"`  // the TrackIDs imported without an artist or album tag
+	StagedIDs     []string    `json:"stagedIds"` // review: the staged items waiting for review
+	Errors        []ItemError `json:"errors"`
+	CreatedBy     string      `json:"createdBy"`
+	CreatedAt     int64       `json:"createdAt"`
+	StartedAt     int64       `json:"startedAt"`
+	FinishedAt    int64       `json:"finishedAt"`
+	Online        *OnlineJob  `json:"online"` // online downloads only (null for links)
 }
 
 func (j DownloadJob) active() bool {
@@ -373,6 +374,9 @@ func (s *Service) runDownload(j *downloadJob) {
 	if len(items) == 0 {
 		if dlErr == nil {
 			dlErr = errors.New("nothing was downloaded")
+		}
+		if errors.Is(dlErr, ytdlp.ErrPlaylist) {
+			s.updateJob(j, func(d *DownloadJob) { d.NeedsPlaylist = true })
 		}
 		s.finishJob(j, JobError, errorText(fromYtdlp(dlErr)))
 		return

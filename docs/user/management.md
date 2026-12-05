@@ -241,7 +241,10 @@ conversion)** keeps the site's audio stream (Opus from YouTube, AAC from
 bilibili, AAC from SoundCloud, or the uploader's original file when a
 SoundCloud track offers a download and the server is signed in); M4A, MP3,
 and Opus convert it. **Whole playlist** downloads up to 100 entries of the
-playlist or multi-part video the link belongs to. Files go
+playlist or multi-part video the link belongs to; with it off, a link to a
+video in a playlist downloads just that video, and a link to a playlist or
+album itself downloads nothing: the job says so, and **Download playlist**
+starts it again with the whole playlist. Files go
 to the chosen destination and are organized by tags like uploads; when
 organizing is off they are named after the video or track title, and playlist
 entries go into a folder named after the playlist, numbered in playlist order.

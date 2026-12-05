@@ -192,6 +192,8 @@ export interface DownloadJob {
   libraryId: number; dir: string; organize: boolean
   review: boolean                   // the files wait for review (stagedIds) instead of being imported
   format: '' | DownloadFormat; playlist: boolean   // link jobs only
+  /** Failed because the link is a playlist itself and `playlist` was off; nothing was downloaded. */
+  needsPlaylist: boolean
   trackIds: string[]
   untagged: string[]                // the trackIds imported without an artist or album tag
   stagedIds: string[]               // review: the staged items the job left in Tracks › Review

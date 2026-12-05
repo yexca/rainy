@@ -38,6 +38,8 @@ var (
 	ErrUpstream            = errors.New("upstream error")
 	ErrUnsupportedPlatform = errors.New("unsupported platform")
 	ErrNoFFmpeg            = errors.New("ffmpeg is not installed; yt-dlp needs it to extract audio")
+	// ErrPlaylist: the link is a playlist itself, and the request was not for a playlist.
+	ErrPlaylist = errors.New("the link is a playlist; turn on Whole playlist to download it")
 )
 
 // Cipher encrypts stored cookies (implemented by *auth.Crypto).

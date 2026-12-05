@@ -520,6 +520,8 @@
     },
     "playlist": "Whole playlist",
     "playlistHint": "Up to 100 entries of the playlist or multi-part video are downloaded.",
+    "needsPlaylist": "This link is a playlist. Turn on Whole playlist to download it.",
+    "downloadPlaylist": "Download playlist",
     "signedIn": "The server is signed in to {{sites}}.",
     "rights": "Only download what you have the right to keep.",
     "start": "Download",

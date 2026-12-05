@@ -42,7 +42,7 @@ export function useJobNotifications(jobs: DownloadJob[] | undefined) {
         if (job.error) toast.warning(t('download.finishedPartly', { name, count: job.trackIds.length }), { description: job.error })
         else toast.success(t('download.finished', { name, count: job.trackIds.length }))
       } else if (job.status === 'error') {
-        toast.error(t('download.failed', { name }), { description: job.error })
+        toast.error(t('download.failed', { name }), { description: job.needsPlaylist ? t('download.needsPlaylist') : job.error })
       }
     }
     promptUntagged(untagged)

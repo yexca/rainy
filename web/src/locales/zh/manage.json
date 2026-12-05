@@ -517,6 +517,8 @@
     },
     "playlist": "整个播放列表",
     "playlistHint": "最多下载播放列表或多 P 视频的前 100 项。",
+    "needsPlaylist": "这是播放列表链接，打开「整个播放列表」才能下载。",
+    "downloadPlaylist": "下载整个播放列表",
     "signedIn": "服务器已登录：{{sites}}。",
     "rights": "请只下载您有权保存的内容。",
     "start": "下载",
