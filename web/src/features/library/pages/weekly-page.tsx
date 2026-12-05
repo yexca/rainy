@@ -14,7 +14,6 @@ export default function WeeklyPage() {
       query={query}
       title={t('weekly.title')}
       period={query.data ? weekRangeLabel(query.data.week) : undefined}
-      description={t('weekly.description')}
       emptyTitle={t('weekly.emptyTitle')}
       emptyDescription={t('weekly.emptyDescription')}
     />

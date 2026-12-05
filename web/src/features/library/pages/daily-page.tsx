@@ -14,7 +14,6 @@ export default function DailyPage() {
       query={query}
       title={t('daily.title')}
       period={query.data ? dailyDateLabel(query.data.date) : undefined}
-      description={t('daily.description')}
       emptyTitle={t('daily.emptyTitle')}
       emptyDescription={t('daily.emptyDescription')}
     />

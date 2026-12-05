@@ -124,10 +124,7 @@ function BarNowPlaying({
           <div className="grid size-[34px] shrink-0 place-items-center rounded-md bg-muted text-muted-foreground/60">
             <Music className="size-4" strokeWidth={1.5} />
           </div>
-          <div className="min-w-0 leading-tight">
-            <p className="truncate text-[13px] font-medium text-muted-foreground">{t('idle.title')}</p>
-            <p className="truncate text-xs text-muted-foreground/70">{t('idle.hint')}</p>
-          </div>
+          <p className="min-w-0 truncate text-[13px] font-medium text-muted-foreground">{t('idle.title')}</p>
         </div>
         <div aria-hidden className="h-3 py-1">
           <div className="h-1 rounded-full bg-foreground/10" />

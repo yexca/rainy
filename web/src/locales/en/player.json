@@ -67,8 +67,7 @@
     "openWindow": "Open player window"
   },
   "idle": {
-    "title": "Not playing",
-    "hint": "Pick something to listen to"
+    "title": "Not playing"
   },
   "live": {
     "badge": "Live",

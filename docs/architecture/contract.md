@@ -2769,7 +2769,7 @@ features only through the player store, types and dock and the shell slots liste
   The mix queries (`dailyMixQuery`, key `['recommend', 'daily', localDay, tz]`; `weeklyMixQuery`, key
   `['recommend', 'weekly', localMonday, tz]`, both periods from `lib/mix-period.ts`; `recommend` is a `LIBRARY_QUERY_ROOTS`
   root) are shared with `/daily` and `/weekly` (`pages/daily-page.tsx`, `pages/weekly-page.tsx` over `components/mix-view.tsx`:
-  day or week · song count, play / shuffle, description, track list).
+  day or week · song count, play / shuffle, track list).
 - **Home shelves** (`pages/home-page.tsx`, pick-mode helpers in `features/library/lib/home.ts`, unit-tested): below Made for You, one
   consolidated song shelf (**Picked for You**, `PickedSongs`) sits above the album shelves — **Discover** (`random`,
   with a refresh button, linking to `/albums?sort=random`), **Recently played** (`/albums?sort=played`), and **Recently

@@ -160,7 +160,7 @@ function SearchIdle({ onPick }: { onPick: (value: string) => void }) {
   const recent = useRecentSearches()
 
   if (recent.length === 0) {
-    return <EmptyState icon={Search} size="compact" title={t('search.idleTitle')} description={t('search.idleHint')} />
+    return <EmptyState icon={Search} size="compact" title={t('search.idleTitle')} />
   }
 
   return (

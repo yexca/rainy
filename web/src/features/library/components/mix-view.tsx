@@ -18,13 +18,12 @@ export interface MixViewProps {
   title: string
   /** The mix's day or week, shown before the song count. */
   period?: string
-  description: string
   emptyTitle: string
   emptyDescription: string
 }
 
-/** Page of a stored mix (§9.5a): period · song count, play / shuffle, description, track list. */
-export function MixView({ query, title, period, description, emptyTitle, emptyDescription }: MixViewProps) {
+/** Page of a stored mix (§9.5a): period · song count, play / shuffle, track list. */
+export function MixView({ query, title, period, emptyTitle, emptyDescription }: MixViewProps) {
   const { t } = useTranslation('library')
   const isMobile = useIsMobile()
   const tracks = query.data?.tracks ?? []
@@ -49,14 +48,11 @@ export function MixView({ query, title, period, description, emptyTitle, emptyDe
       ) : query.isError ? (
         <ErrorState error={query.error} onRetry={() => void query.refetch()} retrying={query.isFetching} />
       ) : (
-        <>
-          <p className="mb-4 text-sm text-muted-foreground">{description}</p>
-          <TrackList
-            tracks={tracks}
-            showAlbum
-            empty={<EmptyState icon={Sparkles} art="empty" title={emptyTitle} description={emptyDescription} />}
-          />
-        </>
+        <TrackList
+          tracks={tracks}
+          showAlbum
+          empty={<EmptyState icon={Sparkles} art="empty" title={emptyTitle} description={emptyDescription} />}
+        />
       )}
     </Page>
   )

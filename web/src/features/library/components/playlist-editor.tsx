@@ -80,8 +80,7 @@ export function PlaylistEditor({ tracks, saving, onCancel, onSave }: PlaylistEdi
 
   return (
     <div>
-      <div className="mb-3 flex flex-wrap items-center justify-between gap-3 rounded-xl bg-muted/60 px-4 py-3">
-        <p className="text-sm text-muted-foreground">{t('playlist.editHint')}</p>
+      <div className="mb-3 flex justify-end">
         <div className="flex items-center gap-2">
           <Button variant="ghost" onClick={onCancel} disabled={saving} className="h-9">
             {t('common:actions.cancel')}

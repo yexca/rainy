@@ -67,8 +67,7 @@
     "openWindow": "打开播放器窗口"
   },
   "idle": {
-    "title": "未在播放",
-    "hint": "挑一首歌开始听吧"
+    "title": "未在播放"
   },
   "live": {
     "badge": "直播",

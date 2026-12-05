@@ -88,6 +88,8 @@ Changes through v0.3.1 are summarized in [v0.3.1](v0.3.1.md).
 - **Inactivity** is now **When you're away**, a switch at the bottom of the
   timer panel and in **Settings → Playback** that runs alongside the sleep
   timer instead of replacing it. A saved Inactivity setting carries over.
+- The Daily Mix and Weekly Mix pages, the playlist order editor, the empty
+  search page and the idle bottom bar leave out their explanatory lines.
 
 </details>
 
