@@ -139,15 +139,18 @@ the right, a round tray of quick controls (Search; appearance with theme,
 style, colour and language), a divider, and the account menu (avatar, plus the
 name and role on desktops). Settings and About sit in the sidebar footer. Phones
 get a header with no strip of its own, like the tab bar: the logo on the left,
-and Search, the appearance button and the account avatar on the right (44 px
-targets). One layer behind the phone header, mini player, and tab bar paints
+and Search, the appearance button and the account avatar on the right: 36 px
+buttons set edge to edge, each with a touch target as tall as the header
+(44 px). One layer behind the phone header, mini player, and tab bar paints
 the page background (the cover's colour fields in immersive mode) and fades
 out towards the content, so pages dissolve under the chrome without a
 backdrop blur.
-The mobile bottom tab bar holds **Home**, **Playlists**, **Library**, and
-**Manage** (for managers). From tablets up, page top bars stick right below
-the header; phones have none (see
-[Typography and Density](#typography-and-density)).
+The mobile bottom tab bar holds **Home**, **Library**, **Playlists**, and
+**Manage** (for managers). Once Radio has a station or a program show,
+**Radio** takes the tab after Library and Manage becomes an icon button at
+the start of the header's right-hand controls, so the bar keeps four tabs.
+From tablets up, page top bars stick right below the header; phones have none
+(see [Typography and Density](#typography-and-density)).
 
 That is the `anthropic` layout. From tablets up each style arranges the same
 controls its own way; phones always get the header above.

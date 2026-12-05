@@ -5,6 +5,8 @@ import { Link } from 'react-router'
 
 import { Page } from '@/components/page'
 import { PageHeader } from '@/components/page-header'
+import { useIsMobile } from '@/hooks/use-media-query'
+import { useRadioAvailable } from '@/hooks/use-radio-available'
 import { cn } from '@/lib/utils'
 
 import { AlbumCard, AlbumCardSkeleton } from '../components/album-card'
@@ -30,9 +32,15 @@ const SECTIONS: readonly Section[] = [
 
 const RECENT_COUNT = 12
 
-/** Library hub (the "Library" tab on phones): section list + recently added albums. */
+/**
+ * Library hub (the "Library" tab on phones): section list + recently added albums. Phones leave
+ * Radio out once it has a tab of its own (a station or a program show, as in the tab bar).
+ */
 export default function LibraryPage() {
   const { t } = useTranslation('library')
+  const isMobile = useIsMobile()
+  const radioTab = useRadioAvailable(isMobile)
+  const sections = radioTab ? SECTIONS.filter((section) => section.to !== '/radio') : SECTIONS
   const recent = useQuery(albumListQuery({ sort: 'recent', order: 'desc', limit: RECENT_COUNT }))
 
   return (
@@ -40,7 +48,7 @@ export default function LibraryPage() {
       <PageHeader title={t('common:nav.library')} />
       <nav aria-label={t('common:nav.library')}>
         <ul className="bleed-x md:mx-0 md:grid md:grid-cols-2 md:gap-2 lg:grid-cols-4">
-          {SECTIONS.map((section) => (
+          {sections.map((section) => (
             <li
               key={section.to}
               className="hairline-inset page-x [--hairline-inset:calc(var(--page-px)+var(--safe-left)+2.5rem)] md:px-0 md:after:hidden"

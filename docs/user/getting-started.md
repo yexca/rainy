@@ -33,7 +33,8 @@ If the library stays empty, see
   recap in the first week of the month), **Picked for You** songs, random
   (**Discover**) albums, recently played albums, and albums added in the last
   two weeks; see [Listening](listening.md#songs-on-the-home-page).
-- **Playlists** and **Library** (on phones) or the sidebar (on tablets and
+- **Library** and **Playlists** (on phones; **Radio** gets a tab of its own
+  once it has a station or a program show) or the sidebar (on tablets and
   desktops) lead to playlists, albums, artists, songs, favorites, your
   listening report, and radio. Filter albums and songs by genre from their
   toolbars.

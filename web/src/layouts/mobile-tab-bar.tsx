@@ -1,10 +1,10 @@
 import { useTranslation } from 'react-i18next'
 import { Link, useLocation } from 'react-router'
 
-import { useAuth } from '@/hooks/use-auth'
 import { cn } from '@/lib/utils'
 
-import { TABS, isTabActive } from './nav'
+import { isTabActive } from './nav'
+import { useMobileNav } from './use-mobile-nav'
 
 /**
  * iOS-style bottom tab bar (phones), safe-area aware. It draws no surface or hairline:
@@ -14,8 +14,7 @@ import { TABS, isTabActive } from './nav'
 export function MobileTabBar() {
   const { t } = useTranslation()
   const { pathname } = useLocation()
-  const { isManager } = useAuth()
-  const tabs = TABS.filter((tab) => !tab.managersOnly || isManager)
+  const { tabs } = useMobileNav()
 
   return (
     <nav

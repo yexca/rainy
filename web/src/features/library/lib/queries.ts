@@ -11,8 +11,9 @@
  *   ['recommend', 'daily', day, tz]          daily mix (the server keeps it for the day)
  *   ['recommend', 'weekly', monday, tz]      weekly mix (the server keeps it for the week)
  *   ['random', 'picks']                      home song picks (not a library root: they would reshuffle)
- *   ['radios']                                (not library data; invalidated by the radio page)
- *   ['programs'], ['bookmarks', trackIds]     program shows; episode positions (the player refreshes both)
+ *   ['bookmarks', trackIds]                   episode positions (the player refreshes them)
+ *
+ * Radio stations and program shows (['radios'], ['programs']) are in `@/lib/radio-queries`.
  */
 import { infiniteQueryOptions, keepPreviousData, queryOptions } from '@tanstack/react-query'
 import { useMemo } from 'react'
@@ -138,18 +139,6 @@ export const starredQuery = () =>
   queryOptions({
     queryKey: queryKeys.starred,
     queryFn: ({ signal }) => api.starred({ signal }),
-  })
-
-export const radiosQuery = () =>
-  queryOptions({
-    queryKey: queryKeys.radios,
-    queryFn: ({ signal }) => api.radios.list({ signal }),
-  })
-
-export const programsQuery = () =>
-  queryOptions({
-    queryKey: queryKeys.programs,
-    queryFn: ({ signal }) => api.programs({ signal }),
   })
 
 /** The user's saved positions in these tracks (program episodes). */

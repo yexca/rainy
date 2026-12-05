@@ -74,6 +74,11 @@ Changes through v0.3.1 are summarized in [v0.3.1](v0.3.1.md).
   Playlists, Manage, Settings and the other pages without a back button, the
   page title appears in the header after the logo as you scroll, like Home's
   greeting.
+- The phone tab bar reads **Home · Library · Playlists · Manage**. Once Radio
+  has a station or a program show, it gets a tab of its own
+  (**Home · Library · Radio · Playlists**) and **Manage** moves to a button in
+  the top-right corner, and the Library page leaves Radio out of its list.
+  The buttons in the top-right corner sit closer together.
 
 </details>
 

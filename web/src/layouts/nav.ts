@@ -153,22 +153,46 @@ export function sectionPages(section: NavSection): NavItem[] {
 export interface TabItem extends NavItem {
   /** Path prefixes that mark this tab active. */
   match: readonly string[]
-  managersOnly?: boolean
 }
 
-/** Mobile bottom tab bar. */
-export const TABS: readonly TabItem[] = [
-  { to: '/', labelKey: 'nav.home', icon: House, end: true, match: ['/'] },
-  { to: '/playlists', labelKey: 'nav.playlists', icon: ListMusic, match: ['/playlists'] },
-  {
-    to: '/library',
-    labelKey: 'nav.library',
-    icon: LibraryBig,
-    match: ['/library', '/albums', '/artists', '/songs', '/favorites', '/listening', '/radio', '/settings', '/about'],
-  },
-  // Phones have no sidebar: this tab holds Tracks and links to the library tools and admin pages.
-  { to: '/manage', labelKey: 'nav.manage', icon: Wrench, end: true, match: ['/manage', '/admin'], managersOnly: true },
-]
+/**
+ * Phones have no sidebar: Manage holds Tracks and links to the library tools and admin pages. It
+ * is a tab, or a header button while Radio takes its place in the tab bar.
+ */
+export const MANAGE_TAB: TabItem = {
+  to: '/manage',
+  labelKey: 'nav.manage',
+  icon: Wrench,
+  end: true,
+  match: ['/manage', '/admin'],
+}
+
+const LIBRARY_PAGES = ['/library', '/albums', '/artists', '/songs', '/favorites', '/listening', '/settings', '/about']
+
+/**
+ * Mobile bottom tab bar: Home, Library, Playlists and, for managers, Manage. Once Radio has a
+ * station or a program show (`radio`), it gets a tab after Library and Manage moves to the header
+ * (`manageInHeader`), so the bar keeps four tabs.
+ */
+export function mobileTabs({ isManager, radio }: { isManager: boolean; radio: boolean }): TabItem[] {
+  return [
+    { to: '/', labelKey: 'nav.home', icon: House, end: true, match: ['/'] },
+    {
+      to: '/library',
+      labelKey: 'nav.library',
+      icon: LibraryBig,
+      match: radio ? LIBRARY_PAGES : [...LIBRARY_PAGES, '/radio'],
+    },
+    ...(radio ? [{ to: '/radio', labelKey: 'nav.radio', icon: Radio, match: ['/radio'] }] : []),
+    { to: '/playlists', labelKey: 'nav.playlists', icon: ListMusic, match: ['/playlists'] },
+    ...(isManager && !radio ? [MANAGE_TAB] : []),
+  ]
+}
+
+/** Whether Manage sits in the phone header instead of the tab bar (see `mobileTabs`). */
+export function manageInHeader({ isManager, radio }: { isManager: boolean; radio: boolean }): boolean {
+  return isManager && radio
+}
 
 /** Whether `pathname` is `prefix` or below it (`/albums` matches `/albums/1`, not `/albumsx`). */
 export function pathMatches(pathname: string, prefix: string, end = false): boolean {

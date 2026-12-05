@@ -10,7 +10,8 @@ tag editor), **Add** (switch between **Upload** for files from this device,
 appears only while some are waiting); **Library tools** has **Folders**,
 **Doctor**, **Trash**, and **History**; **Admin** has **Libraries**,
 **Settings** (switch between **General**, **yt-dlp**, **Sources**,
-**Scrobbling**, and **System**), and **Users**. On phones the **Manage** tab
+**Scrobbling**, and **System**), and **Users**. On phones **Manage** (a tab,
+or the wrench button in the top-right corner once Radio has its own tab)
 opens Tracks, with links to Library tools and Admin beside its tabs. Every
 change writes to your files, so:
 

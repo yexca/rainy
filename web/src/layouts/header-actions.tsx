@@ -1,7 +1,7 @@
 import { Monitor, Moon, Palette, Settings, Sun } from 'lucide-react'
 import type { ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
-import { Link } from 'react-router'
+import { Link, useLocation } from 'react-router'
 import { create } from 'zustand'
 
 import { Segmented } from '@/components/segmented'
@@ -12,13 +12,19 @@ import { useIsMobile } from '@/hooks/use-media-query'
 import { useTheme } from '@/hooks/use-theme'
 import { LANGUAGES, currentLanguage, setLanguage } from '@/lib/i18n'
 import { STYLE_CHROME, type QuickActionsEntry, type Style, type Theme } from '@/lib/theme'
+import { cn } from '@/lib/utils'
 
+import { MANAGE_TAB, isTabActive } from './nav'
 import { QuickActions } from './quick-actions'
+import { useMobileNav } from './use-mobile-nav'
 import { UserMenu } from './user-menu'
 
-/** Icon buttons inside the quick-control tray: round, muted until hovered or open; 44px touch targets on phones. */
+/**
+ * Icon buttons inside the quick-control tray: 36px, round, muted until hovered or open. On phones
+ * they sit edge to edge and an invisible layer stretches each one to the header's 44px height.
+ */
 const TRAY_BUTTON_CLASS =
-  'size-11 md:size-9 rounded-full text-sidebar-foreground/70 hover:bg-sidebar-accent hover:text-sidebar-foreground data-[state=open]:bg-sidebar-accent data-[state=open]:text-sidebar-foreground'
+  'relative size-9 max-md:after:absolute max-md:after:inset-x-0 max-md:after:-inset-y-1 rounded-full text-sidebar-foreground/70 hover:bg-sidebar-accent hover:text-sidebar-foreground data-[state=open]:bg-sidebar-accent data-[state=open]:text-sidebar-foreground'
 
 /**
  * Whether the Appearance panel is open. The header and the sidebar each have a button for it;
@@ -102,24 +108,48 @@ function AppearanceMenu({ active, beside = false }: { active: boolean; beside?: 
   )
 }
 
+/** Phones: Manage, while Radio has its place in the tab bar (`useMobileNav`). */
+function ManageButton() {
+  const { t } = useTranslation()
+  const { pathname } = useLocation()
+  const active = isTabActive(MANAGE_TAB, pathname)
+  const label = t(MANAGE_TAB.labelKey)
+
+  return (
+    <Button
+      asChild
+      variant="ghost"
+      size="icon"
+      className={cn(TRAY_BUTTON_CLASS, active && 'text-primary hover:text-primary')}
+    >
+      <Link to={MANAGE_TAB.to} aria-label={label} title={label} aria-current={active ? 'page' : undefined}>
+        <MANAGE_TAB.icon strokeWidth={active ? 2.1 : 1.75} />
+      </Link>
+    </Button>
+  )
+}
+
 /**
  * Right side of the app header: a bordered tray of quick controls (Quick actions, the Ctrl/⌘K
  * command palette; appearance: theme, style, colour (immersive mode is its cover swatch) and language), a divider, then the account
- * button with the user's name and role. Phones keep both controls as 44px targets but drop the
- * tray outline and the divider, and show the account as an avatar.
+ * button with the user's name and role. Phones set the controls edge to edge (36px wide, 44px
+ * tall touch targets) without the tray outline and the divider, show the account as an avatar and, for managers while Radio is in
+ * the tab bar, lead with Manage.
  *
  * `quickActions`: the tray holds the search icon only for `icon` (`field` is in the middle of the
  * header). `active`: the header is the chrome in use (its Appearance panel may show).
  */
 export function HeaderActions({ active, quickActions = 'icon' }: { active: boolean; quickActions?: QuickActionsEntry }) {
   const isMobile = useIsMobile()
+  const { manageInHeader } = useMobileNav()
 
   if (isMobile) {
     return (
       <div className="ml-auto flex shrink-0 items-center">
+        {manageInHeader ? <ManageButton /> : null}
         <QuickActions className={TRAY_BUTTON_CLASS} />
         <AppearanceMenu active={active} />
-        <UserMenu variant="avatar" />
+        <UserMenu variant="avatar" className={TRAY_BUTTON_CLASS} />
       </div>
     )
   }

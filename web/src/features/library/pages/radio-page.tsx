@@ -31,6 +31,7 @@ import { api } from '@/lib/api/endpoints'
 import type { RadioStation } from '@/lib/api/types'
 import { errorMessage } from '@/lib/errors'
 import { queryKeys } from '@/lib/query-keys'
+import { programsQuery, radiosQuery } from '@/lib/radio-queries'
 import { cn } from '@/lib/utils'
 
 import { ActionList, ActionMenu, ActionSheetHeader } from '../components/action-menu'
@@ -40,7 +41,6 @@ import { ResponsiveDialog } from '../components/responsive-dialog'
 import { SegmentedTabs } from '../components/tab-bar'
 import type { ActionGroups } from '../lib/actions'
 import { seedGradient } from '../lib/colors'
-import { programsQuery, radiosQuery } from '../lib/queries'
 import { RADIO_ID_PREFIX, isHttpUrl, radioToTrack, urlHost } from '../lib/radio'
 
 type Editing = { mode: 'create' } | { mode: 'edit'; station: RadioStation } | null
