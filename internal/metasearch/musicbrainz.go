@@ -61,29 +61,57 @@ type GroupCandidate struct {
 	Members        []GroupMember `json:"members"`
 }
 
-// mbLimiter spaces MusicBrainz requests mbInterval apart across all callers.
+// mbLimiter spaces MusicBrainz requests mbInterval apart across all callers, and holds them
+// all back while MusicBrainz has asked clients to wait (delay).
 type mbLimiter struct {
-	mu   sync.Mutex
-	next time.Time
+	mu       sync.Mutex
+	next     time.Time     // when the next turn starts
+	interval time.Duration // spacing set by SetMusicBrainzInterval
+	custom   bool          // interval replaces mbInterval
 }
 
+// wait takes the next turn and waits for it without holding the lock, so a cancelled caller
+// returns at once. A turn more than mbMaxRetryWait away fails at once with ErrUpstream.
 func (l *mbLimiter) wait(ctx context.Context) error {
-	l.mu.Lock()
-	defer l.mu.Unlock()
 	if err := ctx.Err(); err != nil {
 		return err
 	}
-	if d := time.Until(l.next); d > 0 {
-		t := time.NewTimer(d)
-		select {
-		case <-ctx.Done():
-			t.Stop()
-			return ctx.Err()
-		case <-t.C:
-		}
+	l.mu.Lock()
+	now := time.Now()
+	at := l.next
+	if at.Before(now) {
+		at = now
 	}
-	l.next = time.Now().Add(mbInterval)
-	return nil
+	d := at.Sub(now)
+	if d > mbMaxRetryWait {
+		l.mu.Unlock()
+		return fmt.Errorf("%w: %s is busy, try again in %s", ErrUpstream, mbHost, d.Round(time.Second))
+	}
+	gap := mbInterval
+	if l.custom {
+		gap = l.interval
+	}
+	l.next = at.Add(gap)
+	l.mu.Unlock()
+	if d <= 0 {
+		return nil
+	}
+	t := time.NewTimer(d)
+	defer t.Stop()
+	select {
+	case <-ctx.Done():
+		return ctx.Err()
+	case <-t.C:
+		return nil
+	}
+}
+
+// SetMusicBrainzInterval sets the minimum time between this service's MusicBrainz requests
+// (one second by default). Tests of other packages use it to skip the wait.
+func (s *Service) SetMusicBrainzInterval(d time.Duration) {
+	s.mb.mu.Lock()
+	defer s.mb.mu.Unlock()
+	s.mb.interval, s.mb.custom = d, true
 }
 
 // delay makes the next request wait at least d from now, whoever sends it.
@@ -263,7 +291,8 @@ func (s *Service) mbGroup(ctx context.Context, id string) (c *GroupCandidate, na
 // mbGet sends one MusicBrainz request in its turn. When MusicBrainz is busy (503, or 429) it
 // asks clients to come back after Retry-After; the request is then tried again up to
 // mbRetries times, waiting that long (mbInterval without the header), unless the wait is
-// longer than mbMaxRetryWait.
+// longer than mbMaxRetryWait. Every caller's next request waits that long too, also after
+// this one gives up.
 func (s *Service) mbGet(ctx context.Context, rawURL string) ([]byte, error) {
 	for attempt := 0; ; attempt++ {
 		if err := s.mb.wait(ctx); err != nil {
@@ -271,17 +300,16 @@ func (s *Service) mbGet(ctx context.Context, rawURL string) ([]byte, error) {
 		}
 		data, err := s.c.get(ctx, rawURL, http.Header{"User-Agent": {mbUserAgent()}, "Accept": {"application/json"}}, maxJSONSize)
 		var se *statusError
-		if attempt == mbRetries || !errors.As(err, &se) ||
-			(se.code != http.StatusServiceUnavailable && se.code != http.StatusTooManyRequests) {
+		if !errors.As(err, &se) || (se.code != http.StatusServiceUnavailable && se.code != http.StatusTooManyRequests) {
 			return data, err
 		}
 		d := se.retryAfter
 		if d < 0 {
 			d = mbInterval
 		}
-		if d > mbMaxRetryWait {
+		s.mb.delay(d)
+		if attempt == mbRetries || d > mbMaxRetryWait {
 			return nil, err
 		}
-		s.mb.delay(d)
 	}
 }

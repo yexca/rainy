@@ -230,6 +230,36 @@ func TestMusicBrainzLimiter(t *testing.T) {
 	if err := l.wait(ctx); !errors.Is(err, context.Canceled) {
 		t.Fatalf("cancelled wait: %v", err)
 	}
+
+	// A caller is not held up by another caller's wait: it returns as soon as its context ends.
+	l.delay(200 * time.Millisecond)
+	done := make(chan struct{})
+	go func() {
+		defer close(done)
+		_ = l.wait(context.Background())
+	}()
+	time.Sleep(10 * time.Millisecond)
+	ctx, cancel = context.WithTimeout(context.Background(), 20*time.Millisecond)
+	defer cancel()
+	start = time.Now()
+	if err := l.wait(ctx); !errors.Is(err, context.DeadlineExceeded) || time.Since(start) > 150*time.Millisecond {
+		t.Fatalf("wait behind another caller: %v after %v", err, time.Since(start))
+	}
+	<-done
+}
+
+// A Retry-After too long to wait for holds back every later lookup, which fails without a
+// request until the wait is over.
+func TestGroupMembersHonoursLongRetryAfter(t *testing.T) {
+	fastMusicBrainz(t)
+	s, web := newFake(map[string]http.HandlerFunc{mbHost: busyThen(1, http.StatusServiceUnavailable, "60", mbHandler(t))})
+	if _, err := s.GroupMembers(context.Background(), `Example "Band"`, ""); !errors.Is(err, ErrUpstream) {
+		t.Fatalf("first lookup: %v", err)
+	}
+	if _, err := s.GroupMembers(context.Background(), `Example "Band"`, ""); !errors.Is(err, ErrUpstream) ||
+		!strings.Contains(err.Error(), "musicbrainz.org is busy") || len(web.requests) != 1 {
+		t.Fatalf("second lookup: %v, %d requests", err, len(web.requests))
+	}
 }
 
 // The lookup shares the catalogue client's limits: a redirect to another host is refused, an

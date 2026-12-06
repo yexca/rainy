@@ -112,6 +112,7 @@ func TestArtistMembersMusicBrainz(t *testing.T) {
 	e := newNativeEnv(t)
 	web := &mbWeb{}
 	e.app.Metadata = metasearch.New(&http.Client{Transport: web})
+	e.app.Metadata.SetMusicBrainzInterval(0)
 	path := "/manage/artists/" + e.rainyDays + "/members/musicbrainz"
 
 	if code := nativeErrorCode(t, e.do(http.MethodGet, path, e.adminTok, nil), http.StatusForbidden); code != CodeForbidden || web.calls != 0 {

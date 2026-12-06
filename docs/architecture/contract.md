@@ -1253,6 +1253,7 @@ var ErrUnknownProvider, ErrInvalid, ErrNotFound, ErrUpstream error
 func CleanText(s string) string; func CleanList(list []string) []string // unescape HTML, collapse spaces; drop empty and repeats
 func SplitArtists(s, seps string) []string // split a display string on any rune in seps (shared with §5.15)
 func (s *Service) GroupMembers(ctx, name, mbid string) ([]GroupCandidate, error) // MusicBrainz, ≤ 3 candidates
+func (s *Service) SetMusicBrainzInterval(d time.Duration) // spacing of MusicBrainz requests (1 s); tests shorten it
 type GroupCandidate struct { MBID, Name, Type, Disambiguation, Country string; Members []GroupMember } // json camelCase
 type GroupMember struct { MBID, Name string; Former bool }             // json: mbid name former
 ```
@@ -1262,9 +1263,10 @@ type GroupMember struct { MBID, Name string; Former bool }             // json: 
 and loads each one's "member of band" relations (current members first; a member is former when every one of its
 relations has ended), leaving out a candidate whose lookup answers 404. MusicBrainz requests carry the
 `Rainy/<version> ( https://github.com/yexca/rainy )` user agent and are spaced at least one second apart across the
-service. A request MusicBrainz answers with 503 or 429 (it sheds load when busy) is tried again up to twice after its
-`Retry-After` (one second without one), which also holds back the next request; a `Retry-After` over five seconds
-or a third busy answer fails with `ErrUpstream`.
+service; a caller waiting for its turn returns as soon as its context ends. A request MusicBrainz answers with 503
+or 429 (it sheds load when busy) is tried again up to twice after its `Retry-After` (one second without one); a
+`Retry-After` over five seconds or a third busy answer fails with `ErrUpstream`. Every `Retry-After` holds back the
+service's next request, and a request whose turn is more than five seconds away fails with `ErrUpstream` unsent.
 Rules: fixed endpoint URLs; the query is one encoded parameter (or a JSON value), ≤ 200 characters;
 provider ids are validated per provider before any request; responses are capped (4 MiB JSON,
 20 MiB images); covers come only from `music.126.net`, `y.gtimg.cn`, `y.qq.com`, `kugou.com`,
