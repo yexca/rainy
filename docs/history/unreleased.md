@@ -20,6 +20,8 @@ Changes through v0.4.0 are summarized in [v0.4.0](v0.4.0.md).
 - Now Playing's background comes from the same cover colours as Immersive and
   the mini player, so they match; a mostly white or grey cover with a coloured
   title or detail now gives the player that colour instead of grey.
+- With Immersive on, an album, playlist or artist without artwork keeps the
+  colours on screen instead of briefly flashing those of an earlier cover.
 
 </details>
 

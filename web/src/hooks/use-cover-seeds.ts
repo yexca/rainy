@@ -9,12 +9,16 @@ const SAMPLE_SIZE = 48
 async function sampleCover(coverArt: string): Promise<CoverSeeds | null> {
   // `load` rather than `decode()`: decode() can stay pending while the page is not rendering
   // (a background tab), which would leave the page uncoloured.
-  const image = await new Promise<HTMLImageElement>((resolve, reject) => {
+  const image = await new Promise<HTMLImageElement | null>((resolve) => {
     const img = new Image()
     img.onload = () => resolve(img)
-    img.onerror = () => reject(new Error('cover failed to load'))
+    // An item without artwork still has a cover id (its image answers 404). Its seeds are a
+    // cached `null`, not an error: a failed query has no data, so `keepPrevious` would bring
+    // back the last cover that loaded (not the colours on screen) each time it is sampled again.
+    img.onerror = () => resolve(null)
     img.src = coverUrlForPixels(coverArt, 64)
   })
+  if (!image) return null
   const canvas = document.createElement('canvas')
   canvas.width = SAMPLE_SIZE
   canvas.height = SAMPLE_SIZE
