@@ -10,6 +10,7 @@ import {
 } from '@/components/ui/dialog'
 import { Drawer, DrawerContent, DrawerDescription, DrawerFooter, DrawerHeader, DrawerTitle } from '@/components/ui/drawer'
 import { useIsMobile } from '@/hooks/use-media-query'
+import { PopupSurfaceContext } from '@/hooks/use-popup-surface'
 import { cn } from '@/lib/utils'
 
 export interface ResponsiveDialogProps {
@@ -38,19 +39,22 @@ export function ResponsiveDialog({
   const isMobile = useIsMobile()
 
   if (isMobile) {
+    // A dialog belongs to the page, also when opened from the player (`PopupSurfaceContext`).
     return (
-      <Drawer open={open} onOpenChange={onOpenChange} repositionInputs={false}>
-        <DrawerContent className={cn('max-h-[92dvh] rounded-t-2xl border-none', className)}>
-          <DrawerHeader className="pb-2 text-left">
-            <DrawerTitle className="text-lg">{title}</DrawerTitle>
-            <DrawerDescription className={cn(hideDescription || !description ? 'sr-only' : undefined)}>
-              {description ?? title}
-            </DrawerDescription>
-          </DrawerHeader>
-          <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-4">{children}</div>
-          {footer ? <DrawerFooter className="pb-[calc(var(--safe-bottom)+1rem)]">{footer}</DrawerFooter> : <div className="h-[calc(var(--safe-bottom)+1rem)]" />}
-        </DrawerContent>
-      </Drawer>
+      <PopupSurfaceContext value={null}>
+        <Drawer open={open} onOpenChange={onOpenChange} repositionInputs={false}>
+          <DrawerContent className={cn('max-h-[92dvh] rounded-t-2xl border-none', className)}>
+            <DrawerHeader className="pb-2 text-left">
+              <DrawerTitle className="text-lg">{title}</DrawerTitle>
+              <DrawerDescription className={cn(hideDescription || !description ? 'sr-only' : undefined)}>
+                {description ?? title}
+              </DrawerDescription>
+            </DrawerHeader>
+            <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-4">{children}</div>
+            {footer ? <DrawerFooter className="pb-[calc(var(--safe-bottom)+1rem)]">{footer}</DrawerFooter> : <div className="h-[calc(var(--safe-bottom)+1rem)]" />}
+          </DrawerContent>
+        </Drawer>
+      </PopupSurfaceContext>
     )
   }
 
