@@ -1257,9 +1257,10 @@ type GroupCandidate struct { MBID, Name, Type, Disambiguation, Country string; M
 type GroupMember struct { MBID, Name string; Former bool }             // json: mbid name former
 ```
 `GroupMembers` looks up `mbid` (a lowercase UUID, the artist's `MbzArtistID`) when the artist found there is named
-`name` or has it as an alias, and otherwise searches `musicbrainz.org/ws/2/artist` for `name` by name and alias; it
-keeps non-person artists named so, at most three, and loads each one's "member of band" relations (current members
-first; a member is former when every one of its relations has ended). MusicBrainz requests carry the
+`name` or has it as an alias, and otherwise, also when MusicBrainz answers 404 for `mbid`, searches
+`musicbrainz.org/ws/2/artist` for `name` by name and alias; it keeps non-person artists named so, at most three,
+and loads each one's "member of band" relations (current members first; a member is former when every one of its
+relations has ended), leaving out a candidate whose lookup answers 404. MusicBrainz requests carry the
 `Rainy/<version> ( https://github.com/yexca/rainy )` user agent and are spaced at least one second apart across the
 service. A request MusicBrainz answers with 503 or 429 (it sheds load when busy) is tried again up to twice after its
 `Retry-After` (one second without one), which also holds back the next request; a `Retry-After` over five seconds

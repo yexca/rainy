@@ -101,6 +101,12 @@ func TestGroupMembers(t *testing.T) {
 		web.requests[1].URL.Path != "/ws/2/artist" {
 		t.Fatalf("mismatched id: %+v, %v, %d requests", got, err, len(web.requests))
 	}
+	// An id MusicBrainz does not know (a stale or mistagged one) falls back to the search too.
+	web.requests = nil
+	if got, err = s.GroupMembers(context.Background(), `Example "Band"`, "00000000-0000-4000-8000-0000000000ff"); err != nil || len(got) != 2 ||
+		got[0].MBID != mbGroupID || len(web.requests) != 4 || web.requests[1].URL.Path != "/ws/2/artist" {
+		t.Fatalf("unknown id: %+v, %v, %d requests", got, err, len(web.requests))
+	}
 	web.requests = nil
 	if got, err = s.GroupMembers(context.Background(), "Nobody", "a; b"); err == nil && len(got) != 0 {
 		t.Fatalf("no match: %+v", got)
@@ -113,6 +119,23 @@ func TestGroupMembers(t *testing.T) {
 		if _, err := s.GroupMembers(context.Background(), name, ""); !errors.Is(err, ErrInvalid) {
 			t.Errorf("name %q: %v", name, err)
 		}
+	}
+}
+
+// A search result MusicBrainz cannot look up is left out; the other candidates stay.
+func TestGroupMembersSkipsMissingCandidate(t *testing.T) {
+	fastMusicBrainz(t)
+	next := mbHandler(t)
+	s, web := newFake(map[string]http.HandlerFunc{mbHost: func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path == "/ws/2/artist/"+mbAliasID {
+			http.NotFound(w, r)
+			return
+		}
+		next(w, r)
+	}})
+	got, err := s.GroupMembers(context.Background(), `Example "Band"`, "")
+	if err != nil || len(got) != 1 || got[0].MBID != mbGroupID || len(web.requests) != 3 {
+		t.Fatalf("got %+v, %v, %d requests", got, err, len(web.requests))
 	}
 }
 

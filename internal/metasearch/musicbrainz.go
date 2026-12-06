@@ -102,8 +102,9 @@ func mbUserAgent() string {
 // GroupMembers finds the group called name on MusicBrainz and returns it with its members.
 // A valid mbid (the artist's MUSICBRAINZ_ARTISTID) is looked up first and kept when its name
 // or an alias equals name (case-insensitive; a multi-artist track may have tagged another
-// artist's id); otherwise a name search keeps up to MaxGroupCandidates non-person artists
-// named so or aliased so. An empty slice means no match.
+// artist's id); otherwise, or when MusicBrainz does not know the id (a stale or mistagged
+// one), a name search keeps up to MaxGroupCandidates non-person artists named so or aliased
+// so, leaving out any that MusicBrainz cannot look up. An empty slice means no match.
 func (s *Service) GroupMembers(ctx context.Context, name, mbid string) ([]GroupCandidate, error) {
 	name = strings.Join(strings.Fields(name), " ")
 	if name == "" {
@@ -114,10 +115,12 @@ func (s *Service) GroupMembers(ctx context.Context, name, mbid string) ([]GroupC
 	}
 	if mbid = strings.ToLower(strings.TrimSpace(mbid)); mbidPattern.MatchString(mbid) {
 		c, names, err := s.mbGroup(ctx, mbid)
-		if err != nil {
+		switch {
+		case errors.Is(err, ErrNotFound):
+			// Searched by name below.
+		case err != nil:
 			return nil, err
-		}
-		if namedSo(names, name) {
+		case namedSo(names, name):
 			return []GroupCandidate{*c}, nil
 		}
 	}
@@ -128,6 +131,9 @@ func (s *Service) GroupMembers(ctx context.Context, name, mbid string) ([]GroupC
 	out := []GroupCandidate{}
 	for _, id := range ids {
 		c, _, err := s.mbGroup(ctx, id)
+		if errors.Is(err, ErrNotFound) {
+			continue
+		}
 		if err != nil {
 			return nil, err
 		}
