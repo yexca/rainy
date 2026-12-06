@@ -5,7 +5,8 @@
     "showLess": "折りたたむ",
     "scrollBack": "前へスクロール",
     "scrollForward": "次へスクロール",
-    "downloadAlbum": "アルバムをダウンロード"
+    "downloadAlbum": "アルバムをダウンロード",
+    "editMembers": "メンバーを編集"
   },
   "home": {
     "greeting": {
@@ -147,6 +148,20 @@
       "compilations": "コンピレーション"
     },
     "programs": "番組",
+    "members": "メンバー",
+    "memberOf": "所属グループ",
+    "membersDialog": {
+      "title": "{{name}} のメンバー",
+      "description": "1行に1人、曲のタグと同じ表記で入力します。各メンバーのページから {{name}} にリンクされます。",
+      "label": "メンバー名",
+      "findOnMusicBrainz": "MusicBrainz で探す",
+      "noMatch": "MusicBrainz に {{name}} というグループはありません。",
+      "suggestions": "MusicBrainz の候補",
+      "noMembers": "MusicBrainz にメンバーの記録がありません。",
+      "former": "元メンバー: {{names}}",
+      "useCurrent": "このメンバーを使う",
+      "useAll": "元メンバーも含める"
+    },
     "notFound": "アーティストが見つかりません",
     "backToArtists": "アーティスト一覧へ"
   },
@@ -275,7 +290,8 @@
     "playlistDeleted": "「{{name}}」を削除しました",
     "stationAdded": "「{{name}}」を追加しました",
     "stationSaved": "ラジオ局を保存しました",
-    "stationDeleted": "「{{name}}」を削除しました"
+    "stationDeleted": "「{{name}}」を削除しました",
+    "membersSaved": "メンバーを保存しました"
   },
   "songsAndDuration": "{{songs}}、{{duration}}",
   "listening": {

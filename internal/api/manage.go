@@ -21,6 +21,8 @@ import (
 // Owner: manage agent (D) (docs/architecture/contract.md §7.6).
 func (a *API) routesManage(r chi.Router) {
 	r.Get("/tracks/{id}/tags", a.manageTrackTags)
+	r.Put("/artists/{id}/members", a.manageSetArtistMembers)
+	r.Get("/artists/{id}/members/musicbrainz", a.manageArtistMembersMusicBrainz)
 	r.Post("/tags", a.manageSaveTags)
 	r.Post("/tags/rebuild", a.manageRebuildTags)
 	r.Get("/tracks/{id}/picture", a.managePicture)

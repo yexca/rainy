@@ -56,6 +56,8 @@ func TestJSONMatchesTSContract(t *testing.T) {
 			duration size mbzAlbumId createdAt updatedAt starred starredAt rating playCount playedAt coverArt program artists`, ""},
 		{"Artist", Artist{}, `id name sortName indexKey albumCount songCount mbzArtistId createdAt updatedAt
 			starred starredAt rating playCount playedAt coverArt`, ""},
+		{"ArtistMember", ArtistMember{}, `id name sortName indexKey albumCount songCount mbzArtistId createdAt updatedAt
+			starred starredAt rating playCount playedAt coverArt hasPage`, ""},
 		{"Genre", Genre{}, `id name songCount albumCount`, ""},
 		{"Playlist", Playlist{}, `id name comment ownerId ownerName public songCount duration createdAt updatedAt coverArt`, ""},
 		{"PlayQueue", PlayQueue{}, `trackIds segments currentId positionMs updatedAt`, "changedBy"},
@@ -66,7 +68,7 @@ func TestJSONMatchesTSContract(t *testing.T) {
 		{"Library", Library{}, `id name path program createdAt updatedAt lastScanAt removedAt`, ""},
 		{"ProgramFolder", ProgramFolder{}, `libraryId path createdAt`, ""},
 		{"Bookmark", Bookmark{}, `trackId positionMs comment createdAt updatedAt`, ""},
-		{"Settings", Settings{}, `scanInterval scanOnStart genreSeparators artistSeparators ignoredArticles coverArtFiles lyricsPriority transcodeFormat
+		{"Settings", Settings{}, `scanInterval scanOnStart genreSeparators artistSeparators artistSplitExceptions ignoredArticles coverArtFiles lyricsPriority transcodeFormat
 			transcodeBitrate renamePattern organizeByTags reviewDownloads fixEncodingOnScan enableDownloads onlineMetadata onlineMetadataChinaIp ytdlpEnabled ytdlpBilibiliRefresh
 			lxSourcesEnabled lxSourceMode lxSourceId lastfmEnabled listenBrainzEnabled`, ""},
 	}

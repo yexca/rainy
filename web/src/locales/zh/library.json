@@ -5,7 +5,8 @@
     "showLess": "收起",
     "scrollBack": "向前滚动",
     "scrollForward": "向后滚动",
-    "downloadAlbum": "下载专辑"
+    "downloadAlbum": "下载专辑",
+    "editMembers": "编辑成员"
   },
   "home": {
     "greeting": {
@@ -145,6 +146,20 @@
       "compilations": "合辑"
     },
     "programs": "节目",
+    "members": "成员",
+    "memberOf": "所属组合",
+    "membersDialog": {
+      "title": "{{name}} 的成员",
+      "description": "每行一个名字，写法与歌曲标签里的艺人名一致。每位成员的页面都会链接回 {{name}}。",
+      "label": "成员名",
+      "findOnMusicBrainz": "在 MusicBrainz 中查找",
+      "noMatch": "MusicBrainz 上没有名为 {{name}} 的组合。",
+      "suggestions": "MusicBrainz 的建议",
+      "noMembers": "MusicBrainz 没有记录成员。",
+      "former": "前成员：{{names}}",
+      "useCurrent": "使用这些成员",
+      "useAll": "包括前成员"
+    },
     "notFound": "找不到这位艺人",
     "backToArtists": "前往艺人"
   },
@@ -270,7 +285,8 @@
     "playlistDeleted": "已删除「{{name}}」",
     "stationAdded": "已添加「{{name}}」",
     "stationSaved": "电台已保存",
-    "stationDeleted": "已删除「{{name}}」"
+    "stationDeleted": "已删除「{{name}}」",
+    "membersSaved": "成员已保存"
   },
   "songsAndDuration": "{{songs}}，{{duration}}",
   "listening": {

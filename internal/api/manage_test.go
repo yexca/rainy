@@ -490,6 +490,13 @@ func TestAdminSettingsAndSystem(t *testing.T) {
 	if got := mgDecode[model.Settings](t, e.do("PUT", "/admin/settings", tok, map[string]any{"scanInterval": "0"}), 200); got.ScanInterval != "0" {
 		t.Fatalf("disable scans: %+v", got)
 	}
+	if got := mgDecode[model.Settings](t, e.do("PUT", "/admin/settings", tok, map[string]any{
+		"artistSplitExceptions": " Synthetic & Band \r\n\n synthetic & band\nUp/Down "}), 200); got.ArtistSplitExceptions != "Synthetic & Band\nUp/Down" {
+		t.Fatalf("artistSplitExceptions %q", got.ArtistSplitExceptions)
+	}
+	if rec := e.do("PUT", "/admin/settings", tok, map[string]any{"artistSplitExceptions": strings.Repeat("x", 4001)}); rec.Code != http.StatusBadRequest {
+		t.Fatalf("long artistSplitExceptions: %d", rec.Code)
+	}
 
 	// Managers cannot read the settings, but see where uploads and downloads go.
 	if !got.OrganizeByTags {

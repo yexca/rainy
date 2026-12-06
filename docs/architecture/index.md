@@ -66,7 +66,9 @@ until an administrator enables its server setting:
 
 - Online metadata lookup (`internal/metasearch`, `onlineMetadata`) searches
   the catalogues and fetches lyrics and covers (from the providers' image
-  hosts only) when a manager searches from the tag editor or picks a result.
+  hosts only) when a manager searches from the tag editor or picks a result,
+  and asks MusicBrainz for a group's members when a manager selects **Find on
+  MusicBrainz** while editing them.
 - Link downloads (`internal/ytdlp`, `ytdlpEnabled`) contact YouTube,
   bilibili, or SoundCloud when a manager starts a download (through the yt-dlp
   process, plus resolving bilibili and SoundCloud short links), and GitHub when

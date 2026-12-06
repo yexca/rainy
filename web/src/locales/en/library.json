@@ -5,7 +5,8 @@
     "showLess": "Show less",
     "scrollBack": "Scroll back",
     "scrollForward": "Scroll forward",
-    "downloadAlbum": "Download album"
+    "downloadAlbum": "Download album",
+    "editMembers": "Edit members"
   },
   "home": {
     "greeting": {
@@ -147,6 +148,20 @@
       "compilations": "Compilations"
     },
     "programs": "Programs",
+    "members": "Members",
+    "memberOf": "Member of",
+    "membersDialog": {
+      "title": "Members of {{name}}",
+      "description": "One name per line, spelled as in the song tags. Each member’s page links back to {{name}}.",
+      "label": "Member names",
+      "findOnMusicBrainz": "Find on MusicBrainz",
+      "noMatch": "MusicBrainz has no group called {{name}}.",
+      "suggestions": "MusicBrainz suggestions",
+      "noMembers": "MusicBrainz lists no members.",
+      "former": "Former: {{names}}",
+      "useCurrent": "Use these members",
+      "useAll": "Include former members"
+    },
     "notFound": "Artist not found",
     "backToArtists": "Go to artists"
   },
@@ -275,7 +290,8 @@
     "playlistDeleted": "Deleted “{{name}}”",
     "stationAdded": "Added “{{name}}”",
     "stationSaved": "Station saved",
-    "stationDeleted": "Deleted “{{name}}”"
+    "stationDeleted": "Deleted “{{name}}”",
+    "membersSaved": "Members saved"
   },
   "songsAndDuration": "{{songs}}, {{duration}}",
   "listening": {

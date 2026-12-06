@@ -31,12 +31,13 @@ func TestOpenMigrate(t *testing.T) {
 		t.Fatalf("second migrate: %v", err)
 	}
 	v, err := d.Versions(ctx)
-	if err != nil || len(v) != 19 || v[0] != "0001_init" || v[1] != "0002_play_queue_index" || v[2] != "0003_lx_sources" ||
+	if err != nil || len(v) != 20 || v[0] != "0001_init" || v[1] != "0002_play_queue_index" || v[2] != "0003_lx_sources" ||
 		v[3] != "0004_listening" || v[4] != "0005_daily_mixes" || v[5] != "0006_weekly_mixes" ||
 		v[6] != "0007_user_libraries" || v[7] != "0008_user_folders" || v[8] != "0009_program_folders" || v[9] != "0010_album_artist_tag" ||
 		v[10] != "0011_track_segments" || v[11] != "0012_removed_libraries" || v[12] != "0013_track_artists" ||
 		v[13] != "0014_album_release_date" || v[14] != "0015_album_discs" ||
-		v[15] != "0016_tracks_size_index" || v[16] != "0017_track_cover_hash" || v[17] != "0018_track_loudness" || v[18] != "0019_user_two_factor" {
+		v[15] != "0016_tracks_size_index" || v[16] != "0017_track_cover_hash" || v[17] != "0018_track_loudness" || v[18] != "0019_user_two_factor" ||
+		v[19] != "0020_artist_members" {
 		t.Fatalf("versions = %v, %v", v, err)
 	}
 	var mode string
@@ -150,7 +151,8 @@ func TestListeningMigrationBackfill(t *testing.T) {
 		`ALTER TABLE play_history DROP COLUMN artist_id`, `ALTER TABLE play_history DROP COLUMN album_id`,
 		`ALTER TABLE play_history DROP COLUMN duration`,
 		`ALTER TABLE users DROP COLUMN totp_secret_enc`, `ALTER TABLE users DROP COLUMN totp_last_step`, `ALTER TABLE users DROP COLUMN app_password_enc`,
-		`DELETE FROM schema_migrations WHERE version IN ('0004_listening', '0005_daily_mixes', '0006_weekly_mixes', '0007_user_libraries', '0008_user_folders', '0009_program_folders', '0010_album_artist_tag', '0011_track_segments', '0012_removed_libraries', '0013_track_artists', '0014_album_release_date', '0015_album_discs', '0016_tracks_size_index', '0017_track_cover_hash', '0018_track_loudness', '0019_user_two_factor')`,
+		`DROP TABLE artist_members`,
+		`DELETE FROM schema_migrations WHERE version IN ('0004_listening', '0005_daily_mixes', '0006_weekly_mixes', '0007_user_libraries', '0008_user_folders', '0009_program_folders', '0010_album_artist_tag', '0011_track_segments', '0012_removed_libraries', '0013_track_artists', '0014_album_release_date', '0015_album_discs', '0016_tracks_size_index', '0017_track_cover_hash', '0018_track_loudness', '0019_user_two_factor', '0020_artist_members')`,
 		`INSERT INTO libraries (id, name, path, created_at, updated_at) VALUES (1, 'Music', '/path/to/music', 1, 1)`,
 		`INSERT INTO users (id, username, password_enc, created_at, updated_at) VALUES ('u', 'u', 'x', 1, 1)`,
 		`INSERT INTO tracks (id, library_id, path, dir, filename, suffix, size, mtime, title, album, artist, album_artist,
@@ -202,7 +204,8 @@ func TestAlbumArtistTagMigrationBackfill(t *testing.T) {
 		`ALTER TABLE play_queues DROP COLUMN segments`,
 		`ALTER TABLE tracks DROP COLUMN album_artist_tag`,
 		`ALTER TABLE users DROP COLUMN totp_secret_enc`, `ALTER TABLE users DROP COLUMN totp_last_step`, `ALTER TABLE users DROP COLUMN app_password_enc`,
-		`DELETE FROM schema_migrations WHERE version IN ('0010_album_artist_tag', '0011_track_segments', '0012_removed_libraries', '0013_track_artists', '0014_album_release_date', '0015_album_discs', '0016_tracks_size_index', '0017_track_cover_hash', '0018_track_loudness', '0019_user_two_factor')`,
+		`DROP TABLE artist_members`,
+		`DELETE FROM schema_migrations WHERE version IN ('0010_album_artist_tag', '0011_track_segments', '0012_removed_libraries', '0013_track_artists', '0014_album_release_date', '0015_album_discs', '0016_tracks_size_index', '0017_track_cover_hash', '0018_track_loudness', '0019_user_two_factor', '0020_artist_members')`,
 		`INSERT INTO libraries (id, name, path, created_at, updated_at) VALUES (1, 'Music', '/path/to/music', 1, 1)`,
 		insert + `('own', 1, 'a/1.flac', 'a', '1.flac', 'flac', 1, 1, 'One', 'X', 'Alpha', 'Alpha', 'al', 'ar', 'ar', 0, 1, 1),
 			('tag', 1, 'a/2.flac', 'a', '2.flac', 'flac', 1, 1, 'Two', 'X', 'Beta', 'Alpha', 'al', 'br', 'ar', 0, 1, 1),
@@ -253,7 +256,8 @@ func TestRemovedLibrariesMigration(t *testing.T) {
 		`DROP TABLE album_discs`, `DROP INDEX idx_tracks_size_missing`, `CREATE INDEX idx_tracks_missing ON tracks (missing)`,
 		`ALTER TABLE albums DROP COLUMN release_date`, `DROP TABLE track_artists`, `ALTER TABLE libraries DROP COLUMN removed_at`,
 		`ALTER TABLE users DROP COLUMN totp_secret_enc`, `ALTER TABLE users DROP COLUMN totp_last_step`, `ALTER TABLE users DROP COLUMN app_password_enc`,
-		`DELETE FROM schema_migrations WHERE version IN ('0012_removed_libraries', '0013_track_artists', '0014_album_release_date', '0015_album_discs', '0016_tracks_size_index', '0017_track_cover_hash', '0018_track_loudness', '0019_user_two_factor')`,
+		`DROP TABLE artist_members`,
+		`DELETE FROM schema_migrations WHERE version IN ('0012_removed_libraries', '0013_track_artists', '0014_album_release_date', '0015_album_discs', '0016_tracks_size_index', '0017_track_cover_hash', '0018_track_loudness', '0019_user_two_factor', '0020_artist_members')`,
 		`INSERT INTO libraries (id, name, path, created_at, updated_at) VALUES (1, 'Music', '/path/to/music', 1, 1)`,
 	} {
 		if _, err := d.W.ExecContext(ctx, stmt); err != nil {
@@ -279,7 +283,8 @@ func TestTracksSizeIndexMigration(t *testing.T) {
 		`DROP TABLE track_loudness`, `DROP INDEX idx_tracks_cover_hash`, `ALTER TABLE tracks DROP COLUMN cover_hash`,
 		`DROP INDEX idx_tracks_size_missing`, `CREATE INDEX idx_tracks_missing ON tracks (missing)`, `CREATE INDEX idx_tracks_missing_size ON tracks (missing, size)`,
 		`ALTER TABLE users DROP COLUMN totp_secret_enc`, `ALTER TABLE users DROP COLUMN totp_last_step`, `ALTER TABLE users DROP COLUMN app_password_enc`,
-		`DELETE FROM schema_migrations WHERE version IN ('0016_tracks_size_index', '0017_track_cover_hash', '0018_track_loudness', '0019_user_two_factor')`,
+		`DROP TABLE artist_members`,
+		`DELETE FROM schema_migrations WHERE version IN ('0016_tracks_size_index', '0017_track_cover_hash', '0018_track_loudness', '0019_user_two_factor', '0020_artist_members')`,
 	} {
 		if _, err := d.W.ExecContext(ctx, stmt); err != nil {
 			t.Fatalf("%s: %v", stmt, err)
@@ -355,7 +360,8 @@ func TestTrackArtistsMigrationBackfill(t *testing.T) {
 		`DROP TABLE album_discs`, `DROP INDEX idx_tracks_size_missing`, `CREATE INDEX idx_tracks_missing ON tracks (missing)`, `CREATE INDEX idx_tracks_missing_size ON tracks (missing, size)`,
 		`ALTER TABLE albums DROP COLUMN release_date`, `DROP TABLE track_artists`,
 		`ALTER TABLE users DROP COLUMN totp_secret_enc`, `ALTER TABLE users DROP COLUMN totp_last_step`, `ALTER TABLE users DROP COLUMN app_password_enc`,
-		`DELETE FROM schema_migrations WHERE version IN ('0013_track_artists', '0014_album_release_date', '0015_album_discs', '0016_tracks_size_index', '0017_track_cover_hash', '0018_track_loudness', '0019_user_two_factor')`,
+		`DROP TABLE artist_members`,
+		`DELETE FROM schema_migrations WHERE version IN ('0013_track_artists', '0014_album_release_date', '0015_album_discs', '0016_tracks_size_index', '0017_track_cover_hash', '0018_track_loudness', '0019_user_two_factor', '0020_artist_members')`,
 		`INSERT INTO libraries (id, name, path, created_at, updated_at) VALUES (1, 'Music', '/path/to/music', 1, 1)`,
 		`INSERT INTO tracks (id, library_id, path, dir, filename, suffix, size, mtime, title, album, artist, album_artist,
 			album_id, artist_id, album_artist_id, created_at, updated_at) VALUES
@@ -392,7 +398,8 @@ func TestTrackCoverHashMigration(t *testing.T) {
 	for _, stmt := range []string{
 		`DROP TABLE track_loudness`, `DROP INDEX idx_tracks_cover_hash`, `ALTER TABLE tracks DROP COLUMN cover_hash`,
 		`ALTER TABLE users DROP COLUMN totp_secret_enc`, `ALTER TABLE users DROP COLUMN totp_last_step`, `ALTER TABLE users DROP COLUMN app_password_enc`,
-		`DELETE FROM schema_migrations WHERE version IN ('0017_track_cover_hash', '0018_track_loudness', '0019_user_two_factor')`,
+		`DROP TABLE artist_members`,
+		`DELETE FROM schema_migrations WHERE version IN ('0017_track_cover_hash', '0018_track_loudness', '0019_user_two_factor', '0020_artist_members')`,
 		`INSERT INTO libraries (id, name, path, created_at, updated_at) VALUES (1, 'Music', '/path/to/music', 1, 1)`,
 		`INSERT INTO tracks (id, library_id, path, dir, filename, suffix, size, mtime, title, album, artist, album_artist,
 			album_id, artist_id, album_artist_id, has_cover, created_at, updated_at) VALUES

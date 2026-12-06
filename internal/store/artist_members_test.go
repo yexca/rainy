@@ -1,0 +1,92 @@
+package store_test
+
+import (
+	"errors"
+	"strconv"
+	"strings"
+	"testing"
+
+	"rainy/internal/model"
+	"rainy/internal/store"
+	"rainy/internal/util"
+)
+
+func memberNames(ms []model.ArtistMember) string {
+	var out []string
+	for _, m := range ms {
+		name := m.Name
+		if m.HasPage {
+			name += "*"
+		}
+		out = append(out, name)
+	}
+	return strings.Join(out, ", ")
+}
+
+// A group's member list keeps its order, links the members that have songs the reader can
+// see, lists the others by name, outlives a rescan of the artists and is shown from both
+// sides; invalid lists are refused.
+func TestArtistMembers(t *testing.T) {
+	s := newStore(t)
+	a, b := newLibrary(t, s, "/path/to/a"), newLibrary(t, s, "/path/to/b")
+	upsert(t, s, a.ID,
+		trk{path: "Group/1.mp3", title: "One", artist: "Example Group", album: "Debut"},
+		trk{path: "Solo/1.mp3", title: "Two", artist: "Member B", album: "Solo"},
+	)
+	upsert(t, s, b.ID, trk{path: "Solo/1.mp3", title: "Three", artist: "Member A", album: "Elsewhere"})
+	group := util.ArtistID("Example Group")
+
+	if err := s.SetArtistMembers(ctx, group, "Example Group", []string{" Member A ", "", "member a", "Member B", "Member C"}); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.RefreshAll(ctx); err != nil {
+		t.Fatal(err)
+	}
+	members, groups, err := s.ArtistMembers(ctx, group, "")
+	if err != nil || memberNames(members) != "Member A*, Member B*, Member C" || len(groups) != 0 {
+		t.Fatalf("members = %q, groups = %q, %v", memberNames(members), memberNames(groups), err)
+	}
+	if members[1].ID != util.ArtistID("Member B") || members[1].SongCount != 1 || members[1].CoverArt == "" || members[2].ID != util.ArtistID("Member C") {
+		t.Fatalf("member b, c = %+v", members[1:])
+	}
+
+	// A reader limited to library a has no page for Member A.
+	scoped := store.WithLibraryScope(ctx, []int64{a.ID})
+	if members, _, err := s.ArtistMembers(scoped, group, ""); err != nil || memberNames(members) != "Member A, Member B*, Member C" {
+		t.Fatalf("scoped members = %q, %v", memberNames(members), err)
+	}
+	if _, groups, err := s.ArtistMembers(ctx, util.ArtistID("member c"), ""); err != nil || memberNames(groups) != "Example Group*" {
+		t.Fatalf("groups of member c = %q, %v", memberNames(groups), err)
+	}
+
+	if err := s.SetArtistMembers(ctx, group, "Example Group", []string{"Member B"}); err != nil {
+		t.Fatal(err)
+	}
+	if members, _, _ := s.ArtistMembers(ctx, group, ""); memberNames(members) != "Member B*" {
+		t.Fatalf("replaced = %q", memberNames(members))
+	}
+
+	for _, names := range [][]string{
+		{"example group"},
+		{strings.Repeat("x", store.MaxArtistNameLength+1)},
+		manyNames(store.MaxArtistMembers + 1),
+	} {
+		if err := s.SetArtistMembers(ctx, group, "Example Group", names); !errors.Is(err, store.ErrInvalid) {
+			t.Errorf("%d names: %v", len(names), err)
+		}
+	}
+	if err := s.SetArtistMembers(ctx, group, "Example Group", nil); err != nil {
+		t.Fatal(err)
+	}
+	if members, _, _ := s.ArtistMembers(ctx, group, ""); len(members) != 0 || members == nil {
+		t.Fatalf("cleared = %+v", members)
+	}
+}
+
+func manyNames(n int) []string {
+	out := make([]string, n)
+	for i := range out {
+		out[i] = "Member " + strconv.Itoa(i)
+	}
+	return out
+}

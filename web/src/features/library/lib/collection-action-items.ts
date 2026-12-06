@@ -1,4 +1,4 @@
-import { Download, ListEnd, ListPlus, ListStart, MicVocal, Shuffle, Star, StarOff, Tags } from 'lucide-react'
+import { Download, ListEnd, ListPlus, ListStart, MicVocal, Shuffle, Star, StarOff, Tags, Users } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 import { useLocation, useNavigate } from 'react-router'
 import { toast } from 'sonner'
@@ -102,8 +102,10 @@ export function useAlbumActionGroups(album: Album): ActionGroups {
   ]
 }
 
-export function useArtistActionGroups(artist: Artist): ActionGroups {
+/** `onEditMembers` adds "Edit members" for managers (the artist page owns the dialog). */
+export function useArtistActionGroups(artist: Artist, onEditMembers?: () => void): ActionGroups {
   const { t } = useTranslation()
+  const { isManager } = useAuth()
   const toggleStar = useToggleStar()
   const withIds = useWithTrackIds()
   const source: CollectionSource = { kind: 'artist', id: artist.id, name: artist.name }
@@ -125,6 +127,17 @@ export function useArtistActionGroups(artist: Artist): ActionGroups {
         onSelect: () => void toggleStar('artist', [artist], !artist.starred),
       },
     ],
+    isManager && onEditMembers
+      ? [
+          {
+            key: 'editMembers',
+            label: t('library:actions.editMembers'),
+            icon: Users,
+            deferred: true,
+            onSelect: onEditMembers,
+          },
+        ]
+      : [],
   ]
 }
 

@@ -9,10 +9,12 @@ import { Button } from '@/components/ui/button'
 import { Skeleton } from '@/components/ui/skeleton'
 import { usePlayer } from '@/features/player/store'
 import { useIsDesktop } from '@/hooks/use-media-query'
-import type { ArtistDetail, Track } from '@/lib/api/types'
+import type { ArtistDetail, ArtistMember, Track } from '@/lib/api/types'
 import { cn } from '@/lib/utils'
 
 import { AlbumCard } from '../components/album-card'
+import { ArtistCard } from '../components/artist-card'
+import { ArtistMembersDialog } from '../components/artist-members-dialog'
 import { CardGrid } from '../components/card-grid'
 import { ArtistActionsMenu } from '../components/collection-actions'
 import { ArtworkBackdrop, CollectionHero, CollectionHeroSkeleton } from '../components/collection-hero'
@@ -85,9 +87,11 @@ function ArtistContent({
   const play = usePlayCollection()
   const isDesktop = useIsDesktop()
   const [expanded, setExpanded] = useState(false)
+  const [membersOpen, setMembersOpen] = useState(false)
   const top = artist.topTracks
   const shownTop = expanded ? top : top.slice(0, TOP_COLLAPSED)
   const releases = artist.albums.length > 0 || artist.appearsOn.length > 0
+  const groups = artist.members.length > 0 || artist.memberOf.length > 0
   // The counts cover music only; an artist known only from programs counts its shows instead.
   const meta = [
     artist.albumCount > 0 ? t('common:count.albums', { count: artist.albumCount }) : '',
@@ -117,7 +121,7 @@ function ArtistContent({
           />
         )}
         leading={<StarButton type="artist" item={artist} />}
-        trailing={<ArtistActionsMenu artist={artist} className="md:size-9" />}
+        trailing={<ArtistActionsMenu artist={artist} onEditMembers={() => setMembersOpen(true)} className="md:size-9" />}
       />
 
       {top.length > 0 ? (
@@ -152,8 +156,15 @@ function ArtistContent({
 
       <Releases artist={artist} />
 
+      <MemberSection title={t('artist.members')} artists={artist.members} first={!releases && top.length === 0} />
+      <MemberSection
+        title={t('artist.memberOf')}
+        artists={artist.memberOf}
+        first={!releases && top.length === 0 && artist.members.length === 0}
+      />
+
       {artist.programs.length > 0 ? (
-        <section className={releases || top.length > 0 ? 'mt-10' : 'mt-2'}>
+        <section className={releases || top.length > 0 || groups ? 'mt-10' : 'mt-2'}>
           <SectionHeader title={t('artist.programs')} />
           <CardGrid>
             {artist.programs.map((show) => (
@@ -162,7 +173,24 @@ function ArtistContent({
           </CardGrid>
         </section>
       ) : null}
+
+      <ArtistMembersDialog open={membersOpen} onOpenChange={setMembersOpen} artist={artist} />
     </>
+  )
+}
+
+/** A group's members or a member's groups; an artist without songs the user can see is not a link. */
+function MemberSection({ title, artists, first }: { title: string; artists: ArtistMember[]; first: boolean }) {
+  if (artists.length === 0) return null
+  return (
+    <section className={first ? 'mt-2' : 'mt-10'}>
+      <SectionHeader title={title} />
+      <CardGrid density="artists">
+        {artists.map((member) => (
+          <ArtistCard key={member.id} artist={member} linked={member.hasPage} showCount={member.hasPage} />
+        ))}
+      </CardGrid>
+    </section>
   )
 }
 

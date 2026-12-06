@@ -40,12 +40,16 @@ export function AlbumActionsMenu({ album, ...props }: MenuProps & { album: Album
   )
 }
 
-function ArtistActionItems({ artist }: { artist: Artist }) {
-  return <ActionList groups={useArtistActionGroups(artist)} />
+function ArtistActionItems({ artist, onEditMembers }: { artist: Artist; onEditMembers?: () => void }) {
+  return <ActionList groups={useArtistActionGroups(artist, onEditMembers)} />
 }
 
-/** "…" menu for an artist. */
-export function ArtistActionsMenu({ artist, ...props }: MenuProps & { artist: Artist }) {
+/** "…" menu for an artist; `onEditMembers` adds "Edit members" for managers. */
+export function ArtistActionsMenu({
+  artist,
+  onEditMembers,
+  ...props
+}: MenuProps & { artist: Artist; onEditMembers?: () => void }) {
   const { t } = useTranslation()
   return (
     <ActionMenu
@@ -59,7 +63,7 @@ export function ArtistActionsMenu({ artist, ...props }: MenuProps & { artist: Ar
       }
       {...props}
     >
-      <ArtistActionItems artist={artist} />
+      <ArtistActionItems artist={artist} onEditMembers={onEditMembers} />
     </ActionMenu>
   )
 }

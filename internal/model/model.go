@@ -446,6 +446,13 @@ type Artist struct {
 // Fill computes Starred (CoverArt is set by the store).
 func (a *Artist) Fill() { a.Starred = a.StarredAt != nil }
 
+// ArtistMember is a member of a group, or a group of a member (artist_members). HasPage is
+// false when the artist has no song the user can see; only ID and Name are set then.
+type ArtistMember struct {
+	Artist
+	HasPage bool `json:"hasPage"`
+}
+
 // ArtistLetter is one index letter of an artist list sorted by name: how many artists it
 // holds and the list offset of its first one.
 type ArtistLetter struct {
@@ -610,19 +617,20 @@ type Session struct {
 // Settings are the runtime-editable server settings (stored in the settings table as JSON
 // values merged over DefaultSettings).
 type Settings struct {
-	ScanInterval          string `json:"scanInterval"`      // Go duration, "0" = disabled
-	ScanOnStart           bool   `json:"scanOnStart"`       // quick scan of every library when the server starts
-	GenreSeparators       string `json:"genreSeparators"`   // runes that split multi-genre tags
-	ArtistSeparators      string `json:"artistSeparators"`  // space separated texts that split one ARTIST / ALBUMARTIST value ("" = only real multi-value tags)
-	IgnoredArticles       string `json:"ignoredArticles"`   // space separated
-	CoverArtFiles         string `json:"coverArtFiles"`     // comma separated glob patterns, by priority
-	LyricsPriority        string `json:"lyricsPriority"`    // "lrc" (sidecar .lrc first) | "embedded" (embedded tag first)
-	TranscodeFormat       string `json:"transcodeFormat"`   // mp3|opus|aac
-	TranscodeBitrate      int    `json:"transcodeBitrate"`  // kbps
-	RenamePattern         string `json:"renamePattern"`     // see docs/architecture/contract.md §7.6
-	OrganizeByTags        bool   `json:"organizeByTags"`    // place uploads and downloads by RenamePattern unless the request says otherwise
-	ReviewDownloads       bool   `json:"reviewDownloads"`   // hold link and online downloads for review before importing them unless the request says otherwise
-	FixEncodingOnScan     bool   `json:"fixEncodingOnScan"` // repair GBK/Big5/SJIS mojibake when reading
+	ScanInterval          string `json:"scanInterval"`          // Go duration, "0" = disabled
+	ScanOnStart           bool   `json:"scanOnStart"`           // quick scan of every library when the server starts
+	GenreSeparators       string `json:"genreSeparators"`       // runes that split multi-genre tags
+	ArtistSeparators      string `json:"artistSeparators"`      // space separated texts that split one ARTIST / ALBUMARTIST value ("" = only real multi-value tags)
+	ArtistSplitExceptions string `json:"artistSplitExceptions"` // newline separated artist names, such as groups, that ArtistSeparators never split
+	IgnoredArticles       string `json:"ignoredArticles"`       // space separated
+	CoverArtFiles         string `json:"coverArtFiles"`         // comma separated glob patterns, by priority
+	LyricsPriority        string `json:"lyricsPriority"`        // "lrc" (sidecar .lrc first) | "embedded" (embedded tag first)
+	TranscodeFormat       string `json:"transcodeFormat"`       // mp3|opus|aac
+	TranscodeBitrate      int    `json:"transcodeBitrate"`      // kbps
+	RenamePattern         string `json:"renamePattern"`         // see docs/architecture/contract.md §7.6
+	OrganizeByTags        bool   `json:"organizeByTags"`        // place uploads and downloads by RenamePattern unless the request says otherwise
+	ReviewDownloads       bool   `json:"reviewDownloads"`       // hold link and online downloads for review before importing them unless the request says otherwise
+	FixEncodingOnScan     bool   `json:"fixEncodingOnScan"`     // repair GBK/Big5/SJIS mojibake when reading
 	EnableDownloads       bool   `json:"enableDownloads"`
 	OnlineMetadata        bool   `json:"onlineMetadata"`        // allow managers to search online catalogues (outbound requests)
 	OnlineMetadataChinaIP bool   `json:"onlineMetadataChinaIp"` // send a mainland-China X-Real-IP to the Chinese catalogues
@@ -742,6 +750,7 @@ func DefaultSettings(scanInterval time.Duration) Settings {
 		ScanInterval:          FormatDuration(scanInterval),
 		GenreSeparators:       ";/,",
 		ArtistSeparators:      "",
+		ArtistSplitExceptions: "",
 		IgnoredArticles:       "The El La Los Las Le Les",
 		CoverArtFiles:         "cover.*,folder.*,front.*,album.*,albumart*.*",
 		LyricsPriority:        LyricsPriorityLRC,
@@ -781,6 +790,17 @@ func (s Settings) IgnoredArticleList() []string { return strings.Fields(s.Ignore
 
 // ArtistSeparatorList splits ArtistSeparators on whitespace.
 func (s Settings) ArtistSeparatorList() []string { return strings.Fields(s.ArtistSeparators) }
+
+// ArtistSplitExceptionList splits ArtistSplitExceptions into its trimmed, non-empty lines.
+func (s Settings) ArtistSplitExceptionList() []string {
+	var out []string
+	for _, l := range strings.Split(s.ArtistSplitExceptions, "\n") {
+		if l = strings.TrimSpace(l); l != "" {
+			out = append(out, l)
+		}
+	}
+	return out
+}
 
 // CoverArtPatterns splits CoverArtFiles on commas (trimmed, empty entries dropped).
 func (s Settings) CoverArtPatterns() []string {

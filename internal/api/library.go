@@ -178,13 +178,15 @@ func (a *API) libArtistIndex(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, letters)
 }
 
-// artistDetail is `Artist & {albums, appearsOn, programs, topTracks}`.
+// artistDetail is `Artist & {albums, appearsOn, programs, topTracks, members, memberOf}`.
 type artistDetail struct {
 	model.Artist
-	Albums    []model.Album `json:"albums"`
-	AppearsOn []model.Album `json:"appearsOn"`
-	Programs  []model.Album `json:"programs"` // program shows of the artist, then those it appears in
-	TopTracks []model.Track `json:"topTracks"`
+	Albums    []model.Album        `json:"albums"`
+	AppearsOn []model.Album        `json:"appearsOn"`
+	Programs  []model.Album        `json:"programs"` // program shows of the artist, then those it appears in
+	TopTracks []model.Track        `json:"topTracks"`
+	Members   []model.ArtistMember `json:"members"`  // when the artist is a group
+	MemberOf  []model.ArtistMember `json:"memberOf"` // the groups the artist is a member of
 }
 
 func (a *API) libArtist(w http.ResponseWriter, r *http.Request) {
@@ -231,8 +233,13 @@ func (a *API) libArtist(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, r, err)
 		return
 	}
+	members, memberOf, err := a.app.Store.ArtistMembers(ctx, artist.ID, uid)
+	if err != nil {
+		writeErr(w, r, err)
+		return
+	}
 	writeJSON(w, http.StatusOK, artistDetail{Artist: *artist, Albums: nonNil(albums), AppearsOn: music,
-		Programs: nonNil(programs), TopTracks: top})
+		Programs: nonNil(programs), TopTracks: top, Members: members, MemberOf: memberOf})
 }
 
 // artistTopTracks returns up to n of the artist's tracks outside program folders: the

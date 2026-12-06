@@ -1,10 +1,10 @@
 // Package metasearch looks up track metadata, lyrics and covers in public online music
 // catalogues (NetEase Cloud Music, QQ Music, Kugou, Kuwo and the iTunes Search API) for the
-// tag editor (docs/architecture/contract.md §5.13).
+// tag editor, and group members in MusicBrainz for the artist page
+// (docs/architecture/contract.md §5.13).
 //
-// It is the only part of Rainy that makes outbound requests, so it is off unless an
-// administrator enables the `onlineMetadata` setting, and it only runs when a manager
-// searches explicitly. Results are suggestions: nothing here writes files. The caller fills
+// Its requests go to third-party services, so it is off unless an administrator enables the
+// `onlineMetadata` setting, and it only runs when a manager searches explicitly. Results are suggestions: nothing here writes files. The caller fills
 // the tag editor's draft, and the normal save path (TagLib, edit log, rescan) applies it.
 //
 // Requests use fixed endpoint URLs with the query as a single encoded parameter, a short
@@ -19,6 +19,7 @@ import (
 	"io"
 	"net/http"
 	"net/url"
+	"strconv"
 	"strings"
 	"time"
 	"unicode/utf8"
@@ -91,6 +92,7 @@ type Service struct {
 	c         *client
 	providers map[string]provider
 	order     []string
+	mb        mbLimiter // spaces MusicBrainz requests
 }
 
 // redirects keeps redirects on the requested host, so an allow-listed URL cannot bounce the
@@ -324,7 +326,9 @@ func (c *client) do(ctx context.Context, method, rawURL string, header http.Head
 		return nil, fmt.Errorf("%w: %s answered 404", ErrNotFound, req.URL.Hostname())
 	}
 	if resp.StatusCode < 200 || resp.StatusCode > 299 {
-		return nil, fmt.Errorf("%w: %s answered %d", ErrUpstream, req.URL.Hostname(), resp.StatusCode)
+		return nil, fmt.Errorf("%w: %w", ErrUpstream, &statusError{
+			host: req.URL.Hostname(), code: resp.StatusCode, retryAfter: retryAfter(resp.Header.Get("Retry-After")),
+		})
 	}
 	data, err := outbound.ReadAll(resp.Body, limit)
 	if errors.Is(err, outbound.ErrTooLarge) {
@@ -334,6 +338,26 @@ func (c *client) do(ctx context.Context, method, rawURL string, header http.Head
 		return nil, fmt.Errorf("%w: reading %s: %v", ErrUpstream, req.URL.Hostname(), err)
 	}
 	return data, nil
+}
+
+// statusError is an unsuccessful answer (other than 404), kept so a caller can retry when the
+// service asks it to.
+type statusError struct {
+	host       string
+	code       int
+	retryAfter time.Duration // from Retry-After; -1 without a usable one
+}
+
+func (e *statusError) Error() string { return fmt.Sprintf("%s answered %d", e.host, e.code) }
+
+// retryAfter parses a Retry-After value in seconds; -1 when it is missing or not a number of
+// seconds (the HTTP-date form is not used by the services Rainy retries).
+func retryAfter(v string) time.Duration {
+	n, err := strconv.Atoi(strings.TrimSpace(v))
+	if err != nil || n < 0 {
+		return -1
+	}
+	return time.Duration(min(n, 86400)) * time.Second
 }
 
 // unwrapURLError drops the *url.Error wrapper, whose message repeats the full URL

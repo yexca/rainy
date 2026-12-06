@@ -271,7 +271,7 @@ func TestScanGroupsByMusicBrainzAlbum(t *testing.T) {
 
 // Each value of a multi-valued ARTIST tag becomes its own artist; one value is split on text
 // separators only when settings.artistSeparators asks for it, so names such as Up/Down stay
-// whole.
+// whole, and never inside a name of settings.artistSplitExceptions.
 func TestScanSplitsArtists(t *testing.T) {
 	src := filepath.Join("..", "..", "testdata", "music", "Synthetic Artist 4", "Synthetic Album 4", "01 Synthetic Track 13.ogg")
 	data, err := os.ReadFile(src)
@@ -287,6 +287,7 @@ func TestScanSplitsArtists(t *testing.T) {
 		{"Circle/Works/01.ogg", []string{"テスト歌手A", "テスト歌手B"}, 1},
 		{"Circle/Works/02.ogg", []string{"テスト歌手A、テスト歌手B"}, 2},
 		{"Band/Rock/01.ogg", []string{"Up/Down"}, 1},
+		{"Band/Rock/02.ogg", []string{"Synthetic & Band"}, 2},
 	}
 	for _, f := range files {
 		abs := e.abs(f.rel)
@@ -333,7 +334,8 @@ func TestScanSplitsArtists(t *testing.T) {
 	}
 
 	set := model.DefaultSettings(0)
-	set.ArtistSeparators = "、"
+	set.ArtistSeparators = "、 &"
+	set.ArtistSplitExceptions = "Synthetic & Band"
 	if err := e.st.SaveSettings(e.ctx, set); err != nil {
 		t.Fatal(err)
 	}
@@ -343,6 +345,9 @@ func TestScanSplitsArtists(t *testing.T) {
 	}
 	if got, _ := names("Band/Rock/01.ogg"); len(got) != 1 || got[0] != "Up/Down" {
 		t.Fatalf("Up/Down = %q", got)
+	}
+	if got, _ := names("Band/Rock/02.ogg"); len(got) != 1 || got[0] != "Synthetic & Band" || songs("Synthetic") != 0 {
+		t.Fatalf("a listed name split: %q", got)
 	}
 	if songs("テスト歌手A") != 2 || songs("テスト歌手B") != 2 || songs("テスト歌手A、テスト歌手B") != 0 {
 		t.Fatalf("song counts after splitting テスト歌手A %d, テスト歌手B %d", songs("テスト歌手A"), songs("テスト歌手B"))

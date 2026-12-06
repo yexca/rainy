@@ -55,6 +55,17 @@ change only when the manager saves. Rainy does not store search terms or
 results on the server, and the logs record only the provider and error of a
 failed lookup.
 
+The same setting lets managers select **Find on MusicBrainz** in an artist's
+**Edit members** dialog. Only then the server asks `musicbrainz.org` for
+groups with that artist's name, or looks up the artist's MusicBrainz id when
+the files carry one, and loads each match's member list. These requests carry
+the artist name or id, the server's IP address, and a
+`Rainy/<version> ( https://github.com/yexca/rainy )` user agent, which
+MusicBrainz requires; Rainy sends at most one per second, and when
+MusicBrainz is busy it repeats a request at most twice, after the wait
+MusicBrainz asks for. The suggestions only
+fill the dialog; members change only when the manager saves.
+
 ## Downloads from Links
 
 An administrator can turn on **Allow downloads from YouTube, bilibili, and

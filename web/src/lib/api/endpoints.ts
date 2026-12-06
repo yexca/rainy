@@ -17,6 +17,7 @@ import type {
   AlbumDetail,
   Artist,
   ArtistDetail,
+  ArtistMember,
   ArtistLetter,
   AppPassword,
   AuthStatus,
@@ -35,6 +36,7 @@ import type {
   FolderListing,
   FolderTextPreview,
   Genre,
+  GroupCandidate,
   Home,
   Issue,
   IssueReport,
@@ -506,6 +508,12 @@ export const api = {
 
   // ---- §7.6 manage (canManage / admin)
   manage: {
+    /** Replace a group's members (names in order; `[]` removes them all). */
+    setArtistMembers: (artistId: string, members: string[]) =>
+      request<{ members: ArtistMember[] }>(`/manage/artists/${seg(artistId)}/members`, { method: 'PUT', body: { members } }),
+    /** The group on MusicBrainz with its members, to prefill the list (403 unless `settings.onlineMetadata`). */
+    artistMembersMusicBrainz: (artistId: string, opts?: CallOptions) =>
+      request<{ candidates: GroupCandidate[] }>(`/manage/artists/${seg(artistId)}/members/musicbrainz`, opts),
     tags: {
       get: (trackId: string, opts?: CallOptions) =>
         request<TrackTags>(`/manage/tracks/${seg(trackId)}/tags`, opts),

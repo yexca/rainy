@@ -825,6 +825,18 @@ func validateSettings(s *model.Settings) error {
 		return badRequest("artistSeparators is too long")
 	}
 	s.ArtistSeparators = strings.Join(strings.Fields(s.ArtistSeparators), " ")
+	if utf8.RuneCountInString(s.ArtistSplitExceptions) > 4000 {
+		return badRequest("artistSplitExceptions is too long")
+	}
+	var names []string
+	seen := map[string]bool{}
+	for _, n := range s.ArtistSplitExceptionList() {
+		if !seen[strings.ToLower(n)] {
+			seen[strings.ToLower(n)] = true
+			names = append(names, n)
+		}
+	}
+	s.ArtistSplitExceptions = strings.Join(names, "\n")
 	if len(s.IgnoredArticles) > 500 {
 		return badRequest("ignoredArticles is too long")
 	}

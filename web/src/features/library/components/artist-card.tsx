@@ -15,6 +15,8 @@ export interface ArtistCardProps {
   sizeHint?: number
   /** Show "N albums" under the name. */
   showCount?: boolean
+  /** Link to the artist's page (off for an artist without one, such as a group member without songs). */
+  linked?: boolean
   className?: string
 }
 
@@ -23,6 +25,7 @@ export const ArtistCard = memo(function ArtistCard({
   artist,
   sizeHint = 180,
   showCount = true,
+  linked = true,
   className,
 }: ArtistCardProps) {
   const { t } = useTranslation()
@@ -30,6 +33,18 @@ export const ArtistCard = memo(function ArtistCard({
     artist.albumCount > 0
       ? t('common:count.albums', { count: artist.albumCount })
       : t('common:count.songs', { count: artist.songCount })
+  const content = (
+    <>
+      <div className={cn(linked && 'transition-transform duration-150 ease-out group-hover/artist:scale-[1.02] active:scale-[0.97]')}>
+        <CoverArt coverArt={artist.coverArt} size={sizeHint} fluid shape="circle" icon={MicVocal} alt={artist.name} />
+      </div>
+      <div className="mt-2" style={{ height: ARTIST_CAPTION_HEIGHT - 8 }}>
+        <p className="truncate text-[14px] leading-5 font-medium md:text-[13px]">{artist.name}</p>
+        {showCount ? <p className="truncate text-[13px] leading-5 text-muted-foreground md:text-xs">{count}</p> : null}
+      </div>
+    </>
+  )
+  if (!linked) return <div className={cn('min-w-0 text-center', className)}>{content}</div>
   return (
     <Link
       to={`/artists/${artist.id}`}
@@ -38,13 +53,7 @@ export const ArtistCard = memo(function ArtistCard({
         className,
       )}
     >
-      <div className="transition-transform duration-150 ease-out group-hover/artist:scale-[1.02] active:scale-[0.97]">
-        <CoverArt coverArt={artist.coverArt} size={sizeHint} fluid shape="circle" icon={MicVocal} alt={artist.name} />
-      </div>
-      <div className="mt-2" style={{ height: ARTIST_CAPTION_HEIGHT - 8 }}>
-        <p className="truncate text-[14px] leading-5 font-medium md:text-[13px]">{artist.name}</p>
-        {showCount ? <p className="truncate text-[13px] leading-5 text-muted-foreground md:text-xs">{count}</p> : null}
-      </div>
+      {content}
     </Link>
   )
 })

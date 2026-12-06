@@ -66,7 +66,7 @@ rainy/
 │   ├── loudness/                measured loudness of files without ReplayGain tags (§5.22)
 │   ├── lyrics/                  LRC parsing, sidecar/embedded lyrics loading
 │   ├── manage/                  tag editing, covers, lyrics, rename, upload, trash, doctor, edit log
-│   ├── metasearch/              opt-in online metadata lookup (NetEase, QQ Music, Kugou, Kuwo, iTunes)
+│   ├── metasearch/              opt-in online metadata lookup (NetEase, QQ Music, Kugou, Kuwo, iTunes; MusicBrainz group members)
 │   ├── ytdlp/                   opt-in downloads from YouTube / bilibili / SoundCloud: yt-dlp binary, cookies, runs
 │   ├── lxmusic/                 opt-in online music: catalogue search, lx-music source scripts (goja sandbox), downloads of their links
 │   ├── listening/               listening reports from the play history (§5.17)
@@ -176,7 +176,7 @@ Runtime-editable settings live in the `settings` table (see `model.Settings`, §
 ## 5. Backend contracts
 
 ### 5.1 Database
-The schema is the numbered migrations `internal/db/migrations/0001_init.sql` … `0019_user_two_factor.sql`; read them,
+The schema is the numbered migrations `internal/db/migrations/0001_init.sql` … `0020_artist_members.sql`; read them,
 their column comments are part of this contract. Migrations are embedded, applied in lexical order, each in its own
 transaction, and tracked in `schema_migrations(version TEXT PK, applied_at INTEGER)`. Released migrations are immutable;
 a schema change adds the next number (see [Migrations](../development/migrations.md)).
@@ -204,6 +204,7 @@ with `/`, text columns `NOT NULL DEFAULT ''` unless NULL carries meaning.
 | `playlists`, `playlist_tracks` | id; `(playlist_id, position)` | positions are 0-based and contiguous; entries have no FK so they survive missing or purged tracks |
 | `play_queues` | `user_id` | JSON `track_ids` and parallel `segments` (segment position per entry, 0 = the whole track), `current_id`, `current_index` (−1 = first occurrence of `current_id`), `position_ms`, `changed_by` |
 | `bookmarks` | `(user_id, track_id)` | position and comment; shared by Subsonic bookmarks and the web player's program resume |
+| `artist_members` | `(group_id, member_id)` | the members of a group (§5.4): artist ids (`util.ArtistID` of each name, never equal) and the names as a manager entered them, 0-based `position` in the group's list, `created_at`; indexed by `member_id`; no FK, so rows outlive the artists' songs and rescans |
 | `program_folders` | `(library_id, path)` | library folders (library-relative, never the root) whose tracks, in them and below them, are program episodes (`Track.Program`, §5.4); cascade on library delete |
 | `radio_stations` | id | stream and homepage URLs |
 | `edit_log` | autoincrement | user, action, track, path at the time, JSON `details` |
@@ -334,6 +335,7 @@ type PlayQueue struct { TrackIDs []string; Segments []int /*segment position per
     CurrentIndex int /*json:"-"; position of the current entry in TrackIDs, normalized by the store (CurrentPos)*/ }
 type Bookmark struct { TrackID string; PositionMs int64; Comment string; CreatedAt, UpdatedAt int64 }
 type ProgramFolder struct { LibraryID int64; Path string; CreatedAt int64 } // json: libraryId,path,createdAt; Path never ""
+type ArtistMember struct { Artist; HasPage bool } // json: …Artist, hasPage; without a page (no song the reader can see) only ID and Name are set
 type RadioStation struct { ID, Name, StreamURL, HomepageURL string; CreatedAt, UpdatedAt int64 }
 type EditLogEntry struct { ID int64; UserID, Username, Action, TrackID, Path string; Details json.RawMessage; CreatedAt int64 }
 type TrashEntry struct { ID string; LibraryID int64; OriginalPath, TrashPath string; Size int64; Title, Artist, Album, TrackID, DeletedBy string; DeletedAt int64 }
@@ -344,6 +346,7 @@ type Settings struct {
     ScanOnStart       bool   `json:"scanOnStart"`       // quick scan of every library when the server starts; default from RAINY_SCAN_ON_START (false)
     GenreSeparators   string `json:"genreSeparators"`   // default ";/,"
     ArtistSeparators  string `json:"artistSeparators"`  // default "": space-separated texts that split one ARTIST / ALBUMARTIST value (§5.8)
+    ArtistSplitExceptions string `json:"artistSplitExceptions"` // default "": newline-separated artist names ArtistSeparators never split (§5.8); trimmed, de-duplicated, ≤ 4000 runes
     IgnoredArticles   string `json:"ignoredArticles"`   // default "The El La Los Las Le Les"
     CoverArtFiles     string `json:"coverArtFiles"`     // default "cover.*,folder.*,front.*,album.*,albumart*.*"
     LyricsPriority    string `json:"lyricsPriority"`    // default "lrc" (sidecar .lrc first) | "embedded" (embedded tag first)
@@ -746,6 +749,11 @@ type ProgramShow struct { model.Album; Episodes, Played /*played, no bookmark*/,
 ListProgramShows(ctx, userID string) ([]ProgramShow, error)              // readable program shows with the user's progress over their
                                                                          // readable present episodes; latest of a new episode, a play or a bookmark first
 ArtistMusicCounts(ctx, artistID string) (albums, songs int, err error)   // album_count / song_count over readable present non-episode tracks
+const MaxArtistMembers, MaxArtistNameLength = 50, 200
+SetArtistMembers(ctx, groupID, groupName string, names []string) error  // replaces the group's members in order; trimmed, empty and case-insensitive
+                                                                         // duplicate names dropped; the group's own name, a name over 200 runes or over 50 members → ErrInvalid
+ArtistMembers(ctx, artistID, userID string) (members, groups []model.ArtistMember, err error) // members in list order, groups by name;
+                                                                         // the artist as ctx reads it when it has readable songs, else only id and name; never nil
 AndNotProgram(ctx, prefix string) string; AndNotProgramAlbum(ctx, alias string) string // " AND NOT …" conditions for queries outside the store
 ```
 `Programs` filters default to `ProgramsAll`, so internal callers (scanner, manage, the folder browser, playlists,
@@ -985,8 +993,13 @@ Fallbacks when building a `model.Track`: title ← filename without extension; a
 `AlbumArtists`, stored in `track_artists`); `util.SplitArtists` also splits each value on the space-separated texts of
 `settings.artistSeparators`, empty by default so a name such as `Up/Down` stays whole. A separator with a letter or
 digit, such as `feat.`, matches only as a word, and a bracket the split leaves open is dropped (`A (feat. B)` → A, B).
+A name of `settings.artistSplitExceptions` is never split where it fills a whole part: it starts where the part starts
+(after spaces and opening brackets) and ends the value or is followed, after spaces, by a separator or a closing
+bracket; it matches case-insensitively, the longest name wins, and the tag's spelling is kept (`Solo & Example & Band`
+with `&` and the name `Example & Band` → Solo, Example & Band).
 `Artist` / `AlbumArtist` keep the joined tags for display; `artist_id` / `album_artist_id` are the ids of the first
-artists, and the album id hashes the joined album artist. A changed `artistSeparators` applies from the next full scan. `created_at` on first discovery = min(mtime, now).
+artists, and the album id hashes the joined album artist. A changed `artistSeparators` or `artistSplitExceptions`
+applies from the next full scan. `created_at` on first discovery = min(mtime, now).
 
 Album grouping then settles what depends on the other tracks of an album, and saves it with `store.SetAlbumArtists`.
 The *shared artist* of a set of tracks is the first artist all of them start with (the first of `Track.Artists`, up to
@@ -1215,10 +1228,10 @@ type `*api.Error` with `newError`, `badRequest`, `forbidden`, `notFound`. Errors
 become `501 not_implemented`.
 
 ### 5.13 metasearch
-The only package that sends requests to third-party services. It is used only by the §7.6
-`/manage/metadata/*` endpoints, which refuse with `403 forbidden` unless `settings.onlineMetadata`
-is on, and it never writes files: results fill the tag editor's draft and reach the files through
-the normal save endpoints.
+Online metadata lookup. It is used only by the §7.6 `/manage/metadata/*` and
+`/manage/artists/{id}/members/musicbrainz` endpoints, which refuse with `403 forbidden` unless
+`settings.onlineMetadata` is on, and it never writes files or the database: results fill the tag
+editor's draft or the members dialog and are saved through the normal endpoints.
 ```go
 func New(httpClient *http.Client) *metasearch.Service // nil → 15 s timeout, HTTPS_PROXY/HTTP_PROXY honoured; the
                                                       // redirect policy below replaces httpClient's own
@@ -1236,7 +1249,18 @@ type Lyrics struct { Text, Translation string }                        // json: 
 var ErrUnknownProvider, ErrInvalid, ErrNotFound, ErrUpstream error
 func CleanText(s string) string; func CleanList(list []string) []string // unescape HTML, collapse spaces; drop empty and repeats
 func SplitArtists(s, seps string) []string // split a display string on any rune in seps (shared with §5.15)
+func (s *Service) GroupMembers(ctx, name, mbid string) ([]GroupCandidate, error) // MusicBrainz, ≤ 3 candidates
+type GroupCandidate struct { MBID, Name, Type, Disambiguation, Country string; Members []GroupMember } // json camelCase
+type GroupMember struct { MBID, Name string; Former bool }             // json: mbid name former
 ```
+`GroupMembers` looks up `mbid` (a lowercase UUID, the artist's `MbzArtistID`) when the artist found there is named
+`name` or has it as an alias, and otherwise searches `musicbrainz.org/ws/2/artist` for `name` by name and alias; it
+keeps non-person artists named so, at most three, and loads each one's "member of band" relations (current members
+first; a member is former when every one of its relations has ended). MusicBrainz requests carry the
+`Rainy/<version> ( https://github.com/yexca/rainy )` user agent and are spaced at least one second apart across the
+service. A request MusicBrainz answers with 503 or 429 (it sheds load when busy) is tried again up to twice after its
+`Retry-After` (one second without one), which also holds back the next request; a `Retry-After` over five seconds
+or a third busy answer fails with `ErrUpstream`.
 Rules: fixed endpoint URLs; the query is one encoded parameter (or a JSON value), ≤ 200 characters;
 provider ids are validated per provider before any request; responses are capped (4 MiB JSON,
 20 MiB images); covers come only from `music.126.net`, `y.gtimg.cn`, `y.qq.com`, `kugou.com`,
@@ -1815,7 +1839,7 @@ stored.
 | GET | `/api/albums/{id}` | | `AlbumDetail` (`Album & {tracks: Track[], discs: number[], discArt: DiscArt[], coverIsDisc: boolean}`): `discArt` by disc number (`{disc, coverArt}`, a `dc-` cover-art id), `coverIsDisc` when the album has no folder image or embedded picture, so its cover is its lowest disc's art |
 | GET | `/api/artists` | `q, sort, order, offset, limit, all (include non-album artists), starred, libraryId, programs(include)` | `Page<Artist>` |
 | GET | `/api/artists/index` | `q, order, all, starred, libraryId, programs(include)` (as `/api/artists`) | `ArtistLetter[]`: the letters of `/api/artists?sort=name` with the same filters, in list order, each with its count and the offset of its first artist (`ArtistIndex`) |
-| GET | `/api/artists/{id}` | | `ArtistDetail` (`Artist & {albums: Album[], appearsOn: Album[], programs: Album[], topTracks: Track[]}`; albums, appears-on and top tracks leave program shows and episodes out, `programs` lists the artist's shows, most recent first, then the shows it appears in; `albumCount` and `songCount` count music only, `ArtistMusicCounts`) |
+| GET | `/api/artists/{id}` | | `ArtistDetail` (`Artist & {albums: Album[], appearsOn: Album[], programs: Album[], topTracks: Track[]}`; albums, appears-on and top tracks leave program shows and episodes out, `programs` lists the artist's shows, most recent first, then the shows it appears in; `albumCount` and `songCount` count music only, `ArtistMusicCounts`; `members: ArtistMember[]` lists a group's members in the manager's order and `memberOf: ArtistMember[]` the groups the artist is a member of, by name, `ArtistMembers`) |
 | GET | `/api/tracks` | `q, sort, order, offset, limit, albumId, artistId, genre, starred, fromYear, toYear, libraryId, dir, dirPrefix, missing(include|only), ids(comma), programs(include|only)` | `Page<Track>` |
 | GET | `/api/tracks/{id}` | | `Track` |
 | GET | `/api/tracks/{id}/segments` | | `TrackSegment[]` (the songs inside a readable track's file, from its `.cue` sheet; `[]` without one) |
@@ -1927,6 +1951,8 @@ served. Downloads (single files and album zips) need download permission: admin,
 | POST | `/api/manage/missing/purge` | `{trackIds?}` (omit = all missing) | `{purged:number}` (missing files only: never trashed tracks or the songs of a removed library, §7.7) |
 | GET | `/api/manage/tracks/{id}/relink-candidates` | | `RelinkCandidate[]` for a missing track (§5.4 `RelinkCandidates`): 404 unknown, 409 when the track is not missing or is in the trash |
 | POST | `/api/manage/tracks/{id}/relink` | `{fileTrackId}` | `Track`: the missing track `{id}` keeps its id, stars, ratings, plays, bookmarks, playlist entries and history (merged with those of `fileTrackId`) and takes over the file of the live track `fileTrackId`, whose row goes away (§5.11). 400 without `fileTrackId` or when both ids are the same, 404 for an unknown track, 409 when `{id}` is not missing or is in the trash or `fileTrackId`'s file is missing |
+| PUT | `/api/manage/artists/{id}/members` | `{members: string[]}` (names in order; `[]` removes them all) | `{members: ArtistMember[]}` after replacing the group's members (`SetArtistMembers`): 404 for an artist without readable songs, 400 for the group's own name, a name over 200 characters or over 50 members; publishes `library` with reason `artists` |
+| GET | `/api/manage/artists/{id}/members/musicbrainz` | | `{candidates: GroupCandidate[]}`: MusicBrainz groups named like the artist, with their members (§5.13 `GroupMembers`); changes nothing. 403 while `settings.onlineMetadata` is off, 404 for an artist without readable songs, 503 when MusicBrainz fails |
 | GET | `/api/manage/program-folders` | | `Programs` (`{libraries: number[], folders: ProgramFolder[]}`: program library ids and program folders) |
 | PUT, DELETE | `/api/manage/program-folders` | `{libraryId, path}` (library-relative folder, never the root) | `Programs` after marking (idempotent) or unmarking (404 when not marked); publishes `library` with reason `programs` |
 | GET | `/api/manage/folders` | `libraryId, dir` | `FolderListing` |
@@ -2187,7 +2213,10 @@ export interface Artist {
   coverArt: string
 }
 export interface ArtistLetter { key: string; count: number; offset: number } // GET /api/artists/index
-export interface ArtistDetail extends Artist { albums: Album[]; appearsOn: Album[]; programs: Album[]; topTracks: Track[] }
+export interface ArtistMember extends Artist { hasPage: boolean } // without hasPage only id and name are set
+export interface ArtistDetail extends Artist {
+  albums: Album[]; appearsOn: Album[]; programs: Album[]; topTracks: Track[]; members: ArtistMember[]; memberOf: ArtistMember[]
+}
 export interface Genre { id: string; name: string; songCount: number; albumCount: number }
 export interface SearchResult { artists: Artist[]; albums: Album[]; tracks: Track[] }
 /** Home shelves (≤ 12 albums each, program shows left out); `recentlyAdded` holds only albums added in the last 14 days. */
@@ -2246,6 +2275,10 @@ export interface EditLogEntry { id: number; userId: string; username: string; ac
 export type MetadataProviderId = 'netease' | 'qq' | 'kugou' | 'kuwo' | 'itunes'
 export interface MetadataProvider { id: MetadataProviderId; lyrics: boolean; regions: string[] }
 export interface MetadataStatus { enabled: boolean; providers: MetadataProvider[] }
+export interface GroupMember { mbid: string; name: string; former: boolean }
+export interface GroupCandidate {
+  mbid: string; name: string; type: string; disambiguation: string; country: string; members: GroupMember[] // '' = unknown
+}
 export interface MetadataResult {
   provider: MetadataProviderId; id: string; title: string; artists: string[]; album: string; albumArtist: string
   trackNumber: number; trackTotal: number; discNumber: number; discTotal: number
@@ -2306,7 +2339,7 @@ export interface ScanStatus {
 export interface Settings {
   scanInterval: string; scanOnStart: boolean; genreSeparators: string; ignoredArticles: string; coverArtFiles: string
   lyricsPriority: LyricsPriority
-  artistSeparators: string
+  artistSeparators: string; artistSplitExceptions: string
   transcodeFormat: 'mp3' | 'opus' | 'aac'; transcodeBitrate: number; renamePattern: string; organizeByTags: boolean
   reviewDownloads: boolean; fixEncodingOnScan: boolean; enableDownloads: boolean; onlineMetadata: boolean; onlineMetadataChinaIp: boolean
   ytdlpEnabled: boolean; ytdlpBilibiliRefresh: boolean; lxSourcesEnabled: boolean; lxSourceMode: LxSourceMode; lxSourceId: string

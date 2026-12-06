@@ -52,7 +52,10 @@ produces this layout automatically; see
   that names several artists, such as `Artist A、Artist B`, stays one artist
   unless **Artist separators** in **Admin → Settings** lists the text
   between them; this setting is empty by default so names such as `Up/Down`
-  stay whole, and a change applies from the next full scan.
+  stay whole, and a change applies from the next full scan. A name listed in
+  **Names kept whole**, such as a group called `Example & Band`, is never
+  split, so with `&` as a separator `Artist A & Example & Band` gives
+  `Artist A` and `Example & Band`.
 - **MUSICBRAINZ_ALBUMID**, written by taggers such as MusicBrainz Picard,
   keeps a release together wherever its songs are, even when their album
   artist tags are missing or differ; the album is filed under the album

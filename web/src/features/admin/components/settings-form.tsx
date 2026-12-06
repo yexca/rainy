@@ -13,6 +13,7 @@ import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { Switch } from '@/components/ui/switch'
+import { Textarea } from '@/components/ui/textarea'
 import { DEFAULT_RENAME_PATTERN, adminKeys } from '@/lib/admin-queries'
 import { api } from '@/lib/api/endpoints'
 import type { Settings } from '@/lib/api/types'
@@ -30,6 +31,7 @@ const schema = z.object({
   scanOnStart: z.boolean(),
   genreSeparators: z.string().max(16),
   artistSeparators: z.string().max(64),
+  artistSplitExceptions: z.string().max(4000),
   ignoredArticles: z.string().max(500),
   coverArtFiles: z.string().trim().min(1, 'settings.validation.required'),
   lyricsPriority: z.enum(['lrc', 'embedded']),
@@ -128,6 +130,20 @@ export function SettingsForm({ initial }: { initial: Settings }) {
         </Row>
         <Row label={t('settings.fields.artistSeparators')} description={t('settings.help.artistSeparators')} error={err(errors.artistSeparators?.message)}>
           <Input className="font-mono sm:w-48" autoComplete="off" spellCheck={false} {...register('artistSeparators')} />
+        </Row>
+        <Row
+          label={t('settings.fields.artistSplitExceptions')}
+          description={t('settings.help.artistSplitExceptions')}
+          error={err(errors.artistSplitExceptions?.message)}
+        >
+          <Textarea
+            className="max-h-48"
+            rows={3}
+            autoComplete="off"
+            spellCheck={false}
+            aria-label={t('settings.fields.artistSplitExceptions')}
+            {...register('artistSplitExceptions')}
+          />
         </Row>
         <Row label={t('settings.fields.ignoredArticles')} description={t('settings.help.ignoredArticles')} error={err(errors.ignoredArticles?.message)}>
           <Input autoComplete="off" spellCheck={false} {...register('ignoredArticles')} />

@@ -99,8 +99,18 @@ export interface Artist {
  * name, in list order, with its artist count and the list offset of its first artist.
  */
 export interface ArtistLetter { key: string; count: number; offset: number }
-/** `albums`, `appearsOn` and `topTracks` leave program shows and episodes out; `programs` lists the shows. */
-export interface ArtistDetail extends Artist { albums: Album[]; appearsOn: Album[]; programs: Album[]; topTracks: Track[] }
+/**
+ * A member of a group or a group of a member. Without `hasPage` (no song the user can see) only `id` and `name`
+ * are set.
+ */
+export interface ArtistMember extends Artist { hasPage: boolean }
+/**
+ * `albums`, `appearsOn` and `topTracks` leave program shows and episodes out; `programs` lists the shows.
+ * `members` are the group's members in list order; `memberOf` the groups the artist is a member of.
+ */
+export interface ArtistDetail extends Artist {
+  albums: Album[]; appearsOn: Album[]; programs: Album[]; topTracks: Track[]; members: ArtistMember[]; memberOf: ArtistMember[]
+}
 export interface Genre { id: string; name: string; songCount: number; albumCount: number }
 export interface SearchResult { artists: Artist[]; albums: Album[]; tracks: Track[] }
 /** Home shelves (≤ 12 albums each, program shows left out); `recentlyAdded` holds only albums added in the last 14 days. */
@@ -169,6 +179,12 @@ export interface EditLogEntry { id: number; userId: string; username: string; ac
 export type MetadataProviderId = 'netease' | 'qq' | 'kugou' | 'kuwo' | 'itunes'
 export interface MetadataProvider { id: MetadataProviderId; lyrics: boolean; regions: string[] }
 export interface MetadataStatus { enabled: boolean; providers: MetadataProvider[] }
+/** A member of a MusicBrainz group; `former` when every membership MusicBrainz records has ended. */
+export interface GroupMember { mbid: string; name: string; former: boolean }
+/** GET /api/manage/artists/{id}/members/musicbrainz: a MusicBrainz artist that may be the group (current members first). */
+export interface GroupCandidate {
+  mbid: string; name: string; type: string; disambiguation: string; country: string; members: GroupMember[]
+}
 export interface MetadataResult {
   provider: MetadataProviderId; id: string; title: string; artists: string[]; album: string; albumArtist: string
   trackNumber: number; trackTotal: number; discNumber: number; discTotal: number
@@ -284,6 +300,8 @@ export interface Settings {
   lyricsPriority: LyricsPriority
   /** Space-separated texts that split one ARTIST / ALBUMARTIST value, such as `、 feat.`; empty: only multi-valued tags split. */
   artistSeparators: string
+  /** Artist names, one per line, such as groups, that artistSeparators never split. */
+  artistSplitExceptions: string
   transcodeFormat: 'mp3' | 'opus' | 'aac'; transcodeBitrate: number; renamePattern: string
   organizeByTags: boolean           // place uploads and downloads by renamePattern (a request's `organize` overrides it)
   reviewDownloads: boolean          // hold link and online downloads for review (a request's `review` overrides it)

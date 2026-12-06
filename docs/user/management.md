@@ -421,6 +421,24 @@ card shows a **Programs** badge, and its folders show **Program library** here
 instead of the mark action. Turning the switch off makes it a music library
 again.
 
+## Group Members
+
+On a group's artist page, such as a band's or a duo's, choose **… → Edit
+members** and enter the members' names, one per line, spelled as the songs tag
+them. The group's page then lists them under **Members**, and each member's
+page lists the group under **Member of**. A member without songs you can see
+is shown by name, without a link. The list is kept in Rainy's database, not
+in your files, so it stays through rescans and tag edits; a group or member
+renamed in the tags is a different artist, so edit the list again then.
+
+When an administrator has turned on **Online metadata lookup**, the dialog
+also offers **Find on MusicBrainz**. It looks up groups with the artist's name
+(or the artist's MusicBrainz ID, when the files carry one) and lists their
+members. **Use these members** fills the list with the current members, and
+**Include former members** adds the former ones; nothing changes until you
+save. Check the names against your tags, since a member credited differently
+there is a different artist.
+
 ## History
 
 **Library tools → History** records every change Rainy made to your files:

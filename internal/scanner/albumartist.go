@@ -211,7 +211,7 @@ func explicitAlbumArtists(r *groupRow) []model.ArtistRef {
 	if r.AlbumArtist == r.AlbumArtistTag && len(r.AlbumArtists) > 0 {
 		return r.AlbumArtists
 	}
-	return artistRefs(util.SplitArtists(strings.Split(r.AlbumArtistTag, tags.MultiValueJoiner), nil))
+	return artistRefs(util.SplitArtists(strings.Split(r.AlbumArtistTag, tags.MultiValueJoiner), nil, nil))
 }
 
 // artistsOf is a row's artist list (one artist from Artist when it was not loaded).

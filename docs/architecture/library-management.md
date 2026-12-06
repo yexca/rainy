@@ -73,7 +73,10 @@ goes through the normal tag, cover, and lyrics endpoints with their lock, edit
 log, and rescan. The full list of outbound requests is in
 [Runtime topology](index.md#runtime-topology).
 Covers are proxied only from the providers' image hosts, so the browser does
-not contact them and the proxy cannot reach other addresses. See
+not contact them and the proxy cannot reach other addresses. The same setting
+lets the artist members dialog ask MusicBrainz for a group's members; the
+suggestions only fill the dialog, and saving goes through the members
+endpoint. See
 [contract §5.13](contract.md#513-metasearch).
 
 ## Downloads from Links

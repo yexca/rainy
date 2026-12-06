@@ -21,9 +21,10 @@ const (
 // "[Unknown Artist]"; album artist ← ALBUMARTIST, else "Various Artists" for compilations,
 // else the artist (groupAlbums settles the album once the other tracks of the album are
 // known). Artists and AlbumArtists hold one artist per value of the multi-valued tags, each
-// value also split on settings.ArtistSeparators (none by default); Artist and AlbumArtist
-// keep the joined tags for display. Genres are split on settings.GenreSeparators. created_at (only
-// used on first discovery) = min(mtime, now).
+// value also split on settings.ArtistSeparators (none by default) except inside the names of
+// settings.ArtistSplitExceptions; Artist and AlbumArtist keep the joined tags for display.
+// Genres are split on settings.GenreSeparators. created_at (only used on first discovery) =
+// min(mtime, now).
 func buildTrack(libraryID int64, f fileInfo, m *tags.Metadata, set model.Settings) model.Track {
 	now := util.NowMs()
 	_, filename, _ := util.PathParts(f.rel)
@@ -35,9 +36,9 @@ func buildTrack(libraryID int64, f fileInfo, m *tags.Metadata, set model.Setting
 		}
 	}
 	album := util.FirstNonEmpty(m.Album, UnknownAlbum)
-	seps := set.ArtistSeparatorList()
-	artistNames := util.SplitArtists(tagValues(m.Artists, m.Artist), seps)
-	albumArtistTags := util.SplitArtists(tagValues(m.AlbumArtists, m.AlbumArtist), seps)
+	seps, keep := set.ArtistSeparatorList(), set.ArtistSplitExceptionList()
+	artistNames := util.SplitArtists(tagValues(m.Artists, m.Artist), seps, keep)
+	albumArtistTags := util.SplitArtists(tagValues(m.AlbumArtists, m.AlbumArtist), seps, keep)
 	artist := util.FirstNonEmpty(m.Artist, m.AlbumArtist, UnknownArtist)
 	switch {
 	case len(artistNames) > 0:

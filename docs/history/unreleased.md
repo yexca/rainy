@@ -1,5 +1,9 @@
 # Unreleased
 
+> [!IMPORTANT]
+> This release adds a database migration (`0020_artist_members`). Back up the
+> application-state directory (`/config`) before upgrading.
+
 Changes through v0.4.0 are summarized in [v0.4.0](v0.4.0.md).
 
 <details>
@@ -25,5 +29,16 @@ Changes through v0.4.0 are summarized in [v0.4.0](v0.4.0.md).
 - When NetEase Cloud Music refuses a lyrics request, the tag editor's online
   search says the lyrics could not be fetched instead of saying the song has
   none, and an online download logs the failure.
+- **Admin → Settings → Names kept whole** lists artist names, one per line,
+  that **Artist separators** never split, so a group named with `&` or `/`
+  stays one artist while other values still split. It applies from the next
+  full scan.
+- On a group's page, managers can choose **Edit members** in the **…** menu
+  and list its members. The group's page shows them under **Members**, and
+  each member's page shows the group under **Member of**.
+- With **Online metadata lookup** on, **Edit members** offers **Find on
+  MusicBrainz**, which suggests the group's current and former members from
+  MusicBrainz. The server contacts `musicbrainz.org` only when a manager
+  selects it; see [Privacy](../privacy.md#online-metadata-lookup).
 
 </details>

@@ -18,9 +18,10 @@
         "README.md",
         ".github/SECURITY.md",
         "docs/**",
+        "internal/metasearch/musicbrainz.go",
         "web/src/features/settings/pages/about-page.tsx"
       ],
-      "reason": "Rainy's public source repository, release pages, license, and security advisory form."
+      "reason": "Rainy's public source repository, release pages, license, and security advisory form; also the contact address in the MusicBrainz user agent."
     },
     {
       "url": "https://ui.shadcn.com/schema.json",
@@ -362,6 +363,13 @@
         "internal/metasearch/itunes.go"
       ],
       "reason": "Apple iTunes Search API used by the opt-in online metadata lookup."
+    },
+    {
+      "url": "https://musicbrainz.org/**",
+      "files": [
+        "internal/metasearch/musicbrainz.go"
+      ],
+      "reason": "MusicBrainz web service, used by the opt-in online metadata lookup to suggest group members; the comment links its rate-limit page."
     },
     {
       "url": "https://is1-ssl.mzstatic.com/image/thumb/**",
