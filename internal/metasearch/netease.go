@@ -98,11 +98,17 @@ func (netease) lyrics(ctx context.Context, c *client, id string) (*Lyrics, error
 		return nil, err
 	}
 	var body struct {
+		Code   int                    `json:"code"`
 		Lrc    struct{ Lyric string } `json:"lrc"`
 		Tlyric struct{ Lyric string } `json:"tlyric"`
 	}
 	if err := decode(data, "music.163.com", &body); err != nil {
 		return nil, err
+	}
+	// A refusal (such as -462, asking for phone verification) also comes without lyrics:
+	// report it as a failure, not as a song that has none.
+	if body.Code != 0 && body.Code != http.StatusOK {
+		return nil, fmt.Errorf("%w: music.163.com answered code %d", ErrUpstream, body.Code)
 	}
 	return &Lyrics{Text: body.Lrc.Lyric, Translation: body.Tlyric.Lyric}, nil
 }

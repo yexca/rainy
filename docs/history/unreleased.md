@@ -18,3 +18,12 @@ Changes through v0.4.0 are summarized in [v0.4.0](v0.4.0.md).
   title or detail now gives the player that colour instead of grey.
 
 </details>
+
+<details>
+<summary><strong>Library Management</strong></summary>
+
+- When NetEase Cloud Music refuses a lyrics request, the tag editor's online
+  search says the lyrics could not be fetched instead of saying the song has
+  none, and an online download logs the failure.
+
+</details>

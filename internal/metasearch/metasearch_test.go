@@ -360,6 +360,18 @@ func TestLyricsNotFound(t *testing.T) {
 	}
 }
 
+// A refused lyrics request is a failure, never "no lyrics": the editor would otherwise tell
+// the user the song has none, and an online download would skip them without a log line.
+func TestLyricsRefusedIsUpstreamError(t *testing.T) {
+	s, _ := newFake(map[string]http.HandlerFunc{
+		"music.163.com": text(`{"code":-462,"message":"synthetic refusal"}`),
+	})
+	_, err := s.Lyrics(context.Background(), "netease", "1", Options{})
+	if !errors.Is(err, ErrUpstream) || errors.Is(err, ErrNotFound) {
+		t.Fatalf("err = %v, want ErrUpstream", err)
+	}
+}
+
 func TestCoverAllowed(t *testing.T) {
 	// Built from the allow-list itself so every provider host is covered.
 	build := func(scheme, host string, user *url.Userinfo) string {
