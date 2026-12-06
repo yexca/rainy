@@ -7,11 +7,12 @@ import {
   contrast,
   coverTheme,
   extractCoverSeeds,
+  nowPlayingPalette,
   nowPlayingTint,
   rgbToOklch,
   type CoverSeeds,
   type Oklch,
-} from '../src/features/library/lib/cover-theme.ts'
+} from '../src/lib/cover-theme.ts'
 
 type Rgba = [number, number, number, number]
 
@@ -182,6 +183,37 @@ describe('nowPlayingTint', () => {
         // The artist line is the foreground at 75%.
         assert.ok(contrast(mix(fg, pill, 0.75), pill) >= TEXT_CONTRAST, `artist on ${label}`)
       }
+    }
+  })
+})
+
+describe('nowPlayingPalette', () => {
+  const seeds = (background: Oklch, accent: Oklch | null = null): CoverSeeds => ({ background, accent })
+  const WHITE: Oklch = { l: 1, c: 0, h: 0 }
+  const covers = [
+    seeds({ l: 0.3, c: 0.12, h: BLUE_HUE }),
+    seeds({ l: 0.92, c: 0.18, h: 95 }),
+    seeds({ l: 0.6, c: 0.3, h: 145 }),
+    seeds({ l: 0.05, c: 0, h: 0 }),
+    seeds({ l: 0.97, c: 0.01, h: 0 }, { l: 0.5, c: 0.2, h: RED_HUE }),
+  ]
+
+  it("takes the same tone as the mini player tint: the cover's hue, or its accent's when the cover is grey", () => {
+    const blue = fromHex(nowPlayingPalette(seeds({ l: 0.3, c: 0.12, h: BLUE_HUE })).top)
+    assert.ok(hueDistance(blue.h, BLUE_HUE) < 8)
+    const greyWithRed = seeds({ l: 0.97, c: 0.01, h: 0 }, { l: 0.5, c: 0.2, h: RED_HUE })
+    const top = fromHex(nowPlayingPalette(greyWithRed).top)
+    assert.ok(hueDistance(top.h, RED_HUE) < 8)
+    assert.ok(hueDistance(top.h, fromHex(nowPlayingTint(greyWithRed)).h) < 8)
+  })
+
+  it('keeps white text readable on the top and goes deeper towards the bottom', () => {
+    for (const cover of covers) {
+      const { top, bottom } = nowPlayingPalette(cover)
+      assert.match(top, /^#[0-9a-f]{6}$/)
+      assert.match(bottom, /^#[0-9a-f]{6}$/)
+      assert.ok(contrast(WHITE, fromHex(top)) >= TEXT_CONTRAST, `white on ${top}`)
+      assert.ok(fromHex(bottom).l < fromHex(top).l, `${bottom} below ${top}`)
     }
   })
 })

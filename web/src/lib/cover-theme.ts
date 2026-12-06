@@ -1,9 +1,10 @@
 /**
- * Cover colours for immersive mode (no imports, unit-tested in web/tests): pick a background and
- * an accent colour from a cover's pixels, then derive a set of theme tokens (`--background`,
- * `--foreground`, `--primary`, …) and the colour fields behind the app, so the whole app takes
- * on the cover's colours. Colour math runs in OKLab/OKLCH; every token is gamut-mapped to sRGB
- * and text colours are checked against WCAG contrast.
+ * Cover colours (no imports, unit-tested in web/tests): pick a background and an accent colour
+ * from a cover's pixels (`extractCoverSeeds`), then derive everything a cover colours from those
+ * two: immersive mode's theme tokens (`--background`, `--foreground`, `--primary`, …) and the
+ * colour fields behind the app (`coverTheme`), the Now Playing gradient (`nowPlayingPalette`)
+ * and the phone mini player's tint (`nowPlayingTint`). Colour math runs in OKLab/OKLCH; every
+ * colour is gamut-mapped to sRGB and text colours are checked against WCAG contrast.
  */
 
 /** OKLCH colour: lightness 0–1, chroma ≥ 0, hue in degrees. */
@@ -341,16 +342,59 @@ export function coverTheme(seeds: CoverSeeds, siteDark: boolean): CoverTheme {
   return { dark, vars, themeColor: toHex(bg), backdrop: fields.map(toHex) }
 }
 
+// ------------------------------------------------------------------------------------------ //
+// The player                                                                                 //
+// ------------------------------------------------------------------------------------------ //
+
+/**
+ * The colour the player takes from a cover: its dominant colour, or its accent when the cover
+ * is mostly grey but has one (a white sleeve with a blue title colours the player blue).
+ */
+function playerTone(seeds: CoverSeeds): Oklch {
+  return seeds.background.c < MIN_ACCENT_CHROMA && seeds.accent ? seeds.accent : seeds.background
+}
+
 /** Lightness and chroma cap of the now-playing tint. */
 const TINT_LIGHTNESS = 0.55
 const TINT_MAX_CHROMA = 0.16
 
 /**
- * The playing cover's colour for the phone mini player (`--now-playing-tint`): the dominant
- * colour's hue (the accent's when the cover is mostly grey but has one) at a middle lightness,
- * so a share of it mixed into either a light or a dark page keeps the page's text readable.
+ * The playing cover's colour for the phone mini player (`--now-playing-tint`): the player tone's
+ * hue at a middle lightness, so a share of it mixed into either a light or a dark page keeps the
+ * page's text readable.
  */
 export function nowPlayingTint(seeds: CoverSeeds): string {
-  const base = seeds.background.c < MIN_ACCENT_CHROMA && seeds.accent ? seeds.accent : seeds.background
-  return toHex({ l: TINT_LIGHTNESS, c: Math.min(base.c, TINT_MAX_CHROMA), h: base.h })
+  const tone = playerTone(seeds)
+  return toHex({ l: TINT_LIGHTNESS, c: Math.min(tone.c, TINT_MAX_CHROMA), h: tone.h })
+}
+
+/** The Now Playing background gradient, top to bottom, as hex. */
+export interface NowPlayingPalette {
+  top: string
+  bottom: string
+}
+
+/** Lightness range of the gradient's top, its chroma cap, and how deep the bottom goes. */
+const PALETTE_TOP_MIN = 0.36
+const PALETTE_TOP_MAX = 0.5
+const PALETTE_MAX_CHROMA = 0.16
+const PALETTE_BOTTOM_DEPTH = 0.55
+
+/**
+ * The Now Playing gradient (full-screen player, floating window, picture-in-picture lyrics, and
+ * the popups opened from them): the player tone, a little more saturated, at a middle-deep
+ * lightness on top and a deep one at the bottom. The top keeps white text at 4.5:1 or more, so
+ * the player's light text reads on any cover.
+ */
+export function nowPlayingPalette(seeds: CoverSeeds): NowPlayingPalette {
+  const tone = playerTone(seeds)
+  const white: Oklch = { l: 1, c: 0, h: 0 }
+  const start: Oklch = {
+    l: clamp(tone.l, PALETTE_TOP_MIN, PALETTE_TOP_MAX),
+    c: Math.min(tone.c * 1.25, PALETTE_MAX_CHROMA),
+    h: tone.h,
+  }
+  const top = withContrast(start, white, TEXT_CONTRAST, -1)
+  const bottom: Oklch = { l: top.l * PALETTE_BOTTOM_DEPTH, c: Math.min(top.c * 0.85, 0.1), h: tone.h }
+  return { top: toHex(top), bottom: toHex(bottom) }
 }

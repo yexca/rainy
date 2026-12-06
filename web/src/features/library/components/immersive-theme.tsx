@@ -1,11 +1,12 @@
 import { useEffect, useMemo } from 'react'
 
 import { useCurrentTrack, usePlayer } from '@/features/player/store'
+import { useCoverSeeds } from '@/hooks/use-cover-seeds'
 import { useTheme } from '@/hooks/use-theme'
+import { coverTheme, nowPlayingTint } from '@/lib/cover-theme'
 import { cn } from '@/lib/utils'
 
-import { coverTheme, nowPlayingTint } from '../lib/cover-theme'
-import { useCoverSeeds, useImmersive, usePageCover } from '../lib/use-cover-theme'
+import { useImmersive, usePageCover } from '../lib/use-cover-theme'
 
 /** Where each colour field sits: the cover's own colour behind the sidebar and header, the others across the page. */
 const FIELD_CLASSES = [

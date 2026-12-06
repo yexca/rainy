@@ -340,7 +340,10 @@ The player is Rainy's signature surface. Changes must keep this behavior:
   previous song.
 - **Now Playing.** A full-screen sheet on phones (a large overlay on desktop)
   that slides up with a spring and closes by dragging down from the grabber.
-  The background uses static gradients from the artwork colors on phones;
+  The background uses static gradients from the artwork colors on phones,
+  taken from the same two cover colours as immersive mode and the mini
+  player (the cover's main colour, or its accent when the cover is mostly
+  grey), so the player, its tint and the app agree;
   larger screens add one blurred cover sized to the player container, drifting
   only during playback and when reduced motion is off. Backgrounds cross-fade
   on cover changes; extracting the palette does not create another layer.
