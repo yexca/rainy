@@ -345,7 +345,10 @@ The player is Rainy's signature surface. Changes must keep this behavior:
   only during playback and when reduced motion is off. Backgrounds cross-fade
   on cover changes; extracting the palette does not create another layer.
   Text stays light. The artwork shrinks with a spring when paused and grows
-  back when playing.
+  back when playing. Menus, popovers and action sheets opened from Now
+  Playing or the floating window belong to it rather than the page: dark
+  glass in its cover colours with light text, whatever the theme or immersive
+  mode. Dialogs keep the page theme.
 - **Controls.** The title, a tappable artist link, a star button, and a "…"
   menu sit above a scrubber that thickens while dragging, with elapsed and
   remaining time beneath. Transport controls are large filled glyphs with

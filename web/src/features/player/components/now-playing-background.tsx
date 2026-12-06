@@ -1,7 +1,8 @@
 import { AnimatePresence, motion } from 'motion/react'
-import { useEffect, useState } from 'react'
+import { useEffect, useState, type ReactNode } from 'react'
 
 import { useMediaQuery } from '@/hooks/use-media-query'
+import { PopupSurfaceContext } from '@/hooks/use-popup-surface'
 import { coverUrlForPixels, preloadImage } from '@/lib/cover'
 import { cn } from '@/lib/utils'
 
@@ -73,4 +74,13 @@ export function NowPlayingBackground({ coverArt, playing, className }: { coverAr
       <div className="absolute inset-0 bg-linear-to-b from-black/10 via-black/20 to-black/45" />
     </div>
   )
+}
+
+/**
+ * Popups opened inside a surface with this background (menus, the timer panel, action sheets)
+ * take the cover gradient's colours instead of the page theme (`PopupSurfaceContext`).
+ */
+export function NowPlayingPopups({ coverArt, children }: { coverArt: string | undefined; children: ReactNode }) {
+  const { palette } = useCoverPalette(coverArt)
+  return <PopupSurfaceContext value={palette}>{children}</PopupSurfaceContext>
 }

@@ -8,6 +8,7 @@ import { cn } from '@/lib/utils'
 import { usePlayerDock } from '../dock'
 import { dockAttribute } from '../lib/dock'
 import { useCurrentTrack, usePlayer } from '../store'
+import { NowPlayingPopups } from './now-playing-background'
 import { PlayerBar } from './player-bar'
 import { PlayerWindow } from './player-window'
 
@@ -52,7 +53,9 @@ export function PlayerDock() {
       {mode === 'bar' ? (
         <BarSlot key="bar" autoHide={barAutoHide} />
       ) : track && !nowPlayingOpen ? (
-        <PlayerWindow key="window" track={track} />
+        <NowPlayingPopups key="window" coverArt={track.coverArt}>
+          <PlayerWindow track={track} />
+        </NowPlayingPopups>
       ) : null}
     </AnimatePresence>
   )

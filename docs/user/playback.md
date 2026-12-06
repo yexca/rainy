@@ -47,7 +47,8 @@ installed as an app (PWA).
 Now Playing shows large artwork over a background made from the cover's colors,
 the title with the artist and album under it (click either to open its page),
 a scrubber with elapsed and remaining time, transport controls, a star, and a
-"…" menu. On iPhone and iPad, an AirPlay button appears when AirPlay devices are
+"…" menu. Menus and panels opened from Now Playing or the floating window use
+the same cover colors. On iPhone and iPad, an AirPlay button appears when AirPlay devices are
 available. In the full-screen player, a song whose disc has
 [disc art](library.md#covers-and-lyrics) shows that disc spinning out from
 behind the cover while it plays; pausing slides it back.

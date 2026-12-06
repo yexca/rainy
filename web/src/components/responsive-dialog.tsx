@@ -3,6 +3,7 @@ import type { ReactNode } from 'react'
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { Drawer, DrawerContent, DrawerDescription, DrawerHeader, DrawerTitle } from '@/components/ui/drawer'
 import { useIsMobile } from '@/hooks/use-media-query'
+import { PopupSurfaceContext } from '@/hooks/use-popup-surface'
 import { cn } from '@/lib/utils'
 
 const WIDTHS = {
@@ -53,29 +54,31 @@ export function ResponsiveDialog({
 
   if (isMobile && !dialogOnly) {
     return (
-      <Drawer open={open} onOpenChange={onOpenChange} dismissible={dismissible} repositionInputs={false}>
-        <DrawerContent
-          {...describedBy}
-          held={!dismissible}
-          className={cn(
-            'data-[vaul-drawer-direction=bottom]:max-h-[calc(100dvh-var(--safe-top)-1rem)]',
-            className,
-          )}
-        >
-          <DrawerHeader className="text-left">
-            <DrawerTitle className="text-[17px]">{title}</DrawerTitle>
-            {description ? <DrawerDescription>{description}</DrawerDescription> : null}
-          </DrawerHeader>
-          <div className={cn('min-h-0 flex-1 overflow-y-auto overscroll-contain px-4 pb-2', bodyClassName)}>{children}</div>
-          {footer ? (
-            <div className="hairline-t flex flex-col-reverse gap-2 px-4 pt-3 pb-[calc(var(--safe-bottom)+0.75rem)] [&_button]:h-11">
-              {footer}
-            </div>
-          ) : (
-            <div className="pb-safe" />
-          )}
-        </DrawerContent>
-      </Drawer>
+      <PopupSurfaceContext value={null}>
+        <Drawer open={open} onOpenChange={onOpenChange} dismissible={dismissible} repositionInputs={false}>
+          <DrawerContent
+            {...describedBy}
+            held={!dismissible}
+            className={cn(
+              'data-[vaul-drawer-direction=bottom]:max-h-[calc(100dvh-var(--safe-top)-1rem)]',
+              className,
+            )}
+          >
+            <DrawerHeader className="text-left">
+              <DrawerTitle className="text-[17px]">{title}</DrawerTitle>
+              {description ? <DrawerDescription>{description}</DrawerDescription> : null}
+            </DrawerHeader>
+            <div className={cn('min-h-0 flex-1 overflow-y-auto overscroll-contain px-4 pb-2', bodyClassName)}>{children}</div>
+            {footer ? (
+              <div className="hairline-t flex flex-col-reverse gap-2 px-4 pt-3 pb-[calc(var(--safe-bottom)+0.75rem)] [&_button]:h-11">
+                {footer}
+              </div>
+            ) : (
+              <div className="pb-safe" />
+            )}
+          </DrawerContent>
+        </Drawer>
+      </PopupSurfaceContext>
     )
   }
 

@@ -360,6 +360,34 @@
 }
 
 /* ------------------------------------------------------------------------------------------ */
+/* Popups opened inside full-screen Now Playing or the floating window (usePopupSurface, which */
+/* also adds .dark): dark glass in the cover gradient those surfaces paint (--surface-top and  */
+/* --surface-bottom), with white text and white fills like the surface itself, whatever the    */
+/* theme or immersive mode. Later than .dark, so these tokens win.                             */
+/* ------------------------------------------------------------------------------------------ */
+[data-surface="player"] {
+  --surface-fill: color-mix(in oklab, var(--surface-bottom) 70%, var(--surface-top));
+  --background: var(--surface-fill);
+  --foreground: #ffffff;
+  --card: rgb(255 255 255 / 6%);
+  --card-foreground: #ffffff;
+  --popover: color-mix(in oklab, var(--surface-fill) 80%, transparent);
+  --popover-foreground: #ffffff;
+  --secondary: rgb(255 255 255 / 12%);
+  --secondary-foreground: #ffffff;
+  --muted: rgb(255 255 255 / 8%);
+  --muted-foreground: rgb(255 255 255 / 70%);
+  --accent: rgb(255 255 255 / 14%);
+  --accent-foreground: #ffffff;
+  --border: rgb(255 255 255 / 14%);
+  --input: rgb(255 255 255 / 20%);
+  --primary: #ffffff;
+  --primary-foreground: var(--surface-bottom);
+  --ring: rgb(255 255 255 / 70%);
+  backdrop-filter: blur(24px) saturate(1.8);
+}
+
+/* ------------------------------------------------------------------------------------------ */
 /* Accents: <html data-accent="original|blue|green|purple|pink|orange">, always the value the */
 /* style offers (resolveAccent). "original" is the style's --primary above; each style offers  */
 /* the hues of its design source, as STYLE_ACCENTS in lib/theme-styles.ts lists them (sources  */

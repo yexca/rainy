@@ -29,7 +29,7 @@ import { useCurrentTrack, usePlayer } from '../store'
 import type { PlayableTrack, PlayerPanel } from '../types'
 import { LiveProgress } from './live-badge'
 import { LyricsView } from './lyrics-view'
-import { NowPlayingBackground } from './now-playing-background'
+import { NowPlayingBackground, NowPlayingPopups } from './now-playing-background'
 import { AirPlayButton, NowPlayingActions, NowPlayingArtwork, NowPlayingTitle } from './now-playing-parts'
 import { PlaySourceLink } from './play-source-link'
 import { QueueView } from './queue-view'
@@ -79,15 +79,17 @@ export function NowPlayingSheet() {
 
   return (
     <>
-      <AnimatePresence>
-        {visible && track ? (
-          sheet ? (
-            <MobileNowPlaying key="sheet" track={track} />
-          ) : (
-            <StageNowPlaying key="stage" track={track} />
-          )
-        ) : null}
-      </AnimatePresence>
+      <NowPlayingPopups coverArt={visible ? track?.coverArt : undefined}>
+        <AnimatePresence>
+          {visible && track ? (
+            sheet ? (
+              <MobileNowPlaying key="sheet" track={track} />
+            ) : (
+              <StageNowPlaying key="stage" track={track} />
+            )
+          ) : null}
+        </AnimatePresence>
+      </NowPlayingPopups>
       {!isMobile ? <SidePanel hidden={visible} /> : null}
     </>
   )

@@ -1,4 +1,5 @@
 import * as React from "react"
+import { usePopupSurface } from "@/hooks/use-popup-surface"
 import { cn } from "@/lib/utils"
 import { HoverCard as HoverCardPrimitive } from "radix-ui"
 
@@ -18,21 +19,26 @@ function HoverCardTrigger({
 
 function HoverCardContent({
   className,
+  style,
   align = "center",
   sideOffset = 4,
   ...props
 }: React.ComponentProps<typeof HoverCardPrimitive.Content>) {
+  const surface = usePopupSurface(style)
   return (
     <HoverCardPrimitive.Portal data-slot="hover-card-portal">
       <HoverCardPrimitive.Content
         data-slot="hover-card-content"
+        data-surface={surface["data-surface"]}
         align={align}
         sideOffset={sideOffset}
         className={cn(
           "z-50 w-64 origin-(--radix-hover-card-content-transform-origin) rounded-md border bg-popover p-4 text-popover-foreground shadow-md outline-hidden data-[side=bottom]:slide-in-from-top-2 data-[side=left]:slide-in-from-right-2 data-[side=right]:slide-in-from-left-2 data-[side=top]:slide-in-from-bottom-2 data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=closed]:zoom-out-95 data-[state=open]:animate-in data-[state=open]:fade-in-0 data-[state=open]:zoom-in-95",
+          surface.className,
           className
         )}
         {...props}
+        style={surface.style}
       />
     </HoverCardPrimitive.Portal>
   )

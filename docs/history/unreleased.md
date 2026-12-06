@@ -10,5 +10,8 @@ Changes through v0.4.0 are summarized in [v0.4.0](v0.4.0.md).
   its page. The bottom bar separates the artist and album with `·` too.
 - Swiping the mini player left or right on a phone skips to the next or
   previous song.
+- Menus, the auto-stop timer panel and action sheets opened from Now Playing
+  or the floating window take its cover colours instead of the page theme, in
+  light and dark and with Immersive on or off.
 
 </details>
