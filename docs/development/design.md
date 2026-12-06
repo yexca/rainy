@@ -336,7 +336,8 @@ The player is Rainy's signature surface. Changes must keep this behavior:
   playing cover's colour (blended into the page, readable on light and dark
   themes), with round 40 px artwork, one-line title and artist, play/pause and
   next; the played part of the song is a lighter fill from the left. Tapping
-  or swiping up opens Now Playing.
+  or swiping up opens Now Playing; swiping left or right skips to the next or
+  previous song.
 - **Now Playing.** A full-screen sheet on phones (a large overlay on desktop)
   that slides up with a spring and closes by dragging down from the grabber.
   The background uses static gradients from the artwork colors on phones;

@@ -6,7 +6,8 @@ installed as an app (PWA).
 ## The Player
 
 - **On phones**, a floating mini player sits above the tab bar. Tap it or swipe
-  up to open **Now Playing**, and drag down to close it.
+  up to open **Now Playing**, and drag down to close it. Swipe it left for the
+  next song or right for the previous one.
 - **On tablets and desktops**, **Player layout** picks how the player sits on
   the page; the choice is saved in this browser. The bottom bar has it at the
   top of its **Player options** menu, and the floating window has its own
