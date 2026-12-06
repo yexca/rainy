@@ -44,6 +44,7 @@ installed as an app (PWA).
   from then on the link goes to the song's album instead.
 
 Now Playing shows large artwork over a background made from the cover's colors,
+the title with the artist and album under it (click either to open its page),
 a scrubber with elapsed and remaining time, transport controls, a star, and a
 "…" menu. On iPhone and iPad, an AirPlay button appears when AirPlay devices are
 available. In the full-screen player, a song whose disc has

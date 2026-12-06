@@ -361,7 +361,7 @@ The player is Rainy's signature surface. Changes must keep this behavior:
 - **Desktop player bar.** Laid out like the Apple Music web player: a 56 px
   glass pill floating above the bottom edge, centred over the content (the
   sidebar and side panel run to the bottom beside it). Transport on the left;
-  in the middle a small artwork, the left-aligned title over "artist — album"
+  in the middle a small artwork, the left-aligned title over "artist · album"
   and the "…" menu, with the progress line running underneath; lyrics, queue,
   volume, and a player options menu on the right. The title gets the room:
   the elapsed and remaining times and the star appear over its end only while

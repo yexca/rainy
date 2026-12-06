@@ -32,7 +32,7 @@ import { BarVolume } from './volume-control'
  * Desktop / tablet bottom bar (the `bar` dock mode), laid out like the Apple Music web player:
  * a floating, fully rounded glass pill (56px high, at most 880px wide, centred
  * over the content) with the transport on the left, the current song in the middle (artwork,
- * left-aligned title over the linked "artist — album", the times and star over the title's end on hover, a
+ * left-aligned title over the linked "artist · album", the times and star over the title's end on hover, a
  * starred star and "…", the progress line underneath across the whole middle) and lyrics,
  * queue, volume and the options menu on the right. Controls used now and then live in the
  * options menu so the title keeps the room. The artwork opens full-screen Now Playing and the
@@ -183,7 +183,7 @@ const NP_FADE = 'group-hover/np:[mask-image:var(--np-fade)] group-has-[:focus-vi
 
 /**
  * Title (click → floating window; its click area also covers the rest of the two lines) over the
- * linked "artist — album". Elapsed / −remaining and, for a song
+ * linked "artist · album". Elapsed / −remaining and, for a song
  * that is not starred (or in a narrow bar, where the starred star is hidden), the star sit over the
  * end of the title instead of beside it: they appear while the song area is hovered or focused,
  * and the title fades out beneath them, so the title gets the whole width the rest of the time.
@@ -324,7 +324,7 @@ function BarLyric({ lyric }: { lyric: ReturnType<typeof useBarLyric> }) {
 const BYLINE_LINK =
   'pointer-events-auto rounded-sm outline-none hover:text-foreground hover:underline focus-visible:bg-accent focus-visible:text-foreground focus-visible:underline'
 
-/** "artist — album", each linked to its page; clicks between the links reach the title. */
+/** "artist · album", each linked to its page; clicks between the links reach the title. */
 function BarByline({ track }: { track: PlayableTrack }) {
   // A song inside a file may name another artist than the file, whose page its id would open.
   const artistId = track.segment && track.artist !== track.segment.track.artist ? '' : track.artistId
@@ -333,7 +333,7 @@ function BarByline({ track }: { track: PlayableTrack }) {
       <ArtistLinks display={track.artist} artists={track.artists} fallbackId={artistId} className={BYLINE_LINK} />
       {track.album ? (
         <>
-          {track.artist ? ' — ' : null}
+          {track.artist ? ' · ' : null}
           {track.albumId ? (
             <Link to={albumPath({ id: track.albumId, program: track.program })} className={BYLINE_LINK}>
               {track.album}

@@ -1,12 +1,14 @@
 import { Airplay, ListMusic, MessageSquareQuote, Radio } from 'lucide-react'
 import { animate, motion, useReducedMotionConfig, type AnimationPlaybackControls } from 'motion/react'
-import { useEffect, useLayoutEffect, useRef, useState, type FocusEvent, type PointerEventHandler, type ReactNode } from 'react'
+import { useEffect, useLayoutEffect, useRef, useState, type FocusEvent, type MouseEvent, type PointerEventHandler, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
-import { useNavigate } from 'react-router'
+import { Link } from 'react-router'
 
+import { ArtistLinks } from '@/components/artist-links'
 import { CoverArt } from '@/components/cover-art'
 import { DiscFace } from '@/components/disc-face'
 import { TrackActionsMenu } from '@/features/library/components/track-actions'
+import { albumPath } from '@/lib/paths'
 import { cn } from '@/lib/utils'
 
 import { showAirPlayPicker, useAirPlay } from '../engine/engine'
@@ -183,7 +185,7 @@ function DiscBehind({ disc, out, spinning }: { disc: string; out: boolean; spinn
   )
 }
 
-/** Title + artist (→ artist page) + star + actions menu, on artwork backgrounds. */
+/** Title + artist · album (→ their pages) + star + actions menu, on artwork backgrounds. */
 export function NowPlayingTitle({
   track,
   size = 'lg',
@@ -196,33 +198,17 @@ export function NowPlayingTitle({
   onPointerDown?: PointerEventHandler<HTMLDivElement>
 }) {
   const { t } = useTranslation('player')
-  const navigate = useNavigate()
-  const setNowPlayingOpen = usePlayer((s) => s.setNowPlayingOpen)
   const large = size === 'lg'
-  const goToArtist = () => {
-    if (!track.artistId || track.isRadio) return
-    setNowPlayingOpen(false)
-    navigate(`/artists/${encodeURIComponent(track.artistId)}`)
-  }
+  const bylineText = large ? 'text-[21px] leading-7' : 'text-sm leading-5'
 
   return (
     <div className={cn('flex items-center gap-3', className)} onPointerDown={onPointerDown}>
       <div className="min-w-0 flex-1">
         <Marquee className={cn('font-semibold text-white', large ? 'text-[21px] leading-7' : 'text-base leading-6')}>{track.title}</Marquee>
         {track.isRadio ? (
-          <p className={cn('truncate text-white/60', large ? 'text-[21px] leading-7' : 'text-sm leading-5')}>{t('live.radio')}</p>
+          <p className={cn('truncate text-white/60', bylineText)}>{t('live.radio')}</p>
         ) : (
-          <button
-            type="button"
-            onClick={goToArtist}
-            disabled={!track.artistId}
-            className={cn(
-              'block max-w-full truncate rounded text-left text-white/60 outline-none hover:text-white/80 focus-visible:ring-2 focus-visible:ring-white/50',
-              large ? 'text-[21px] leading-7' : 'text-sm leading-5',
-            )}
-          >
-            {track.artist}
-          </button>
+          <NowPlayingByline track={track} className={bylineText} />
         )}
       </div>
       <StarButton track={track} tone="sheet" />
@@ -232,6 +218,38 @@ export function NowPlayingTitle({
           className="size-9 rounded-full bg-white/10 text-white hover:bg-white/20 hover:text-white focus-visible:ring-white/60 dark:hover:bg-white/20"
         />
       ) : null}
+    </div>
+  )
+}
+
+/** A ring would be clipped by the marquee, so focus underlines. */
+const BYLINE_LINK = 'rounded-sm outline-none hover:text-white/85 hover:underline focus-visible:text-white focus-visible:underline'
+
+/** "artist · album", each linked to its page; following a link closes full-screen Now Playing. */
+function NowPlayingByline({ track, className }: { track: PlayableTrack; className?: string }) {
+  const setNowPlayingOpen = usePlayer((s) => s.setNowPlayingOpen)
+  // A song inside a file may name another artist than the file, whose page its id would open.
+  const artistId = track.segment && track.artist !== track.segment.track.artist ? '' : track.artistId
+  const onClick = (event: MouseEvent) => {
+    if (event.target instanceof Element && event.target.closest('a')) setNowPlayingOpen(false)
+  }
+  return (
+    <div onClick={onClick}>
+      <Marquee className={cn('text-white/60', className)}>
+        <ArtistLinks display={track.artist} artists={track.artists} fallbackId={artistId} className={BYLINE_LINK} />
+        {track.album ? (
+          <>
+            {track.artist ? ' · ' : null}
+            {track.albumId ? (
+              <Link to={albumPath({ id: track.albumId, program: track.program })} className={BYLINE_LINK}>
+                {track.album}
+              </Link>
+            ) : (
+              track.album
+            )}
+          </>
+        ) : null}
+      </Marquee>
     </div>
   )
 }
