@@ -67,7 +67,8 @@ func (s *Store) SetArtistMembers(ctx context.Context, groupID, groupName string,
 
 // ArtistMembers returns the members of the artist (in list order) and the groups it is a
 // member of (by name). Each is the artist as the user sees it when it has songs the user can
-// see, else only its stored id and name. Slices are never nil.
+// see, else only its stored id and name; an artist whose songs are all in libraries or folders
+// the user cannot read is left out. Slices are never nil.
 func (s *Store) ArtistMembers(ctx context.Context, artistID, userID string) (members, groups []model.ArtistMember, err error) {
 	var memberRefs, groupRefs []artistRef
 	if err := s.db.R.SelectContext(ctx, &memberRefs, `SELECT member_id AS id, member_name AS name FROM artist_members
@@ -114,8 +115,10 @@ func (s *Store) ArtistGroups(ctx context.Context, userID string) ([]model.Artist
 		return nil, err
 	}
 	out := make([]model.ArtistGroup, 0, len(groupRefs))
-	for i, g := range resolve(groupRefs) {
-		out = append(out, model.ArtistGroup{ArtistMember: g, Members: resolve(memberRefs[groupRefs[i].ID])})
+	for _, ref := range groupRefs {
+		if g := resolve([]artistRef{ref}); len(g) == 1 {
+			out = append(out, model.ArtistGroup{ArtistMember: g[0], Members: resolve(memberRefs[ref.ID])})
+		}
 	}
 	return out, nil
 }
@@ -134,13 +137,16 @@ type artistRef struct {
 
 // artistResolver loads the artists of refs that have songs the user can see and returns a
 // function that turns refs into members: the artist as the user sees it, else only its
-// stored id and name.
+// stored id and name. For a reader limited to some libraries, an artist with songs only in
+// libraries or folders it cannot read is left out, so its name does not leak.
 func (s *Store) artistResolver(ctx context.Context, userID string, refs []artistRef) (func([]artistRef) []model.ArtistMember, error) {
 	ids := make([]string, 0, len(refs))
 	for _, r := range refs {
 		ids = append(ids, r.ID)
 	}
 	known := map[string]model.Artist{}
+	hidden := map[string]bool{}
+	_, scoped := LibraryScope(ctx)
 	for _, chunk := range chunks(dedupe(ids)) {
 		var found []model.Artist
 		if err := s.db.R.SelectContext(ctx, &found, artistSelect(ctx)+annotationJoin("artist", "ar.id")+
@@ -150,13 +156,26 @@ func (s *Store) artistResolver(ctx context.Context, userID string, refs []artist
 		for _, a := range fillArtists(found) {
 			known[a.ID] = a
 		}
+		if !scoped {
+			continue
+		}
+		var withSongs []string
+		if err := s.db.R.SelectContext(ctx, &withSongs, `SELECT DISTINCT artist_id FROM track_artists
+			WHERE artist_id IN (`+placeholders(len(chunk))+`)`, anys(chunk)...); err != nil {
+			return nil, err
+		}
+		for _, id := range withSongs {
+			if _, ok := known[id]; !ok {
+				hidden[id] = true
+			}
+		}
 	}
 	return func(refs []artistRef) []model.ArtistMember {
 		out := make([]model.ArtistMember, 0, len(refs))
 		for _, r := range refs {
 			if a, ok := known[r.ID]; ok {
 				out = append(out, model.ArtistMember{Artist: a, HasPage: true})
-			} else {
+			} else if !hidden[r.ID] {
 				out = append(out, model.ArtistMember{Artist: model.Artist{ID: r.ID, Name: r.Name}})
 			}
 		}

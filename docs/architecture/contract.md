@@ -754,7 +754,8 @@ const MaxArtistMembers, MaxArtistNameLength = 50, 200
 SetArtistMembers(ctx, groupID, groupName string, names []string) error  // replaces the group's members in order; trimmed, empty and case-insensitive
                                                                          // duplicate names dropped; the group's own name, a name over 200 runes or over 50 members → ErrInvalid
 ArtistMembers(ctx, artistID, userID string) (members, groups []model.ArtistMember, err error) // members in list order, groups by name;
-                                                                         // the artist as ctx reads it when it has readable songs, else only id and name; never nil
+                                                                         // the artist as ctx reads it when it has readable songs, else only id and name;
+                                                                         // a scoped ctx leaves out artists whose songs are all unreadable; never nil
 ArtistGroups(ctx, userID string) ([]model.ArtistGroup, error)           // every group with members, by name, resolved as ArtistMembers; never nil
 DeleteArtistMembers(ctx, groupID string) error                           // removes the group's members, with or without songs; ErrNotFound without members
 AndNotProgram(ctx, prefix string) string; AndNotProgramAlbum(ctx, alias string) string // " AND NOT …" conditions for queries outside the store

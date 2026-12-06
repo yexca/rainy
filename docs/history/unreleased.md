@@ -37,7 +37,9 @@ Changes through v0.4.0 are summarized in [v0.4.0](v0.4.0.md).
   full scan.
 - On a group's page, managers can choose **Edit members** in the **…** menu
   and list its members. The group's page shows them under **Members**, and
-  each member's page shows the group under **Member of**.
+  each member's page shows the group under **Member of**. A user limited to
+  some libraries does not see a group or member whose songs are all in
+  libraries or folders they cannot open.
 - **Library tools → Groups** lists every group with its members, adds a group,
   edits or removes its members (also of a group whose songs are gone), and
   shows administrators the names kept whole.

@@ -50,10 +50,15 @@ func TestArtistMembers(t *testing.T) {
 		t.Fatalf("member b, c = %+v", members[1:])
 	}
 
-	// A reader limited to library a has no page for Member A.
+	// A reader limited to library a does not see Member A, whose songs are all in library b,
+	// and a reader limited to library b does not see the group from Member A's page; a member
+	// without songs anywhere is still listed by name.
 	scoped := store.WithLibraryScope(ctx, []int64{a.ID})
-	if members, _, err := s.ArtistMembers(scoped, group, ""); err != nil || memberNames(members) != "Member A, Member B*, Member C" {
+	if members, _, err := s.ArtistMembers(scoped, group, ""); err != nil || memberNames(members) != "Member B*, Member C" {
 		t.Fatalf("scoped members = %q, %v", memberNames(members), err)
+	}
+	if _, groups, err := s.ArtistMembers(store.WithLibraryScope(ctx, []int64{b.ID}), util.ArtistID("Member A"), ""); err != nil || len(groups) != 0 {
+		t.Fatalf("scoped groups of member a = %q, %v", memberNames(groups), err)
 	}
 	if _, groups, err := s.ArtistMembers(ctx, util.ArtistID("member c"), ""); err != nil || memberNames(groups) != "Example Group*" {
 		t.Fatalf("groups of member c = %q, %v", memberNames(groups), err)

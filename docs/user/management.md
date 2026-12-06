@@ -427,10 +427,12 @@ On a group's artist page, such as a band's or a duo's, choose **… → Edit
 members**, or open **Library tools → Groups** and choose **Add group** and the
 group's artist, and enter the members' names, one per line, spelled as the
 songs tag them. The group's page then lists them under **Members**, and each member's
-page lists the group under **Member of**. A member without songs you can see
-is shown by name, without a link. The list is kept in Rainy's database, not
-in your files, so it stays through rescans and tag edits; a group or member
-renamed in the tags is a different artist, so edit the list again then.
+page lists the group under **Member of**. A member without songs is shown by
+name, without a link. For a user limited to some libraries, a group or member
+whose songs are all in libraries or folders they cannot open is left out. The
+list is kept in Rainy's database, not in your files, so it stays through
+rescans and tag edits; a group or member renamed in the tags is a different
+artist, so edit the list again then.
 
 **Library tools → Groups** lists every group with members and its members, and
 filters them by name. Each row edits the group's members or removes them
