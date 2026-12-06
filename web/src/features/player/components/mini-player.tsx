@@ -43,8 +43,14 @@ function skip(direction: 1 | -1) {
 function MiniPlayerPill({ track }: { track: PlayableTrack }) {
   const { t } = useTranslation('player')
   const setNowPlayingOpen = usePlayer((s) => s.setNowPlayingOpen)
-  // Repeat-all wraps around the queue, as the transport buttons do.
-  const canNext = usePlayer((s) => s.index < s.queue.length - 1 || (s.repeat === 'all' && s.queue.length > 1))
+  // Repeat-all wraps around the queue, as the transport buttons do; at the end of the queue,
+  // infinite mode goes on with the songs it adds, as the next button does.
+  const canNext = usePlayer(
+    (s) =>
+      s.index < s.queue.length - 1 ||
+      (s.repeat === 'all' && s.queue.length > 1) ||
+      (s.infinite && !s.queue[s.index]?.isRadio),
+  )
   const canPrev = usePlayer((s) => s.index > 0 || (s.repeat === 'all' && s.queue.length > 1))
   const reduceMotion = useReducedMotion() ?? false
   const open = () => setNowPlayingOpen(true)
