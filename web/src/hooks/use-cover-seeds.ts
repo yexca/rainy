@@ -29,7 +29,14 @@ async function sampleCover(coverArt: string): Promise<CoverSeeds | null> {
 }
 
 /**
- * The cover's background / accent seeds (`extractCoverSeeds`), sampled once per cover and cached.
+ * How long a cover that did not load (`null` seeds) is trusted: the image may also have failed
+ * on a passing network error, so it is sampled again when next used after this.
+ */
+export const MISSING_COVER_STALE_TIME = 60_000
+
+/**
+ * The cover's background / accent seeds (`extractCoverSeeds`), sampled once per cover and cached
+ * (a cover that did not load for `MISSING_COVER_STALE_TIME`).
  * Every cover colour derives from them: immersive mode's theme, the Now Playing gradient and the
  * phone mini player's tint. Album cards prefetch them in immersive mode, so the page they open
  * takes on its colours as soon as it shows; the player prefetches the next song's.
@@ -38,7 +45,7 @@ export function coverSeedsQuery(coverArt: string) {
   return queryOptions({
     queryKey: ['cover-seeds', coverArt],
     queryFn: () => sampleCover(coverArt),
-    staleTime: Number.POSITIVE_INFINITY,
+    staleTime: (query) => (query.state.data === null ? MISSING_COVER_STALE_TIME : Number.POSITIVE_INFINITY),
     gcTime: 30 * 60_000,
     retry: false,
   })

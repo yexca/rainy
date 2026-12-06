@@ -1,6 +1,6 @@
 import { keepPreviousData, queryOptions, useQuery } from '@tanstack/react-query'
 
-import { coverSeedsQuery } from '@/hooks/use-cover-seeds'
+import { coverSeedsQuery, MISSING_COVER_STALE_TIME } from '@/hooks/use-cover-seeds'
 import { nowPlayingPalette, type NowPlayingPalette } from '@/lib/cover-theme'
 import { queryClient } from '@/lib/query-client'
 
@@ -23,7 +23,8 @@ export function coverColorQuery(coverArt: string | undefined) {
       return seeds ? nowPlayingPalette(seeds) : DEFAULT_PALETTE
     },
     enabled: !!coverArt,
-    staleTime: Number.POSITIVE_INFINITY,
+    // The neutral palette of a cover that did not load is sampled again like its seeds.
+    staleTime: (query) => (query.state.data === DEFAULT_PALETTE ? MISSING_COVER_STALE_TIME : Number.POSITIVE_INFINITY),
     gcTime: 30 * 60_000,
     retry: false,
   })
