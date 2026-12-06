@@ -9,7 +9,7 @@ tag editor), **Add** (switch between **Upload** for files from this device,
 music), and
 **Review** (downloads waiting to be checked; the tab shows their number and
 appears only while some are waiting); **Library tools** has **Folders**,
-**Doctor**, **Trash**, and **History**; **Admin** has **Libraries**,
+**Groups**, **Doctor**, **Trash**, and **History**; **Admin** has **Libraries**,
 **Settings** (switch between **General**, **yt-dlp**, **Sources**,
 **Scrobbling**, and **System**), and **Users**. On phones **Manage** (a tab,
 or the wrench button in the top-right corner once Radio has its own tab)
@@ -424,12 +424,20 @@ again.
 ## Group Members
 
 On a group's artist page, such as a band's or a duo's, choose **… → Edit
-members** and enter the members' names, one per line, spelled as the songs tag
-them. The group's page then lists them under **Members**, and each member's
+members**, or open **Library tools → Groups** and choose **Add group** and the
+group's artist, and enter the members' names, one per line, spelled as the
+songs tag them. The group's page then lists them under **Members**, and each member's
 page lists the group under **Member of**. A member without songs you can see
 is shown by name, without a link. The list is kept in Rainy's database, not
 in your files, so it stays through rescans and tag edits; a group or member
 renamed in the tags is a different artist, so edit the list again then.
+
+**Library tools → Groups** lists every group with members and its members, and
+filters them by name. Each row edits the group's members or removes them
+after you confirm. A group whose songs are gone, for example after renaming it
+in the tags, shows **No songs** and can only be removed. Administrators also
+see the **Names kept whole** from **Admin → Settings**, with a link to edit
+them there.
 
 When an administrator has turned on **Online metadata lookup**, the dialog
 also offers **Find on MusicBrainz**. It looks up groups with the artist's name

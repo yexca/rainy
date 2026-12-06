@@ -104,6 +104,8 @@ export interface ArtistLetter { key: string; count: number; offset: number }
  * are set.
  */
 export interface ArtistMember extends Artist { hasPage: boolean }
+/** GET /api/manage/artist-groups: a group with a member list, with its members in list order. */
+export interface ArtistGroup extends ArtistMember { members: ArtistMember[] }
 /**
  * `albums`, `appearsOn` and `topTracks` leave program shows and episodes out; `programs` lists the shows.
  * `members` are the group's members in list order; `memberOf` the groups the artist is a member of.

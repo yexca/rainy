@@ -13,6 +13,7 @@ import { isActiveJob } from './lib/downloads'
 export const manageKeys = {
   all: ['manage'] as const,
   trash: ['manage', 'trash'] as const,
+  artistGroups: ['manage', 'artist-groups'] as const,
   folders: (libraryId: number, dir: string) => ['manage', 'folders', libraryId, dir] as const,
   programFolders: ['manage', 'program-folders'] as const,
   /** `mtime` makes a changed file a new preview. */

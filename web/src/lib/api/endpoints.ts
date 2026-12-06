@@ -17,6 +17,7 @@ import type {
   AlbumDetail,
   Artist,
   ArtistDetail,
+  ArtistGroup,
   ArtistMember,
   ArtistLetter,
   AppPassword,
@@ -508,9 +509,13 @@ export const api = {
 
   // ---- §7.6 manage (canManage / admin)
   manage: {
+    /** Every group with a member list, by name, with its members. */
+    artistGroups: (opts?: CallOptions) => request<ArtistGroup[]>('/manage/artist-groups', opts),
     /** Replace a group's members (names in order; `[]` removes them all). */
     setArtistMembers: (artistId: string, members: string[]) =>
       request<{ members: ArtistMember[] }>(`/manage/artists/${seg(artistId)}/members`, { method: 'PUT', body: { members } }),
+    /** Remove a group's member list, also of a group without songs (404 without members). */
+    deleteArtistMembers: (artistId: string) => request<void>(`/manage/artists/${seg(artistId)}/members`, { method: 'DELETE' }),
     /** The group on MusicBrainz with its members, to prefill the list (403 unless `settings.onlineMetadata`). */
     artistMembersMusicBrainz: (artistId: string, opts?: CallOptions) =>
       request<{ candidates: GroupCandidate[] }>(`/manage/artists/${seg(artistId)}/members/musicbrainz`, opts),

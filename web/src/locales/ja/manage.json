@@ -750,6 +750,28 @@
     "confirm": "再リンク",
     "done": "{{title}} を再リンクしました"
   },
+  "groups": {
+    "title": "グループ",
+    "count_one": "{{formatted}} グループ",
+    "count_other": "{{formatted}} グループ",
+    "add": "グループを追加",
+    "addDescription": "グループにあたるアーティストを選び、メンバーを入力します。",
+    "pickArtist": "アーティストを選択",
+    "search": "グループとメンバーを検索",
+    "noMatches": "一致するグループやメンバーはありません",
+    "emptyTitle": "グループはまだありません",
+    "emptyDescription": "バンドやデュオなどのグループを追加してメンバーを入力すると、各メンバーのページからグループにリンクされます。",
+    "noSongs": "曲なし",
+    "edit": "{{name}} のメンバーを編集",
+    "remove": "削除",
+    "removeLabel": "{{name}} のメンバーを削除",
+    "removeTitle": "{{name}} のメンバーを削除しますか？",
+    "removeDescription": "グループのページとメンバーのページの相互リンクがなくなります。ファイルは変更されません。",
+    "removed": "{{name}} のメンバーを削除しました",
+    "keptWhole": "分割しないアーティスト名",
+    "editKeptWhole": "編集",
+    "keptWholeEmpty": "アーティストの区切り文字はどの名前でも分割することがあります。& や / を含むグループ名は「管理 › 設定」で追加してください。"
+  },
   "trash": {
     "title": "ゴミ箱",
     "summary_one": "{{count}} ファイル · {{size}}",

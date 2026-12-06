@@ -67,3 +67,25 @@ func (a *API) manageArtistMembersMusicBrainz(w http.ResponseWriter, r *http.Requ
 	}
 	writeJSON(w, http.StatusOK, map[string]any{"candidates": candidates})
 }
+
+// manageArtistGroups answers GET /api/manage/artist-groups: every group with a member list,
+// by name, with its members.
+func (a *API) manageArtistGroups(w http.ResponseWriter, r *http.Request) {
+	groups, err := a.app.Store.ArtistGroups(r.Context(), userFrom(r).ID)
+	if err != nil {
+		writeErr(w, r, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, groups)
+}
+
+// manageDeleteArtistMembers removes a group's member list, also for a group that no longer
+// has songs (renamed or removed in the tags). 404 when the artist has no members.
+func (a *API) manageDeleteArtistMembers(w http.ResponseWriter, r *http.Request) {
+	if err := a.app.Store.DeleteArtistMembers(r.Context(), chi.URLParam(r, "id")); err != nil {
+		writeErr(w, r, err)
+		return
+	}
+	a.app.Bus.Publish(events.Library("artists"))
+	writeNoContent(w)
+}

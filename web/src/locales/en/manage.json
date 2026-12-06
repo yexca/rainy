@@ -750,6 +750,28 @@
     "confirm": "Relink",
     "done": "Relinked {{title}}"
   },
+  "groups": {
+    "title": "Groups",
+    "count_one": "{{formatted}} group",
+    "count_other": "{{formatted}} groups",
+    "add": "Add group",
+    "addDescription": "Choose the artist that is the group, then list its members.",
+    "pickArtist": "Choose an artist",
+    "search": "Search groups and members",
+    "noMatches": "No groups or members match",
+    "emptyTitle": "No groups yet",
+    "emptyDescription": "Add a group, such as a band or a duo, and list its members. Each member’s page then links to the group.",
+    "noSongs": "No songs",
+    "edit": "Edit members of {{name}}",
+    "remove": "Remove",
+    "removeLabel": "Remove the members of {{name}}",
+    "removeTitle": "Remove the members of {{name}}?",
+    "removeDescription": "The group’s page and its members’ pages stop linking to each other. Your files are not changed.",
+    "removed": "Removed the members of {{name}}",
+    "keptWhole": "Names kept whole",
+    "editKeptWhole": "Edit",
+    "keptWholeEmpty": "Artist separators may split any name. Add a group whose name contains one, such as & or /, in Admin › Settings."
+  },
   "trash": {
     "title": "Trash",
     "summary_one": "{{count}} file · {{size}}",

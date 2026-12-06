@@ -38,6 +38,9 @@ Changes through v0.4.0 are summarized in [v0.4.0](v0.4.0.md).
 - On a group's page, managers can choose **Edit members** in the **…** menu
   and list its members. The group's page shows them under **Members**, and
   each member's page shows the group under **Member of**.
+- **Library tools → Groups** lists every group with its members, adds a group,
+  edits or removes its members (also of a group whose songs are gone), and
+  shows administrators the names kept whole.
 - With **Online metadata lookup** on, **Edit members** offers **Find on
   MusicBrainz**, which suggests the group's current and former members from
   MusicBrainz. The server contacts `musicbrainz.org` only when a manager

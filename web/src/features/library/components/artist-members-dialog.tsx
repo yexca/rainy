@@ -8,20 +8,28 @@ import { Button } from '@/components/ui/button'
 import { Label } from '@/components/ui/label'
 import { Textarea } from '@/components/ui/textarea'
 import { api } from '@/lib/api/endpoints'
-import type { ArtistDetail, GroupCandidate } from '@/lib/api/types'
+import type { Artist, ArtistMember, GroupCandidate } from '@/lib/api/types'
 import { errorMessage } from '@/lib/errors'
 import { queryKeys } from '@/lib/query-keys'
 
 import { ResponsiveDialog } from './responsive-dialog'
 
+/** The group whose members are edited: an artist with songs, with its current members. */
+export type ArtistMembersTarget = Pick<Artist, 'id' | 'name'> & { members: readonly Pick<ArtistMember, 'name'>[] }
+
 export interface ArtistMembersDialogProps {
   open: boolean
   onOpenChange: (open: boolean) => void
-  artist: ArtistDetail
+  artist: ArtistMembersTarget
+  /** After the members are saved (the dialog has closed). */
+  onSaved?: () => void
 }
 
-/** Edit a group's members: one artist name per line, in order (managers). */
-export function ArtistMembersDialog({ open, onOpenChange, artist }: ArtistMembersDialogProps) {
+/**
+ * Edit a group's members: one artist name per line, in order (managers). A cross-feature
+ * contract (docs/architecture/contract.md §9.2): Library tools › Groups opens it too.
+ */
+export function ArtistMembersDialog({ open, onOpenChange, artist, onSaved }: ArtistMembersDialogProps) {
   const { t } = useTranslation()
   return (
     <ResponsiveDialog
@@ -30,12 +38,29 @@ export function ArtistMembersDialog({ open, onOpenChange, artist }: ArtistMember
       title={t('library:artist.membersDialog.title', { name: artist.name })}
       description={t('library:artist.membersDialog.description', { name: artist.name })}
     >
-      {open ? <MembersForm artist={artist} onDone={() => onOpenChange(false)} /> : null}
+      {open ? (
+        <MembersForm
+          artist={artist}
+          onDone={() => onOpenChange(false)}
+          onSaved={() => {
+            onOpenChange(false)
+            onSaved?.()
+          }}
+        />
+      ) : null}
     </ResponsiveDialog>
   )
 }
 
-function MembersForm({ artist, onDone }: { artist: ArtistDetail; onDone: () => void }) {
+function MembersForm({
+  artist,
+  onDone,
+  onSaved,
+}: {
+  artist: ArtistMembersTarget
+  onDone: () => void
+  onSaved: () => void
+}) {
   const { t } = useTranslation()
   const queryClient = useQueryClient()
   const id = useId()
@@ -63,7 +88,7 @@ function MembersForm({ artist, onDone }: { artist: ArtistDetail; onDone: () => v
       toast.success(t('library:toast.membersSaved'))
       // The group's page and every member's page show the link.
       void queryClient.invalidateQueries({ queryKey: queryKeys.artists })
-      onDone()
+      onSaved()
     },
     onError: (error) => toast.error(errorMessage(error, t)),
   })

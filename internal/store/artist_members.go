@@ -69,11 +69,7 @@ func (s *Store) SetArtistMembers(ctx context.Context, groupID, groupName string,
 // member of (by name). Each is the artist as the user sees it when it has songs the user can
 // see, else only its stored id and name. Slices are never nil.
 func (s *Store) ArtistMembers(ctx context.Context, artistID, userID string) (members, groups []model.ArtistMember, err error) {
-	type ref struct {
-		ID   string `db:"id"`
-		Name string `db:"name"`
-	}
-	var memberRefs, groupRefs []ref
+	var memberRefs, groupRefs []artistRef
 	if err := s.db.R.SelectContext(ctx, &memberRefs, `SELECT member_id AS id, member_name AS name FROM artist_members
 		WHERE group_id = ? ORDER BY position, member_id`, artistID); err != nil {
 		return nil, nil, err
@@ -82,8 +78,66 @@ func (s *Store) ArtistMembers(ctx context.Context, artistID, userID string) (mem
 		WHERE member_id = ? ORDER BY group_name COLLATE NOCASE, group_id`, artistID); err != nil {
 		return nil, nil, err
 	}
-	ids := make([]string, 0, len(memberRefs)+len(groupRefs))
-	for _, r := range append(append([]ref{}, memberRefs...), groupRefs...) {
+	resolve, err := s.artistResolver(ctx, userID, append(append([]artistRef{}, memberRefs...), groupRefs...))
+	if err != nil {
+		return nil, nil, err
+	}
+	return resolve(memberRefs), resolve(groupRefs), nil
+}
+
+// ArtistGroups returns every group with members, by name, each with its members in list
+// order; groups and members are resolved as in ArtistMembers. Never nil.
+func (s *Store) ArtistGroups(ctx context.Context, userID string) ([]model.ArtistGroup, error) {
+	var rows []struct {
+		GroupID    string `db:"group_id"`
+		GroupName  string `db:"group_name"`
+		MemberID   string `db:"member_id"`
+		MemberName string `db:"member_name"`
+	}
+	if err := s.db.R.SelectContext(ctx, &rows, `SELECT group_id, group_name, member_id, member_name FROM artist_members
+		ORDER BY group_name COLLATE NOCASE, group_id, position, member_id`); err != nil {
+		return nil, err
+	}
+	var groupRefs []artistRef
+	memberRefs := map[string][]artistRef{}
+	all := make([]artistRef, 0, 2*len(rows))
+	for _, r := range rows {
+		if len(groupRefs) == 0 || groupRefs[len(groupRefs)-1].ID != r.GroupID {
+			groupRefs = append(groupRefs, artistRef{r.GroupID, r.GroupName})
+			all = append(all, artistRef{r.GroupID, r.GroupName})
+		}
+		memberRefs[r.GroupID] = append(memberRefs[r.GroupID], artistRef{r.MemberID, r.MemberName})
+		all = append(all, artistRef{r.MemberID, r.MemberName})
+	}
+	resolve, err := s.artistResolver(ctx, userID, all)
+	if err != nil {
+		return nil, err
+	}
+	out := make([]model.ArtistGroup, 0, len(groupRefs))
+	for i, g := range resolve(groupRefs) {
+		out = append(out, model.ArtistGroup{ArtistMember: g, Members: resolve(memberRefs[groupRefs[i].ID])})
+	}
+	return out, nil
+}
+
+// DeleteArtistMembers removes the member list of the group groupID, whether or not the group
+// still has songs. ErrNotFound when it has no members.
+func (s *Store) DeleteArtistMembers(ctx context.Context, groupID string) error {
+	return requireAffected(s.db.W.ExecContext(ctx, `DELETE FROM artist_members WHERE group_id = ?`, groupID))
+}
+
+// artistRef is an artist id with the name artist_members stores for it.
+type artistRef struct {
+	ID   string `db:"id"`
+	Name string `db:"name"`
+}
+
+// artistResolver loads the artists of refs that have songs the user can see and returns a
+// function that turns refs into members: the artist as the user sees it, else only its
+// stored id and name.
+func (s *Store) artistResolver(ctx context.Context, userID string, refs []artistRef) (func([]artistRef) []model.ArtistMember, error) {
+	ids := make([]string, 0, len(refs))
+	for _, r := range refs {
 		ids = append(ids, r.ID)
 	}
 	known := map[string]model.Artist{}
@@ -91,13 +145,13 @@ func (s *Store) ArtistMembers(ctx context.Context, artistID, userID string) (mem
 		var found []model.Artist
 		if err := s.db.R.SelectContext(ctx, &found, artistSelect(ctx)+annotationJoin("artist", "ar.id")+
 			` WHERE ar.id IN (`+placeholders(len(chunk))+`)`, append([]any{userID}, anys(chunk)...)...); err != nil {
-			return nil, nil, err
+			return nil, err
 		}
 		for _, a := range fillArtists(found) {
 			known[a.ID] = a
 		}
 	}
-	resolve := func(refs []ref) []model.ArtistMember {
+	return func(refs []artistRef) []model.ArtistMember {
 		out := make([]model.ArtistMember, 0, len(refs))
 		for _, r := range refs {
 			if a, ok := known[r.ID]; ok {
@@ -107,6 +161,5 @@ func (s *Store) ArtistMembers(ctx context.Context, artistID, userID string) (mem
 			}
 		}
 		return out
-	}
-	return resolve(memberRefs), resolve(groupRefs), nil
+	}, nil
 }

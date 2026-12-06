@@ -27,6 +27,7 @@ import {
   Trash2,
   Upload,
   Users,
+  UsersRound,
   Wrench,
   type LucideIcon,
 } from 'lucide-react'
@@ -101,6 +102,7 @@ export const TOOLS_SECTION: NavSection = {
   icon: Wrench,
   tabs: [
     { to: '/manage/folders', labelKey: 'nav.folders', icon: FolderTree },
+    { to: '/manage/groups', labelKey: 'nav.groups', icon: UsersRound },
     { to: '/manage/doctor', labelKey: 'nav.doctor', icon: Stethoscope },
     { to: '/manage/trash', labelKey: 'nav.trash', icon: Trash2 },
     { to: '/manage/history', labelKey: 'nav.history', icon: History },

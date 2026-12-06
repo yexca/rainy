@@ -61,6 +61,31 @@ func TestArtistMembersEndpoints(t *testing.T) {
 	}
 }
 
+// Managers list every group with its members and remove a list; listeners can do neither.
+func TestArtistGroupsEndpoints(t *testing.T) {
+	e := newNativeEnv(t)
+	path := "/manage/artists/" + e.rainyDays + "/members"
+	nativeJSON[artistMembers](t, e.do(http.MethodPut, path, e.adminTok, map[string]any{"members": []string{"Guest Singer"}}), 200)
+
+	if rec := e.do(http.MethodGet, "/manage/artist-groups", e.aliceTok, nil); rec.Code != http.StatusForbidden {
+		t.Fatalf("listener list: %d", rec.Code)
+	}
+	if rec := e.do(http.MethodDelete, path, e.aliceTok, nil); rec.Code != http.StatusForbidden {
+		t.Fatalf("listener delete: %d", rec.Code)
+	}
+	groups := nativeJSON[[]model.ArtistGroup](t, e.do(http.MethodGet, "/manage/artist-groups", e.adminTok, nil), 200)
+	if len(groups) != 1 || groups[0].ID != e.rainyDays || !groups[0].HasPage || len(memberSummary(groups[0].Members)) != 1 ||
+		memberSummary(groups[0].Members)[0] != "Guest Singer*" {
+		t.Fatalf("groups %+v", groups)
+	}
+
+	nativeExpect(t, e.do(http.MethodDelete, path, e.adminTok, nil), http.StatusNoContent)
+	nativeExpect(t, e.do(http.MethodDelete, path, e.adminTok, nil), http.StatusNotFound)
+	if groups := nativeJSON[[]model.ArtistGroup](t, e.do(http.MethodGet, "/manage/artist-groups", e.adminTok, nil), 200); groups == nil || len(groups) != 0 {
+		t.Fatalf("after delete %+v", groups)
+	}
+}
+
 // mbWeb answers MusicBrainz requests for "The Rainy Days" without the network.
 type mbWeb struct{ calls int }
 

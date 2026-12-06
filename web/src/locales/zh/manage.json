@@ -741,6 +741,28 @@
     "confirm": "重新关联",
     "done": "已重新关联 {{title}}"
   },
+  "groups": {
+    "title": "组合",
+    "count_one": "{{formatted}} 个组合",
+    "count_other": "{{formatted}} 个组合",
+    "add": "添加组合",
+    "addDescription": "选择作为组合的艺人，然后填写成员。",
+    "pickArtist": "选择艺人",
+    "search": "搜索组合和成员",
+    "noMatches": "没有匹配的组合或成员",
+    "emptyTitle": "还没有组合",
+    "emptyDescription": "添加乐队、双人组合等，并填写成员。之后每位成员的页面都会链接到组合。",
+    "noSongs": "无歌曲",
+    "edit": "编辑 {{name}} 的成员",
+    "remove": "移除",
+    "removeLabel": "移除 {{name}} 的成员",
+    "removeTitle": "移除 {{name}} 的成员？",
+    "removeDescription": "组合页面和成员页面将不再互相链接。不会改动你的文件。",
+    "removed": "已移除 {{name}} 的成员",
+    "keptWhole": "不拆分的艺人名",
+    "editKeptWhole": "编辑",
+    "keptWholeEmpty": "艺人分隔符可能拆开任何名字。名字里带 & 或 / 等分隔符的组合，请在“管理 › 设置”中添加。"
+  },
   "trash": {
     "title": "回收站",
     "summary_one": "{{count}} 个文件 · {{size}}",

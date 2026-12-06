@@ -83,6 +83,51 @@ func TestArtistMembers(t *testing.T) {
 	}
 }
 
+// The groups list shows every group with members by name, also one without songs, and a
+// removed list is gone from it.
+func TestArtistGroups(t *testing.T) {
+	s := newStore(t)
+	lib := newLibrary(t, s, "/path/to/a")
+	upsert(t, s, lib.ID,
+		trk{path: "Group/1.mp3", title: "One", artist: "Example Group", album: "Debut"},
+		trk{path: "Solo/1.mp3", title: "Two", artist: "Member B", album: "Solo"},
+	)
+	if err := s.RefreshAll(ctx); err != nil {
+		t.Fatal(err)
+	}
+	if groups, err := s.ArtistGroups(ctx, ""); err != nil || groups == nil || len(groups) != 0 {
+		t.Fatalf("no groups = %+v, %v", groups, err)
+	}
+	for name, members := range map[string][]string{
+		"Example Group": {"Member B", "Member A"},
+		"another band":  {"Member B"},
+	} {
+		if err := s.SetArtistMembers(ctx, util.ArtistID(name), name, members); err != nil {
+			t.Fatal(err)
+		}
+	}
+	groups, err := s.ArtistGroups(ctx, "")
+	if err != nil || len(groups) != 2 {
+		t.Fatalf("groups = %+v, %v", groups, err)
+	}
+	if g := groups[0]; g.Name != "another band" || g.HasPage || memberNames(g.Members) != "Member B*" {
+		t.Fatalf("first group = %q %v %q", g.Name, g.HasPage, memberNames(g.Members))
+	}
+	if g := groups[1]; g.Name != "Example Group" || !g.HasPage || g.SongCount != 1 || memberNames(g.Members) != "Member B*, Member A" {
+		t.Fatalf("second group = %q %v %q", g.Name, g.HasPage, memberNames(g.Members))
+	}
+
+	if err := s.DeleteArtistMembers(ctx, util.ArtistID("another band")); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.DeleteArtistMembers(ctx, util.ArtistID("another band")); !errors.Is(err, store.ErrNotFound) {
+		t.Fatalf("second delete: %v", err)
+	}
+	if groups, _ := s.ArtistGroups(ctx, ""); len(groups) != 1 || groups[0].Name != "Example Group" {
+		t.Fatalf("after delete = %+v", groups)
+	}
+}
+
 func manyNames(n int) []string {
 	out := make([]string, n)
 	for i := range out {

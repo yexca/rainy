@@ -453,6 +453,12 @@ type ArtistMember struct {
 	HasPage bool `json:"hasPage"`
 }
 
+// ArtistGroup is a group with a member list (artist_members) and its members in list order.
+type ArtistGroup struct {
+	ArtistMember
+	Members []ArtistMember `json:"members"`
+}
+
 // ArtistLetter is one index letter of an artist list sorted by name: how many artists it
 // holds and the list offset of its first one.
 type ArtistLetter struct {

@@ -17,6 +17,7 @@ const FEATURE_CONTRACTS = [
   '@/features/player/dock',
   '@/features/player/settings-api',
   '@/features/library/components/track-actions',
+  '@/features/library/components/artist-members-dialog',
 ]
 // Shared code (components, hooks, lib, stores, layouts) imports features only for the player
 // contracts and the shell slots the app shell mounts. src/router.tsx composes pages and is exempt.
