@@ -16,7 +16,7 @@ import { cn } from '@/lib/utils'
 
 import { MANAGE_TAB, isTabActive } from './nav'
 import { QuickActions } from './quick-actions'
-import { useMobileNav } from './use-mobile-nav'
+import { useManageLink, useMobileNav } from './use-mobile-nav'
 import { UserMenu } from './user-menu'
 
 /**
@@ -114,6 +114,7 @@ function ManageButton() {
   const { pathname } = useLocation()
   const active = isTabActive(MANAGE_TAB, pathname)
   const label = t(MANAGE_TAB.labelKey)
+  const to = useManageLink()
 
   return (
     <Button
@@ -122,7 +123,7 @@ function ManageButton() {
       size="icon"
       className={cn(TRAY_BUTTON_CLASS, active && 'text-primary hover:text-primary')}
     >
-      <Link to={MANAGE_TAB.to} aria-label={label} title={label} aria-current={active ? 'page' : undefined}>
+      <Link to={to} aria-label={label} title={label} aria-current={active ? 'page' : undefined}>
         <MANAGE_TAB.icon strokeWidth={active ? 2.1 : 1.75} />
       </Link>
     </Button>

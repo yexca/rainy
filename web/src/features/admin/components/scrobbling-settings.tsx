@@ -6,6 +6,7 @@ import { Link } from 'react-router'
 import { toast } from 'sonner'
 
 import { ErrorState } from '@/components/error-state'
+import { OutboundNotice } from '@/components/outbound-notice'
 import { PageLoader, Spinner } from '@/components/spinner'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
@@ -22,7 +23,10 @@ import { cn } from '@/lib/utils'
 const LASTFM_CREATE_URL = 'https://www.last.fm/api/account/create'
 const HEX32 = /^[0-9a-fA-F]{32}$/
 
-/** Admin → Settings → Scrobbling: allow Last.fm / ListenBrainz and set the Last.fm API account. */
+/**
+ * Admin › Settings, Scrobbling group (`#scrobbling`): allow Last.fm / ListenBrainz and set the
+ * Last.fm API account. The switches save at once; the API account has its own Save.
+ */
 export function ScrobblingSettings() {
   const { t } = useTranslation('admin')
   const queryClient = useQueryClient()
@@ -49,7 +53,15 @@ export function ScrobblingSettings() {
   })
 
   if (!info.data) {
-    return info.isError ? <ErrorState error={info.error} onRetry={() => void info.refetch()} retrying={info.isFetching} /> : <PageLoader />
+    return (
+      <Group>
+        {info.isError ? (
+          <ErrorState size="compact" error={info.error} onRetry={() => void info.refetch()} retrying={info.isFetching} />
+        ) : (
+          <PageLoader className="min-h-40" />
+        )}
+      </Group>
+    )
   }
   const d = info.data
   const pending = toggle.isPending ? toggle.variables : {}
@@ -58,15 +70,15 @@ export function ScrobblingSettings() {
   const connected = (users: number) => t('scrobbling.users', { count: users, formatted: formatNumber(users) })
 
   return (
-    <div className="grid gap-8">
-      <p className="px-1 text-xs text-muted-foreground">{t('scrobbling.intro')}</p>
+    <Group>
+      <OutboundNotice className="px-1" when={t('scrobbling.outbound')} services={['lastfm', 'listenbrainz']} />
       <OwnAccounts
         accounts={[
           { service: 'lastfm', account: own('lastfm'), enabled: lastfmOn },
           { service: 'listenbrainz', account: own('listenbrainz'), enabled: lbOn },
         ]}
       />
-      <Section title={t('scrobbling.lastfm.title')}>
+      <div className="divide-y rounded-xl border">
         <Row label={t('scrobbling.lastfm.enable')} description={connected(d.lastfm.users)} inline>
           <Switch
             checked={lastfmOn}
@@ -76,9 +88,6 @@ export function ScrobblingSettings() {
           />
         </Row>
         <LastfmCredentials info={d} onSaved={setInfo} />
-      </Section>
-
-      <Section title={t('scrobbling.listenbrainz.title')}>
         <Row label={t('scrobbling.listenbrainz.enable')} description={connected(d.listenBrainz.users)} inline>
           <Switch
             checked={lbOn}
@@ -87,8 +96,8 @@ export function ScrobblingSettings() {
             aria-label={t('scrobbling.listenbrainz.enable')}
           />
         </Row>
-      </Section>
-    </div>
+      </div>
+    </Group>
   )
 }
 
@@ -129,9 +138,14 @@ function LastfmCredentials({ info, onSaved }: { info: ScrobblingAdmin; onSaved: 
             label={info.lastfm.configured ? t('scrobbling.lastfm.configured') : t('scrobbling.lastfm.notConfigured')}
           />
         </div>
-        <p className="text-xs text-muted-foreground">
-          {t('scrobbling.lastfm.accountHelp')}{' '}
-          <a href={LASTFM_CREATE_URL} target="_blank" rel="noreferrer noopener" className="inline-flex items-center gap-0.5 font-medium text-primary hover:underline">
+        <p className="text-xs">
+          <a
+            href={LASTFM_CREATE_URL}
+            target="_blank"
+            rel="noreferrer noopener"
+            title={t('scrobbling.lastfm.createHint')}
+            className="inline-flex items-center gap-0.5 font-medium text-primary hover:underline"
+          >
             {t('scrobbling.lastfm.createAccount')}
             <ExternalLink className="size-3" aria-hidden />
           </a>
@@ -234,11 +248,15 @@ function Status({ ok, label }: { ok: boolean; label: string }) {
   )
 }
 
-function Section({ title, children }: { title: string; children: ReactNode }) {
+/** The Scrobbling group of the settings page, styled like the form's groups above it. */
+function Group({ children }: { children: ReactNode }) {
+  const { t } = useTranslation('admin')
   return (
-    <section className="grid gap-2">
-      <h2 className="px-1 text-xs font-medium tracking-wide text-muted-foreground uppercase">{title}</h2>
-      <div className="divide-y rounded-xl border">{children}</div>
+    <section id="scrobbling" className="grid scroll-mt-24 gap-2" aria-labelledby="scrobbling-heading">
+      <h2 id="scrobbling-heading" className="px-1 text-xs font-medium tracking-wide text-muted-foreground uppercase">
+        {t('settings.sections.scrobbling')}
+      </h2>
+      {children}
     </section>
   )
 }

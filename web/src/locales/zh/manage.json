@@ -9,7 +9,6 @@
     "editTitle": "应用对 {{count}} 首曲目的修改？",
     "editDescription": "此操作会修改原始音乐文件。请先核对所选曲目和待应用的修改。"
   },
-  "title": "曲目",
   "library": {
     "default": "音乐库"
   },
@@ -337,7 +336,6 @@
     "missing": "文件丢失",
     "selectFirst": "请先选择歌曲。",
     "noResults": "没有匹配的歌曲",
-    "noResultsDescription": "换个关键词试试，或移除一些筛选条件。",
     "empty": "音乐库是空的",
     "emptyDescription": "上传音乐，或添加音乐库文件夹后进行扫描。",
     "tooManyToEdit_one": "标签编辑器一次最多打开 {{max}} 首歌曲，请缩小筛选范围或减少选择。",
@@ -499,8 +497,7 @@
     "statusError": "无法读取下载状态。",
     "disabled": "链接下载已关闭。",
     "notInstalled": "服务器尚未安装 yt-dlp。",
-    "askAdmin": "管理员可以在 设置 → yt-dlp 中进行设置。",
-    "openSettings": "打开设置",
+    "setUp": "设置 yt-dlp",
     "link": "链接",
     "linkPlaceholder": "粘贴 YouTube、哔哩哔哩或 SoundCloud 链接（可直接粘贴分享文本）",
     "sites": {
@@ -542,12 +539,9 @@
   },
   "onlineMusic": {
     "disabledTitle": "在线音乐未开启",
-    "disabledAdmin": "在「系统 → 服务器设置 → 音源」中开启并添加音源。",
-    "disabledManager": "管理员可以在「系统 → 服务器设置 → 音源」中开启。",
     "noSourcesTitle": "还没有可用的音源",
-    "noSourcesAdmin": "在「系统 → 服务器设置 → 音源」中导入 lx music 自定义源脚本。Rainy 不附带任何音源。",
-    "noSourcesManager": "管理员可以在「系统 → 服务器设置 → 音源」中添加音源。",
-    "openSettings": "打开设置",
+    "noSourcesAdmin": "导入 lx music 自定义源脚本。",
+    "manageSources": "音源",
     "platform": "平台",
     "platforms": {
       "kw": "酷我音乐",
@@ -558,7 +552,6 @@
     },
     "searchPlaceholder": "歌名、歌手或专辑",
     "search": "搜索",
-    "enterQuery": "搜索在线曲库，把歌曲添加到音乐库。",
     "noResults": "没有结果",
     "noResultsHint": "换个关键词或换个平台试试。",
     "searchFailed": "{{platform}}没有响应",
@@ -598,7 +591,6 @@
     "rights": "只下载你有权保留的内容。音源是第三方脚本，Rainy 不附带任何音源。"
   },
   "folders": {
-    "title": "文件夹",
     "root": "根目录",
     "treeTitle": "目录",
     "breadcrumbs": "文件夹路径",
@@ -673,7 +665,6 @@
     }
   },
   "doctor": {
-    "title": "曲库体检",
     "hasUserData": "有收听数据",
     "healthy": "一切正常。",
     "issueCount_one": "发现 {{count}} 个问题",
@@ -751,7 +742,7 @@
     "search": "搜索组合和成员",
     "noMatches": "没有匹配的组合或成员",
     "emptyTitle": "还没有组合",
-    "emptyDescription": "添加乐队、双人组合等，并填写成员。之后每位成员的页面都会链接到组合。",
+    "emptyDescription": "添加乐队或双人组合及其成员，它们的页面会互相链接。",
     "noSongs": "无歌曲",
     "edit": "编辑 {{name}} 的成员",
     "remove": "移除",
@@ -759,12 +750,21 @@
     "removeTitle": "移除 {{name}} 的成员？",
     "removeDescription": "组合页面和成员页面将不再互相链接。不会改动你的文件。",
     "removed": "已移除 {{name}} 的成员",
-    "keptWhole": "不拆分的艺人名",
-    "editKeptWhole": "编辑",
-    "keptWholeEmpty": "艺人分隔符可能拆开任何名字。名字里带 & 或 / 等分隔符的组合，请在“管理 › 设置”中添加。"
+    "rules": {
+      "title": "拆分规则",
+      "separators": "艺人分隔符",
+      "separatorsHint": "以空格分隔的文本",
+      "separatorsPlaceholder": "、 & feat.",
+      "keptWhole": "不拆分的艺人名",
+      "keptWholePlaceholder": "Example & Band\nUp/Down",
+      "preview": "预览：",
+      "previewResult_one": "拆分为 {{count}} 位艺人",
+      "previewResult_other": "拆分为 {{count}} 位艺人",
+      "discard": "放弃",
+      "saved": "拆分规则已保存"
+    }
   },
   "trash": {
-    "title": "回收站",
     "summary_one": "{{count}} 个文件 · {{size}}",
     "summary_other": "{{count}} 个文件 · {{size}}",
     "selectHint": "选择要恢复或删除的文件",
@@ -772,7 +772,6 @@
     "deleteForever": "永久删除",
     "empty": "清空回收站",
     "emptyTitle": "回收站是空的",
-    "emptyDescription": "在 Rainy 中删除的文件会出现在这里。",
     "deletedAgo": "删除于{{when}}",
     "emptyConfirmTitle": "清空回收站？",
     "emptyConfirmDescription_one": "{{count}} 个文件将被永久删除，此操作无法撤销。",
@@ -786,14 +785,12 @@
     "purged_other": "已永久删除 {{count}} 个文件"
   },
   "history": {
-    "title": "修改记录",
     "count_one": "{{count}} 条记录",
     "count_other": "{{count}} 条记录",
     "filteredBy": "歌曲：{{title}}",
     "clearFilter": "显示全部记录",
     "showTrack": "只看这首歌曲的记录",
     "empty": "还没有修改记录",
-    "emptyDescription": "编辑标签、重命名、上传和删除都会记录在这里。",
     "system": "系统",
     "removed": "（已移除）",
     "actions": {
@@ -836,12 +833,11 @@
     "summary_other": "{{count}} 首待确认 · {{size}}",
     "option": "确认后入库",
     "chip": "先确认",
-    "optionHint": "下载的歌曲会先放在“曲目 › 待确认”，确认或修正标签后再放入音乐库。",
+    "optionHint": "下载的歌曲会先放在“添加 › 待确认”，确认或修正标签后再放入音乐库。",
     "open": "去确认",
     "waiting_other": "{{count}} 首待确认",
     "downloaded_other": "已下载「{{name}}」（{{count}} 首），等待确认",
     "emptyTitle": "没有待确认的下载",
-    "emptyDescription": "开启“确认后入库”的下载会先放在这里，确认后再加入音乐库。",
     "selectHint": "选择要入库或丢弃的下载",
     "policy": "已有同名文件时",
     "policies": {
@@ -919,6 +915,186 @@
       "overlap": "这首歌在上一首结束前就开始了。",
       "outside": "这首歌的结束超出了曲目长度。",
       "tooMany": "一个文件最多标记 99 首歌。"
+    }
+  },
+  "ytdlp": {
+    "settingsTitle": "链接下载设置",
+    "sections": {
+      "downloads": "链接下载",
+      "binary": "yt-dlp",
+      "cookies": "登录 Cookie"
+    },
+    "enable": "允许从 YouTube、哔哩哔哩和 SoundCloud 下载",
+    "outbound": "仅在管理者开始下载时；仅在检查或安装 yt-dlp 更新时访问 GitHub。",
+    "version": "已安装版本",
+    "unmanagedHelp": "由服务器运维者管理（RAINY_YTDLP_PATH），请在那里更新。",
+    "notInstalled": "未安装",
+    "updateAvailable": "可更新到 {{version}}",
+    "latest": "最新版本：{{version}} · {{when}}检查",
+    "updates": "更新",
+    "enableFirst": "请先开启链接下载。",
+    "check": "检查更新",
+    "install": "安装 yt-dlp",
+    "update": "更新到 {{version}}",
+    "installing": "正在安装…",
+    "installed": "已安装 yt-dlp {{version}}",
+    "installFailed": "安装 yt-dlp 失败",
+    "upToDate": "yt-dlp {{version}} 已是最新版本",
+    "requirements": "运行条件",
+    "ffmpegOk": "已找到 ffmpeg",
+    "ffmpegMissing": "未找到 ffmpeg，无法下载",
+    "jsRuntime": "JavaScript 运行时：{{name}}",
+    "jsRuntimeMissing": "没有 JavaScript 运行时，YouTube 下载可能失败",
+    "runtimes": {
+      "deno": "Deno",
+      "node": "Node.js",
+      "quickjs": "QuickJS"
+    },
+    "sites": {
+      "youtube": "YouTube",
+      "bilibili": "哔哩哔哩",
+      "soundcloud": "SoundCloud"
+    },
+    "warning": {
+      "title": "Cookie 就是您账户的钥匙",
+      "body": "提供 Cookie 相当于交出自己的账户权限，恶意程序拿到后可以冒充您本人。",
+      "never": "请务必不要把 Cookie 泄露给任何人，也不要粘贴到任何不信任的地方。建议使用单独的账号登录用于下载。",
+      "local": "Rainy 只把它加密保存在这台服务器本地，不会上传到任何外部网络。下载时 yt-dlp 只会把它发送给它所属的网站，与您在浏览器中访问该网站相同。",
+      "short": "请像对待密码一样对待 Cookie",
+      "accept": "我已了解"
+    },
+    "cookies": {
+      "help": "可选：用于会员专属、有年龄限制的视频和更高音质。",
+      "none": "未设置",
+      "count_other": "{{formatted}} 个 Cookie",
+      "updated": "{{when}}更新",
+      "expires": "登录有效期至 {{date}}",
+      "signedIn": "已登录",
+      "notSignedIn": "未登录",
+      "set": "添加 Cookie",
+      "replace": "替换",
+      "remove": "移除",
+      "removeTitle": "移除{{site}}的 Cookie？",
+      "removeLabel": "移除{{site}}的 Cookie",
+      "removeDescription": "之后下载将不再登录。该会话在浏览器中依然有效，如需作废请在浏览器中退出登录。",
+      "removed": "已移除 Cookie",
+      "dialogTitle": "{{site}} Cookie",
+      "dialogDescription": "从已登录的浏览器中导出 Cookie，然后粘贴到这里。",
+      "step1": "在 Chrome 或 Edge 中安装扩展程序 <ext>Get cookies.txt LOCALLY<icon/></ext>。它在本地导出 Cookie，不会发送到任何地方。",
+      "step2": "打开 {{domain}} 并登录{{site}}。",
+      "step2youtube": "打开一个无痕（隐私）窗口，在其中允许该扩展程序，然后登录 YouTube。从这个窗口导出后立即关闭它：会话保持打开时，YouTube 很快会让这些 Cookie 失效。",
+      "step3": "在 {{domain}} 页面点击扩展程序图标，选择导出当前网站（Export）。不要导出所有网站的 Cookie。",
+      "step4": "选择下载的 cookies.txt 文件，或把文件内容粘贴到下方。",
+      "paste": "cookies.txt 内容",
+      "chooseFile": "选择文件",
+      "tooLarge": "文件过大，不像是 cookies.txt 导出文件。",
+      "keepsOnly": "只保留 {{domain}} 的 Cookie，其余全部丢弃。保存后不会再显示这些内容。",
+      "saved_other": "已保存 {{count}} 个 Cookie",
+      "dropped_other": "已丢弃其他网站的 {{count}} 个 Cookie。",
+      "notSignedInHint": "其中不包含登录信息，请确认导出时已登录。"
+    },
+    "qr": {
+      "open": "扫码登录",
+      "title": "登录哔哩哔哩",
+      "description": "用哔哩哔哩 App 扫描二维码，并在 App 中确认登录。",
+      "codeLabel": "哔哩哔哩登录二维码",
+      "note": "服务器会以扫码的账号登录。建议使用单独的账号用于下载。",
+      "waiting": "等待扫码…",
+      "scanned": "已扫码，请在哔哩哔哩 App 中确认",
+      "signedIn": "已登录哔哩哔哩",
+      "failed": "登录失败。",
+      "failedWith": "登录失败：{{error}}",
+      "expired": "二维码已过期。",
+      "newCode": "刷新二维码",
+      "badge": "扫码登录",
+      "ended": "登录已失效，请重新登录。",
+      "checkFailed": "{{when}}续期登录失败，稍后会重试。",
+      "renewed": "{{when}}已续期登录",
+      "refresh": "自动续期哔哩哔哩登录",
+      "refreshWhen": "扫码登录后每天两次，无需任何人操作。"
+    }
+  },
+  "sources": {
+    "settingsTitle": "在线音乐设置",
+    "sections": {
+      "online": "在线音乐",
+      "mode": "使用方式",
+      "sources_other": "音源（{{count}}）"
+    },
+    "enable": "允许在线音乐和音源",
+    "outbound": "仅在管理者搜索或下载时。音源脚本还会访问其作者指定的服务器。",
+    "modes": {
+      "auto": "自动回退",
+      "autoHint": "按从上到下的顺序依次尝试已启用的音源，直到有一个能提供歌曲。",
+      "fixed": "固定使用一个音源",
+      "fixedHint": "只向所选音源请求；它失败时，下载也会失败。",
+      "fixedSource": "音源",
+      "choose": "选择音源",
+      "fixedUnavailable": "这个音源已停用或已删除；在选择其他音源之前，下载都会失败。"
+    },
+    "importButton": "导入",
+    "empty": "还没有音源",
+    "disabled": "已停用",
+    "fixedBadge": "正在使用",
+    "by": "作者 {{author}}",
+    "fromUrl": "来自链接",
+    "fromFile": "来自文件",
+    "loadedAt": "{{when}}启动",
+    "platforms": "平台",
+    "platformNames": {
+      "kw": "酷我",
+      "kg": "酷狗",
+      "tx": "QQ音乐",
+      "wy": "网易云",
+      "mg": "咪咕"
+    },
+    "qualities": {
+      "128k": "128K",
+      "320k": "320K",
+      "flac": "FLAC",
+      "flac24bit": "Hi-Res"
+    },
+    "status": {
+      "idle": "未启动",
+      "loading": "启动中",
+      "ready": "可用",
+      "error": "启动失败"
+    },
+    "updateAlert": "更新提示（{{when}}）",
+    "openUpdate": "打开更新页面",
+    "refresh": "从链接更新",
+    "refreshed": "已更新「{{name}}」（版本 {{version}}）",
+    "reload": "测试 / 重新启动",
+    "reloaded": "「{{name}}」可以使用",
+    "reloadFailed": "「{{name}}」启动失败",
+    "muteAlerts": "不显示更新提示",
+    "showAlerts": "显示更新提示",
+    "homepage": "主页",
+    "remove": "删除",
+    "removeTitle": "删除「{{name}}」？",
+    "removeDescription": "脚本会从服务器上删除。已经下载的歌曲仍保留在音乐库中。",
+    "removed": "已删除「{{name}}」",
+    "moveUp": "上移「{{name}}」",
+    "moveDown": "下移「{{name}}」",
+    "enableSource": "使用「{{name}}」",
+    "more": "「{{name}}」的更多操作",
+    "import": {
+      "title": "导入音源",
+      "description": "lx music 自定义源脚本（.js），来自文件或链接。",
+      "warningTitle": "只导入你信任的脚本",
+      "warning": "音源脚本是第三方代码。它在本服务器上运行，可以访问任何公网地址，并会收到你下载的歌曲信息。Rainy 会限制它的运行时间、网络访问和输入，但无法限制它的内存占用。",
+      "fromFile": "文件",
+      "fromUrl": "链接",
+      "chooseFile": "选择 .js 文件",
+      "fileHint": "脚本会发送到服务器并保存在那里，之后不会再显示。",
+      "tooLarge": "脚本大于 9 MB。",
+      "url": "脚本链接",
+      "urlHint": "服务器会下载脚本并记住链接，以后可以从链接更新。",
+      "urlNeedsEnable": "请先开启在线音乐：服务器需要从链接下载脚本。",
+      "submit": "导入",
+      "importing": "正在导入…",
+      "imported": "已导入「{{name}}」",
+      "importedWithError": "已导入「{{name}}」，但启动失败"
     }
   }
 }

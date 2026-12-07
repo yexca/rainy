@@ -1,20 +1,29 @@
 # Management
 
 Library managers and administrators can change the music library from the
-**Manage** section, which has three entries in the sidebar: **Tracks**,
-**Library tools**, and (for administrators) **Admin**. Each entry's pages are
-tabs at the top of the page. **Tracks** has **Metadata** (the track table and
-tag editor), **Add** (switch between **Upload** for files from this device,
-**Links** for YouTube, bilibili, and SoundCloud, and **Online** for online
-music), and
-**Review** (downloads waiting to be checked; the tab shows their number and
-appears only while some are waiting); **Library tools** has **Folders**,
-**Groups**, **Doctor**, **Trash**, and **History**; **Admin** has **Libraries**,
-**Settings** (switch between **General**, **yt-dlp**, **Sources**,
-**Scrobbling**, and **System**), and **Users**. On phones **Manage** (a tab,
-or the wrench button in the top-right corner once Radio has its own tab)
-opens Tracks, with links to Library tools and Admin beside its tabs. Every
-change writes to your files, so:
+**Manage** section, which has four entries in the sidebar: **Tracks**,
+**Add**, **Maintenance**, and (for administrators) **Admin**. Each entry's
+pages are tabs at the top of the page:
+
+- **Tracks** shows the library's tracks as a list (the track table and tag
+  editor) or as **Folders** on disk; the two icons beside the title switch
+  between them.
+- **Add** has **Upload** for files from this device, **Links** for YouTube,
+  bilibili, and SoundCloud, **Online** for online music, and **Review** for
+  downloads waiting to be checked. The number waiting shows on the Review tab
+  and on the sidebar's Add entry.
+- **Maintenance** has **Groups**, **Doctor**, **Trash**, and **History**.
+- **Admin** has **Libraries**, **Users**, **Settings**, and **Status**.
+
+A feature's own settings sit beside it: the gear in the header of **Links**
+and **Online** opens their settings for administrators, scanning is set on
+**Admin → Libraries**, and artist splitting on **Maintenance → Groups**.
+
+On phones **Manage** (a tab, or the wrench button in the top-right corner once
+Radio has its own tab) opens a list of these sections with the number of
+tracks and of downloads waiting; each section page has a back button to the
+list, and tapping Manage from elsewhere returns to the manager page you had
+open. Every change writes to your files, so:
 
 - The music folder must be writable by the container user; see
   [Docker](../operations/docker.md#permissions-puid-and-pgid). On a read-only
@@ -30,9 +39,9 @@ no mutation request. Save keyboard shortcuts use the same flow. These confirmati
 are a web interaction contract; direct API clients still use manager authorization
 and the usual filesystem guards.
 
-## Metadata
+## Track List
 
-**Metadata** is a table of every track with sortable, configurable columns
+The **Tracks** list is a table of every track with sortable, configurable columns
 (cover, title, artist, album, album artist, track, disc, year, genre, format,
 bitrate, time, size, path, and last change), search, and filters by library,
 album, artist, genre, folder, or missing files. Select tracks with click,
@@ -94,7 +103,7 @@ be normalized to UTF-8. Rebuilding does not archive old metadata in padding
 chunks. If Rainy cannot read an old field, it uses the track's readable indexed
 title, artist, or album where available. A field containing replacement
 characters with no usable indexed value causes the file to fail without
-replacing the original. Select the tracks in **Metadata** and choose
+replacing the original. Select the tracks in **Tracks** and choose
 **Rebuild tags**; each copy is verified before replacing the original.
 To refresh only how Rainy shows a file's tags, run a full scan instead: it
 updates the index without changing files.
@@ -197,11 +206,12 @@ invalid before anything moves. `.lrc` and `.cue` files move with their songs (a
 cue sheet is updated to name the renamed file); when every
 song of a folder moves to the same new folder, its folder images move too.
 Folders left empty are removed (never the library root). The default pattern
-is **Default rename pattern** in **Admin → Settings**.
+is **Default rename pattern** in **Admin → Settings**, which shows the path it
+gives a sample song as you type.
 
 ## Upload
 
-**Tracks → Add → Upload** accepts audio files and whole folders by drag and drop or
+**Add → Upload** accepts audio files and whole folders by drag and drop or
 with **Choose files** and **Choose folder**, with per-file progress; other
 files are skipped (covers and lyrics are edited in the tag editor). Each file
 can be up to 2 GiB. Uploaded files
@@ -257,10 +267,12 @@ restart cancels unfinished downloads, and live streams are skipped. Only
 download what you have the right to keep; what the server sends where is in
 [Privacy](../privacy.md#downloads-from-links).
 
-An administrator sets this up in **Admin → Settings → yt-dlp**:
+An administrator sets this up on the **Links** page. While downloads are off,
+the page shows the switch; the gear in the page header opens all of the
+settings:
 
 1. Turn on **Allow downloads from YouTube, bilibili, and SoundCloud**.
-2. Select **Install yt-dlp**. Rainy downloads the official release from GitHub
+2. Select **Set up yt-dlp** (or the gear), then **Install yt-dlp**. Rainy downloads the official release from GitHub
    and verifies it. YouTube changes often: use **Check for updates** now and
    then and update when a new version is available.
 3. Optionally add **sign-in cookies** for members-only, age-restricted, or
@@ -289,7 +301,7 @@ An administrator sets this up in **Admin → Settings → yt-dlp**:
 
 ## Online Music
 
-**Tracks → Add → Online** searches Kuwo, Kugou, QQ Music, NetEase Cloud Music, or
+**Add → Online** searches Kuwo, Kugou, QQ Music, NetEase Cloud Music, or
 Migu and downloads songs into your library. Pick a catalogue, search, and
 select songs (or use a row's download button). Under **Download options**
 choose the best quality you
@@ -305,10 +317,11 @@ download what you have the right to keep; what the server sends where is in
 Rainy cannot obtain songs by itself: the download link comes from a **music
 source**, an lx-music custom source script that an administrator imports.
 Rainy doesn't include or recommend any source. An administrator sets this up
-in **Admin → Settings → Sources**:
+on the **Online** page. While online music is off, the page shows the switch;
+the gear in the page header opens the sources:
 
 1. Turn on **Allow online music and music sources**.
-2. Select **Import** and choose the script's `.js` file, or paste a link to it
+2. Select **Music sources** (or the gear), then **Import** and choose the script's `.js` file, or paste a link to it
    (Rainy remembers the link so **Update from link** can fetch new versions).
 3. Use **Test / restart** from the source's menu to check that it starts; the
    list shows which catalogues and qualities it provides.
@@ -329,8 +342,8 @@ source in its menu.
 
 **Review first** beside the destination on Links or Online is on by default (an
 administrator sets the default with **Review downloads before importing** in
-**Admin → Settings**) so you can check downloads before they reach the library;
-turn it off to import right away. Finished downloads wait in **Tracks → Review**
+**Admin → Settings → Organizing files**) so you can check downloads before
+they reach the library; turn it off to import right away. Finished downloads wait in **Add → Review**
 instead of being added. Each one shows where it would be added and warns about possible
 duplicates: a file with the same name already in the folder, an earlier
 download from the same link or page, or tracks with the same artist and title
@@ -349,14 +362,14 @@ data directory until they are imported or discarded.
 
 **Delete** moves files (with their `.lrc` lyrics and `.cue` sheets) to the trash in the data
 folder; their tracks stay in the database as missing, so a restore brings back
-their favorites, ratings, play counts, and playlist entries. **Library tools →
+their favorites, ratings, play counts, and playlist entries. **Maintenance →
 Trash** can restore files to their original place, which fails when another
 file is there, or delete them forever. Emptying the trash is permanent; files
 stay in the trash until you delete them.
 
 ## Doctor
 
-**Library tools → Doctor** finds common problems and links each one to the
+**Maintenance → Doctor** finds common problems and links each one to the
 tool that fixes it. It checks the library only when you ask: the first time,
 choose **Check library**; afterwards the page opens on the last results, with
 when they were found, and **Refresh** checks again. A check goes on if you
@@ -390,7 +403,7 @@ below; checks that pass show as green chips:
 
 ## Folders
 
-**Library tools → Folders** browses each library's directory tree on disk. A
+**Tracks → Folders** browses each library's directory tree on disk. A
 collapsible folder tree and breadcrumb bar navigate nested directories; each
 folder groups subfolders, audio tracks, artwork images, lyrics or text files,
 and other files. Indexed tracks play directly from the folder or subfolder, open
@@ -398,7 +411,7 @@ in the tag editor, and support multi-select tag edits, cover updates, rename /
 organize, and moving files to the trash. Audio files that have not been scanned
 appear with a warning badge and a one-click folder rescan. Artwork thumbnails
 and `.lrc`, `.txt`, `.cue`, `.log`, `.md`, `.nfo`, and `.m3u` files open in a
-built-in preview dialog, and **Upload here** jumps to **Tracks → Add → Upload** with
+built-in preview dialog, and **Upload here** jumps to **Add → Upload** with
 the current folder selected. **Actions** rescans the folder, opens it in the
 track list, or edits the selected tracks.
 
@@ -424,7 +437,7 @@ again.
 ## Group Members
 
 On a group's artist page, such as a band's or a duo's, choose **… → Edit
-members**, or open **Library tools → Groups** and choose **Add group** and the
+members**, or open **Maintenance → Groups** and choose **Add group** and the
 group's artist, and enter the members' names, one per line, spelled as the
 songs tag them. The group's page then lists them under **Members**, and each member's
 page lists the group under **Member of**. A member without songs is shown by
@@ -434,12 +447,18 @@ list is kept in Rainy's database, not in your files, so it stays through
 rescans and tag edits; a group or member renamed in the tags is a different
 artist, so edit the list again then.
 
-**Library tools → Groups** lists every group with members and its members, and
+**Maintenance → Groups** lists every group with members and its members, and
 filters them by name. Each row edits the group's members or removes them
 after you confirm. A group whose songs are gone, for example after renaming it
-in the tags, shows **No songs** and can only be removed. Administrators also
-see the **Names kept whole** from **Admin → Settings**, with a link to edit
-them there.
+in the tags, shows **No songs** and can only be removed.
+
+Administrators also set the **Splitting rules** there: the **Artist
+separators** that split one artist tag into several artists, and the **Names
+kept whole** that they never split, such as a group called `Example & Band`.
+As you type, a sample tag joined by your separators shows the artists it
+splits into. Both are saved with the block's own **Save**; select the **Full
+scan** button that then appears to apply them to the songs already in the
+library.
 
 When an administrator has turned on **Online metadata lookup**, the dialog
 also offers **Find on MusicBrainz**. It looks up groups with the artist's name
@@ -451,7 +470,7 @@ there is a different artist.
 
 ## History
 
-**Library tools → History** records every change Rainy made to your files:
+**Maintenance → History** records every change Rainy made to your files:
 tag edits and rebuilds, covers, lyrics, renames, uploads, downloads from links
 and online music, deletions, restores, purges, and encoding fixes, with who
 made them, when, and a readable before-and-after view. A track's history can

@@ -69,8 +69,8 @@ fill the dialog; members change only when the manager saves.
 ## Downloads from Links
 
 An administrator can turn on **Allow downloads from YouTube, bilibili, and
-SoundCloud** in
-**Admin → yt-dlp**. It is off by default. While it is off, none of
+SoundCloud** on **Add → Links** (in the page's settings while it is on). It is
+off by default. While it is off, none of
 the requests below are made.
 
 - **Installing and updating yt-dlp.** Only when an administrator selects
@@ -117,12 +117,12 @@ keeps the list of download jobs only in memory.
 
 ## Online Music and Music Sources
 
-An administrator can turn on **Allow online music and music sources** in
-**Admin → Sources**. It is off by default. While it is off, none of
+An administrator can turn on **Allow online music and music sources** on
+**Add → Online** (in the page's settings while it is on). It is off by default. While it is off, none of
 the requests below are made; a source script imported from a file is stored
 but not run.
 
-- **Searching.** Only when a manager searches in **Tracks → Add → Online**, the
+- **Searching.** Only when a manager searches in **Add → Online**, the
   server sends the search terms to the chosen catalogue and loads the result
   covers through itself, so the browser never contacts these hosts:
 
@@ -163,7 +163,7 @@ to keep.
 
 ## Scrobbling to Last.fm and ListenBrainz
 
-An administrator can allow scrobbling in **Admin → Scrobbling**,
+An administrator can allow scrobbling in **Admin → Settings → Scrobbling**,
 separately for Last.fm and ListenBrainz. Both are off by default. While a
 service is off, none of the requests below are made. Even when it is on, the
 server contacts a service only for users who connect their own account there

@@ -26,7 +26,7 @@ On the host, these live in the folder configured by `RAINY_DATA_PATH`
 | `ytdlp/` | yt-dlp installed by Rainy, its cache, and encrypted sign-in cookies | Optional; Rainy can install yt-dlp again |
 | `cache/` | Resized cover images | No; rebuilt on demand |
 | `tmp/` | Upload staging and running downloads | No |
-| `staging/` | Downloads waiting in Tracks → Review, with their destination and source | Optional; they can be downloaded again |
+| `staging/` | Downloads waiting in Add → Review, with their destination and source | Optional; they can be downloaded again |
 
 The library index (tracks, albums, artists, genres) can be rebuilt by
 rescanning, but favorites, ratings, playlists, play counts, and the edit
@@ -207,11 +207,11 @@ migrations run automatically.
 
 ## Maintenance
 
-- **Clear the cover cache** under **Admin → Settings → System**, or delete
+- **Clear the cover cache** under **Admin → Status**, or delete
   `cache/` while Rainy is stopped. The same tab shows the database, cache, and
   trash sizes.
-- **Empty the trash** from **Library tools → Trash** to reclaim space.
-- **Purge missing tracks** from **Library tools → Doctor** after files are removed on
+- **Empty the trash** from **Maintenance → Trash** to reclaim space.
+- **Purge missing tracks** from **Maintenance → Doctor** after files are removed on
   purpose.
 
 ## Related Docs

@@ -16,6 +16,8 @@ import { api } from '@/lib/api/endpoints'
 import type { LxSource } from '@/lib/api/types'
 import { errorMessage } from '@/lib/errors'
 
+import { manageKeys } from '../queries'
+
 /** lx-music accepts scripts up to 9,000,000 characters; the server checks bytes. */
 const MAX_SCRIPT = 9_000_000
 
@@ -28,7 +30,7 @@ export interface SourceImportDialogProps {
 
 /** Imports an lx-music custom source script from a .js file or a link. */
 export function SourceImportDialog({ open, onOpenChange, enabled }: SourceImportDialogProps) {
-  const { t } = useTranslation('admin')
+  const { t } = useTranslation('manage')
   const queryClient = useQueryClient()
   const [mode, setMode] = useState<'file' | 'url'>('file')
   const [file, setFile] = useState<File | null>(null)
@@ -52,7 +54,7 @@ export function SourceImportDialog({ open, onOpenChange, enabled }: SourceImport
     },
     onSuccess: (source) => {
       void queryClient.invalidateQueries({ queryKey: adminKeys.sources })
-      void queryClient.invalidateQueries({ queryKey: ['manage', 'online'] })
+      void queryClient.invalidateQueries({ queryKey: manageKeys.online })
       if (source.status === 'error') toast.warning(t('sources.import.importedWithError', { name: source.name }), { description: source.error })
       else toast.success(t('sources.import.imported', { name: source.name }))
       close(false)
@@ -64,6 +66,7 @@ export function SourceImportDialog({ open, onOpenChange, enabled }: SourceImport
 
   return (
     <ResponsiveDialog
+      dialogOnly
       open={open}
       onOpenChange={close}
       dismissible={!save.isPending}

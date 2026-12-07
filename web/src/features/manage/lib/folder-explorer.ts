@@ -1,5 +1,5 @@
 /**
- * Pure model helpers for Library tools › Folders: directory paths, progressive folder
+ * Pure model helpers for Tracks › Folders: directory paths, progressive folder
  * tree rows, file grouping, sidecar `.lrc` pairing, and timed-lyrics preview parsing.
  */
 // Relative `.ts` import and no runtime imports, so node --test (tests/folder-explorer.test.ts) can load it.

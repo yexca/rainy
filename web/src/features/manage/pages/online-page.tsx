@@ -2,13 +2,13 @@ import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from '@tansta
 import { ChevronDown, Download, ExternalLink, Globe, Music, Search, Settings2, SlidersHorizontal } from 'lucide-react'
 import { useState, type FormEvent } from 'react'
 import { useTranslation } from 'react-i18next'
-import { Link } from 'react-router'
 import { toast } from 'sonner'
 
 import { EmptyState } from '@/components/empty-state'
 import { ErrorState } from '@/components/error-state'
 import { Page } from '@/components/page'
 import { PageHeader } from '@/components/page-header'
+import { SettingsSheet, SettingsSheetButton } from '@/components/settings-sheet'
 import { PageLoader, Spinner } from '@/components/spinner'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
@@ -24,12 +24,16 @@ import type { DownloadsStatus, OnlinePlatform, OnlineQualityType, OnlineSong, On
 import { toastError } from '@/lib/batch'
 import { formatDuration, formatNumber } from '@/lib/format'
 import { cn } from '@/lib/utils'
+import { ADD_SECTION } from '@/layouts/nav'
+import { useSectionHeader } from '@/layouts/use-section-header'
 
 import { AddBar } from '../components/add-bar'
+import { AddTabs } from '../components/add-tabs'
 import { DownloadJobs } from '../components/download-jobs'
-import { TracksTabs } from '../components/tracks-tabs'
+import { OnlineMusicSwitch, SourcesSettings } from '../components/sources-settings'
 import { useDestinationTarget } from '../lib/destination'
 import { PLATFORMS, QUALITIES, bestQuality, chunk, expectedQuality, isPlatform, isQuality, songKey, uniqueSongs } from '../lib/online-music'
+import { useSettingsSheet } from '../lib/settings-sheet'
 import { useJobNotifications } from '../lib/use-job-notifications'
 import { downloadsQuery, manageKeys, onlineStatusQuery } from '../queries'
 
@@ -62,11 +66,16 @@ function save(key: string, value: string) {
 const isFlag = (v: unknown): v is '0' | '1' => v === '0' || v === '1'
 
 /**
- * Tracks → Online: search the online catalogues lx-music knows and download songs into the
+ * Add › Online: search the online catalogues lx-music knows and download songs into the
  * library through the music sources an administrator imported. Downloads run on the server.
+ * Administrators turn it on and manage the sources in the page's settings sheet (the gear,
+ * `?settings=1`).
  */
 export default function OnlinePage() {
   const { t } = useTranslation('manage')
+  const { isAdmin } = useAuth()
+  const header = useSectionHeader(ADD_SECTION)
+  const [settingsOpen, setSettingsOpen] = useSettingsSheet(isAdmin)
   const status = useQuery(onlineStatusQuery)
   const downloads = useQuery(downloadsQuery)
   useJobNotifications(downloads.data?.jobs)
@@ -81,49 +90,59 @@ export default function OnlinePage() {
       <PageLoader />
     )
   } else if (!status.data.enabled || status.data.sources === 0) {
-    content = <Unavailable status={status.data} />
+    content = <Unavailable status={status.data} onOpenSettings={() => setSettingsOpen(true)} />
   } else {
     content = <OnlineSearch />
   }
 
   return (
     <Page centered>
-      <PageHeader title={t('title')}>
-        <TracksTabs />
+      <PageHeader
+        {...header}
+        navActions={isAdmin ? <SettingsSheetButton label={t('sources.settingsTitle')} onClick={() => setSettingsOpen(true)} /> : null}
+      >
+        <AddTabs />
       </PageHeader>
       <div className="grid gap-6">
-        <AddBar review destination={available} />
+        {available ? <AddBar review /> : null}
         {content}
         <DownloadJobs jobs={onlineJobs} />
       </div>
+
+      {isAdmin ? (
+        <SettingsSheet open={settingsOpen} onOpenChange={setSettingsOpen} title={t('sources.settingsTitle')}>
+          <SourcesSettings />
+        </SettingsSheet>
+      ) : null}
     </Page>
   )
 }
 
-function Unavailable({ status }: { status: OnlineStatus }) {
+/**
+ * Online music is off or has no usable source. Administrators switch it on right here (with what
+ * that contacts) or open the settings sheet; managers only see that it is unavailable.
+ */
+function Unavailable({ status, onOpenSettings }: { status: OnlineStatus; onOpenSettings: () => void }) {
   const { t } = useTranslation('manage')
   const { isAdmin } = useAuth()
+  if (!status.enabled && isAdmin) {
+    return (
+      <section className="rounded-xl border p-4 sm:p-5" aria-label={t('onlineMusic.disabledTitle')}>
+        <OnlineMusicSwitch />
+      </section>
+    )
+  }
   const off = !status.enabled
   return (
     <EmptyState
       icon={Globe}
       title={off ? t('onlineMusic.disabledTitle') : t('onlineMusic.noSourcesTitle')}
-      description={
-        isAdmin
-          ? off
-            ? t('onlineMusic.disabledAdmin')
-            : t('onlineMusic.noSourcesAdmin')
-          : off
-            ? t('onlineMusic.disabledManager')
-            : t('onlineMusic.noSourcesManager')
-      }
+      description={isAdmin ? t('onlineMusic.noSourcesAdmin') : undefined}
       action={
         isAdmin ? (
-          <Button asChild variant="outline" className="max-sm:h-11">
-            <Link to="/admin/settings/sources">
-              <Settings2 />
-              {t('onlineMusic.openSettings')}
-            </Link>
+          <Button variant="outline" className="max-sm:h-11" onClick={onOpenSettings}>
+            <Settings2 />
+            {t('onlineMusic.manageSources')}
           </Button>
         ) : null
       }
@@ -325,9 +344,7 @@ function OnlineSearch() {
           </div>
         </form>
 
-        {query === '' ? (
-          <p className="px-1 text-sm text-muted-foreground">{t('onlineMusic.enterQuery')}</p>
-        ) : results.isPending ? (
+        {query === '' ? null : results.isPending ? (
           <PageLoader />
         ) : results.isError ? (
           <ErrorState

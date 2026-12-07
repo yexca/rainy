@@ -35,6 +35,8 @@ import {
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { useLibraries } from '@/hooks/use-libraries'
 import { useIsMobile } from '@/hooks/use-media-query'
+import { TRACKS_SECTION } from '@/layouts/nav'
+import { useSectionHeader } from '@/layouts/use-section-header'
 import { usePageVirtualizer } from '@/hooks/use-page-virtualizer'
 import { api, type TrackSort } from '@/lib/api/endpoints'
 import type { Track } from '@/lib/api/types'
@@ -44,7 +46,7 @@ import { cn } from '@/lib/utils'
 import { useUI } from '@/stores/ui'
 
 import { BatchDialogs, type BatchDialogKind, type BatchDialogState } from '../components/batch-dialogs'
-import { TracksTabs } from '../components/tracks-tabs'
+import { TracksViewSwitch } from '../components/tracks-view-switch'
 import { ManageToolbar } from '../components/manage-toolbar'
 import { MOBILE_ROW_HEIGHT, MobileTrackRows } from '../components/track-list-mobile'
 import { DESKTOP_ROW_HEIGHT, TrackTableHeader, TrackTableRows } from '../components/track-table'
@@ -65,6 +67,7 @@ type Action = 'edit' | BatchDialogKind | 'rescan'
 export default function ManagePage() {
   const { t } = useTranslation('manage')
   const isMobile = useIsMobile()
+  const header = useSectionHeader(TRACKS_SECTION)
   const queryClient = useQueryClient()
   const openTagEditor = useUI((s) => s.openTagEditor)
   const [searchParams, setSearchParams] = useSearchParams()
@@ -247,7 +250,6 @@ export default function ManagePage() {
         icon={SearchX}
         art="lost"
         title={t('table.noResults')}
-        description={t('table.noResultsDescription')}
         action={
           <Button variant="outline" onClick={() => update({ q: '', albumId: '', artistId: '', genre: '', dirPrefix: '', libraryId: undefined, missing: '' })}>
             {t('filters.clearAll')}
@@ -323,8 +325,10 @@ export default function ManagePage() {
   return (
     <Page centered>
       <PageHeader
-        title={t('title')}
+        {...header}
         subtitle={first.data ? t('table.count', { count: total, formatted: formatNumber(total) }) : undefined}
+        actions={isMobile ? undefined : <TracksViewSwitch />}
+        titleAction={isMobile ? <TracksViewSwitch /> : undefined}
         navActions={
           isMobile && total > 0 ? (
             <Button
@@ -340,7 +344,6 @@ export default function ManagePage() {
           ) : null
         }
       >
-        <TracksTabs />
         <ManageToolbar
           filters={filters}
           onChange={update}

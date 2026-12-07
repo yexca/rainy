@@ -1,10 +1,9 @@
 import {
+  Activity,
   AudioLines,
-  AudioWaveform,
   ChartColumn,
   ClipboardCheck,
   Disc3,
-  Download,
   FolderTree,
   Globe,
   HardDrive,
@@ -13,6 +12,7 @@ import {
   Info,
   LibraryBig,
   Link2,
+  List,
   ListMusic,
   MicVocal,
   Music,
@@ -23,7 +23,6 @@ import {
   SlidersHorizontal,
   Star,
   Stethoscope,
-  Tags,
   Trash2,
   Upload,
   Users,
@@ -32,6 +31,12 @@ import {
   type LucideIcon,
 } from 'lucide-react'
 
+/** Downloads waiting for review (Add › Review). */
+export const REVIEW_PATH = '/manage/review'
+
+/** Phones: the list of manager sections the Manage tab opens; section pages go back to it. */
+export const MANAGE_HOME = '/manage/sections'
+
 export interface NavItem {
   to: string
   /** i18n key in the `common` namespace. */
@@ -39,11 +44,6 @@ export interface NavItem {
   icon: LucideIcon
   /** Active only on an exact match. */
   end?: boolean
-  /**
-   * Pages grouped under this tab: the page shows them as a segmented control and the tab stays
-   * active on each of them. `to` is the first one.
-   */
-  items?: readonly NavItem[]
 }
 
 export const LIBRARY_NAV: readonly NavItem[] = [
@@ -64,7 +64,8 @@ export const FOOTER_NAV: readonly NavItem[] = [
 
 /**
  * A manager entry: one sidebar item whose pages are route tabs in each page header
- * (`SectionTabs`). The item links to the first tab and stays active on every tab.
+ * (`SectionTabs`; Tracks switches its two views with an icon control instead). The item links to
+ * the first tab and stays active on every tab; the page title is the section's name.
  */
 export interface NavSection {
   /** i18n key in the `common` namespace. */
@@ -74,34 +75,40 @@ export interface NavSection {
 }
 
 /**
- * Tracks: the track table + tag editor, and the ways of adding music (upload from this device,
- * YouTube / bilibili / SoundCloud links, online search). Used often, so it comes first.
+ * Tracks: the library's tracks, seen as a list (the track table + tag editor) or as folders on
+ * disk. The two are views of one page, switched by an icon control in its header
+ * (`TracksViewSwitch`) rather than tabs; the sidebar entry is active on both.
  */
 export const TRACKS_SECTION: NavSection = {
   labelKey: 'nav.tracks',
   icon: AudioLines,
   tabs: [
-    { to: '/manage', labelKey: 'nav.metadata', icon: Tags, end: true },
-    {
-      to: '/manage/upload',
-      labelKey: 'nav.add',
-      icon: Plus,
-      items: [
-        { to: '/manage/upload', labelKey: 'nav.upload', icon: Upload },
-        { to: '/manage/links', labelKey: 'nav.links', icon: Link2 },
-        { to: '/manage/online', labelKey: 'nav.online', icon: Globe },
-      ],
-    },
-    { to: '/manage/review', labelKey: 'nav.review', icon: ClipboardCheck },
+    { to: '/manage', labelKey: 'nav.trackList', icon: List, end: true },
+    { to: '/manage/folders', labelKey: 'nav.folders', icon: FolderTree },
   ],
 }
 
-/** The rarer library tools. */
-export const TOOLS_SECTION: NavSection = {
-  labelKey: 'nav.libraryTools',
+/**
+ * Add: the ways music comes in (upload from this device; YouTube / bilibili / SoundCloud links;
+ * online search) and the downloads waiting for review. Review always has its tab; the number
+ * waiting is its badge and the sidebar entry's (`stagingCountQuery`).
+ */
+export const ADD_SECTION: NavSection = {
+  labelKey: 'nav.add',
+  icon: Plus,
+  tabs: [
+    { to: '/manage/upload', labelKey: 'nav.upload', icon: Upload },
+    { to: '/manage/links', labelKey: 'nav.links', icon: Link2 },
+    { to: '/manage/online', labelKey: 'nav.online', icon: Globe },
+    { to: REVIEW_PATH, labelKey: 'nav.review', icon: ClipboardCheck },
+  ],
+}
+
+/** Maintenance: the rarer library tools. */
+export const MAINTENANCE_SECTION: NavSection = {
+  labelKey: 'nav.maintenance',
   icon: Wrench,
   tabs: [
-    { to: '/manage/folders', labelKey: 'nav.folders', icon: FolderTree },
     { to: '/manage/groups', labelKey: 'nav.groups', icon: UsersRound },
     { to: '/manage/doctor', labelKey: 'nav.doctor', icon: Stethoscope },
     { to: '/manage/trash', labelKey: 'nav.trash', icon: Trash2 },
@@ -109,47 +116,36 @@ export const TOOLS_SECTION: NavSection = {
   ],
 }
 
-/** Administration (admins only). Each server settings page is a tab of its own. */
+/**
+ * Administration (admins only). Settings is one page; the settings of one feature live beside it
+ * (scanning on Libraries, link downloads and online music in Add, artist splitting in Groups).
+ */
 export const ADMIN_SECTION: NavSection = {
   labelKey: 'nav.admin',
   icon: ShieldCheck,
   tabs: [
     { to: '/admin/libraries', labelKey: 'nav.libraries', icon: HardDrive },
-    {
-      to: '/admin/settings',
-      labelKey: 'nav.serverSettings',
-      icon: SlidersHorizontal,
-      end: true,
-      items: [
-        { to: '/admin/settings', labelKey: 'nav.general', icon: SlidersHorizontal, end: true },
-        { to: '/admin/settings/ytdlp', labelKey: 'nav.ytdlp', icon: Download },
-        { to: '/admin/settings/sources', labelKey: 'nav.sources', icon: ListMusic },
-        { to: '/admin/settings/scrobbling', labelKey: 'nav.scrobbling', icon: AudioWaveform },
-        { to: '/admin/settings/system', labelKey: 'nav.system', icon: Info },
-      ],
-    },
     { to: '/admin/users', labelKey: 'nav.users', icon: Users },
+    { to: '/admin/settings', labelKey: 'nav.serverSettings', icon: SlidersHorizontal },
+    { to: '/admin/status', labelKey: 'nav.status', icon: Activity },
   ],
 }
 
-/** Whether `pathname` is `item` or one of its grouped pages. */
+/** The manager sections a role sees, in sidebar order (the phone Manage list shows the same). */
+export function manageSections(isAdmin: boolean): readonly NavSection[] {
+  return isAdmin
+    ? [TRACKS_SECTION, ADD_SECTION, MAINTENANCE_SECTION, ADMIN_SECTION]
+    : [TRACKS_SECTION, ADD_SECTION, MAINTENANCE_SECTION]
+}
+
+/** Whether `pathname` is `item`'s page (or below it, unless `end`). */
 export function navItemActive(item: NavItem, pathname: string): boolean {
-  return pathMatches(pathname, item.to, item.end) || (item.items ?? []).some((sub) => navItemActive(sub, pathname))
+  return pathMatches(pathname, item.to, item.end)
 }
 
 /** Whether `pathname` is one of the section's tabs. */
 export function isSectionPath(section: NavSection, pathname: string): boolean {
   return section.tabs.some((tab) => navItemActive(tab, pathname))
-}
-
-/** The pages grouped with `to` under one of `tabs` (`NavItem.items`). */
-export function groupedPages(tabs: readonly NavItem[], to: string): readonly NavItem[] {
-  return tabs.find((tab) => tab.items?.some((item) => item.to === to))?.items ?? []
-}
-
-/** The section's pages, with grouped pages listed one by one (quick actions). */
-export function sectionPages(section: NavSection): NavItem[] {
-  return section.tabs.flatMap((tab) => tab.items ?? [tab])
 }
 
 export interface TabItem extends NavItem {
@@ -158,14 +154,13 @@ export interface TabItem extends NavItem {
 }
 
 /**
- * Phones have no sidebar: Manage holds Tracks and links to the library tools and admin pages. It
- * is a tab, or a header button while Radio takes its place in the tab bar.
+ * Phones have no sidebar: Manage opens the list of manager sections (`MANAGE_HOME`) and is active
+ * on every manager page. It is a tab, or a header button while Radio takes its place in the tab bar.
  */
 export const MANAGE_TAB: TabItem = {
-  to: '/manage',
+  to: MANAGE_HOME,
   labelKey: 'nav.manage',
   icon: Wrench,
-  end: true,
   match: ['/manage', '/admin'],
 }
 

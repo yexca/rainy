@@ -28,9 +28,9 @@ import { Page } from '@/components/page'
 import { PageHeader } from '@/components/page-header'
 import { PageLoader, Spinner } from '@/components/spinner'
 import { Button } from '@/components/ui/button'
-import { useIsMobile } from '@/hooks/use-media-query'
-import { TOOLS_SECTION } from '@/layouts/nav'
+import { MAINTENANCE_SECTION } from '@/layouts/nav'
 import { SectionTabs } from '@/layouts/section-tabs'
+import { useSectionHeader } from '@/layouts/use-section-header'
 import { api } from '@/lib/api/endpoints'
 import type { EditLogEntry } from '@/lib/api/types'
 import { formatBytes, formatDate, formatDateTime } from '@/lib/format'
@@ -58,7 +58,7 @@ const KNOWN_ACTIONS = new Set(Object.keys(ACTION_ICONS))
 
 export default function HistoryPage() {
   const { t } = useTranslation('manage')
-  const isMobile = useIsMobile()
+  const header = useSectionHeader(MAINTENANCE_SECTION)
   const [searchParams, setSearchParams] = useSearchParams()
   const trackId = searchParams.get('trackId') ?? ''
   const sentinel = useRef<HTMLDivElement>(null)
@@ -114,8 +114,8 @@ export default function HistoryPage() {
 
   return (
     <Page centered>
-      <PageHeader title={t('history.title')} subtitle={log.data ? t('history.count', { count: total }) : undefined} back={isMobile ? '/manage' : undefined}>
-        <SectionTabs section={TOOLS_SECTION} />
+      <PageHeader {...header} subtitle={log.data ? t('history.count', { count: total }) : undefined}>
+        <SectionTabs section={MAINTENANCE_SECTION} />
         {trackId ? (
           <div className="flex items-center gap-2 pb-4">
             <span className="inline-flex h-8 max-w-full items-center gap-2 rounded-full bg-secondary pr-1 pl-3 text-sm">
@@ -134,7 +134,7 @@ export default function HistoryPage() {
       ) : log.isError ? (
         <ErrorState error={log.error} onRetry={() => void log.refetch()} retrying={log.isFetching} />
       ) : entries.length === 0 ? (
-        <EmptyState icon={History} art="empty" title={t('history.empty')} description={t('history.emptyDescription')} />
+        <EmptyState icon={History} art="empty" title={t('history.empty')} />
       ) : (
         <div className="grid gap-6">
           {groups.map((group) => (

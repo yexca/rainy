@@ -82,7 +82,7 @@ endpoint. See
 ## Downloads from Links
 
 With the administrator setting `ytdlpEnabled` on (off by default), managers can
-paste a YouTube, bilibili, or SoundCloud link in Tracks → Add → Links. The
+paste a YouTube, bilibili, or SoundCloud link in Add → Links. The
 server runs [yt-dlp](https://github.com/yt-dlp/yt-dlp) through `internal/ytdlp` with a fixed
 argument list in a work directory under `<data>/tmp`: configuration files,
 plugins, and the generic extractor are disabled, and only links to the
@@ -93,7 +93,8 @@ like an upload (see [Uploads](#uploads)): library lock, rescan, a `download`
 edit-log row per file, and a library event. Existing files are never
 overwritten.
 
-Administrators install and update yt-dlp from **Admin → Settings → yt-dlp**:
+Administrators install and update yt-dlp from the settings of **Add → Links**
+(the gear in its header):
 Rainy downloads the official release from GitHub into `<data>/ytdlp`, verifies
 it against the release checksums, and checks that it runs before replacing the
 old binary. An operator can instead point `RAINY_YTDLP_PATH` at a binary they
@@ -106,10 +107,10 @@ and stored encrypted with `secret.key`; no endpoint returns them. See
 
 With the administrator setting `lxSourcesEnabled` on (off by default),
 managers can search the five catalogues lx-music knows (Kuwo, Kugou, QQ Music,
-NetEase Cloud Music, and Migu) in **Tracks → Add → Online** and download songs into
+NetEase Cloud Music, and Migu) in **Add → Online** and download songs into
 a library through `internal/lxmusic`. Rainy ships no way to obtain audio
 itself: the download link comes from an lx-music *custom source* script that
-an administrator imports in **Admin → Settings → Sources**. Scripts run on the
+an administrator imports in the settings of **Add → Online**. Scripts run on the
 server in a goja interpreter with only the lx-music script API; their network
 access is limited to public internet addresses, and every call has a time
 limit. With several sources, Rainy tries the enabled ones in priority order
@@ -132,7 +133,7 @@ A link or online download started with `review` (the administrator setting
 prepared the same way but not imported: each file moves into
 `<data>/staging/<id>/` next to an `item.json` manifest holding its destination
 and edit-log details, and the job finishes with the item ids. Managers see
-these items in **Tracks → Review**, with the tags read from the file, the
+these items in **Add → Review**, with the tags read from the file, the
 path an import would use now, and possible duplicates: a file already at that
 path, tracks an earlier download from the same source imported (from the edit
 log), and tracks with the Library Doctor's duplicate key (artist, title, and a
@@ -185,7 +186,7 @@ folder structure and names; a request's optional `organize` flag overrides
 it, and a download job keeps the value it started with. Managers, who cannot
 read server settings, see the current placement and pattern through
 `GET /api/manage/placement`, shown in the destination chips that the Upload, Links, and
-Online pages under **Tracks → Add** share. They choose the target library
+Online pages under **Add** share. They choose the target library
 from `GET /api/manage/libraries` (the active libraries, without host paths);
 until an administrator adds one, nothing can be added. Imported tracks without an
 artist or album tag are reported back so the web app can offer the tag

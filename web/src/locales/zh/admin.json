@@ -9,7 +9,6 @@
     "listener": "听众"
   },
   "users": {
-    "title": "用户",
     "count_one": "{{count}} 位用户",
     "count_other": "{{count}} 位用户",
     "add": "添加用户",
@@ -76,7 +75,6 @@
     }
   },
   "libraries": {
-    "title": "音乐库与扫描",
     "count_one": "{{count}} 个音乐库",
     "count_other": "{{count}} 个音乐库",
     "listTitle": "音乐库",
@@ -100,7 +98,6 @@
     "purgeDescription": "其中歌曲的收藏、评分、播放次数和书签会被永久删除，之后即使文件再次出现也无法找回。Rainy 会先备份数据库。磁盘上的文件保持不变。",
     "purged": "已永久删除 {{name}}（数据库备份 {{backup}}）",
     "empty": "还没有音乐库",
-    "emptyDescription": "添加存放音乐的文件夹。",
     "browse": "浏览文件夹",
     "missing": "文件夹不存在",
     "readonly": "只读",
@@ -123,6 +120,7 @@
   "scan": {
     "quickScan": "快速扫描",
     "fullScan": "完整扫描",
+    "fullScanHint": "重新读取每个文件，让保存的更改应用到库中已有的歌曲",
     "quick": "快速扫描",
     "full": "完整扫描",
     "started": "已开始扫描",
@@ -153,29 +151,41 @@
     "mascot": "正在帮你把唱片一张张归好类……读到的新歌会马上出现。"
   },
   "settings": {
-    "title": "服务器设置",
     "saved": "设置已保存",
     "unsaved": "有未保存的更改",
     "discard": "放弃",
     "resetPattern": "恢复默认",
+    "renamePreview": "示例路径：",
+    "renameSample": {
+      "title": "歌曲名",
+      "artist": "歌手 A",
+      "album": "专辑名",
+      "genre": "流行",
+      "composer": "作曲者 A"
+    },
+    "coverFiles": {
+      "order": "封面图片文件（按优先级）",
+      "add": "添加文件名规则",
+      "move": "移动 {{pattern}}（优先级 {{position}}）",
+      "remove": "移除 {{pattern}}"
+    },
     "sections": {
-      "scanning": "扫描",
       "metadata": "元数据",
       "streaming": "串流与下载",
-      "organize": "文件整理"
+      "organize": "文件整理",
+      "scrobbling": "播放记录同步"
     },
     "fields": {
       "scanInterval": "自动扫描",
       "scanOnStart": "服务器启动时扫描",
       "fixEncodingOnScan": "读取时修复乱码标签",
       "genreSeparators": "流派分隔符",
-      "artistSeparators": "艺人分隔符",
-      "artistSplitExceptions": "不拆分的艺人名",
       "ignoredArticles": "忽略的冠词",
       "coverArtFiles": "封面图片文件",
       "lyricsPriority": "歌词优先级",
       "onlineMetadata": "在线元数据搜索",
       "onlineMetadataChinaIp": "伪装为中国大陆 IP 搜索",
+      "transcoding": "转码",
       "transcodeFormat": "转码格式",
       "transcodeBitrate": "转码码率",
       "enableDownloads": "允许下载",
@@ -184,25 +194,25 @@
       "renamePattern": "默认命名格式"
     },
     "help": {
-      "scanInterval": "发现在 Rainy 之外添加或修改的音乐。在 Rainy 中上传和编辑的内容无需扫描即可显示。",
-      "scanOnStart": "每次 Rainy 启动时，对所有音乐库进行一次快速扫描。",
-      "fixEncodingOnScan": "正确显示 GBK / Big5 / Shift-JIS 编码的标签，不会修改文件。",
-      "artistSeparators": "把一个艺人标签拆成多位艺人的文本，以空格分隔，例如 、 & feat.。留空时只拆分含多个值的标签，Up/Down 这类名称保持完整。下次完整扫描后生效。",
-      "artistSplitExceptions": "每行一个名字，艺人分隔符不会拆开这些名字，例如名字里带 & 或 / 的组合。下次完整扫描后生效。",
-      "ignoredArticles": "艺人排序时忽略的词（例如 “The Example Band” 排在 E）。",
-      "coverArtFiles": "作为专辑封面的文件夹图片，按优先级排列。",
-      "lyricsPriority": "同时存在外挂 .lrc 文件和内嵌歌词时，播放优先使用的来源。",
-      "onlineMetadata": "允许管理者在标签编辑器中搜索网易云音乐、QQ 音乐、酷狗、酷我和 iTunes，并在编辑组合成员时搜索 MusicBrainz。服务器会把搜索词发送给这些服务；没有人搜索时不会发送任何内容。",
-      "onlineMetadataChinaIp": "向网易云、QQ 音乐、酷狗和酷我的请求附加一个随机的中国大陆地址作为 X-Real-IP 请求头，以绕过这些曲库对海外请求隐藏部分歌曲的限制。该请求头是伪造的，不保证有效；iTunes 和封面下载不会附加。",
-      "transcodeFormat": "客户端请求较低码率时使用。",
-      "enableDownloads": "拥有下载权限的用户可以保存原始文件。",
-      "organizeByTags": "上传、链接下载和在线音乐会按下方的命名格式，放入添加时所选的文件夹；关闭后文件按原名放入该文件夹。",
-      "reviewDownloads": "链接下载和在线音乐会先放在“曲目 › 待确认”，确认或修正标签后再放入音乐库；每次下载仍可单独选择。",
-      "renamePattern": "用于“重命名 / 整理”，以及按标签自动整理新增的音乐。"
+      "onlineMetadataChinaIp": "向网易云、QQ 音乐、酷狗和酷我的请求附加伪造的中国大陆 X-Real-IP 请求头，不保证有效。"
+    },
+    "hints": {
+      "scanInterval": "用于在 Rainy 之外新增或修改的音乐；在 Rainy 中上传和编辑的内容无需扫描即可出现。",
+      "lyricsPriority": "歌曲同时有两种歌词时播放哪一种。",
+      "fixEncodingOnScan": "正确显示 GBK、Big5 和 Shift-JIS 编码的标签，不会修改文件。",
+      "transcoding": "客户端请求较低码率时使用。",
+      "organizeByTags": "上传和下载的文件按默认命名格式放置；关闭时保留原文件名。",
+      "reviewDownloads": "链接下载和在线音乐先进入待确认；每次下载仍可单独选择。"
+    },
+    "placeholders": {
+      "ignoredArticles": "The El La Le"
+    },
+    "outbound": {
+      "onlineMetadata": "仅在管理者从标签编辑器搜索或查找组合成员时。"
     },
     "lyricsPriority": {
-      "lrc": "外挂 .lrc 文件优先",
-      "embedded": "内嵌歌词优先"
+      "lrc": ".lrc 文件",
+      "embedded": "内嵌歌词"
     },
     "intervals": {
       "0": "关闭",
@@ -214,189 +224,8 @@
       "24h": "每天"
     },
     "validation": {
-      "duration": "请使用 30m、6h 这样的时长（0 表示关闭）。",
       "required": "不能为空。",
       "pattern": "格式中至少需要一个字段，例如 {title}。"
-    }
-  },
-  "ytdlp": {
-    "sections": {
-      "downloads": "链接下载",
-      "binary": "yt-dlp",
-      "cookies": "登录 Cookie"
-    },
-    "enable": "允许从 YouTube、哔哩哔哩和 SoundCloud 下载",
-    "enableHelp": "管理者可以在「曲目 → 添加 → 链接下载」中粘贴链接，服务器使用 yt-dlp 下载音频并加入音乐库。只有在有人开始下载时，服务器才会访问 YouTube、哔哩哔哩或 SoundCloud；只有在检查或安装更新时才会访问 GitHub。",
-    "version": "已安装版本",
-    "unmanagedHelp": "由服务器运维者管理（RAINY_YTDLP_PATH），请在那里更新。",
-    "notInstalled": "未安装",
-    "updateAvailable": "可更新到 {{version}}",
-    "latest": "最新版本：{{version}} · {{when}}检查",
-    "updates": "更新",
-    "updatesHelp": "YouTube 经常变化，请保持 yt-dlp 为最新版本。程序从 GitHub 下载，并按发行版校验和进行验证。",
-    "enableFirst": "请先开启链接下载。",
-    "check": "检查更新",
-    "install": "安装 yt-dlp",
-    "update": "更新到 {{version}}",
-    "installing": "正在安装…",
-    "installed": "已安装 yt-dlp {{version}}",
-    "installFailed": "安装 yt-dlp 失败",
-    "upToDate": "yt-dlp {{version}} 已是最新版本",
-    "requirements": "运行条件",
-    "ffmpegOk": "已找到 ffmpeg",
-    "ffmpegMissing": "未找到 ffmpeg，无法下载",
-    "jsRuntime": "JavaScript 运行时：{{name}}",
-    "jsRuntimeMissing": "没有 JavaScript 运行时，YouTube 下载可能失败",
-    "runtimes": {
-      "deno": "Deno",
-      "node": "Node.js",
-      "quickjs": "QuickJS"
-    },
-    "sites": {
-      "youtube": "YouTube",
-      "bilibili": "哔哩哔哩",
-      "soundcloud": "SoundCloud"
-    },
-    "warning": {
-      "title": "Cookie 就是您账户的钥匙",
-      "body": "提供 Cookie 相当于交出自己的账户权限，恶意程序拿到后可以冒充您本人。",
-      "never": "请务必不要把 Cookie 泄露给任何人，也不要粘贴到任何不信任的地方。建议使用单独的账号登录用于下载。",
-      "local": "Rainy 只把它加密保存在这台服务器本地，不会上传到任何外部网络。下载时 yt-dlp 只会把它发送给它所属的网站，与您在浏览器中访问该网站相同。",
-      "short": "请像对待密码一样对待 Cookie",
-      "accept": "我已了解"
-    },
-    "cookies": {
-      "help": "可选。提供登录 Cookie 后，yt-dlp 可以下载会员专属、有年龄限制的视频、更高音质的音频，以及 SoundCloud 上传者提供的原始文件。不提供时仍可下载公开的视频和曲目。",
-      "none": "未设置",
-      "count_other": "{{formatted}} 个 Cookie",
-      "updated": "{{when}}更新",
-      "expires": "登录有效期至 {{date}}",
-      "signedIn": "已登录",
-      "notSignedIn": "未登录",
-      "set": "添加 Cookie",
-      "replace": "替换",
-      "remove": "移除",
-      "removeTitle": "移除{{site}}的 Cookie？",
-      "removeLabel": "移除{{site}}的 Cookie",
-      "removeDescription": "之后下载将不再登录。该会话在浏览器中依然有效，如需作废请在浏览器中退出登录。",
-      "removed": "已移除 Cookie",
-      "dialogTitle": "{{site}} Cookie",
-      "dialogDescription": "从已登录的浏览器中导出 Cookie，然后粘贴到这里。",
-      "step1": "在 Chrome 或 Edge 中安装扩展程序 <ext>Get cookies.txt LOCALLY<icon/></ext>。它在本地导出 Cookie，不会发送到任何地方。",
-      "step2": "打开 {{domain}} 并登录{{site}}。",
-      "step2youtube": "打开一个无痕（隐私）窗口，在其中允许该扩展程序，然后登录 YouTube。从这个窗口导出后立即关闭它：会话保持打开时，YouTube 很快会让这些 Cookie 失效。",
-      "step3": "在 {{domain}} 页面点击扩展程序图标，选择导出当前网站（Export）。不要导出所有网站的 Cookie。",
-      "step4": "选择下载的 cookies.txt 文件，或把文件内容粘贴到下方。",
-      "paste": "cookies.txt 内容",
-      "chooseFile": "选择文件",
-      "tooLarge": "文件过大，不像是 cookies.txt 导出文件。",
-      "keepsOnly": "只保留 {{domain}} 的 Cookie，其余全部丢弃。保存后不会再显示这些内容。",
-      "saved_other": "已保存 {{count}} 个 Cookie",
-      "dropped_other": "已丢弃其他网站的 {{count}} 个 Cookie。",
-      "notSignedInHint": "其中不包含登录信息，请确认导出时已登录。"
-    },
-    "qr": {
-      "open": "扫码登录",
-      "title": "登录哔哩哔哩",
-      "description": "用哔哩哔哩 App 扫描二维码，并在 App 中确认登录。",
-      "codeLabel": "哔哩哔哩登录二维码",
-      "note": "服务器会以扫码的账号登录。建议使用单独的账号用于下载。",
-      "waiting": "等待扫码…",
-      "scanned": "已扫码，请在哔哩哔哩 App 中确认",
-      "signedIn": "已登录哔哩哔哩",
-      "failed": "登录失败。",
-      "failedWith": "登录失败：{{error}}",
-      "expired": "二维码已过期。",
-      "newCode": "刷新二维码",
-      "badge": "扫码登录",
-      "ended": "登录已失效，请重新登录。",
-      "checkFailed": "{{when}}续期登录失败，稍后会重试。",
-      "renewed": "{{when}}已续期登录",
-      "refresh": "自动续期哔哩哔哩登录",
-      "refreshHelp": "扫码登录后，服务器每天向哔哩哔哩检查两次，并在 Cookie 过期前自动续期。关闭后服务器不会主动连接哔哩哔哩。"
-    }
-  },
-  "sources": {
-    "sections": {
-      "online": "在线音乐",
-      "mode": "使用方式",
-      "sources_other": "音源（{{count}}）"
-    },
-    "enable": "允许在线音乐和音源",
-    "enableHelp": "开启后，管理者可以在「曲目 → 添加 → 在线」中搜索在线曲库，并把歌曲下载到音乐库。音源是 lx music 自定义源脚本，在本服务器上运行，并会访问脚本作者指定的服务器。",
-    "modes": {
-      "auto": "自动回退",
-      "autoHelp": "按从上到下的顺序依次尝试已启用的音源，直到有一个能提供歌曲。",
-      "fixed": "固定使用一个音源",
-      "fixedHelp": "只向所选音源请求；它失败时，下载也会失败。",
-      "fixedSource": "音源",
-      "choose": "选择音源",
-      "fixedUnavailable": "这个音源已停用或已删除；在选择其他音源之前，下载都会失败。"
-    },
-    "help": "Rainy 不附带任何音源，请只导入你信任的脚本。",
-    "importButton": "导入",
-    "empty": "还没有音源。导入 lx music 自定义源脚本（.js）。",
-    "disabled": "已停用",
-    "fixedBadge": "正在使用",
-    "by": "作者 {{author}}",
-    "fromUrl": "来自链接",
-    "fromFile": "来自文件",
-    "loadedAt": "{{when}}启动",
-    "platforms": "平台",
-    "platformNames": {
-      "kw": "酷我",
-      "kg": "酷狗",
-      "tx": "QQ音乐",
-      "wy": "网易云",
-      "mg": "咪咕"
-    },
-    "qualities": {
-      "128k": "128K",
-      "320k": "320K",
-      "flac": "FLAC",
-      "flac24bit": "Hi-Res"
-    },
-    "status": {
-      "idle": "未启动",
-      "loading": "启动中",
-      "ready": "可用",
-      "error": "启动失败"
-    },
-    "updateAlert": "更新提示（{{when}}）",
-    "openUpdate": "打开更新页面",
-    "refresh": "从链接更新",
-    "refreshed": "已更新「{{name}}」（版本 {{version}}）",
-    "reload": "测试 / 重新启动",
-    "reloaded": "「{{name}}」可以使用",
-    "reloadFailed": "「{{name}}」启动失败",
-    "muteAlerts": "不显示更新提示",
-    "showAlerts": "显示更新提示",
-    "homepage": "主页",
-    "remove": "删除",
-    "removeTitle": "删除「{{name}}」？",
-    "removeDescription": "脚本会从服务器上删除。已经下载的歌曲仍保留在音乐库中。",
-    "removed": "已删除「{{name}}」",
-    "moveUp": "上移「{{name}}」",
-    "moveDown": "下移「{{name}}」",
-    "enableSource": "使用「{{name}}」",
-    "more": "「{{name}}」的更多操作",
-    "import": {
-      "title": "导入音源",
-      "description": "lx music 自定义源脚本（.js），来自文件或链接。",
-      "warningTitle": "只导入你信任的脚本",
-      "warning": "音源脚本是第三方代码。它在本服务器上运行，可以访问任何公网地址，并会收到你下载的歌曲信息。Rainy 会限制它的运行时间、网络访问和输入，但无法限制它的内存占用。",
-      "fromFile": "文件",
-      "fromUrl": "链接",
-      "chooseFile": "选择 .js 文件",
-      "fileHint": "脚本会发送到服务器并保存在那里，之后不会再显示。",
-      "tooLarge": "脚本大于 9 MB。",
-      "url": "脚本链接",
-      "urlHint": "服务器会下载脚本并记住链接，以后可以从链接更新。",
-      "urlNeedsEnable": "请先开启在线音乐：服务器需要从链接下载脚本。",
-      "submit": "导入",
-      "importing": "正在导入…",
-      "imported": "已导入「{{name}}」",
-      "importedWithError": "已导入「{{name}}」，但启动失败"
     }
   },
   "system": {
@@ -433,16 +262,16 @@
     }
   },
   "scrobbling": {
-    "intro": "在这里开启服务后，用户即可把播放记录同步到 Last.fm 或 ListenBrainz。服务器只会为已连接账号的用户联系对应服务，发送他们播放的歌曲；不会为其他用户发送任何内容。",
     "users_other": "已有 {{formatted}} 位用户连接",
+    "outbound": "仅为已连接账号的用户发送他们播放的歌曲。",
     "lastfm": {
       "title": "Last.fm",
       "enable": "允许同步到 Last.fm",
       "configured": "已设置 API 账号",
       "notConfigured": "缺少 API key 或 shared secret",
       "account": "Last.fm API 账号",
-      "accountHelp": "Last.fm 要求每台服务器使用自己的 API 账号。创建一个账号（回调地址可留空），然后粘贴其 API key 和 shared secret。",
       "createAccount": "创建 API 账号",
+      "createHint": "每个服务器都需要自己的 Last.fm API 账号；回调 URL 可以留空。",
       "apiKey": "API key",
       "secret": "Shared secret",
       "secretStored": "已保存 · 输入新值即可替换",

@@ -14,6 +14,8 @@ import { api } from '@/lib/api/endpoints'
 import type { BilibiliQRState } from '@/lib/api/types'
 import { errorMessage } from '@/lib/errors'
 
+import { manageKeys } from '../queries'
+
 const qrKey = [...adminKeys.ytdlp, 'bilibiliQr'] as const
 const POLL_MS = 1500
 
@@ -25,7 +27,7 @@ const isActive = (s: BilibiliQRState | undefined) => s?.state === 'waiting' || s
  * the app confirms. Closing it while the code is open cancels the sign-in.
  */
 export function BilibiliQrDialog({ open, onOpenChange }: { open: boolean; onOpenChange: (open: boolean) => void }) {
-  const { t } = useTranslation('admin')
+  const { t } = useTranslation('manage')
   const queryClient = useQueryClient()
 
   const start = useMutation({
@@ -61,7 +63,7 @@ export function BilibiliQrDialog({ open, onOpenChange }: { open: boolean; onOpen
   useEffect(() => {
     if (data?.state !== 'signed_in') return
     void queryClient.invalidateQueries({ queryKey: adminKeys.ytdlp })
-    void queryClient.invalidateQueries({ queryKey: ['manage', 'downloads'] })
+    void queryClient.invalidateQueries({ queryKey: manageKeys.downloads })
     toast.success(t('ytdlp.qr.signedIn'))
     resetStart()
     onOpenChange(false)
@@ -110,6 +112,7 @@ export function BilibiliQrDialog({ open, onOpenChange }: { open: boolean; onOpen
 
   return (
     <ResponsiveDialog
+      dialogOnly
       open={open}
       onOpenChange={close}
       title={t('ytdlp.qr.title')}

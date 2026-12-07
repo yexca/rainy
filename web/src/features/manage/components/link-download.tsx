@@ -2,7 +2,6 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { Download, Settings2 } from 'lucide-react'
 import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import { Link } from 'react-router'
 import { toast } from 'sonner'
 
 import { Spinner } from '@/components/spinner'
@@ -21,6 +20,7 @@ import { detectSite } from '../lib/downloads'
 import { downloadsQuery, manageKeys } from '../queries'
 import { useJobNotifications } from '../lib/use-job-notifications'
 import { DownloadJobs } from './download-jobs'
+import { LinkDownloadsSwitch } from './ytdlp-settings'
 
 const FORMAT_KEY = 'rainy.manage.downloadFormat'
 const FORMATS: readonly DownloadFormat[] = ['best', 'm4a', 'mp3', 'opus']
@@ -39,16 +39,18 @@ export interface LinkDownloadProps {
   libraryId: number
   dir: string
   invalidDir: boolean
-  /** Hold the files in Tracks › Review instead of importing them; `undefined`: the server setting decides. */
+  /** Hold the files in Add › Review instead of importing them; `undefined`: the server setting decides. */
   review: boolean | undefined
+  /** Administrators: opens the page's settings sheet (yt-dlp not installed yet). */
+  onOpenSettings?: () => void
 }
 
 /**
- * The Links tab (Tracks → Links): the server downloads the audio of a YouTube or bilibili
+ * The Links tab (Add › Links): the server downloads the audio of a YouTube or bilibili
  * video or a SoundCloud track with yt-dlp and imports it like an upload (same destination, organized by
  * tags when the server setting says so). Jobs run on the server, so they keep going when the page is closed.
  */
-export function LinkDownload({ libraryId, dir, invalidDir, review }: LinkDownloadProps) {
+export function LinkDownload({ libraryId, dir, invalidDir, review, onOpenSettings }: LinkDownloadProps) {
   const { t } = useTranslation('manage')
   const { isAdmin } = useAuth()
   const queryClient = useQueryClient()
@@ -83,17 +85,17 @@ export function LinkDownload({ libraryId, dir, invalidDir, review }: LinkDownloa
         ) : (
           <Spinner />
         )
+      ) : !data.enabled && isAdmin ? (
+        <div className="rounded-lg bg-muted/50 px-3 py-3">
+          <LinkDownloadsSwitch enabled={data.enabled} />
+        </div>
       ) : !data.enabled || !data.ready ? (
         <div className="flex flex-wrap items-center gap-3 rounded-lg bg-muted/50 px-3 py-2.5 text-sm">
-          <p className="min-w-0 flex-1 text-muted-foreground">
-            {!data.enabled ? t('download.disabled') : t('download.notInstalled')} {isAdmin ? null : t('download.askAdmin')}
-          </p>
-          {isAdmin ? (
-            <Button asChild variant="outline" size="sm" className="max-sm:h-10">
-              <Link to="/admin/settings/ytdlp">
-                <Settings2 />
-                {t('download.openSettings')}
-              </Link>
+          <p className="min-w-0 flex-1 text-muted-foreground">{!data.enabled ? t('download.disabled') : t('download.notInstalled')}</p>
+          {isAdmin && onOpenSettings ? (
+            <Button variant="outline" size="sm" className="max-sm:h-10" onClick={onOpenSettings}>
+              <Settings2 />
+              {t('download.setUp')}
             </Button>
           ) : null}
         </div>

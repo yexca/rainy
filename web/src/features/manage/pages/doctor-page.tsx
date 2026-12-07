@@ -29,9 +29,9 @@ import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Skeleton } from '@/components/ui/skeleton'
 import { useMascotArt } from '@/hooks/use-mascot-art'
-import { useIsMobile } from '@/hooks/use-media-query'
-import { TOOLS_SECTION } from '@/layouts/nav'
+import { MAINTENANCE_SECTION } from '@/layouts/nav'
 import { SectionTabs } from '@/layouts/section-tabs'
+import { useSectionHeader } from '@/layouts/use-section-header'
 import { api } from '@/lib/api/endpoints'
 import type { Issue, IssueReport, IssueType, Track } from '@/lib/api/types'
 import { toastError } from '@/lib/batch'
@@ -57,7 +57,7 @@ const PAGE = 30
 
 export default function DoctorPage() {
   const { t } = useTranslation('manage')
-  const isMobile = useIsMobile()
+  const header = useSectionHeader(MAINTENANCE_SECTION)
   const [searchParams, setSearchParams] = useSearchParams()
   const typeParam = searchParams.get('type')
   const type = ISSUE_TYPES.includes(typeParam as IssueType) ? (typeParam as IssueType) : null
@@ -123,9 +123,8 @@ export default function DoctorPage() {
   return (
     <Page centered>
       <PageHeader
-        title={t('doctor.title')}
+        {...header}
         subtitle={subtitle}
-        back={isMobile ? '/manage' : undefined}
         actions={
           awaitingFirst && !checking ? null : (
             <Button variant="outline" onClick={() => check.mutate()} disabled={checking || summary.isPending}>
@@ -135,7 +134,7 @@ export default function DoctorPage() {
           )
         }
       >
-        <SectionTabs section={TOOLS_SECTION} />
+        <SectionTabs section={MAINTENANCE_SECTION} />
       </PageHeader>
 
       {summary.isError ? (

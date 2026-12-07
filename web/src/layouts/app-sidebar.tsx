@@ -13,12 +13,14 @@ import {
   SidebarGroupContent,
   SidebarGroupLabel,
   SidebarMenu,
+  SidebarMenuBadge,
   SidebarMenuButton,
   SidebarMenuItem,
   SidebarMenuSkeleton,
   SidebarRail,
 } from '@/components/ui/sidebar'
 import { useAuth } from '@/hooks/use-auth'
+import { stagingCountQuery } from '@/lib/admin-queries'
 import { api } from '@/lib/api/endpoints'
 import { queryKeys } from '@/lib/query-keys'
 import type { QuickActionsEntry } from '@/lib/theme'
@@ -26,16 +28,7 @@ import { cn } from '@/lib/utils'
 
 import { Brand, SidebarToggle } from './app-header'
 import { SidebarActions } from './header-actions'
-import {
-  ADMIN_SECTION,
-  FOOTER_NAV,
-  LIBRARY_NAV,
-  TOOLS_SECTION,
-  TRACKS_SECTION,
-  isSectionPath,
-  pathMatches,
-  type NavItem,
-} from './nav'
+import { ADD_SECTION, FOOTER_NAV, LIBRARY_NAV, isSectionPath, manageSections, pathMatches, type NavItem } from './nav'
 import { QuickActionsField } from './quick-actions'
 
 /** Active items use the accent colour (Apple Music style) on a soft pill. */
@@ -88,13 +81,15 @@ function NavGroup({ label, items, itemClass }: { label: string; items: readonly 
 }
 
 /**
- * Managers: one entry per section (Tracks, Library tools, Admin). Each links to its first page and
- * stays active on all of them; the section's pages are horizontal tabs in the page header.
+ * Managers: one entry per section (Tracks, Add, Maintenance, Admin). Each links to its first page
+ * and stays active on all of them; the section's pages are horizontal tabs in the page header. Add
+ * carries the number of downloads waiting for review.
  */
 function ManageGroup({ isAdmin, itemClass }: { isAdmin: boolean; itemClass: string }) {
   const { t } = useTranslation()
   const { pathname } = useLocation()
-  const sections = isAdmin ? [TRACKS_SECTION, TOOLS_SECTION, ADMIN_SECTION] : [TRACKS_SECTION, TOOLS_SECTION]
+  const waiting = useQuery(stagingCountQuery).data ?? 0
+  const sections = manageSections(isAdmin)
   return (
     <SidebarGroup>
       <SidebarGroupLabel>{t('nav.manage')}</SidebarGroupLabel>
@@ -103,6 +98,7 @@ function ManageGroup({ isAdmin, itemClass }: { isAdmin: boolean; itemClass: stri
           {sections.map((section) => {
             const label = t(section.labelKey)
             const first = section.tabs[0]
+            const badge = section === ADD_SECTION ? waiting : 0
             return (
               <SidebarMenuItem key={section.labelKey}>
                 <SidebarMenuButton
@@ -114,8 +110,10 @@ function ManageGroup({ isAdmin, itemClass }: { isAdmin: boolean; itemClass: stri
                   <NavLink to={first.to} end={first.end}>
                     <section.icon strokeWidth={1.75} />
                     <span>{label}</span>
+                    {badge > 0 ? <span className="sr-only">{t('nav.waitingReview', { count: badge })}</span> : null}
                   </NavLink>
                 </SidebarMenuButton>
+                {badge > 0 ? <SidebarMenuBadge aria-hidden>{badge}</SidebarMenuBadge> : null}
               </SidebarMenuItem>
             )
           })}

@@ -50,9 +50,10 @@ produces this layout automatically; see
   appears under **Appears on** on each of them. The song shows the names
   joined, as in `Artist A / Artist B`, each linking to its artist. One value
   that names several artists, such as `Artist A、Artist B`, stays one artist
-  unless **Artist separators** in **Admin → Settings** lists the text
-  between them; this setting is empty by default so names such as `Up/Down`
-  stay whole, and a change applies from the next full scan. A name listed in
+  unless **Artist separators** (under **Splitting rules** in **Maintenance →
+  Groups**) lists the text between them; this setting is empty by default so names such as `Up/Down`
+  stay whole, and a change reaches the library with a full scan (see
+  [What Gets Scanned](#what-gets-scanned)). A name listed in
   **Names kept whole**, such as a group called `Example & Band`, is never
   split, so with `&` as a separator `Artist A & Example & Band` gives
   `Artist A` and `Example & Band`.
@@ -101,7 +102,8 @@ articles such as "The" and "La" are ignored when sorting; the list is
   `front.*`, `album.*`, `albumart*.*` in JPEG, PNG, or WebP), then from the
   embedded picture. For multi-disc albums, a cover one level above disc
   folders such as `CD1`, `Disc 2`, or `Vinyl 1` is found too. The file-name
-  patterns are **Cover image files** in **Admin → Settings**. An album
+  patterns are **Cover image files** in **Admin → Settings**, tried in the
+  order of their chips (drag a chip to change it). An album
   without either uses its disc art as the cover, round on the album page.
 - **Disc art**, a photo or scan of a disc's printed face, is an image named
   `disc`, `disk`, or `cd` in the album folder or a disc folder. A number
@@ -138,8 +140,8 @@ available.
 
 Rainy scans a library when you add it and when you start a scan manually.
 Music uploaded, downloaded, or edited through Rainy appears without a scan.
-Two settings in **Admin → Settings**, both off by default, add scans for music
-changed outside Rainy:
+Two settings on **Admin → Libraries**, both off by default, add scans for
+music changed outside Rainy:
 
 - **Automatic scan** runs a quick scan of every library on an interval.
 - **Scan when the server starts** runs a quick scan of every library each time
@@ -148,11 +150,12 @@ changed outside Rainy:
 - A **quick scan** reads only new files and files whose size or modification
   time changed.
 - A **full scan** re-reads every file. Use it after changing settings that
-  affect how tags are read, such as genre or artist separators or encoding
-  repair.
+  affect how tags are read, such as genre or artist separators, ignored
+  articles, or encoding repair: saving one of them offers a **Full scan**
+  button right beside it.
 
 Start either one under **Admin → Libraries**, or rescan a single folder from
-**Library tools → Folders**.
+**Tracks → Folders**.
 
 Rainy skips:
 
@@ -168,7 +171,7 @@ When you move or rename files outside Rainy, the next scan recognizes a moved
 file by its size, duration, and title, and keeps its favorites, ratings, play
 counts, and playlist entries. Files that disappear are marked missing and
 hidden; they return automatically if the files come back. Remove them under
-**Missing files** in **Library tools → Doctor** once they are gone for good.
+**Missing files** in **Maintenance → Doctor** once they are gone for good.
 
 If a whole library suddenly looks empty or unreadable (for example, an
 unmounted disk or share), Rainy skips that library and logs a warning instead
@@ -189,7 +192,7 @@ Rainy handles this in two steps:
    and stores the corrected text in the database. Your files are not modified.
    The switch is **Repair garbled tags when reading** in **Admin → Settings**.
 2. **Fix the files permanently.** Open the **Encoding** check in
-   **Library tools → Doctor** (or select tracks in **Tracks → Metadata** and
+   **Maintenance → Doctor** (or select tracks in **Tracks** and
    choose **Fix encoding**), review the old and new value of every field, and
    confirm. Rainy rewrites the tags as UTF-8, so every other player and
    Subsonic client shows them correctly too. This requires a writable music

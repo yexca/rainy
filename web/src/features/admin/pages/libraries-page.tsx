@@ -21,8 +21,10 @@ import {
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu'
 import { useIsMobile } from '@/hooks/use-media-query'
+import { useStartScan } from '@/hooks/use-start-scan'
 import { ADMIN_SECTION } from '@/layouts/nav'
 import { SectionTabs } from '@/layouts/section-tabs'
+import { useSectionHeader } from '@/layouts/use-section-header'
 import { adminKeys, librariesWithRemovedQuery } from '@/lib/admin-queries'
 import { api } from '@/lib/api/endpoints'
 import type { LibraryInfo } from '@/lib/api/types'
@@ -31,11 +33,12 @@ import { formatNumber, formatRelative } from '@/lib/format'
 
 import { LibraryDialog } from '../components/library-dialog'
 import { ScanPanel } from '../components/scan-panel'
-import { useScanStatus, useStartScan } from '../scan'
+import { useScanStatus } from '../scan'
 
 export default function LibrariesPage() {
   const { t } = useTranslation('admin')
   const isMobile = useIsMobile()
+  const header = useSectionHeader(ADMIN_SECTION)
   const queryClient = useQueryClient()
   const libraries = useQuery(librariesWithRemovedQuery)
   const [searchParams, setSearchParams] = useSearchParams()
@@ -97,9 +100,8 @@ export default function LibrariesPage() {
   return (
     <Page centered>
       <PageHeader
-        title={t('libraries.title')}
+        {...header}
         subtitle={libraries.data ? t('libraries.count', { count: list.length }) : undefined}
-        back={isMobile ? '/manage' : undefined}
         actions={
           isMobile ? null : (
             <Button onClick={add}>
@@ -133,7 +135,6 @@ export default function LibrariesPage() {
               icon={HardDrive}
               size="compact"
               title={t('libraries.empty')}
-              description={t('libraries.emptyDescription')}
               action={
                 <Button onClick={add}>
                   <FolderPlus />
@@ -142,7 +143,7 @@ export default function LibrariesPage() {
               }
             />
           ) : (
-            <ul className="grid gap-3 md:grid-cols-2">
+            <ul className="grid grid-cols-1 gap-3 md:grid-cols-2">
               {list.map((lib) => (
                 <LibraryCard key={lib.id} library={lib} scanButtons={list.length > 1} onEdit={() => setEditing({ library: lib })} onDelete={() => setDeleting(lib)} />
               ))}
@@ -153,7 +154,7 @@ export default function LibrariesPage() {
         {removed.length > 0 ? (
           <section className="grid gap-3">
             <h2 className="text-xl font-semibold tracking-tight">{t('libraries.removedTitle')}</h2>
-            <ul className="grid gap-3 md:grid-cols-2">
+            <ul className="grid grid-cols-1 gap-3 md:grid-cols-2">
               {removed.map((lib) => (
                 <RemovedLibraryCard key={lib.id} library={lib} onRestore={() => restore(lib)} onPurge={() => setPurging(lib)} />
               ))}

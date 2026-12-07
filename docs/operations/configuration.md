@@ -101,16 +101,17 @@ folder must then already be writable by that user. See
 
 ## Server Settings
 
-Administrators change these in **Admin → Settings**. They apply to every user
-and are stored in the `settings` table.
+Administrators change these in **Admin → Settings**, except where the table
+names the page beside the feature they belong to. They apply to every user and
+are stored in the `settings` table.
 
 | Setting | Default | Meaning |
 | --- | --- | --- |
-| Automatic scan | from `RAINY_SCAN_INTERVAL` (off) | Periodic quick scan that picks up music changed outside Rainy; `0` disables, otherwise at least `1m` |
-| Scan when the server starts | from `RAINY_SCAN_ON_START` (off) | Quick scan of every library each time the server starts |
+| Automatic scan | from `RAINY_SCAN_INTERVAL` (off) | On **Admin → Libraries**. Periodic quick scan that picks up music changed outside Rainy; `0` disables, otherwise at least `1m` |
+| Scan when the server starts | from `RAINY_SCAN_ON_START` (off) | On **Admin → Libraries**. Quick scan of every library each time the server starts |
 | Genre separators | `;/,` | Characters that split one genre tag into several genres (at most 16) |
-| Artist separators | empty | Space-separated texts, such as `、 & feat.`, that split one ARTIST or ALBUMARTIST value into several artists (at most 64 characters). A text with a letter or digit matches only as a whole word. Empty: only tags with several values split. Applies from the next full scan |
-| Names kept whole | empty | Artist names, one per line, that artist separators never split, such as a group named `Example & Band` (at most 4000 characters). A name matches case-insensitively where it fills a whole part of the value. Applies from the next full scan |
+| Artist separators | empty | Under **Splitting rules** on **Maintenance → Groups**. Space-separated texts, such as `、 & feat.`, that split one ARTIST or ALBUMARTIST value into several artists (at most 64 characters). A text with a letter or digit matches only as a whole word. Empty: only tags with several values split. Applies from the next full scan |
+| Names kept whole | empty | Under **Splitting rules** on **Maintenance → Groups**. Artist names, one per line, that artist separators never split, such as a group named `Example & Band` (at most 4000 characters). A name matches case-insensitively where it fills a whole part of the value. Applies from the next full scan |
 | Ignored articles | `The El La Los Las Le Les` | Leading words ignored when sorting and indexing artist and album names |
 | Cover image files | `cover.*,folder.*,front.*,album.*,albumart*.*` | Folder image name patterns, in priority order; at least one, file names only |
 | Lyrics priority | `lrc` | Which lyrics play when a track has both a sidecar `.lrc` file and embedded lyrics (`lrc` or `embedded`) |
@@ -121,10 +122,10 @@ and are stored in the `settings` table.
 | Repair garbled tags when reading | on | Show GBK, Big5, and Shift-JIS tags correctly without modifying files |
 | Allow downloads | on | Let users with the download permission save original files |
 | Online metadata lookup | off | Let managers search NetEase Cloud Music, QQ Music, Kugou, Kuwo, and iTunes from the tag editor, and MusicBrainz for a group's members. The server contacts these services only when someone searches; see [Privacy](../privacy.md#online-metadata-lookup). |
-| Allow downloads from YouTube, bilibili, and SoundCloud | off | On the **yt-dlp** tab. Let managers download audio from YouTube, bilibili, and SoundCloud links in Tracks → Add → Links. The server contacts those sites only when a download starts, and GitHub only when an administrator checks for or installs a yt-dlp update; see [Privacy](../privacy.md#downloads-from-links). |
-| Allow online music and music sources | off | On the **Sources** tab. Let managers search online catalogues in **Tracks → Add → Online** and download songs into a library through lx-music custom source scripts that an administrator imports. Scripts run on the server and contact the servers their authors chose; see [Privacy](../privacy.md#online-music-and-music-sources). The same tab chooses automatic fallback between sources (by priority, the default) or one fixed source. |
-| Allow scrobbling to Last.fm | off | On the **Scrobbling** tab, together with the Last.fm API key and shared secret of an API account you create at Last.fm (the secret is stored encrypted and never shown again). Users then connect their Last.fm account in **Settings → Scrobbling**, and the server sends their plays, "now playing", and loved (starred) songs to Last.fm; see [Privacy](../privacy.md#scrobbling-to-lastfm-and-listenbrainz). |
-| Allow scrobbling to ListenBrainz | off | On the **Scrobbling** tab. Users paste their ListenBrainz user token in **Settings → Scrobbling**; no API account is needed. |
+| Allow downloads from YouTube, bilibili, and SoundCloud | off | On **Add → Links**, in the page's settings (the gear) or, while off, on the page itself. Let managers download audio from YouTube, bilibili, and SoundCloud links there. The server contacts those sites only when a download starts, and GitHub only when an administrator checks for or installs a yt-dlp update; see [Privacy](../privacy.md#downloads-from-links). |
+| Allow online music and music sources | off | On **Add → Online**, in the page's settings (the gear) or, while off, on the page itself. Let managers search online catalogues there and download songs into a library through lx-music custom source scripts that an administrator imports. Scripts run on the server and contact the servers their authors chose; see [Privacy](../privacy.md#online-music-and-music-sources). The same settings choose automatic fallback between sources (by priority, the default) or one fixed source. |
+| Allow scrobbling to Last.fm | off | In the **Scrobbling** group, together with the Last.fm API key and shared secret of an API account you create at Last.fm (the secret is stored encrypted and never shown again). Users then connect their Last.fm account in **Settings → Scrobbling**, and the server sends their plays, "now playing", and loved (starred) songs to Last.fm; see [Privacy](../privacy.md#scrobbling-to-lastfm-and-listenbrainz). |
+| Allow scrobbling to ListenBrainz | off | In the **Scrobbling** group. Users paste their ListenBrainz user token in **Settings → Scrobbling**; no API account is needed. |
 | Pretend to search from mainland China | off | With online lookup on, add an `X-Real-IP` header with a random mainland-China address to NetEase, QQ Music, Kugou, and Kuwo requests. Some songs are hidden from searches outside China; the spoofed header may or may not lift that. |
 
 Saving server settings stores every setting, so after the first save the
@@ -240,9 +241,9 @@ and the web app builds the credits page from it:
 /config/rainy.db (+ -wal, -shm)   SQLite database
 /config/secret.key                encryption key for stored passwords (created on first start)
 /config/cache/artwork/            resized cover cache (safe to delete)
-/config/trash/<libraryId>/...     deleted files, restorable from Library tools → Trash
+/config/trash/<libraryId>/...     deleted files, restorable from Maintenance → Trash
 /config/tmp/                      upload staging and running downloads (ytdlp-job-*, online-job-*)
-/config/staging/<id>/             downloads waiting in Tracks → Review (audio file and item.json)
+/config/staging/<id>/             downloads waiting in Add → Review (audio file and item.json)
 /config/ytdlp/                    yt-dlp installed by Rainy, its cache, and encrypted sign-in cookies
 /config/backups/<name>/           database and secret.key snapshots (automatic ones are auto-*)
 /config/credits.json              music credits, required in demo mode (Demo mode → Music credits)

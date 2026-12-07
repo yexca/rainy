@@ -35,6 +35,15 @@ export const manageLibrariesQuery = queryOptions({
   queryFn: ({ signal }) => api.manage.libraries({ signal }),
 })
 
+/**
+ * How many downloads wait for review: the badge on Add › Review and on the sidebar's Add entry, and
+ * the phone Manage list. One small request, refreshed by `library` events (`manage` root).
+ */
+export const stagingCountQuery = queryOptions({
+  queryKey: queryKeys.manageStagingCount,
+  queryFn: async ({ signal }) => (await api.manage.staging.count({ signal })).count,
+})
+
 /** Every library, removed ones (`removedAt` set) included: the Libraries page. */
 export const librariesWithRemovedQuery = queryOptions({
   queryKey: adminKeys.libraries,

@@ -277,7 +277,7 @@ export interface StartDownloadInput {
   format?: DownloadFormat
   /** Download the whole playlist the link belongs to (at most 100 entries). */
   playlist?: boolean
-  /** Hold the files in Tracks › Review instead of importing them. Omit to follow `settings.reviewDownloads`. */
+  /** Hold the files in Add › Review instead of importing them. Omit to follow `settings.reviewDownloads`. */
   review?: boolean
 }
 export interface MetadataSearchParams { provider: MetadataProviderId; q: string; limit?: number; region?: string }
@@ -293,7 +293,7 @@ export interface OnlineDownloadInput {
   lyrics?: boolean
   /** Embed the catalogue's cover. */
   cover?: boolean
-  /** Hold the files in Tracks › Review instead of importing them. Omit to follow `settings.reviewDownloads`. */
+  /** Hold the files in Add › Review instead of importing them. Omit to follow `settings.reviewDownloads`. */
   review?: boolean
 }
 /** Changes to a staged download: tags to write (other keys untouched, `[]` deletes) and its destination. */

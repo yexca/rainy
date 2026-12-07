@@ -1,5 +1,5 @@
 /**
- * Where added music goes (Tracks → Upload, Links and Online share it, so switching tabs keeps
+ * Where added music goes (Add › Upload, Links and Online share it, so switching tabs keeps
  * the chosen library and folder). Whether files are organized by tags is a server setting;
  * whether downloads wait for review follows one too, unless changed here for this session.
  */
@@ -17,7 +17,7 @@ interface DestinationState {
   libraryId: number | null
   /** Folder as typed (see `cleanDir`). */
   dir: string
-  /** Downloads wait in Tracks › Review; `null` = `settings.reviewDownloads`. */
+  /** Downloads wait in Add › Review; `null` = `settings.reviewDownloads`. */
   review: boolean | null
   setLibraryId: (id: number | null) => void
   setDir: (dir: string) => void
@@ -56,7 +56,7 @@ export interface DestinationTarget {
   /** The pattern organized files are placed by. */
   renamePattern: string
   /**
-   * Downloads (links and online music) wait in Tracks › Review instead of being imported: the
+   * Downloads (links and online music) wait in Add › Review instead of being imported: the
    * choice made here, else `settings.reviewDownloads`. `undefined` until the setting is known;
    * requests then omit `review`, so the server setting decides.
    */

@@ -41,8 +41,8 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@
 import { useCurrentTrack, usePlayer } from '@/features/player/store'
 import { useLibraries } from '@/hooks/use-libraries'
 import { useIsMobile } from '@/hooks/use-media-query'
-import { TOOLS_SECTION } from '@/layouts/nav'
-import { SectionTabs } from '@/layouts/section-tabs'
+import { TRACKS_SECTION } from '@/layouts/nav'
+import { useSectionHeader } from '@/layouts/use-section-header'
 import { api } from '@/lib/api/endpoints'
 import type { FileEntry, FolderListing } from '@/lib/api/types'
 import { toastError } from '@/lib/batch'
@@ -57,6 +57,7 @@ import { FolderDocRow, FolderImageTile, FolderTile, FolderTrackRow } from '../co
 import { FolderRail, FolderRailToggle, FolderTreeButton } from '../components/folder-navigator'
 import { FolderPreviewDialog } from '../components/folder-preview-dialog'
 import { ProgramFolderBadge, ProgramFolderMenuItem } from '../components/program-folder'
+import { TracksViewSwitch } from '../components/tracks-view-switch'
 import {
   ancestorDirs,
   buildFolderNavigatorRows,
@@ -98,6 +99,7 @@ function writeStoredFlag(key: string, enabled: boolean): void {
 export default function FoldersPage() {
   const { t } = useTranslation('manage')
   const isMobile = useIsMobile()
+  const header = useSectionHeader(TRACKS_SECTION)
   const [searchParams, setSearchParams] = useSearchParams()
   const { libraries, isLoading: librariesLoading, error: librariesError } = useLibraries()
   const openTagEditor = useUI((s) => s.openTagEditor)
@@ -402,11 +404,10 @@ export default function FoldersPage() {
   return (
     <Page centered>
       <PageHeader
-        title={t('folders.title')}
-        back={isMobile ? '/manage' : undefined}
-      >
-        <SectionTabs section={TOOLS_SECTION} />
-      </PageHeader>
+        {...header}
+        actions={isMobile ? undefined : <TracksViewSwitch />}
+        titleAction={isMobile ? <TracksViewSwitch /> : undefined}
+      />
 
       <div ref={panelRef} className="space-y-4">
         {/* Top bar: path breadcrumb (with optional multi-library select) + folder actions */}

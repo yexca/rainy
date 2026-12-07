@@ -1,4 +1,4 @@
-/** Helpers for Tracks → Online (online music search and downloads through lx-music sources). */
+/** Helpers for Add › Online (online music search and downloads through lx-music sources). */
 // Relative `.ts` import and no runtime imports, so node --test (tests/online-music.test.ts) can load it.
 import type { OnlinePlatform, OnlineQualityType, OnlineSong } from '../../../lib/api/types.ts'
 

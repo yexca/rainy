@@ -9,7 +9,6 @@
     "listener": "リスナー"
   },
   "users": {
-    "title": "ユーザー",
     "count_one": "{{count}}人のユーザー",
     "count_other": "{{count}}人のユーザー",
     "add": "ユーザーを追加",
@@ -76,7 +75,6 @@
     }
   },
   "libraries": {
-    "title": "ライブラリとスキャン",
     "count_one": "{{count}}個のライブラリ",
     "count_other": "{{count}}個のライブラリ",
     "listTitle": "ライブラリ",
@@ -100,7 +98,6 @@
     "purgeDescription": "含まれる曲のお気に入り、評価、再生回数、ブックマークは完全に削除され、後からファイルが再び現れても復元されません。Rainy は先にデータベースをバックアップします。ディスク上のファイルはそのまま残ります。",
     "purged": "{{name}} を完全に削除しました（データベースバックアップ: {{backup}}）",
     "empty": "ライブラリはありません",
-    "emptyDescription": "音楽が入っているフォルダーを追加してください。",
     "browse": "フォルダーを参照",
     "missing": "フォルダーが見つかりません",
     "readonly": "読み取り専用",
@@ -123,6 +120,7 @@
   "scan": {
     "quickScan": "クイックスキャン",
     "fullScan": "フルスキャン",
+    "fullScanHint": "すべてのファイルを読み直し、保存した変更をライブラリの既存の曲に反映します",
     "quick": "クイックスキャン",
     "full": "フルスキャン",
     "started": "スキャンを開始しました",
@@ -153,29 +151,41 @@
     "mascot": "レコードを順番に整理しているところだよ… 読み込んだ新しい曲からすぐ表示されるよ。"
   },
   "settings": {
-    "title": "サーバー設定",
     "saved": "設定を保存しました",
     "unsaved": "未保存の変更があります",
     "discard": "破棄",
     "resetPattern": "デフォルトに戻す",
+    "renamePreview": "パスの例：",
+    "renameSample": {
+      "title": "曲名",
+      "artist": "アーティスト A",
+      "album": "アルバム名",
+      "genre": "ポップ",
+      "composer": "作曲者 A"
+    },
+    "coverFiles": {
+      "order": "カバー画像ファイル（優先順）",
+      "add": "パターンを追加",
+      "move": "{{pattern}} を移動（優先度 {{position}}）",
+      "remove": "{{pattern}} を削除"
+    },
     "sections": {
-      "scanning": "スキャン",
       "metadata": "メタデータ",
       "streaming": "ストリーミングとダウンロード",
-      "organize": "ファイル整理"
+      "organize": "ファイル整理",
+      "scrobbling": "Scrobble"
     },
     "fields": {
       "scanInterval": "自動スキャン",
       "scanOnStart": "サーバー起動時にスキャン",
       "fixEncodingOnScan": "読み取り時に文字化けしたタグを修復",
       "genreSeparators": "ジャンルの区切り文字",
-      "artistSeparators": "アーティストの区切り文字",
-      "artistSplitExceptions": "分割しないアーティスト名",
       "ignoredArticles": "無視する冠詞",
       "coverArtFiles": "カバー画像ファイル",
       "lyricsPriority": "歌詞の優先順位",
       "onlineMetadata": "オンラインメタデータ検索",
       "onlineMetadataChinaIp": "中国本土からの検索を偽装",
+      "transcoding": "トランスコード",
       "transcodeFormat": "トランスコード形式",
       "transcodeBitrate": "トランスコードビットレート",
       "enableDownloads": "ダウンロードを許可",
@@ -184,25 +194,25 @@
       "renamePattern": "デフォルトのリネームパターン"
     },
     "help": {
+      "onlineMetadataChinaIp": "NetEase、QQ Music、Kugou、Kuwo へのリクエストに偽装した中国本土の X-Real-IP ヘッダーを付けます。動作は保証されません。"
+    },
+    "hints": {
       "scanInterval": "Rainy の外で追加・変更された音楽を取り込みます。Rainy でのアップロードや編集はスキャンなしで反映されます。",
-      "scanOnStart": "Rainy が起動するたびに、すべてのライブラリをクイックスキャンします。",
-      "fixEncodingOnScan": "GBK / Big5 / Shift-JIS のタグを正しく表示します。ファイル自体は変更されません。",
-      "artistSeparators": "1つのアーティストタグを複数のアーティストに分割する文字列をスペース区切りで指定します（例: 、 & feat.）。空欄にすると複数値タグのみが分割され、「Up/Down」のような名前はそのまま保持されます。次回のフルスキャンから適用されます。",
-      "artistSplitExceptions": "アーティストの区切り文字で分割しない名前を1行に1つ指定します（例: & や / を含むグループ名）。次回のフルスキャンから適用されます。",
-      "ignoredArticles": "アーティストの並べ替え時に先頭から除外する語句です（「The Example Band」を E に分類するなど）。",
-      "coverArtFiles": "アルバムカバーとして使用するフォルダー内の画像ファイル名（優先順）。",
-      "lyricsPriority": "同名の .lrc ファイルと埋め込み歌詞の両方がある場合に、どちらを優先して再生するかを指定します。",
-      "onlineMetadata": "ライブラリ管理者がタグエディターから NetEase Cloud Music、QQ Music、Kugou、Kuwo、iTunes を、グループのメンバー編集から MusicBrainz を検索できるようになります。サーバーは検索語をこれらのサービスに送信しますが、誰かが検索するまで何も送信されません。",
-      "onlineMetadataChinaIp": "NetEase、QQ Music、Kugou、Kuwo へのリクエストに、ランダムな中国本土の IP アドレスを含む X-Real-IP ヘッダーを付与します（中国国外からの検索で一部の曲が非表示になる制限への対策）。このヘッダーは偽装であり動作は保証されません。iTunes とカバー画像のダウンロードには付与されません。",
-      "transcodeFormat": "クライアントがより低いビットレートを要求したときに使用されます。",
-      "enableDownloads": "ダウンロード権限を持つユーザーは元のファイルを保存できます。",
-      "organizeByTags": "アップロード、リンクダウンロード、オンライン音楽は、追加時に選択したフォルダー配下に以下のパターンで配置されます。オフの場合は元のファイル名のまま配置されます。",
-      "reviewDownloads": "リンクダウンロードとオンライン音楽は、ライブラリに配置される前に「トラック › 確認待ち」で待機し、タグを修正できます。ダウンロードごとに個別で変更することも可能です。",
-      "renamePattern": "「リネーム / 整理」や、追加された音楽をタグで整理するときに使用されます。"
+      "lyricsPriority": "両方の歌詞がある曲で再生する歌詞。",
+      "fixEncodingOnScan": "GBK・Big5・Shift-JIS のタグを正しく表示します。ファイルは変更されません。",
+      "transcoding": "クライアントが低いビットレートを要求したときに使います。",
+      "organizeByTags": "アップロードとダウンロードをデフォルトのリネームパターンで配置します。オフのときは元のファイル名のままです。",
+      "reviewDownloads": "リンクとオンラインのダウンロードはまず確認待ちになります。ダウンロードごとに変更できます。"
+    },
+    "placeholders": {
+      "ignoredArticles": "The El La Le"
+    },
+    "outbound": {
+      "onlineMetadata": "ライブラリ管理者がタグエディターやグループのメンバー編集で検索したときのみ。"
     },
     "lyricsPriority": {
-      "lrc": ".lrc ファイルを優先",
-      "embedded": "埋め込み歌詞を優先"
+      "lrc": ".lrc ファイル",
+      "embedded": "埋め込み"
     },
     "intervals": {
       "0": "オフ",
@@ -214,193 +224,8 @@
       "24h": "毎日"
     },
     "validation": {
-      "duration": "30m や 6h のような期間を指定してください（0 でオフ）。",
       "required": "空にすることはできません。",
       "pattern": "パターンには {title} などのトークンが少なくとも1つ必要です。"
-    }
-  },
-  "ytdlp": {
-    "sections": {
-      "downloads": "リンクからのダウンロード",
-      "binary": "yt-dlp",
-      "cookies": "サインイン Cookie"
-    },
-    "enable": "YouTube、bilibili、SoundCloud からのダウンロードを許可",
-    "enableHelp": "ライブラリ管理者は「トラック → 追加 → リンク」に URL を貼り付けて、サーバー側で yt-dlp を使って音声をダウンロードし、ライブラリに追加できます。サーバーが YouTube、bilibili、SoundCloud に接続するのは誰かがダウンロードを開始したときのみで、GitHub に接続するのは更新の確認またはインストール時のみです。",
-    "version": "インストール済みバージョン",
-    "unmanagedHelp": "サーバー管理者によって管理されています（RAINY_YTDLP_PATH）。そちらから更新してください。",
-    "notInstalled": "未インストール",
-    "updateAvailable": "{{version}} が利用可能",
-    "latest": "最新: {{version}} · {{when}}に確認",
-    "updates": "アップデート",
-    "updatesHelp": "YouTube は頻繁に仕様変更されるため、yt-dlp を最新の状態に保ってください。GitHub からダウンロードされ、リリースのチェックサムで検証されます。",
-    "enableFirst": "先にリンクからのダウンロードを有効にしてください。",
-    "check": "更新を確認",
-    "install": "yt-dlp をインストール",
-    "update": "{{version}} に更新",
-    "installing": "インストール中…",
-    "installed": "yt-dlp {{version}} をインストールしました",
-    "installFailed": "yt-dlp のインストールに失敗しました",
-    "upToDate": "yt-dlp {{version}} は最新です",
-    "requirements": "動作要件",
-    "ffmpegOk": "ffmpeg が見つかりました",
-    "ffmpegMissing": "ffmpeg が見つからないため、ダウンロードを実行できません",
-    "jsRuntime": "JavaScript ランタイム: {{name}}",
-    "jsRuntimeMissing": "JavaScript ランタイムがありません。YouTube のダウンロードに失敗する可能性があります",
-    "runtimes": {
-      "deno": "Deno",
-      "node": "Node.js",
-      "quickjs": "QuickJS"
-    },
-    "sites": {
-      "youtube": "YouTube",
-      "bilibili": "bilibili",
-      "soundcloud": "SoundCloud"
-    },
-    "warning": {
-      "title": "Cookie はアカウントの鍵と同じです",
-      "body": "Cookie を提供することは、アカウントへのアクセス権を渡すことと同じです。悪意のあるプログラムに悪用されると、あなたになりすますことができます。",
-      "never": "Cookie を他の人と共有したり、信頼できない場所に貼り付けたりしないでください。ダウンロード用には別アカウントでサインインすることをおすすめします。",
-      "local": "Rainy はこのサーバー上にのみ暗号化して保存し、外部ネットワークへアップロードすることはありません。ダウンロード時、yt-dlp はブラウザーと同じように該当サイトにのみ Cookie を送信します。",
-      "short": "Cookie はパスワードと同様に扱ってください",
-      "accept": "理解しました"
-    },
-    "cookies": {
-      "help": "任意です。サインイン Cookie を設定すると、yt-dlp でメンバー限定動画や年齢制限付き動画、より高音質な音声、SoundCloud のアップロード者が提供する元ファイルをダウンロードできるようになります。公開動画や公開トラックは Cookie なしでも利用できます。",
-      "none": "未設定",
-      "count_one": "{{formatted}}個の Cookie",
-      "count_other": "{{formatted}}個の Cookie",
-      "updated": "{{when}}に更新",
-      "expires": "サインイン有効期限: {{date}}",
-      "signedIn": "サインイン済み",
-      "notSignedIn": "未サインイン",
-      "set": "Cookie を追加",
-      "replace": "置き換え",
-      "remove": "削除",
-      "removeTitle": "{{site}} の Cookie を削除しますか？",
-      "removeLabel": "{{site}} の Cookie を削除",
-      "removeDescription": "これ以降、サインインせずにダウンロードが行われます。ブラウザー側のセッションは引き続き有効なため、無効にする場合はブラウザーからサインアウトしてください。",
-      "removed": "Cookie を削除しました",
-      "dialogTitle": "{{site}} の Cookie",
-      "dialogDescription": "サインイン済みのブラウザーから Cookie をエクスポートし、ここに貼り付けてください。",
-      "step1": "Chrome または Edge に拡張機能 <ext>Get cookies.txt LOCALLY<icon/></ext> をインストールします。Cookie を外部に送信せずローカルでエクスポートできます。",
-      "step2": "{{domain}} を開き、{{site}} にサインインします。",
-      "step2youtube": "シークレット（プライベート）ウィンドウを開き、その中でこの拡張機能の使用を許可してから YouTube にサインインします。そのウィンドウからエクスポートした後、すぐにウィンドウを閉じてください。セッションを開いたままにすると、YouTube は短時間で Cookie を無効化します。",
-      "step3": "{{domain}} のページ上で拡張機能をクリックし、現在のサイトのみをエクスポート（Export）します。すべてのサイトの Cookie をエクスポートしないでください。",
-      "step4": "ダウンロードした cookies.txt ファイルを選択するか、下の欄に内容を貼り付けてください。",
-      "paste": "cookies.txt の内容",
-      "chooseFile": "ファイルを選択",
-      "tooLarge": "cookies.txt のエクスポートにしてはファイルが大きすぎます。",
-      "keepsOnly": "{{domain}} の Cookie のみが保持され、それ以外は破棄されます。保存後、このテキストは二度と表示されません。",
-      "saved_one": "{{count}}個の Cookie を保存しました",
-      "saved_other": "{{count}}個の Cookie を保存しました",
-      "dropped_one": "他のサイトの {{count}}個の Cookie は破棄されました。",
-      "dropped_other": "他のサイトの {{count}}個の Cookie は破棄されました。",
-      "notSignedInHint": "サインイン情報が含まれていません。エクスポート時にサインイン済みだったか確認してください。"
-    },
-    "qr": {
-      "open": "QR コードでサインイン",
-      "title": "bilibili にサインイン",
-      "description": "bilibili アプリでコードを読み取り、アプリでサインインを確認してください。",
-      "codeLabel": "bilibili サインイン用 QR コード",
-      "note": "サーバーはコードを読み取ったアカウントでサインインします。ダウンロード用に別のアカウントを使うことをおすすめします。",
-      "waiting": "読み取りを待っています…",
-      "scanned": "読み取りました。bilibili アプリで確認してください",
-      "signedIn": "bilibili にサインインしました",
-      "failed": "サインインできませんでした。",
-      "failedWith": "サインインできませんでした：{{error}}",
-      "expired": "コードの有効期限が切れました。",
-      "newCode": "新しいコード",
-      "badge": "QR サインイン",
-      "ended": "サインインが終了しました。もう一度サインインしてください。",
-      "checkFailed": "{{when}}にサインインを更新できませんでした。後で再試行します。",
-      "renewed": "{{when}}にサインインを更新しました",
-      "refresh": "bilibili のサインインを自動更新",
-      "refreshHelp": "QR コードでサインインすると、サーバーは 1 日 2 回 bilibili に確認し、Cookie が期限切れになる前に更新します。オフにすると、サーバーが自分から bilibili に接続することはありません。"
-    }
-  },
-  "sources": {
-    "sections": {
-      "online": "オンライン音楽",
-      "mode": "使用する音源の選択",
-      "sources_one": "音源（{{count}}）",
-      "sources_other": "音源（{{count}}）"
-    },
-    "enable": "オンライン音楽と音源を許可",
-    "enableHelp": "有効にすると、ライブラリ管理者は「トラック → 追加 → オンライン」でオンラインカタログを検索し、曲をライブラリにダウンロードできます。音源はこのサーバー上で動作する lx music カスタム音源スクリプトで、スクリプト作成者が指定したサーバーに接続します。",
-    "modes": {
-      "auto": "自動フォールバック",
-      "autoHelp": "有効な音源を上から順に試し、曲が取得できた時点でダウンロードします。",
-      "fixed": "1つの音源を固定使用",
-      "fixedHelp": "選択した音源のみに問い合わせます。失敗した場合、ダウンロードも失敗します。",
-      "fixedSource": "音源",
-      "choose": "音源を選択",
-      "fixedUnavailable": "この音源は無効化または削除されています。別の音源を選択するまでダウンロードに失敗します。"
-    },
-    "help": "Rainy には音源が同梱されていません。信頼できるスクリプトのみをインポートしてください。",
-    "importButton": "インポート",
-    "empty": "音源はまだありません。lx music カスタム音源スクリプト（.js）をインポートしてください。",
-    "disabled": "無効",
-    "fixedBadge": "使用中",
-    "by": "作成者: {{author}}",
-    "fromUrl": "リンクから",
-    "fromFile": "ファイルから",
-    "loadedAt": "{{when}}に起動",
-    "platforms": "プラットフォーム",
-    "platformNames": {
-      "kw": "Kuwo",
-      "kg": "Kugou",
-      "tx": "QQ Music",
-      "wy": "NetEase",
-      "mg": "Migu"
-    },
-    "qualities": {
-      "128k": "128K",
-      "320k": "320K",
-      "flac": "FLAC",
-      "flac24bit": "Hi-Res"
-    },
-    "status": {
-      "idle": "未起動",
-      "loading": "起動中",
-      "ready": "準備完了",
-      "error": "失敗"
-    },
-    "updateAlert": "更新のお知らせ（{{when}}）",
-    "openUpdate": "更新ページを開く",
-    "refresh": "リンクから更新",
-    "refreshed": "「{{name}}」を更新しました（バージョン {{version}}）",
-    "reload": "テスト / 再起動",
-    "reloaded": "「{{name}}」は正常に動作しています",
-    "reloadFailed": "「{{name}}」を起動できませんでした",
-    "muteAlerts": "更新通知を非表示",
-    "showAlerts": "更新通知を表示",
-    "homepage": "ホームページ",
-    "remove": "削除",
-    "removeTitle": "「{{name}}」を削除しますか？",
-    "removeDescription": "スクリプトはサーバーから削除されます。すでにダウンロード済みの曲はライブラリに残ります。",
-    "removed": "「{{name}}」を削除しました",
-    "moveUp": "「{{name}}」を上に移動",
-    "moveDown": "「{{name}}」を下に移動",
-    "enableSource": "「{{name}}」を使用",
-    "more": "「{{name}}」のその他の操作",
-    "import": {
-      "title": "音源をインポート",
-      "description": "ファイルまたはリンクから lx music カスタム音源スクリプト（.js）を取り込みます。",
-      "warningTitle": "信頼できるスクリプトのみをインポートしてください",
-      "warning": "音源スクリプトはサードパーティ製のコードです。このサーバー上で実行され、任意のパブリックインターネットアドレスに接続でき、ダウンロードする曲の情報を受け取ります。Rainy は実行時間・ネットワーク・入力を制限しますが、メモリ使用量は制限されません。",
-      "fromFile": "ファイル",
-      "fromUrl": "リンク",
-      "chooseFile": ".js ファイルを選択",
-      "fileHint": "スクリプトはサーバーに送信されて保存され、その後は二度と表示されません。",
-      "tooLarge": "スクリプトのサイズが 9 MB を超えています。",
-      "url": "スクリプトのリンク",
-      "urlHint": "サーバーがスクリプトをダウンロードしてリンクを記憶するため、後から更新できます。",
-      "urlNeedsEnable": "先にオンライン音楽を有効にしてください。サーバーがリンクからスクリプトをダウンロードします。",
-      "submit": "インポート",
-      "importing": "インポート中…",
-      "imported": "「{{name}}」をインポートしました",
-      "importedWithError": "「{{name}}」をインポートしましたが、起動に失敗しました"
     }
   },
   "system": {
@@ -437,17 +262,17 @@
     }
   },
   "scrobbling": {
-    "intro": "ここでサービスを有効にすると、ユーザーは再生履歴を Last.fm や ListenBrainz に送信できるようになります。サーバーはアカウントを連携したユーザーの再生楽曲のみを各サービスへ送信し、それ以外のユーザーの情報は送信しません。",
     "users_one": "{{formatted}}人のユーザーが連携済み",
     "users_other": "{{formatted}}人のユーザーが連携済み",
+    "outbound": "アカウントを連携したユーザーの再生曲のみ送信します。",
     "lastfm": {
       "title": "Last.fm",
       "enable": "Last.fm への Scrobble を許可",
       "configured": "API アカウント設定済み",
       "notConfigured": "API key または shared secret が未設定です",
       "account": "Last.fm API アカウント",
-      "accountHelp": "Last.fm ではサーバーごとに独自の API アカウントを使用する必要があります。アカウントを作成し（コールバック URL は空欄のままで構いません）、API key と shared secret を貼り付けてください。",
       "createAccount": "API アカウントを作成",
+      "createHint": "サーバーごとに Last.fm の API アカウントが必要です。コールバック URL は空欄で構いません。",
       "apiKey": "API key",
       "secret": "Shared secret",
       "secretStored": "保存済み · 新しい値を入力して置き換え",

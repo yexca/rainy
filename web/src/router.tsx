@@ -98,6 +98,7 @@ export const routes: RouteObject[] = [
                     element: <RequireManager />,
                     children: [
                       { index: true, lazy: page(() => import('@/features/manage/pages/manage-page')) },
+                      { path: 'sections', lazy: page(() => import('@/features/manage/pages/sections-page')) },
                       { path: 'folders', lazy: page(() => import('@/features/manage/pages/folders-page')) },
                       { path: 'upload', lazy: page(() => import('@/features/manage/pages/upload-page')) },
                       { path: 'links', lazy: page(() => import('@/features/manage/pages/links-page')) },
@@ -118,6 +119,7 @@ export const routes: RouteObject[] = [
                       { path: 'libraries', lazy: page(() => import('@/features/admin/pages/libraries-page')) },
                       { path: 'settings', lazy: page(() => import('@/features/admin/pages/settings-page')) },
                       { path: 'settings/:tab', lazy: page(() => import('@/features/admin/pages/settings-page')) },
+                      { path: 'status', lazy: page(() => import('@/features/admin/pages/status-page')) },
                     ],
                   },
                   { path: '*', element: <NotFoundPage /> },

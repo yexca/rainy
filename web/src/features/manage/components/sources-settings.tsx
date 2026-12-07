@@ -18,6 +18,7 @@ import { toast } from 'sonner'
 
 import { ConfirmDialog } from '@/components/confirm-dialog'
 import { ErrorState } from '@/components/error-state'
+import { OutboundNotice } from '@/components/outbound-notice'
 import { PageLoader, Spinner } from '@/components/spinner'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
@@ -39,14 +40,57 @@ import { errorMessage } from '@/lib/errors'
 import { formatBytes, formatRelative } from '@/lib/format'
 import { cn } from '@/lib/utils'
 
+import { manageKeys } from '../queries'
 import { SourceImportDialog } from './source-import-dialog'
 
 /**
- * Admin → Settings → Sources: turn online music on, choose automatic fallback or one fixed
- * source, and import / order / enable lx-music custom source scripts.
+ * The "Allow online music" switch with what turning it on runs and contacts, shown to an
+ * administrator on Add › Online while it is off. Saved as soon as it is switched (only
+ * `lxSourcesEnabled` is sent).
+ */
+export function OnlineMusicSwitch() {
+  const { t } = useTranslation('manage')
+  const queryClient = useQueryClient()
+  const toggle = useMutation({
+    mutationFn: (on: boolean) => api.admin.settings.update({ lxSourcesEnabled: on }),
+    onSuccess: (saved) => {
+      queryClient.setQueryData<Settings>(adminKeys.settings, saved)
+      void queryClient.invalidateQueries({ queryKey: adminKeys.sources })
+      void queryClient.invalidateQueries({ queryKey: manageKeys.online })
+    },
+    onError: (error) => toast.error(errorMessage(error, t)),
+  })
+  return (
+    <div className="grid gap-2">
+      <div className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-3">
+        <Label htmlFor="sources-enable-inline" className="text-sm font-medium">
+          {t('sources.enable')}
+        </Label>
+        <Switch
+          id="sources-enable-inline"
+          checked={toggle.isPending ? toggle.variables : false}
+          onCheckedChange={(v) => toggle.mutate(v)}
+          disabled={toggle.isPending}
+        />
+      </div>
+      <OnlineMusicNotice />
+    </div>
+  )
+}
+
+/** When online music contacts other servers, and which catalogues: under its switch. */
+function OnlineMusicNotice() {
+  const { t } = useTranslation('manage')
+  return <OutboundNotice when={t('sources.outbound')} services={['kuwo', 'kugou', 'qqmusic', 'netease', 'migu']} />
+}
+
+/**
+ * Add › Online settings (administrators, in the page's settings sheet): turn online music on,
+ * choose automatic fallback or one fixed source, and import / order / enable lx-music custom
+ * source scripts. Every control saves on its own.
  */
 export function SourcesSettings() {
-  const { t } = useTranslation('admin')
+  const { t } = useTranslation('manage')
   const queryClient = useQueryClient()
   const info = useQuery({
     ...sourcesQuery,
@@ -58,7 +102,7 @@ export function SourcesSettings() {
   const setInfo = (update: (prev: LxSourcesInfo) => LxSourcesInfo) =>
     queryClient.setQueryData<LxSourcesInfo>(adminKeys.sources, (prev) => (prev ? update(prev) : prev))
   const refreshOthers = () => {
-    void queryClient.invalidateQueries({ queryKey: ['manage', 'online'] })
+    void queryClient.invalidateQueries({ queryKey: manageKeys.online })
   }
 
   const settings = useMutation({
@@ -100,7 +144,7 @@ export function SourcesSettings() {
   return (
     <div className="grid gap-8">
       <Section title={t('sources.sections.online')}>
-        <Row label={t('sources.enable')} description={t('sources.enableHelp')} inline>
+        <Row label={t('sources.enable')} inline footer={<OnlineMusicNotice />}>
           <Switch
             checked={enabled}
             onCheckedChange={(v) => settings.mutate({ lxSourcesEnabled: v })}
@@ -122,8 +166,8 @@ export function SourcesSettings() {
             disabled={settings.isPending}
             className="gap-4"
           >
-            <ModeOption value="auto" label={t('sources.modes.auto')} description={t('sources.modes.autoHelp')} />
-            <ModeOption value="fixed" label={t('sources.modes.fixed')} description={t('sources.modes.fixedHelp')} />
+            <ModeOption value="auto" label={t('sources.modes.auto')} hint={t('sources.modes.autoHint')} />
+            <ModeOption value="fixed" label={t('sources.modes.fixed')} hint={t('sources.modes.fixedHint')} />
           </RadioGroup>
           {mode === 'fixed' ? (
             <div className="grid gap-1.5 pl-7">
@@ -151,7 +195,6 @@ export function SourcesSettings() {
 
       <Section
         title={t('sources.sections.sources', { count: d.sources.length })}
-        description={t('sources.help')}
         action={
           <Button size="sm" onClick={() => setImporting(true)} className="max-sm:h-10">
             <Import />
@@ -207,14 +250,13 @@ export function SourcesSettings() {
   )
 }
 
-function ModeOption({ value, label, description }: { value: LxSourceMode; label: string; description: string }) {
+function ModeOption({ value, label, hint }: { value: LxSourceMode; label: string; hint: string }) {
   const id = `source-mode-${value}`
   return (
-    <div className="flex items-start gap-3">
-      <RadioGroupItem value={value} id={id} className="mt-0.5" />
-      <Label htmlFor={id} className="grid gap-0.5 font-normal">
-        <span className="text-sm font-medium">{label}</span>
-        <span className="text-xs text-muted-foreground">{description}</span>
+    <div className="flex items-center gap-3">
+      <RadioGroupItem value={value} id={id} />
+      <Label htmlFor={id} title={hint} className="text-sm font-medium">
+        {label}
       </Label>
     </div>
   )
@@ -234,7 +276,7 @@ interface SourceRowProps {
 }
 
 function SourceRow({ source, enabled, fixed, first, last, reordering, onMove, onRemove, onChanged }: SourceRowProps) {
-  const { t } = useTranslation('admin')
+  const { t } = useTranslation('manage')
   const update = useMutation({
     mutationFn: (body: { enabled?: boolean; allowUpdateAlert?: boolean }) => api.admin.sources.update(source.id, body),
     onSuccess: onChanged,
@@ -377,7 +419,7 @@ function SourceRow({ source, enabled, fixed, first, last, reordering, onMove, on
 }
 
 function StatusBadge({ status }: { status: LxSource['status'] }) {
-  const { t } = useTranslation('admin')
+  const { t } = useTranslation('manage')
   switch (status) {
     case 'ready':
       return <Badge variant="secondary" className="text-emerald-700 dark:text-emerald-400">{t('sources.status.ready')}</Badge>
@@ -395,27 +437,24 @@ function StatusBadge({ status }: { status: LxSource['status'] }) {
   }
 }
 
-function Section({ title, description, action, children }: { title: string; description?: string; action?: ReactNode; children: ReactNode }) {
+function Section({ title, action, children }: { title: string; action?: ReactNode; children: ReactNode }) {
   return (
     <section className="grid gap-2">
       <div className="flex items-end gap-2 px-1">
         <h2 className="min-w-0 flex-1 text-xs font-medium tracking-wide text-muted-foreground uppercase">{title}</h2>
         {action}
       </div>
-      {description ? <p className="px-1 text-xs text-muted-foreground">{description}</p> : null}
       <div className="divide-y rounded-xl border">{children}</div>
     </section>
   )
 }
 
-function Row({ label, description, inline, children }: { label: string; description?: string; inline?: boolean; children: ReactNode }) {
+function Row({ label, inline, footer, children }: { label: string; inline?: boolean; footer?: ReactNode; children: ReactNode }) {
   return (
     <div className={cn('grid gap-3 p-4', inline ? 'grid-cols-[minmax(0,1fr)_auto] items-center' : 'sm:grid-cols-[minmax(0,1fr)_minmax(0,1.1fr)] sm:items-center')}>
-      <div className="grid gap-0.5">
-        <Label className="text-sm font-medium">{label}</Label>
-        {description ? <p className="text-xs text-muted-foreground">{description}</p> : null}
-      </div>
+      <Label className="text-sm font-medium">{label}</Label>
       <div className="grid gap-1.5">{children}</div>
+      {footer ? <div className="col-span-full">{footer}</div> : null}
     </div>
   )
 }

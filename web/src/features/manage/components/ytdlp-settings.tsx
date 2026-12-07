@@ -6,6 +6,7 @@ import { toast } from 'sonner'
 
 import { ConfirmDialog } from '@/components/confirm-dialog'
 import { ErrorState } from '@/components/error-state'
+import { OutboundNotice } from '@/components/outbound-notice'
 import { PageLoader, Spinner } from '@/components/spinner'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
@@ -18,6 +19,7 @@ import { errorMessage } from '@/lib/errors'
 import { formatDate, formatNumber, formatRelative } from '@/lib/format'
 import { cn } from '@/lib/utils'
 
+import { manageKeys } from '../queries'
 import { BilibiliQrDialog } from './bilibili-qr-dialog'
 import { CookieDialog } from './cookie-dialog'
 
@@ -32,9 +34,61 @@ function isNewer(latest: string, installed: string): boolean {
   return false
 }
 
-/** Admin → Settings → yt-dlp: enable downloads, install / update yt-dlp, sign-in cookies. */
+/**
+ * `ytdlpEnabled`, saved as soon as it is switched (only that field is sent). Refreshes the yt-dlp
+ * status and the Links page's download status.
+ */
+function useYtdlpToggle() {
+  const { t } = useTranslation('manage')
+  const queryClient = useQueryClient()
+  return useMutation({
+    mutationFn: (on: boolean) => api.admin.settings.update({ ytdlpEnabled: on }),
+    onSuccess: (saved) => {
+      queryClient.setQueryData<Settings>(adminKeys.settings, (prev) => (prev ? { ...prev, ytdlpEnabled: saved.ytdlpEnabled } : prev))
+      void queryClient.invalidateQueries({ queryKey: adminKeys.ytdlp })
+      void queryClient.invalidateQueries({ queryKey: manageKeys.downloads })
+    },
+    onError: (error) => toast.error(errorMessage(error, t)),
+  })
+}
+
+/** When link downloads contact other servers, and which: under their switch. */
+function LinkDownloadsNotice() {
+  const { t } = useTranslation('manage')
+  return <OutboundNotice when={t('ytdlp.outbound')} services={['youtube', 'bilibili', 'soundcloud', 'github']} />
+}
+
+/**
+ * The "Allow downloads from links" switch with what turning it on contacts, shown to an
+ * administrator on Add › Links while downloads are off (`enabled` comes from the download status).
+ */
+export function LinkDownloadsSwitch({ enabled }: { enabled: boolean }) {
+  const { t } = useTranslation('manage')
+  const toggle = useYtdlpToggle()
+  return (
+    <div className="grid gap-2">
+      <div className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-3">
+        <Label htmlFor="ytdlp-enable-inline" className="text-sm font-medium">
+          {t('ytdlp.enable')}
+        </Label>
+        <Switch
+          id="ytdlp-enable-inline"
+          checked={toggle.isPending ? toggle.variables : enabled}
+          onCheckedChange={(v) => toggle.mutate(v)}
+          disabled={toggle.isPending}
+        />
+      </div>
+      <LinkDownloadsNotice />
+    </div>
+  )
+}
+
+/**
+ * Add › Links settings (administrators, in the page's settings sheet): enable downloads, install /
+ * update yt-dlp, sign-in cookies. Every control saves on its own.
+ */
 export function YtdlpSettings() {
-  const { t } = useTranslation('admin')
+  const { t } = useTranslation('manage')
   const queryClient = useQueryClient()
   const info = useQuery({
     ...ytdlpQuery,
@@ -47,15 +101,7 @@ export function YtdlpSettings() {
 
   const setInfo = (next: YtdlpInfo) => queryClient.setQueryData(adminKeys.ytdlp, next)
 
-  const toggle = useMutation({
-    mutationFn: (on: boolean) => api.admin.settings.update({ ytdlpEnabled: on }),
-    onSuccess: (saved) => {
-      queryClient.setQueryData<Settings>(adminKeys.settings, (prev) => (prev ? { ...prev, ytdlpEnabled: saved.ytdlpEnabled } : prev))
-      void queryClient.invalidateQueries({ queryKey: adminKeys.ytdlp })
-      void queryClient.invalidateQueries({ queryKey: ['manage', 'downloads'] })
-    },
-    onError: (error) => toast.error(errorMessage(error, t)),
-  })
+  const toggle = useYtdlpToggle()
   const toggleRefresh = useMutation({
     mutationFn: (on: boolean) => api.admin.settings.update({ ytdlpBilibiliRefresh: on }),
     onSuccess: (saved) => {
@@ -91,7 +137,7 @@ export function YtdlpSettings() {
   return (
     <div className="grid gap-8">
       <Section title={t('ytdlp.sections.downloads')}>
-        <Row label={t('ytdlp.enable')} description={t('ytdlp.enableHelp')} inline>
+        <Row label={t('ytdlp.enable')} inline footer={<LinkDownloadsNotice />}>
           <Switch checked={enabled} onCheckedChange={(v) => toggle.mutate(v)} disabled={toggle.isPending} aria-label={t('ytdlp.enable')} />
         </Row>
       </Section>
@@ -118,7 +164,7 @@ export function YtdlpSettings() {
             ) : null}
           </div>
         </Row>
-        <Row label={t('ytdlp.updates')} description={enabled ? t('ytdlp.updatesHelp') : t('ytdlp.enableFirst')}>
+        <Row label={t('ytdlp.updates')} description={enabled ? undefined : t('ytdlp.enableFirst')}>
           <div className="flex flex-wrap gap-2 sm:justify-end">
             <Button variant="outline" onClick={() => check.mutate()} disabled={!enabled || check.isPending || installing}>
               {check.isPending ? <Spinner size="sm" className="text-current" /> : <RefreshCw />}
@@ -155,7 +201,7 @@ export function YtdlpSettings() {
             qrDisabled={!enabled}
           />
         ))}
-        <Row label={t('ytdlp.qr.refresh')} description={t('ytdlp.qr.refreshHelp')} inline>
+        <Row label={t('ytdlp.qr.refresh')} inline footer={<OutboundNotice when={t('ytdlp.qr.refreshWhen')} services={['bilibili']} />}>
           <Switch
             checked={toggleRefresh.isPending ? toggleRefresh.variables : d.bilibiliRefresh}
             onCheckedChange={(v) => toggleRefresh.mutate(v)}
@@ -179,7 +225,7 @@ export function YtdlpSettings() {
           try {
             await api.admin.ytdlp.deleteCookies(removeSite)
             await queryClient.invalidateQueries({ queryKey: adminKeys.ytdlp })
-            void queryClient.invalidateQueries({ queryKey: ['manage', 'downloads'] })
+            void queryClient.invalidateQueries({ queryKey: manageKeys.downloads })
             toast.success(t('ytdlp.cookies.removed'))
           } catch (error) {
             toast.error(errorMessage(error, t))
@@ -193,7 +239,7 @@ export function YtdlpSettings() {
 
 /** Toasts when a background install finishes while the page is open. */
 function useInstallNotifications(data: YtdlpInfo | undefined) {
-  const { t } = useTranslation('admin')
+  const { t } = useTranslation('manage')
   const wasRunning = useRef(false)
   useEffect(() => {
     if (!data) return
@@ -229,7 +275,7 @@ function CookieRow({
   onQr?: () => void
   qrDisabled?: boolean
 }) {
-  const { t } = useTranslation('admin')
+  const { t } = useTranslation('manage')
   const name = t(`ytdlp.sites.${info.site}`)
   const refresh =
     info.via === 'qr'
@@ -304,7 +350,20 @@ function Section({ title, description, children }: { title: string; description?
   )
 }
 
-function Row({ label, description, inline, children }: { label: string; description?: string; inline?: boolean; children: ReactNode }) {
+function Row({
+  label,
+  description,
+  inline,
+  footer,
+  children,
+}: {
+  label: string
+  description?: string
+  inline?: boolean
+  /** Full width below the label and control: what an outbound switch contacts. */
+  footer?: ReactNode
+  children: ReactNode
+}) {
   return (
     <div className={cn('grid gap-3 p-4', inline ? 'grid-cols-[minmax(0,1fr)_auto] items-center' : 'sm:grid-cols-[minmax(0,1fr)_minmax(0,1.1fr)] sm:items-center')}>
       <div className="grid gap-0.5">
@@ -312,6 +371,7 @@ function Row({ label, description, inline, children }: { label: string; descript
         {description ? <p className="text-xs text-muted-foreground">{description}</p> : null}
       </div>
       <div className="grid gap-1.5">{children}</div>
+      {footer ? <div className="col-span-full">{footer}</div> : null}
     </div>
   )
 }

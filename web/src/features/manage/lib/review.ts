@@ -1,5 +1,5 @@
 /**
- * Helpers for Tracks › Review: downloads held for review before they are imported
+ * Helpers for Add › Review: downloads held for review before they are imported
  * (`/api/manage/staging`).
  */
 // Relative `.ts` import and no runtime imports, so node --test (tests/review.test.ts) can load it.

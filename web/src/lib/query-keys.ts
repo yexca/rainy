@@ -44,6 +44,8 @@ export const queryKeys = {
   manageLibraries: ['manage', 'libraries'] as const,
   /** Manage placement status (`/api/manage/placement`); admin settings changes invalidate it. */
   managePlacement: ['manage', 'placement'] as const,
+  /** How many downloads wait in Add › Review (`/api/manage/staging/count`). */
+  manageStagingCount: ['manage', 'staging', 'count'] as const,
   admin: ['admin'] as const,
 } as const
 

@@ -28,12 +28,14 @@ export const manageKeys = {
   placement: queryKeys.managePlacement,
   /** Downloads waiting for review; invalidating it also refreshes `stagingCount`. */
   staging: ['manage', 'staging'] as const,
-  stagingCount: ['manage', 'staging', 'count'] as const,
+  stagingCount: queryKeys.manageStagingCount,
   /** Online search results: not a library root, so library events don't refetch them. */
   onlineSearch: (platform: string, q: string) => ['online-search', platform, q] as const,
   /** Paged track table of the library manager (`tracks` root). */
   trackPage: (params: TrackListParams, page: number) => ['tracks', 'manage', params, page] as const,
   trackTotal: (params: TrackListParams) => ['tracks', 'manage', params] as const,
+  /** How many tracks the libraries hold (the phone Manage list). */
+  trackCount: ['tracks', 'total'] as const,
   track: (id: string) => ['tracks', id] as const,
 }
 
@@ -56,16 +58,18 @@ export const onlineStatusQuery = queryOptions({
   queryFn: ({ signal }) => api.manage.online.status({ signal }),
 })
 
-/** Downloads waiting for review (Tracks › Review). */
+/** Downloads waiting for review (Add › Review). */
 export const stagingQuery = queryOptions({
   queryKey: manageKeys.staging,
   queryFn: async ({ signal }) => (await api.manage.staging.list({ signal })).items,
 })
 
-/** How many downloads wait for review (the Tracks › Review badge); cheap enough for every Tracks page. */
-export const stagingCountQuery = queryOptions({
-  queryKey: manageKeys.stagingCount,
-  queryFn: async ({ signal }) => (await api.manage.staging.count({ signal })).count,
+export { stagingCountQuery } from '@/lib/admin-queries'
+
+/** How many tracks the libraries hold: one row is asked for, the total comes with it. */
+export const trackCountQuery = queryOptions({
+  queryKey: manageKeys.trackCount,
+  queryFn: async ({ signal }) => (await api.tracks.list({ limit: 1 }, { signal })).total,
 })
 
 /** Where uploads and downloads go (the server settings, readable by managers). */

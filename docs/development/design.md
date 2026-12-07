@@ -28,10 +28,19 @@ explains the rules every UI change must keep.
     height while the count loads.
   - Express a rule through the control instead of a caption: multi-value tags
     are chips, a cover preview is its own drop target and picker, a disabled
-    Save button means there is nothing to save.
+    Save button means there is nothing to save, a priority list is chips in
+    order, a choice between two is a segmented control, a pattern shows a
+    live preview on a synthetic sample, and a setting that only reaches the
+    library with a full scan offers a **Full scan** button once saved.
   - A one-line explanation that is still useful goes in a `title` tooltip.
     Warnings about consequences (files are modified, rights to download)
     stay visible.
+  - A switch that lets the server contact other services is followed by one
+    line saying when it makes contact, then those services as small chips
+    (`OutboundNotice`), whether the switch is on or off.
+  - An empty state is its title with an icon or the mascot; a line below it
+    stays only when it names an action or a consequence, never to say what
+    would appear there.
 - **Accessible by default.** Every icon button has an `aria-label`, focus rings
   stay visible, and color contrast meets WCAG AA.
 
@@ -200,13 +209,18 @@ alongside matching pages and actions, and offers a link to the full
 The Search page shows recent searches as the same chips.
 
 Navigation is tiered so everyday listening stays uncluttered. Managers get
-three sections, each a single sidebar item: **Tracks** (metadata, upload,
-links, online, review), **Library tools** (folders, doctor, trash, history), and, for
-admins, **Admin** (users, libraries, server settings, and one tab per further
-server settings page: yt-dlp, sources, scrobbling, and system). A section's pages are
-horizontal tabs at the top of each of its pages, so the sidebar never grows a
-second level. On phones the Manage tab opens Tracks, with links to Library
-tools and Admin beside its tabs.
+four sections under **Manage**, each a single sidebar item: **Tracks** (the
+track list and the folders on disk, two views switched by an icon control in
+the page header), **Add** (upload, links, online, review), **Maintenance**
+(groups, doctor, trash, history), and, for admins, **Admin** (libraries,
+users, settings, status). A section's pages are one row of horizontal tabs at
+the top of each of its pages, so the sidebar never grows a second level; the
+page title is the section's name and stays put while switching tabs. A
+feature's own settings sit beside it, behind a gear in its page header that
+opens a settings sheet (or, for a whole page's rules, a block on that page),
+so no page has to send the user elsewhere to change how it works. On phones
+the Manage tab opens a grouped list of the sections the user's role can see,
+and each section page has a back button to it.
 
 The CSS variables `--tabbar-h`, `--miniplayer-h`, `--playerbar-h`, and
 `--safe-top`/`--safe-bottom` describe the player chrome. Pages use the
@@ -221,7 +235,7 @@ right edges across every tab of a section:
 | Page | Width | Used by |
 | --- | --- | --- |
 | Full width (`<Page>`) | The whole content area | Library browsing, collections, detail pages, and listening reports |
-| Centered (`<Page centered>`) | Centered up to 1152 px (`--page-max-w`, `72rem`) | Management (Tracks, Library tools), Admin, Settings, and About |
+| Centered (`<Page centered>`) | Centered up to 1152 px (`--page-max-w`, `72rem`) | Management (Tracks, Add, Maintenance), Admin, Settings, and About |
 
 Sticky top bars and collection selection bars bleed across the full content pane
 through `.bleed-x` while keeping their controls aligned to the page column.

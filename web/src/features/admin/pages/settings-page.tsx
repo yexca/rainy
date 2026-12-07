@@ -1,80 +1,63 @@
 import { useQuery } from '@tanstack/react-query'
-import { useTranslation } from 'react-i18next'
-import { Navigate, useParams, useSearchParams } from 'react-router'
+import { useEffect } from 'react'
+import { Navigate, useLocation, useParams, useSearchParams } from 'react-router'
 
 import { ErrorState } from '@/components/error-state'
 import { Page } from '@/components/page'
 import { PageHeader } from '@/components/page-header'
 import { PageLoader } from '@/components/spinner'
-import { useIsMobile } from '@/hooks/use-media-query'
-import { ADMIN_SECTION, groupedPages } from '@/layouts/nav'
+import { ADMIN_SECTION } from '@/layouts/nav'
 import { SectionTabs } from '@/layouts/section-tabs'
-import { SubTabs } from '@/layouts/sub-tabs'
+import { useSectionHeader } from '@/layouts/use-section-header'
 import { settingsQuery } from '@/lib/admin-queries'
 
 import { ScrobblingSettings } from '../components/scrobbling-settings'
 import { SettingsForm } from '../components/settings-form'
-import { SourcesSettings } from '../components/sources-settings'
-import { SystemInfo } from '../components/system-info'
-import { YtdlpSettings } from '../components/ytdlp-settings'
-
-type Tab = 'general' | 'ytdlp' | 'sources' | 'scrobbling' | 'system'
-const TABS: readonly Tab[] = ['general', 'ytdlp', 'sources', 'scrobbling', 'system']
-
-/** General, yt-dlp, Sources, Scrobbling, System: the pages grouped under the Admin → Settings tab. */
-const PAGES = groupedPages(ADMIN_SECTION.tabs, '/admin/settings')
-
-function isTab(value: string | null | undefined): value is Tab {
-  return TABS.includes(value as Tab)
-}
+import { movedSettingsPath } from '../lib/settings-redirect'
 
 /**
- * Admin → Settings. Each part is a page of its own, switched at the top: `/admin/settings`
- * (general), `/admin/settings/ytdlp`, `/sources`, `/scrobbling` and `/system`. Old `?tab=` links redirect.
+ * Admin › Settings, one page: Metadata, Streaming & downloads and Organizing files (one form with
+ * a Save bar), then Scrobbling (saved per control). Each group has an id for `#metadata`,
+ * `#streaming`, `#organize` and `#scrobbling` links. Settings that belong to one feature live
+ * beside it instead; their old paths redirect (`movedSettingsPath`).
  */
 export default function ServerSettingsPage() {
-  const { t } = useTranslation('admin')
-  const isMobile = useIsMobile()
+  const header = useSectionHeader(ADMIN_SECTION)
   const { tab: param } = useParams()
   const [searchParams] = useSearchParams()
+  const { hash } = useLocation()
   const legacy = searchParams.get('tab')
   // Background refetches (library events invalidate `admin` queries) must not reset edits:
   // the form copies the first loaded value and only resets itself after saving.
   const settings = useQuery(settingsQuery)
+  const loaded = !!settings.data
 
-  if (param === undefined && isTab(legacy) && legacy !== 'general') return <Navigate to={`/admin/settings/${legacy}`} replace />
-  if (param !== undefined && (!isTab(param) || param === 'general')) return <Navigate to="/admin/settings" replace />
-  const tab: Tab = param ?? 'general'
+  // `#<group>` links scroll there once the groups are on the page.
+  useEffect(() => {
+    if (!loaded || hash.length < 2) return
+    const id = requestAnimationFrame(() => document.getElementById(hash.slice(1))?.scrollIntoView({ block: 'start' }))
+    return () => cancelAnimationFrame(id)
+  }, [loaded, hash])
+
+  const moved = param ?? legacy
+  if (moved !== undefined && moved !== null) return <Navigate to={movedSettingsPath(moved)} replace />
 
   return (
     <Page centered>
-      <PageHeader
-        title={t('settings.title')}
-        back={isMobile ? '/manage' : undefined}
-      >
+      <PageHeader {...header}>
         <SectionTabs section={ADMIN_SECTION} />
       </PageHeader>
 
-      <div className="grid gap-8">
-        <SubTabs items={PAGES} label={t('common:nav.serverSettings')} className="justify-self-start" />
-        {tab === 'general' ? (
-          settings.data ? (
-            <SettingsForm initial={settings.data} />
-          ) : settings.isError ? (
-            <ErrorState error={settings.error} onRetry={() => void settings.refetch()} retrying={settings.isFetching} />
-          ) : (
-            <PageLoader />
-          )
-        ) : tab === 'ytdlp' ? (
-          <YtdlpSettings />
-        ) : tab === 'sources' ? (
-          <SourcesSettings />
-        ) : tab === 'scrobbling' ? (
+      {settings.data ? (
+        <div className="grid gap-8">
+          <SettingsForm initial={settings.data} />
           <ScrobblingSettings />
-        ) : (
-          <SystemInfo />
-        )}
-      </div>
+        </div>
+      ) : settings.isError ? (
+        <ErrorState error={settings.error} onRetry={() => void settings.refetch()} retrying={settings.isFetching} />
+      ) : (
+        <PageLoader />
+      )}
     </Page>
   )
 }

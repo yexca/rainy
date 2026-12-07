@@ -9,7 +9,6 @@
     "listener": "Listener"
   },
   "users": {
-    "title": "Users",
     "count_one": "{{count}} user",
     "count_other": "{{count}} users",
     "add": "Add user",
@@ -76,7 +75,6 @@
     }
   },
   "libraries": {
-    "title": "Libraries & scanning",
     "count_one": "{{count}} library",
     "count_other": "{{count}} libraries",
     "listTitle": "Libraries",
@@ -100,7 +98,6 @@
     "purgeDescription": "The favorites, ratings, play counts and bookmarks of its songs are deleted for good and do not come back, even when the files appear again. Rainy backs up the database first. The files on disk stay untouched.",
     "purged": "Deleted {{name}} permanently (database backup {{backup}})",
     "empty": "No libraries",
-    "emptyDescription": "Add the folder that contains your music.",
     "browse": "Browse folders",
     "missing": "Folder not found",
     "readonly": "Read-only",
@@ -123,6 +120,7 @@
   "scan": {
     "quickScan": "Quick scan",
     "fullScan": "Full scan",
+    "fullScanHint": "Re-reads every file, so the saved change reaches songs already in the library",
     "quick": "Quick scan",
     "full": "Full scan",
     "started": "Scan started",
@@ -153,29 +151,41 @@
     "mascot": "Sorting your records into place… new songs show up as soon as they are read."
   },
   "settings": {
-    "title": "Server settings",
     "saved": "Settings saved",
     "unsaved": "Unsaved changes",
     "discard": "Discard",
     "resetPattern": "Reset to default",
+    "renamePreview": "Example path:",
+    "renameSample": {
+      "title": "Song Title",
+      "artist": "Artist A",
+      "album": "Album Title",
+      "genre": "Pop",
+      "composer": "Composer A"
+    },
+    "coverFiles": {
+      "order": "Cover image files, by priority",
+      "add": "Add a pattern",
+      "move": "Move {{pattern}} (priority {{position}})",
+      "remove": "Remove {{pattern}}"
+    },
     "sections": {
-      "scanning": "Scanning",
       "metadata": "Metadata",
       "streaming": "Streaming & downloads",
-      "organize": "Organizing files"
+      "organize": "Organizing files",
+      "scrobbling": "Scrobbling"
     },
     "fields": {
       "scanInterval": "Automatic scan",
       "scanOnStart": "Scan when the server starts",
       "fixEncodingOnScan": "Repair garbled tags when reading",
       "genreSeparators": "Genre separators",
-      "artistSeparators": "Artist separators",
-      "artistSplitExceptions": "Names kept whole",
       "ignoredArticles": "Ignored articles",
       "coverArtFiles": "Cover image files",
       "lyricsPriority": "Lyrics priority",
       "onlineMetadata": "Online metadata lookup",
       "onlineMetadataChinaIp": "Pretend to search from mainland China",
+      "transcoding": "Transcoding",
       "transcodeFormat": "Transcoding format",
       "transcodeBitrate": "Transcoding bitrate",
       "enableDownloads": "Allow downloads",
@@ -184,25 +194,25 @@
       "renamePattern": "Default rename pattern"
     },
     "help": {
-      "scanInterval": "Picks up music added or changed outside Rainy. Uploads and edits made in Rainy appear without a scan.",
-      "scanOnStart": "Runs a quick scan of every library each time Rainy starts.",
-      "fixEncodingOnScan": "Show GBK / Big5 / Shift-JIS tags correctly. Files are not modified.",
-      "artistSeparators": "Texts, separated by spaces, that split one artist tag into several artists, such as 、 & feat. Empty: only tags with several values split, so names like Up/Down stay whole. Applies from the next full scan.",
-      "artistSplitExceptions": "One name per line that artist separators never split, such as a group whose name contains & or /. Applies from the next full scan.",
-      "ignoredArticles": "Words skipped when sorting artists (“The Example Band” under E).",
-      "coverArtFiles": "Folder images used as album covers, in priority order.",
-      "lyricsPriority": "Which lyrics play when a track has both a sidecar .lrc file and embedded lyrics.",
-      "onlineMetadata": "Lets managers search NetEase Cloud Music, QQ Music, Kugou, Kuwo and iTunes from the tag editor, and MusicBrainz for a group's members. The server sends the search terms to these services; nothing is sent until someone searches.",
-      "onlineMetadataChinaIp": "Adds an X-Real-IP header with a random mainland-China address to NetEase, QQ Music, Kugou and Kuwo requests, which hide some songs from searches outside China. The header is spoofed and not guaranteed to work; iTunes and cover downloads never get it.",
-      "transcodeFormat": "Used when a client asks for a lower bitrate.",
-      "enableDownloads": "Users with the download permission can save original files.",
-      "organizeByTags": "Uploads, link downloads and online music are placed by the pattern below, under the folder chosen when adding them. When off, files keep their names in that folder.",
-      "reviewDownloads": "Link downloads and online music wait in Tracks › Review, where their tags can be corrected before they are placed in the library. Each download can still choose otherwise.",
-      "renamePattern": "Used by Rename / organize and when added music is organized by tags."
+      "onlineMetadataChinaIp": "Adds a spoofed mainland-China X-Real-IP header to NetEase, QQ Music, Kugou and Kuwo requests; it may not work."
+    },
+    "hints": {
+      "scanInterval": "For music added or changed outside Rainy; uploads and edits in Rainy appear without a scan.",
+      "lyricsPriority": "Which lyrics play when a track has both.",
+      "fixEncodingOnScan": "Shows GBK, Big5 and Shift-JIS tags correctly. Files are not modified.",
+      "transcoding": "Used when a client asks for a lower bitrate.",
+      "organizeByTags": "Places uploads and downloads by the default rename pattern; when off, they keep their names.",
+      "reviewDownloads": "Link and online downloads wait in Review first; each download can still choose."
+    },
+    "placeholders": {
+      "ignoredArticles": "The El La Le"
+    },
+    "outbound": {
+      "onlineMetadata": "Only when a manager searches from the tag editor or for a group’s members."
     },
     "lyricsPriority": {
-      "lrc": ".lrc file first",
-      "embedded": "Embedded lyrics first"
+      "lrc": ".lrc file",
+      "embedded": "Embedded"
     },
     "intervals": {
       "0": "Off",
@@ -214,193 +224,8 @@
       "24h": "Daily"
     },
     "validation": {
-      "duration": "Use a duration like 30m or 6h (0 turns it off).",
       "required": "This can't be empty.",
       "pattern": "The pattern needs at least one token like {title}."
-    }
-  },
-  "ytdlp": {
-    "sections": {
-      "downloads": "Downloads from links",
-      "binary": "yt-dlp",
-      "cookies": "Sign-in cookies"
-    },
-    "enable": "Allow downloads from YouTube, bilibili, and SoundCloud",
-    "enableHelp": "Managers can paste a link in Tracks → Add → Links; the server downloads the audio with yt-dlp and adds it to the library. The server contacts YouTube, bilibili, or SoundCloud only when someone starts a download, and GitHub only when you check for or install an update.",
-    "version": "Installed version",
-    "unmanagedHelp": "Managed by the server operator (RAINY_YTDLP_PATH); update it there.",
-    "notInstalled": "Not installed",
-    "updateAvailable": "{{version}} available",
-    "latest": "Latest: {{version}} · checked {{when}}",
-    "updates": "Updates",
-    "updatesHelp": "YouTube changes often, so keep yt-dlp up to date. It is downloaded from GitHub and verified against the release checksums.",
-    "enableFirst": "Turn on downloads from links first.",
-    "check": "Check for updates",
-    "install": "Install yt-dlp",
-    "update": "Update to {{version}}",
-    "installing": "Installing…",
-    "installed": "yt-dlp {{version}} is installed",
-    "installFailed": "Installing yt-dlp failed",
-    "upToDate": "yt-dlp {{version}} is up to date",
-    "requirements": "Requirements",
-    "ffmpegOk": "ffmpeg found",
-    "ffmpegMissing": "ffmpeg not found; downloads can’t run",
-    "jsRuntime": "JavaScript runtime: {{name}}",
-    "jsRuntimeMissing": "No JavaScript runtime; YouTube downloads may fail",
-    "runtimes": {
-      "deno": "Deno",
-      "node": "Node.js",
-      "quickjs": "QuickJS"
-    },
-    "sites": {
-      "youtube": "YouTube",
-      "bilibili": "bilibili",
-      "soundcloud": "SoundCloud"
-    },
-    "warning": {
-      "title": "Cookies are the keys to your account",
-      "body": "Providing cookies is the same as handing over access to your account: a malicious program that gets hold of them can impersonate you.",
-      "never": "Never share your cookies with anyone or paste them anywhere you don’t trust. Consider signing in with a separate account for downloads.",
-      "local": "Rainy stores them encrypted on this server only and never uploads them to any external network. During a download, yt-dlp sends them only to the site they belong to, just as your browser does.",
-      "short": "Treat cookies like a password",
-      "accept": "I understand"
-    },
-    "cookies": {
-      "help": "Optional. With sign-in cookies, yt-dlp can download members-only or age-restricted videos, higher-quality audio, and the original files SoundCloud uploaders offer. Public videos and tracks work without them.",
-      "none": "Not set",
-      "count_one": "{{formatted}} cookie",
-      "count_other": "{{formatted}} cookies",
-      "updated": "updated {{when}}",
-      "expires": "sign-in expires {{date}}",
-      "signedIn": "Signed in",
-      "notSignedIn": "Not signed in",
-      "set": "Add cookies",
-      "replace": "Replace",
-      "remove": "Remove",
-      "removeTitle": "Remove the {{site}} cookies?",
-      "removeLabel": "Remove the {{site}} cookies",
-      "removeDescription": "Downloads will run without signing in. The session stays valid in your browser; sign out there to revoke it.",
-      "removed": "Cookies removed",
-      "dialogTitle": "{{site}} cookies",
-      "dialogDescription": "Export the cookies from a browser where you are signed in, then paste them here.",
-      "step1": "Install the <ext>Get cookies.txt LOCALLY<icon/></ext> extension in Chrome or Edge. It exports cookies without sending them anywhere.",
-      "step2": "Open {{domain}} and sign in to {{site}}.",
-      "step2youtube": "Open a private (incognito) window, allow the extension there, and sign in to YouTube. Export from that window and close it afterwards: YouTube soon invalidates the cookies of a session that stays open.",
-      "step3": "On {{domain}}, click the extension and choose Export for the current site. Don’t export the cookies of all sites.",
-      "step4": "Choose the downloaded cookies.txt file, or paste its content below.",
-      "paste": "cookies.txt content",
-      "chooseFile": "Choose file",
-      "tooLarge": "The file is too large for a cookies.txt export.",
-      "keepsOnly": "Only cookies for {{domain}} are kept; everything else is discarded. The text is never shown again after saving.",
-      "saved_one": "Saved {{count}} cookie",
-      "saved_other": "Saved {{count}} cookies",
-      "dropped_one": "{{count}} cookie of another site was discarded.",
-      "dropped_other": "{{count}} cookies of other sites were discarded.",
-      "notSignedInHint": "They don’t include a sign-in; make sure you were signed in when exporting."
-    },
-    "qr": {
-      "open": "Sign in with QR code",
-      "title": "Sign in to bilibili",
-      "description": "Scan the code with the bilibili app and confirm the sign-in there.",
-      "codeLabel": "bilibili sign-in QR code",
-      "note": "The server signs in as the account that scans the code. Consider a separate account for downloads.",
-      "waiting": "Waiting for a scan…",
-      "scanned": "Scanned — confirm in the bilibili app",
-      "signedIn": "Signed in to bilibili",
-      "failed": "The sign-in didn’t work.",
-      "failedWith": "The sign-in didn’t work: {{error}}",
-      "expired": "The code expired.",
-      "newCode": "New code",
-      "badge": "QR sign-in",
-      "ended": "The sign-in ended; sign in again.",
-      "checkFailed": "Couldn’t renew the sign-in {{when}}; it will try again later.",
-      "renewed": "Sign-in renewed {{when}}",
-      "refresh": "Renew the bilibili sign-in",
-      "refreshHelp": "After a QR sign-in, the server checks with bilibili twice a day and renews the cookies before they expire. Turn it off to keep the server from contacting bilibili on its own."
-    }
-  },
-  "sources": {
-    "sections": {
-      "online": "Online music",
-      "mode": "Which sources to use",
-      "sources_one": "Sources ({{count}})",
-      "sources_other": "Sources ({{count}})"
-    },
-    "enable": "Allow online music and music sources",
-    "enableHelp": "Managers can then search online catalogues in Tracks → Add → Online and download songs into a library. Music sources are lx-music custom source scripts that run on this server and contact the servers their authors chose.",
-    "modes": {
-      "auto": "Automatic fallback",
-      "autoHelp": "Try the enabled sources from top to bottom until one delivers the song.",
-      "fixed": "Always use one source",
-      "fixedHelp": "Only the chosen source is asked; if it fails, the download fails.",
-      "fixedSource": "Source",
-      "choose": "Choose a source",
-      "fixedUnavailable": "This source is disabled or removed; downloads will fail until you choose another one."
-    },
-    "help": "Rainy doesn’t include any source: import scripts you trust.",
-    "importButton": "Import",
-    "empty": "No sources yet. Import an lx-music custom source script (.js).",
-    "disabled": "disabled",
-    "fixedBadge": "In use",
-    "by": "by {{author}}",
-    "fromUrl": "from a link",
-    "fromFile": "from a file",
-    "loadedAt": "started {{when}}",
-    "platforms": "Platforms",
-    "platformNames": {
-      "kw": "Kuwo",
-      "kg": "Kugou",
-      "tx": "QQ Music",
-      "wy": "NetEase",
-      "mg": "Migu"
-    },
-    "qualities": {
-      "128k": "128K",
-      "320k": "320K",
-      "flac": "FLAC",
-      "flac24bit": "Hi-Res"
-    },
-    "status": {
-      "idle": "Not started",
-      "loading": "Starting",
-      "ready": "Ready",
-      "error": "Failed"
-    },
-    "updateAlert": "Update notice ({{when}})",
-    "openUpdate": "Open update page",
-    "refresh": "Update from link",
-    "refreshed": "Updated “{{name}}” (version {{version}})",
-    "reload": "Test / restart",
-    "reloaded": "“{{name}}” is working",
-    "reloadFailed": "“{{name}}” didn’t start",
-    "muteAlerts": "Hide update notices",
-    "showAlerts": "Show update notices",
-    "homepage": "Homepage",
-    "remove": "Remove",
-    "removeTitle": "Remove “{{name}}”?",
-    "removeDescription": "The script is deleted from the server. Songs already downloaded stay in the library.",
-    "removed": "Removed “{{name}}”",
-    "moveUp": "Move “{{name}}” up",
-    "moveDown": "Move “{{name}}” down",
-    "enableSource": "Use “{{name}}”",
-    "more": "More actions for “{{name}}”",
-    "import": {
-      "title": "Import a music source",
-      "description": "An lx-music custom source script (.js), from a file or a link.",
-      "warningTitle": "Only import scripts you trust",
-      "warning": "A source script is third-party code. It runs on this server, may contact any public internet address, and receives the songs you download. Rainy limits its time, network and inputs, but not its memory use.",
-      "fromFile": "File",
-      "fromUrl": "Link",
-      "chooseFile": "Choose a .js file",
-      "fileHint": "The script is sent to the server and stored there; it is never shown again.",
-      "tooLarge": "The script is larger than 9 MB.",
-      "url": "Script link",
-      "urlHint": "The server downloads the script and remembers the link, so it can update it later.",
-      "urlNeedsEnable": "Turn on online music first: the server downloads the script from the link.",
-      "submit": "Import",
-      "importing": "Importing…",
-      "imported": "Imported “{{name}}”",
-      "importedWithError": "Imported “{{name}}”, but it didn’t start"
     }
   },
   "system": {
@@ -437,17 +262,17 @@
     }
   },
   "scrobbling": {
-    "intro": "Users can send their plays to Last.fm or ListenBrainz once you turn a service on here. The server then contacts the service for users who connect an account, sending the songs they play; nothing is sent for anyone else.",
     "users_one": "{{formatted}} user connected",
     "users_other": "{{formatted}} users connected",
+    "outbound": "Only for users who connect an account, with the songs they play.",
     "lastfm": {
       "title": "Last.fm",
       "enable": "Allow scrobbling to Last.fm",
       "configured": "API account set",
       "notConfigured": "API key or shared secret missing",
       "account": "Last.fm API account",
-      "accountHelp": "Last.fm requires every server to use its own API account. Create one (the callback URL can stay empty), then paste its API key and shared secret.",
       "createAccount": "Create an API account",
+      "createHint": "Every server needs its own Last.fm API account; the callback URL can stay empty.",
       "apiKey": "API key",
       "secret": "Shared secret",
       "secretStored": "Stored · enter a new one to replace it",

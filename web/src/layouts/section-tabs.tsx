@@ -7,22 +7,20 @@ import { cn } from '@/lib/utils'
 import { navItemActive, type NavSection } from './nav'
 
 /**
- * Horizontal route tabs of a manager section (Tracks, Library tools, Admin), rendered in each of
- * its pages' header. Each tab is its own route, so deep links such as "upload into this folder"
- * keep working. Phones show labels only, like an iOS segmented control; if they still do not fit,
- * the bar scrolls sideways with the active tab kept in view. `children` sit beside it.
- * `badges` puts a count on a tab (by its `to`); a tab in `hidden` is left out unless it is open.
+ * Horizontal route tabs of a manager section (Add, Maintenance, Admin), rendered in each of its
+ * pages' header. Each tab is its own route, so deep links such as "upload into this folder" keep
+ * working. Phones show labels only, like an iOS segmented control; if they still do not fit, the
+ * bar scrolls sideways with the active tab kept in view. `children` sit beside it. `badges` puts
+ * a count on a tab (by its `to`) while it is above zero.
  */
 export function SectionTabs({
   section,
   badges,
-  hidden,
   children,
   className,
 }: {
   section: NavSection
   badges?: Readonly<Record<string, number>>
-  hidden?: readonly string[]
   children?: ReactNode
   className?: string
 }) {
@@ -46,7 +44,6 @@ export function SectionTabs({
       >
         {section.tabs.map((tab) => {
           const active = navItemActive(tab, pathname)
-          if (!active && hidden?.includes(tab.to)) return null
           const badge = badges?.[tab.to] ?? 0
           return (
             <Link

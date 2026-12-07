@@ -56,8 +56,8 @@ password or manage users; do that in the web app.
 ## Transcoding
 
 When an app requests a lower bitrate or a specific format, Rainy converts the
-stream with ffmpeg. The server's defaults are **Transcoding format** (MP3) and
-**Transcoding bitrate** (192 kbps) in **Admin → Settings**.
+stream with ffmpeg. The server's default is **Transcoding** in **Admin →
+Settings**: a format (MP3) and a bitrate (192 kbps).
 
 - If the app requests MP3, Opus, or AAC, that format is used, at the app's
   bitrate limit or else the default bitrate. A file already in that format and

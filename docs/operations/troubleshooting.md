@@ -31,8 +31,8 @@ its entrypoint explain most permission and configuration problems there.
 
 Files uploaded or edited through Rainy appear immediately. Music copied into a
 library folder outside Rainy appears after a scan: start one from **Admin →
-Libraries**, rescan one folder from **Library tools → Folders**, or turn on
-**Automatic scan** in **Admin → Settings**.
+Libraries**, rescan one folder from **Tracks → Folders**, or turn on
+**Automatic scan** on **Admin → Libraries**.
 
 ## Management Reports Read-Only Files
 
@@ -51,7 +51,7 @@ inside a library is logged as a `scanner:` warning and its tracks are left
 unchanged. The exact rules are in [Reliability](reliability.md#storage-and-scans).
 
 Tracks marked missing come back automatically when their files reappear.
-Purge them from **Library tools → Doctor** only when the files are gone for good.
+Purge them from **Maintenance → Doctor** only when the files are gone for good.
 
 ## A Subsonic Client Cannot Connect
 
@@ -66,7 +66,7 @@ See [Clients](../user/clients.md).
 ## Transcoding Does Not Work
 
 The image includes ffmpeg. When running the binary yourself, install ffmpeg or
-set `RAINY_FFMPEG_PATH`. **Admin → Settings → System** shows whether ffmpeg was
+set `RAINY_FFMPEG_PATH`. **Admin → Status** shows whether ffmpeg was
 found and its version. Without ffmpeg, Rainy streams original files.
 
 ## Scan Progress Does Not Move

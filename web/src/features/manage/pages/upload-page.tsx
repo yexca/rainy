@@ -13,17 +13,20 @@ import { toastError } from '@/lib/batch'
 import { formatBytes, formatNumber } from '@/lib/format'
 import { cn } from '@/lib/utils'
 import { useUI } from '@/stores/ui'
+import { ADD_SECTION } from '@/layouts/nav'
+import { useSectionHeader } from '@/layouts/use-section-header'
 
 import { AddBar } from '../components/add-bar'
-import { TracksTabs } from '../components/tracks-tabs'
+import { AddTabs } from '../components/add-tabs'
 import { useDestination, useDestinationTarget } from '../lib/destination'
 import { filesFromDataTransfer, filesFromInput, isUploadable, type PickedFile } from '../lib/upload-files'
 import { useUploadQueue, type UploadEntry } from '../lib/upload-queue'
 import { useScrollMargin } from '../lib/use-scroll-margin'
 
-/** Tracks → Upload: files and folders from this device. Links have a tab of their own (Tracks → Links). */
+/** Add › Upload: files and folders from this device. Links have a tab of their own (Add › Links). */
 export default function UploadPage() {
   const { t } = useTranslation('manage')
+  const header = useSectionHeader(ADD_SECTION)
   const [searchParams] = useSearchParams()
   const add = useUploadQueue((s) => s.add)
   const target = useDestinationTarget()
@@ -74,8 +77,8 @@ export default function UploadPage() {
 
   return (
     <Page centered>
-      <PageHeader title={t('title')}>
-        <TracksTabs />
+      <PageHeader {...header}>
+        <AddTabs />
       </PageHeader>
 
       <div className="grid gap-6">

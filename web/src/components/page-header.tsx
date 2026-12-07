@@ -32,8 +32,11 @@ export interface PageHeaderProps {
   bar?: boolean
   /** Extra content below the title block (tabs, filters, search field…). */
   children?: ReactNode
-  /** Set `document.title` to "<title> · Rainy" (default true). */
-  documentTitle?: boolean
+  /**
+   * Set `document.title` to "<title> · Rainy" (default true); a string names the document instead
+   * (a manager section's open tab, while the page title is the section).
+   */
+  documentTitle?: boolean | string
   className?: string
 }
 
@@ -97,14 +100,15 @@ export function PageHeader({
     return () => setHeaderTitle(null)
   }, [ownBar, isMobile, back, title, collapsed, setHeaderTitle])
 
+  const docTitle = typeof documentTitle === 'string' ? documentTitle : documentTitle ? title : null
   useEffect(() => {
-    if (!documentTitle) return
+    if (docTitle === null) return
     const previous = document.title
-    document.title = title ? `${title} · Rainy` : 'Rainy'
+    document.title = docTitle ? `${docTitle} · Rainy` : 'Rainy'
     return () => {
       document.title = previous
     }
-  }, [title, documentTitle])
+  }, [docTitle])
 
   const headingAction =
     isMobile && navActions ? (

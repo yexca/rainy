@@ -12,9 +12,9 @@ import { PageHeader } from '@/components/page-header'
 import { PageLoader, Spinner } from '@/components/spinner'
 import { Button } from '@/components/ui/button'
 import { Checkbox } from '@/components/ui/checkbox'
-import { useIsMobile } from '@/hooks/use-media-query'
-import { TOOLS_SECTION } from '@/layouts/nav'
+import { MAINTENANCE_SECTION } from '@/layouts/nav'
 import { SectionTabs } from '@/layouts/section-tabs'
+import { useSectionHeader } from '@/layouts/use-section-header'
 import { api } from '@/lib/api/endpoints'
 import type { TrashEntry } from '@/lib/api/types'
 import { reportBatch, toastError } from '@/lib/batch'
@@ -25,7 +25,7 @@ import { invalidateLibrary, manageKeys } from '../queries'
 
 export default function TrashPage() {
   const { t } = useTranslation('manage')
-  const isMobile = useIsMobile()
+  const header = useSectionHeader(MAINTENANCE_SECTION)
   const queryClient = useQueryClient()
   const [selected, setSelected] = useState<ReadonlySet<string>>(new Set())
   const [confirm, setConfirm] = useState<'selected' | 'all' | null>(null)
@@ -74,9 +74,8 @@ export default function TrashPage() {
   return (
     <Page centered>
       <PageHeader
-        title={t('trash.title')}
+        {...header}
         subtitle={entries.length > 0 ? t('trash.summary', { count: entries.length, size: formatBytes(totalSize) }) : undefined}
-        back={isMobile ? '/manage' : undefined}
         actions={
           entries.length > 0 ? (
             <Button variant="outline" className="text-destructive hover:text-destructive" onClick={() => setConfirm('all')}>
@@ -86,7 +85,7 @@ export default function TrashPage() {
           ) : null
         }
       >
-        <SectionTabs section={TOOLS_SECTION} />
+        <SectionTabs section={MAINTENANCE_SECTION} />
       </PageHeader>
 
       {trash.isPending ? (
@@ -94,7 +93,7 @@ export default function TrashPage() {
       ) : trash.isError ? (
         <ErrorState error={trash.error} onRetry={() => void trash.refetch()} retrying={trash.isFetching} />
       ) : entries.length === 0 ? (
-        <EmptyState icon={Trash2} art="happy" title={t('trash.emptyTitle')} description={t('trash.emptyDescription')} />
+        <EmptyState icon={Trash2} art="happy" title={t('trash.emptyTitle')} />
       ) : (
         <div className="grid gap-3">
           <div className="bleed-x page-x hairline-b flex h-12 items-center gap-3 md:mx-0 md:px-0">

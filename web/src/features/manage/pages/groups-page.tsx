@@ -18,24 +18,23 @@ import { Button } from '@/components/ui/button'
 import { Command, CommandEmpty, CommandGroup, CommandInput, CommandItem, CommandList } from '@/components/ui/command'
 import { Input } from '@/components/ui/input'
 import { ArtistMembersDialog, type ArtistMembersTarget } from '@/features/library/components/artist-members-dialog'
-import { useAuth } from '@/hooks/use-auth'
 import { useImeValue } from '@/hooks/use-ime-value'
-import { useIsMobile } from '@/hooks/use-media-query'
-import { TOOLS_SECTION } from '@/layouts/nav'
+import { MAINTENANCE_SECTION } from '@/layouts/nav'
 import { SectionTabs } from '@/layouts/section-tabs'
-import { settingsQuery } from '@/lib/admin-queries'
+import { useSectionHeader } from '@/layouts/use-section-header'
 import { api } from '@/lib/api/endpoints'
 import type { ArtistGroup, ArtistMember } from '@/lib/api/types'
 import { toastError } from '@/lib/batch'
 import { queryKeys } from '@/lib/query-keys'
 import { cn } from '@/lib/utils'
 
+import { SplittingRules } from '../components/splitting-rules'
 import { manageKeys } from '../queries'
 
-/** Library tools › Groups: every group with a member list, to review and edit them in one place. */
+/** Maintenance › Groups: every group with a member list, to review and edit them in one place. */
 export default function GroupsPage() {
   const { t } = useTranslation('manage')
-  const isMobile = useIsMobile()
+  const header = useSectionHeader(MAINTENANCE_SECTION)
   const queryClient = useQueryClient()
   const [search, setSearch] = useState('')
   const searchIme = useImeValue(search, setSearch)
@@ -71,9 +70,8 @@ export default function GroupsPage() {
   return (
     <Page centered>
       <PageHeader
-        title={t('groups.title')}
+        {...header}
         subtitle={list.length > 0 ? t('groups.count', { count: list.length, formatted: list.length }) : undefined}
-        back={isMobile ? '/manage' : undefined}
         actions={
           <Button onClick={() => setAdding(true)}>
             <Plus />
@@ -81,7 +79,7 @@ export default function GroupsPage() {
           </Button>
         }
       >
-        <SectionTabs section={TOOLS_SECTION} />
+        <SectionTabs section={MAINTENANCE_SECTION} />
       </PageHeader>
 
       {groups.isPending ? (
@@ -123,7 +121,7 @@ export default function GroupsPage() {
         </div>
       )}
 
-      <KeptWholeNames />
+      <SplittingRules />
 
       <AddGroupDialog
         open={adding}
@@ -288,46 +286,5 @@ function ArtistPicker({ onPick }: { onPick: (artist: { id: string; name: string 
         </CommandGroup>
       </CommandList>
     </Command>
-  )
-}
-
-/** Administrators also see the names artist separators never split, which groups often need. */
-function KeptWholeNames() {
-  const { t } = useTranslation('manage')
-  const { isAdmin } = useAuth()
-  const settings = useQuery({ ...settingsQuery, enabled: isAdmin })
-  if (!isAdmin || !settings.data) return null
-  const names = settings.data.artistSplitExceptions
-    .split('\n')
-    .map((name) => name.trim())
-    .filter(Boolean)
-
-  return (
-    <section className="mt-10 grid gap-3" aria-labelledby="kept-whole-heading">
-      <div className="flex items-center justify-between gap-3">
-        <h2 id="kept-whole-heading" className="text-base font-semibold">
-          {t('groups.keptWhole')}
-        </h2>
-        <Button asChild variant="ghost" size="sm">
-          <Link to="/admin/settings">
-            <Pencil />
-            {t('groups.editKeptWhole')}
-          </Link>
-        </Button>
-      </div>
-      {names.length === 0 ? (
-        <p className="text-sm text-muted-foreground">{t('groups.keptWholeEmpty')}</p>
-      ) : (
-        <ul className="flex flex-wrap gap-2" aria-labelledby="kept-whole-heading">
-          {names.map((name) => (
-            <li key={name}>
-              <Badge variant="secondary" className="text-sm font-normal">
-                {name}
-              </Badge>
-            </li>
-          ))}
-        </ul>
-      )}
-    </section>
   )
 }

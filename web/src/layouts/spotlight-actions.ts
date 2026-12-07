@@ -3,6 +3,7 @@ import { defaultFilter } from 'cmdk'
 import {
   AppWindow,
   AudioWaveform,
+  Download,
   ListMusic,
   Paintbrush,
   Pause,
@@ -20,7 +21,15 @@ import { useNavigate } from 'react-router'
 import { usePlayer } from '@/features/player/store'
 import { useAuth } from '@/hooks/use-auth'
 
-import { ADMIN_SECTION, FOOTER_NAV, LIBRARY_NAV, sectionPages, TOOLS_SECTION, TRACKS_SECTION, type NavItem } from './nav'
+import {
+  ADD_SECTION,
+  ADMIN_SECTION,
+  FOOTER_NAV,
+  LIBRARY_NAV,
+  MAINTENANCE_SECTION,
+  TRACKS_SECTION,
+  type NavItem,
+} from './nav'
 
 /** Personal settings tabs (`/settings/:tab`), direct palette destinations. */
 const SETTINGS_TABS: readonly NavItem[] = [
@@ -29,6 +38,15 @@ const SETTINGS_TABS: readonly NavItem[] = [
   { to: '/settings/playback', labelKey: 'nav.playback', icon: Play },
   { to: '/settings/apps', labelKey: 'nav.apps', icon: AppWindow },
   { to: '/settings/scrobbling', labelKey: 'nav.scrobbling', icon: AudioWaveform },
+]
+
+/**
+ * Administrators: feature settings that open in a settings sheet beside the feature
+ * (`?settings=1`), not on Admin › Settings.
+ */
+const FEATURE_SETTINGS: readonly NavItem[] = [
+  { to: '/manage/links?settings=1', labelKey: 'nav.ytdlp', icon: Download },
+  { to: '/manage/online?settings=1', labelKey: 'nav.sources', icon: ListMusic },
 ]
 
 export interface ActionEntry {
@@ -152,8 +170,10 @@ export function useSpotlightActions(run: (action: () => void) => () => void) {
     },
   ]
 
-  const manage = isManager ? navEntries([...sectionPages(TRACKS_SECTION), ...sectionPages(TOOLS_SECTION)], groups.manage) : []
-  const admin = isAdmin ? navEntries(sectionPages(ADMIN_SECTION), groups.admin) : []
+  const manage = isManager
+    ? navEntries([TRACKS_SECTION, ADD_SECTION, MAINTENANCE_SECTION].flatMap((section) => section.tabs), groups.manage)
+    : []
+  const admin = isAdmin ? navEntries([...ADMIN_SECTION.tabs, ...FEATURE_SETTINGS], groups.admin) : []
   const settings = navEntries([...SETTINGS_TABS, ...FOOTER_NAV.filter((item) => item.to !== '/settings')], groups.settings)
 
   return { go, playback, library, manage, admin, settings }

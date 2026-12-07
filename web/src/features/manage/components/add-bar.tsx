@@ -11,43 +11,32 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@
 import { Toggle } from '@/components/ui/toggle'
 import { useAuth } from '@/hooks/use-auth'
 import { useLibraries } from '@/hooks/use-libraries'
-import { groupedPages, TRACKS_SECTION } from '@/layouts/nav'
-import { SubTabs } from '@/layouts/sub-tabs'
 import { cn } from '@/lib/utils'
 
 import { useDestination, useDestinationTarget } from '../lib/destination'
 import { FolderPicker } from './folder-picker'
 
-/** The pages grouped under Tracks → Add (Upload, Links, Online). */
-const SOURCES = groupedPages(TRACKS_SECTION.tabs, '/manage/upload')
-
 const chip = 'h-8 max-w-full gap-1.5 rounded-full px-3 text-xs font-medium max-sm:h-11'
 
 /**
- * Top of Tracks → Add: where the music comes from (Upload / Links / Online) on the left, where it
- * goes on the right — library, folder, whether the server organizes it by tags, and (with
- * `review`) whether downloads wait in Tracks → Review. The destination is shared by the three
- * pages (`useDestination`); details open on demand from each chip.
+ * Top of Add › Upload, Links and Online: where the music goes — library, folder, whether the
+ * server organizes it by tags, and (with `review`) whether downloads wait in Add › Review. The
+ * destination is shared by the three pages (`useDestination`); details open on demand from each
+ * chip.
  */
-export function AddBar({ destination = true, review = false }: { destination?: boolean; review?: boolean }) {
+export function AddBar({ review = false }: { review?: boolean }) {
   const { t } = useTranslation('manage')
-  const { t: tc } = useTranslation()
   const target = useDestinationTarget()
   return (
     <div className="grid gap-2">
-      <div className="flex flex-wrap items-center gap-2">
-        <SubTabs items={SOURCES} label={tc('nav.add')} />
-        {destination ? (
-          <div className="flex min-w-0 flex-wrap items-center gap-1.5 sm:ml-auto">
-            <LibrarySelect />
-            <FolderChip />
-            <OrganizeChip />
-            {review ? <ReviewToggle /> : null}
-          </div>
-        ) : null}
+      <div className="flex min-w-0 flex-wrap items-center gap-1.5">
+        <LibrarySelect />
+        <FolderChip />
+        <OrganizeChip />
+        {review ? <ReviewToggle /> : null}
       </div>
-      {destination && target.noLibrary ? <p className="text-xs text-destructive sm:text-right">{t('upload.noLibrary')}</p> : null}
-      {destination && target.invalidDir ? <p className="text-xs text-destructive sm:text-right">{t('upload.invalidDir')}</p> : null}
+      {target.noLibrary ? <p className="text-xs text-destructive">{t('upload.noLibrary')}</p> : null}
+      {target.invalidDir ? <p className="text-xs text-destructive">{t('upload.invalidDir')}</p> : null}
     </div>
   )
 }
@@ -163,7 +152,7 @@ function OrganizeChip() {
         )}
         {isAdmin ? (
           <Button asChild variant="outline" size="sm" className="justify-self-start max-sm:h-11">
-            <Link to="/admin/settings">
+            <Link to="/admin/settings#organize">
               <Settings2 />
               {t('upload.organizeSettings')}
             </Link>

@@ -27,7 +27,7 @@ export interface ArtistMembersDialogProps {
 
 /**
  * Edit a group's members: one artist name per line, in order (managers). A cross-feature
- * contract (docs/architecture/contract.md §9.2): Library tools › Groups opens it too.
+ * contract (docs/architecture/contract.md §9.2): Maintenance › Groups opens it too.
  */
 export function ArtistMembersDialog({ open, onOpenChange, artist, onSaved }: ArtistMembersDialogProps) {
   const { t } = useTranslation()

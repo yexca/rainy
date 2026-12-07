@@ -162,7 +162,7 @@ export interface BatchResult {
 /** Where uploads and downloads go (readable by managers, unlike `Settings`). */
 export interface Placement {
   organize: boolean; renamePattern: string
-  review: boolean                   // settings.reviewDownloads: downloads wait in Tracks › Review unless a request says otherwise
+  review: boolean                   // settings.reviewDownloads: downloads wait in Add › Review unless a request says otherwise
 }
 export interface RenamePlan { trackId: string; from: string; to: string; status: 'ok' | 'unchanged' | 'conflict' | 'invalid'; message?: string }
 export interface FolderEntry { name: string; path: string; trackCount: number; hasSubfolders: boolean }
@@ -214,7 +214,7 @@ export interface DownloadJob {
   needsPlaylist: boolean
   trackIds: string[]
   untagged: string[]                // the trackIds imported without an artist or album tag
-  stagedIds: string[]               // review: the staged items the job left in Tracks › Review
+  stagedIds: string[]               // review: the staged items the job left in Add › Review
   errors: ItemError[]; createdBy: string; createdAt: number; startedAt: number; finishedAt: number
   online: OnlineJob | null                         // online jobs only
 }

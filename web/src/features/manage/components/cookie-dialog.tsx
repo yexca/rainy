@@ -14,6 +14,8 @@ import { api } from '@/lib/api/endpoints'
 import type { DownloadSite } from '@/lib/api/types'
 import { errorMessage } from '@/lib/errors'
 
+import { manageKeys } from '../queries'
+
 /** The browser extension recommended for exporting cookies.txt (runs locally, no upload). */
 export const COOKIE_EXTENSION_URL = 'https://chromewebstore.google.com/detail/get-cookiestxt-locally/cclelndahbckbenkjhflpdbgdldlbecc'
 
@@ -37,7 +39,7 @@ export interface CookieDialogProps {
  * site's own cookies, encrypted; it is never shown again and never stored in the browser.
  */
 export function CookieDialog({ site, onOpenChange }: CookieDialogProps) {
-  const { t } = useTranslation('admin')
+  const { t } = useTranslation('manage')
   const [acknowledged, setAcknowledged] = useState(false)
   const [text, setText] = useState('')
   const fileRef = useRef<HTMLInputElement>(null)
@@ -56,7 +58,7 @@ export function CookieDialog({ site, onOpenChange }: CookieDialogProps) {
     mutationFn: () => api.admin.ytdlp.setCookies(site!, text),
     onSuccess: (res) => {
       void queryClient.invalidateQueries({ queryKey: adminKeys.ytdlp })
-      void queryClient.invalidateQueries({ queryKey: ['manage', 'downloads'] })
+      void queryClient.invalidateQueries({ queryKey: manageKeys.downloads })
       const description = [
         res.dropped > 0 ? t('ytdlp.cookies.dropped', { count: res.dropped }) : '',
         res.signedIn ? '' : t('ytdlp.cookies.notSignedInHint'),
@@ -76,6 +78,7 @@ export function CookieDialog({ site, onOpenChange }: CookieDialogProps) {
   if (!acknowledged) {
     return (
       <ResponsiveDialog
+        dialogOnly
         open={site !== null}
         onOpenChange={close}
         title={
@@ -107,6 +110,7 @@ export function CookieDialog({ site, onOpenChange }: CookieDialogProps) {
 
   return (
     <ResponsiveDialog
+      dialogOnly
       open={site !== null}
       onOpenChange={close}
       title={t('ytdlp.cookies.dialogTitle', { site: siteName })}

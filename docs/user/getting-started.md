@@ -21,7 +21,7 @@ Rainy scans a library as soon as it is added; follow the progress under
 finishes.
 
 Rainy does not scan again on its own until you turn on **Automatic scan** or
-**Scan when the server starts** in **Admin → Settings**; see
+**Scan when the server starts** on **Admin → Libraries**; see
 [Library](library.md#what-gets-scanned).
 
 If the library stays empty, see

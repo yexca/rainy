@@ -398,7 +398,7 @@
     {
       "url": "https://chromewebstore.google.com/detail/get-cookiestxt-locally/cclelndahbckbenkjhflpdbgdldlbecc",
       "files": [
-        "web/src/features/admin/components/cookie-dialog.tsx",
+        "web/src/features/manage/components/cookie-dialog.tsx",
         "docs/user/management.md"
       ],
       "reason": "Public Chrome Web Store page of the \"Get cookies.txt LOCALLY\" extension that the cookie guide recommends; a link the administrator opens, never requested by the server."

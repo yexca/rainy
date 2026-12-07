@@ -24,6 +24,7 @@ import { useCurrentUser } from '@/hooks/use-auth'
 import { useIsMobile } from '@/hooks/use-media-query'
 import { ADMIN_SECTION } from '@/layouts/nav'
 import { SectionTabs } from '@/layouts/section-tabs'
+import { useSectionHeader } from '@/layouts/use-section-header'
 import { adminKeys } from '@/lib/admin-queries'
 import { api } from '@/lib/api/endpoints'
 import type { User } from '@/lib/api/types'
@@ -37,6 +38,7 @@ import { UserDialog } from '../components/user-dialog'
 export default function UsersPage() {
   const { t } = useTranslation('admin')
   const isMobile = useIsMobile()
+  const header = useSectionHeader(ADMIN_SECTION)
   const queryClient = useQueryClient()
   const me = useCurrentUser()
   const [editing, setEditing] = useState<{ user: User | null } | null>(null)
@@ -82,9 +84,8 @@ export default function UsersPage() {
   return (
     <Page centered>
       <PageHeader
-        title={t('users.title')}
+        {...header}
         subtitle={users.data ? t('users.count', { count: list.length }) : undefined}
-        back={isMobile ? '/manage' : undefined}
         actions={
           isMobile ? null : (
             <Button onClick={() => setEditing({ user: null })}>

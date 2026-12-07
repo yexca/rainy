@@ -443,7 +443,7 @@
     "played": "Played",
     "left": "{{time}} left",
     "emptyTitle": "No programs",
-    "emptyManager": "Mark a folder of recorded shows as a program folder in Library tools → Folders.",
+    "emptyManager": "Mark a folder of recorded shows as a program folder in Tracks → Folders.",
     "emptyListener": "A library manager can mark folders of recorded shows as programs.",
     "notFound": "Program not found",
     "backToRadio": "Go to radio"

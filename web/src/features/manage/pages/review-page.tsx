@@ -24,8 +24,10 @@ import { toastError } from '@/lib/batch'
 import { formatBytes, formatDateTime, formatDuration, formatRelative } from '@/lib/format'
 import i18n from '@/lib/i18n'
 import { cn } from '@/lib/utils'
+import { ADD_SECTION } from '@/layouts/nav'
+import { useSectionHeader } from '@/layouts/use-section-header'
 
-import { TracksTabs } from '../components/tracks-tabs'
+import { AddTabs } from '../components/add-tabs'
 import { cleanDir } from '../lib/destination'
 import { REVIEW_FIELDS, conflictCount, formFromTags, stagedName, tagPatch, type ReviewForm } from '../lib/review'
 import { promptUntagged } from '../lib/untagged'
@@ -42,12 +44,13 @@ function loadPolicy(): StagedConflictPolicy {
 }
 
 /**
- * Tracks › Review: downloads held for review (links and online music started with "Review
+ * Add › Review: downloads held for review (links and online music started with "Review
  * before importing"). Their tags can be corrected and their destination changed; importing
  * places them like any other added music.
  */
 export default function ReviewPage() {
   const { t } = useTranslation('manage')
+  const header = useSectionHeader(ADD_SECTION)
   const queryClient = useQueryClient()
   const staging = useQuery(stagingQuery)
   const items = useMemo(() => staging.data ?? [], [staging.data])
@@ -98,10 +101,10 @@ export default function ReviewPage() {
   return (
     <Page centered>
       <PageHeader
-        title={t('title')}
+        {...header}
         subtitle={items.length > 0 ? t('review.summary', { count: items.length, size: formatBytes(totalSize) }) : undefined}
       >
-        <TracksTabs />
+        <AddTabs />
       </PageHeader>
 
       {staging.isPending ? (
@@ -109,7 +112,7 @@ export default function ReviewPage() {
       ) : staging.isError ? (
         <ErrorState error={staging.error} onRetry={() => void staging.refetch()} retrying={staging.isFetching} />
       ) : items.length === 0 ? (
-        <EmptyState icon={ClipboardCheck} art="happy" title={t('review.emptyTitle')} description={t('review.emptyDescription')} />
+        <EmptyState icon={ClipboardCheck} art="happy" title={t('review.emptyTitle')} />
       ) : (
         <div className="grid gap-3">
           <div className="bleed-x page-x hairline-b flex min-h-12 flex-wrap items-center gap-x-3 gap-y-1 py-1.5 md:mx-0 md:px-0">

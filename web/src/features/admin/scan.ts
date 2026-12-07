@@ -1,20 +1,12 @@
-/** Scan status + start-scan hooks shared by the libraries page. */
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { useTranslation } from 'react-i18next'
-import { toast } from 'sonner'
+/** Scan status hook of the libraries page; starting a scan is `useStartScan` in `@/hooks/use-start-scan`. */
+import { useQuery, useQueryClient } from '@tanstack/react-query'
 
 import { useServerEvent } from '@/hooks/use-server-events'
+import { isScanStatus } from '@/hooks/use-start-scan'
 import { adminKeys } from '@/lib/admin-queries'
-import { isApiError } from '@/lib/api/client'
 import { api } from '@/lib/api/endpoints'
-import type { ScanStatus } from '@/lib/api/types'
-import { toastError } from '@/lib/batch'
 
 const POLL_MS = 2000
-
-function isScanStatus(data: unknown): data is ScanStatus {
-  return typeof data === 'object' && data !== null && 'phase' in data && 'scanning' in data
-}
 
 /** Scan status query: live via `scan` server events, polling as a fallback while scanning. */
 export function useScanStatus() {
@@ -28,24 +20,4 @@ export function useScanStatus() {
     if (isScanStatus(data)) queryClient.setQueryData(adminKeys.scan, data)
   })
   return query
-}
-
-/** Start a scan (409 → "already running" toast). */
-export function useStartScan() {
-  const { t } = useTranslation('admin')
-  const queryClient = useQueryClient()
-  return useMutation({
-    mutationFn: (input: { full?: boolean; libraryId?: number }) => api.admin.scan.start(input),
-    onSuccess: (status) => {
-      if (isScanStatus(status)) queryClient.setQueryData(adminKeys.scan, status)
-      else void queryClient.invalidateQueries({ queryKey: adminKeys.scan })
-      toast.success(t('scan.started'))
-    },
-    onError: (error) => {
-      if (isApiError(error) && error.status === 409) {
-        toast(t('scan.alreadyRunning'))
-        void queryClient.invalidateQueries({ queryKey: adminKeys.scan })
-      } else toastError(error)
-    },
-  })
 }
