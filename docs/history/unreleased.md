@@ -82,6 +82,10 @@ Changes through v0.4.0 are summarized in [v0.4.0](v0.4.0.md).
 - On phones, **Admin → Libraries** fits the screen when a library's folder
   path is long: the path is cut short instead of widening the page past the
   scan panel's edge.
+- With FFmpeg installed, an empty or non-audio file named like a FLAC file is
+  reported as an unsupported or corrupt file instead of being added as a song
+  without sound. A full scan reports the ones already in the library as
+  errors.
 - When NetEase Cloud Music refuses a lyrics request, the tag editor's online
   search says the lyrics could not be fetched instead of saying the song has
   none, and an online download logs the failure.

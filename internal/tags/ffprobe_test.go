@@ -1,6 +1,7 @@
 package tags
 
 import (
+	"errors"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -59,6 +60,13 @@ func TestParseProbePrefersCleanDuplicates(t *testing.T) {
 func TestParseProbeRejectsNoAudio(t *testing.T) {
 	if _, _, err := parseProbe([]byte(`{"streams":[{"codec_type":"video","codec_name":"mjpeg"}],"format":{"format_name":"image2"}}`)); err == nil {
 		t.Fatal("expected an error for a file without audio")
+	}
+	// What ffprobe prints for a text or empty file named .flac: a format guessed from the
+	// extension alone and an audio stream without a sample rate or channels.
+	guessed := `{"streams":[{"codec_type":"audio","codec_name":"flac","sample_rate":"0","channels":0}],
+		"format":{"format_name":"flac","size":"16","probe_score":1}}`
+	if _, _, err := parseProbe([]byte(guessed)); !errors.Is(err, ErrUnsupported) {
+		t.Fatalf("empty audio stream: err = %v, want ErrUnsupported", err)
 	}
 }
 

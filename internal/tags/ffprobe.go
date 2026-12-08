@@ -145,9 +145,15 @@ func parseProbe(data []byte) (map[string][]string, *Properties, error) {
 		case s.Disposition["attached_pic"] == 1:
 			props.Pictures = append(props.Pictures, Picture{Type: "Front Cover", MimeType: pictureMime(s.CodecName)})
 		case s.CodecType == "audio" && !audio:
+			// With nothing it recognises, ffprobe guesses the format from the extension and
+			// reports an empty stream (raw FLAC does: no sample rate, no channels).
+			sampleRate, _ := strconv.Atoi(s.SampleRate)
+			if sampleRate <= 0 || s.Channels <= 0 {
+				continue
+			}
 			audio = true
 			props.InnerCodec = s.CodecName
-			props.SampleRate, _ = strconv.Atoi(s.SampleRate)
+			props.SampleRate = sampleRate
 			props.Channels = s.Channels
 			props.BitDepth = s.BitsPerSample
 			if props.BitDepth == 0 {
