@@ -6,6 +6,7 @@ import {
   ADD_SECTION,
   ADMIN_SECTION,
   isSectionPath,
+  isManagePage,
   isTabActive,
   MAINTENANCE_SECTION,
   MANAGE_HOME,
@@ -66,6 +67,18 @@ describe('manageSections', () => {
     assert.ok(isSectionPath(ADMIN_SECTION, '/admin/status'))
     assert.ok(isTabActive(MANAGE_TAB, MANAGE_HOME))
     assert.ok(!sections.some((section) => isSectionPath(section, MANAGE_HOME)))
+  })
+})
+
+describe('isManagePage', () => {
+  it('accepts the section list and section pages the role may open, not error pages', () => {
+    for (const path of [MANAGE_HOME, '/manage', '/manage/folders', '/manage/review', '/manage/history']) {
+      assert.ok(isManagePage(path, false), path)
+    }
+    assert.ok(isManagePage('/admin/users', true))
+    assert.ok(!isManagePage('/admin/users', false), 'a manager is forbidden the Admin pages')
+    assert.ok(!isManagePage('/manage/unknown', true), 'a mistyped path is not a page')
+    assert.ok(!isManagePage('/albums', true))
   })
 })
 

@@ -72,6 +72,9 @@ type App struct {
 	// UsersMu serialises admin user mutations (role changes, deletions) across native /api
 	// and Subsonic /rest so concurrent requests cannot remove the last administrator.
 	UsersMu sync.Mutex
+	// SettingsMu serialises settings updates: each reads every setting, merges a partial
+	// update and stores every field, so two at once would restore each other's old values.
+	SettingsMu sync.Mutex
 }
 
 // New creates the data directories, opens and migrates the database, loads (or creates)

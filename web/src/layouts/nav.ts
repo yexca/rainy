@@ -138,6 +138,14 @@ export function manageSections(isAdmin: boolean): readonly NavSection[] {
     : [TRACKS_SECTION, ADD_SECTION, MAINTENANCE_SECTION]
 }
 
+/**
+ * Whether `pathname` is a manager page the role may open: the list of sections or a page of one
+ * of its sections (not a mistyped or forbidden path, which would show an error page).
+ */
+export function isManagePage(pathname: string, isAdmin: boolean): boolean {
+  return pathname === MANAGE_HOME || manageSections(isAdmin).some((section) => isSectionPath(section, pathname))
+}
+
 /** Whether `pathname` is `item`'s page (or below it, unless `end`). */
 export function navItemActive(item: NavItem, pathname: string): boolean {
   return pathMatches(pathname, item.to, item.end)

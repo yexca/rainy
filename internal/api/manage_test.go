@@ -13,6 +13,7 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"sync"
 	"syscall"
 	"testing"
 	"time"
@@ -497,6 +498,25 @@ func TestAdminSettingsAndSystem(t *testing.T) {
 	if rec := e.do("PUT", "/admin/settings", tok, map[string]any{"artistSplitExceptions": strings.Repeat("x", 4001)}); rec.Code != http.StatusBadRequest {
 		t.Fatalf("long artistSplitExceptions: %d", rec.Code)
 	}
+
+	// Settings saved at the same time from different places (each switch saves its own field)
+	// all stay: no update restores a field another one changed.
+	toggles := []string{"scanOnStart", "fixEncodingOnScan", "enableDownloads", "organizeByTags", "reviewDownloads", "ytdlpBilibiliRefresh"}
+	for round, on := range []bool{false, true, false, true, false, true} {
+		var wg sync.WaitGroup
+		codes := make([]int, len(toggles))
+		for i, key := range toggles {
+			wg.Go(func() { codes[i] = e.do("PUT", "/admin/settings", tok, map[string]any{key: on}).Code })
+		}
+		wg.Wait()
+		saved := mgDecode[map[string]any](t, e.do("GET", "/admin/settings", tok, nil), 200)
+		for i, key := range toggles {
+			if codes[i] != http.StatusOK || saved[key] != on {
+				t.Fatalf("round %d: %s = %v (status %d), want %v", round, key, saved[key], codes[i], on)
+			}
+		}
+	}
+	got = mgDecode[model.Settings](t, e.do("GET", "/admin/settings", tok, nil), 200)
 
 	// Managers cannot read the settings, but see where uploads and downloads go.
 	if !got.OrganizeByTags {

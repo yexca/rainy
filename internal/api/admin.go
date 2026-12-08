@@ -888,16 +888,20 @@ func (a *API) adminPutSettings(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, r, err)
 		return
 	}
+	// Read, merge and save under one lock: SaveSettings stores every field, so an update
+	// merged over a snapshot another update is replacing would undo that update.
+	a.app.SettingsMu.Lock()
 	next, err := mergeSettings(a.app.Settings(r.Context()), patch)
+	if err == nil {
+		err = a.app.Store.SaveSettings(r.Context(), next)
+	}
+	saved := a.app.Settings(r.Context())
+	a.app.SettingsMu.Unlock()
 	if err != nil {
 		writeErr(w, r, err)
 		return
 	}
-	if err := a.app.Store.SaveSettings(r.Context(), next); err != nil {
-		writeErr(w, r, err)
-		return
-	}
-	writeJSON(w, http.StatusOK, a.app.Settings(r.Context()))
+	writeJSON(w, http.StatusOK, saved)
 }
 
 // ---- stats & system

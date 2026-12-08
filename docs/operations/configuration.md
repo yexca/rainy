@@ -6,9 +6,9 @@ Rainy is configured in three layers:
    image, host paths, host port, and the environment passed to the container.
 2. **Process environment variables** (`RAINY_*`, plus the container-only
    `PUID`, `PGID`, `UMASK`, and `TZ`) are read once at startup.
-3. **Server settings** are edited in the web app under **Admin** (the
-   Settings, yt-dlp, Sources, Scrobbling, and System tabs) and stored in the
-   database.
+3. **Server settings** are edited in the web app, on **Admin → Settings** or
+   beside the feature they control (see [Server Settings](#server-settings)),
+   and stored in the database.
 
 ## Compose Variables
 
