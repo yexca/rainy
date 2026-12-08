@@ -1,5 +1,5 @@
 import { CircleAlert, CircleCheck, FileAudio, FolderUp, RotateCw, Tags, Upload, X } from 'lucide-react'
-import { useEffect, useRef, useState, type CSSProperties, type DragEvent } from 'react'
+import { useEffect, useMemo, useRef, useState, type CSSProperties, type DragEvent } from 'react'
 import { useTranslation } from 'react-i18next'
 import { useSearchParams } from 'react-router'
 import { toast } from 'sonner'
@@ -149,7 +149,9 @@ export default function UploadPage() {
 
 function UploadQueue() {
   const { t } = useTranslation('manage')
-  const entries = useUploadQueue((s) => s.entries)
+  const queued = useUploadQueue((s) => s.entries)
+  // Newest batch first; the files of one batch keep the order they upload in.
+  const entries = useMemo(() => queued.toSorted((a, b) => b.batch - a.batch), [queued])
   const { cancelAll, retryFailed, clearFinished } = useUploadQueue.getState()
   const [listRef, scrollMargin] = useScrollMargin<HTMLUListElement>()
   const virtualizer = usePageVirtualizer({ count: entries.length, estimateSize: () => 56, overscan: 10, scrollMargin })

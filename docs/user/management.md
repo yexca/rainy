@@ -214,9 +214,9 @@ gives a sample song as you type.
 **Add → Upload** accepts audio files and whole folders by drag and drop or
 with **Choose files** and **Choose folder**, with per-file progress; other
 files are skipped (covers and lyrics are edited in the tag editor). Each file
-can be up to 2 GiB. Uploaded files
-appear in the library immediately. An existing file is never overwritten: a
-name that is taken gets a ` (1)` suffix.
+can be up to 2 GiB. The upload list shows the most recently added files
+first. Uploaded files appear in the library immediately. An existing file is
+never overwritten: a name that is taken gets a ` (1)` suffix.
 
 At the top of **Add**, the chips beside **Upload**, **Links**, and **Online**
 set where music goes, shared by all three: the library (when there are

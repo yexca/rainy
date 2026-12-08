@@ -31,6 +31,8 @@ export interface UploadEntry {
   file: File
   path: string
   size: number
+  /** The `add` call that queued this file; higher is newer. */
+  batch: number
   target: UploadTarget
   status: UploadStatus
   loaded: number
@@ -55,6 +57,7 @@ interface UploadQueueState {
 const controllers = new Map<string, AbortController>()
 let active = 0
 let seq = 0
+let batches = 0
 
 function patch(id: string, update: Partial<UploadEntry>): void {
   useUploadQueue.setState((s) => ({ entries: s.entries.map((e) => (e.id === id ? { ...e, ...update } : e)) }))
@@ -143,11 +146,13 @@ function pump(): void {
 export const useUploadQueue = create<UploadQueueState>()((set, get) => ({
   entries: [],
   add: (files, target) => {
+    const batch = ++batches
     const added: UploadEntry[] = files.filter((f) => isUploadable(f.path)).map((f) => ({
       id: `u${++seq}`,
       file: f.file,
       path: f.path,
       size: f.file.size,
+      batch,
       target,
       status: 'queued',
       loaded: 0,
