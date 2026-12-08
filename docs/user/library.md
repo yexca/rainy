@@ -49,14 +49,17 @@ produces this layout automatically; see
   and when the album artist is someone else, such as a circle, the album
   appears under **Appears on** on each of them. The song shows the names
   joined, as in `Artist A / Artist B`, each linking to its artist. One value
-  that names several artists, such as `Artist A、Artist B`, stays one artist
-  unless **Artist separators** (under **Splitting rules** in **Maintenance →
-  Groups**) lists the text between them; this setting is empty by default so names such as `Up/Down`
-  stay whole, and a change reaches the library with a full scan (see
-  [What Gets Scanned](#what-gets-scanned)). A name listed in
-  **Names kept whole**, such as a group called `Example & Band`, is never
-  split, so with `&` as a separator `Artist A & Example & Band` gives
-  `Artist A` and `Example & Band`.
+  that names several artists is split too, at the **Artist separators**
+  (under **Splitting rules** in **Maintenance → Groups**): by default `/`,
+  `、`, `;`, `；`, `&`, `feat.` and `ft.`, so `Artist A、Artist B`,
+  `Artist A/Artist B` and `Artist A feat. Artist B` each give two artists.
+  `feat.` and `ft.` split only as words, and a bracket left open is dropped,
+  so `Artist A (feat. Artist B)` gives the same two. A name that contains a
+  separator, such as a group called `Example & Band` or `Up/Down`, stays one
+  artist when it is listed in **Names kept whole**: `Artist A & Example & Band`
+  then gives `Artist A` and `Example & Band`. Clear the separators to split
+  only tags with several values. A change reaches the library with a full scan
+  (see [What Gets Scanned](#what-gets-scanned)).
 - **MUSICBRAINZ_ALBUMID**, written by taggers such as MusicBrainz Picard,
   keeps a release together wherever its songs are, even when their album
   artist tags are missing or differ; the album is filed under the album

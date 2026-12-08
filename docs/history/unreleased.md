@@ -1,8 +1,11 @@
 # Unreleased
 
 > [!IMPORTANT]
-> This release adds a database migration (`0020_artist_members`). Back up the
-> application-state directory (`/config`) before upgrading.
+> This release adds database migrations (`0020_artist_members`,
+> `0021_default_artist_separators`). Back up the application-state directory
+> (`/config`) before upgrading. Run a full scan afterwards so songs whose
+> artist tag names several artists are split by the new default **Artist
+> separators**.
 
 Changes through v0.4.0 are summarized in [v0.4.0](v0.4.0.md).
 
@@ -71,6 +74,13 @@ Changes through v0.4.0 are summarized in [v0.4.0](v0.4.0.md).
   Groups**) lists artist names, one per line, that **Artist separators**
   never split, so a group named with `&` or `/` stays one artist while other
   values still split. A full scan applies it to the library.
+- **Artist separators** default to `/ 、 ; ； & feat. ft.`, so one artist tag
+  such as `Artist A、Artist B` or `Artist A feat. Artist B` lists both
+  artists without changing a setting. A server that kept the empty default
+  gets the new one on upgrade, while separators an administrator chose stay;
+  add groups such as `Example & Band` to **Names kept whole**, or clear the
+  separators to split only tags with several values. A full scan applies the
+  change to songs already in the library.
 - On a group's page, managers can choose **Edit members** in the **…** menu
   and list its members. The group's page shows them under **Members**, and
   each member's page shows the group under **Member of**. A user limited to

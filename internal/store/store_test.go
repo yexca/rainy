@@ -969,6 +969,34 @@ func TestSettings(t *testing.T) {
 	}
 }
 
+// Upgrading to 0021_default_artist_separators gives a server that stored the earlier empty
+// artistSeparators the new default, and keeps separators an administrator chose.
+func TestDefaultArtistSeparatorsMigration(t *testing.T) {
+	for _, tc := range []struct{ stored, want string }{
+		{`""`, model.DefaultArtistSeparators},
+		{`"、"`, "、"},
+	} {
+		d := dbtest.New(t)
+		for _, stmt := range []string{
+			`DELETE FROM schema_migrations WHERE version = '0021_default_artist_separators'`,
+			`INSERT INTO settings (key, value) VALUES ('artistSeparators', '` + tc.stored + `')`,
+		} {
+			if _, err := d.W.ExecContext(ctx, stmt); err != nil {
+				t.Fatalf("%s: %v", stmt, err)
+			}
+		}
+		if err := d.Migrate(ctx); err != nil {
+			t.Fatal(err)
+		}
+		def := model.DefaultSettings(0)
+		def.ArtistSeparators = "unused default"
+		got, err := store.New(d).GetSettings(ctx, def)
+		if err != nil || got.ArtistSeparators != tc.want {
+			t.Fatalf("stored %s: artistSeparators = %q, %v", tc.stored, got.ArtistSeparators, err)
+		}
+	}
+}
+
 func TestQueueBookmarksRadioTrashLog(t *testing.T) {
 	s := newStore(t)
 	u := &model.User{Username: "u", PasswordEnc: "synthetic"}

@@ -21,7 +21,7 @@ const (
 // "[Unknown Artist]"; album artist ← ALBUMARTIST, else "Various Artists" for compilations,
 // else the artist (groupAlbums settles the album once the other tracks of the album are
 // known). Artists and AlbumArtists hold one artist per value of the multi-valued tags, each
-// value also split on settings.ArtistSeparators (none by default) except inside the names of
+// value also split on settings.ArtistSeparators (model.DefaultArtistSeparators by default) except inside the names of
 // settings.ArtistSplitExceptions; Artist and AlbumArtist keep the joined tags for display.
 // Genres are split on settings.GenreSeparators. created_at (only used on first discovery) =
 // min(mtime, now).

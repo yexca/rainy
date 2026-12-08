@@ -626,7 +626,7 @@ type Settings struct {
 	ScanInterval          string `json:"scanInterval"`          // Go duration, "0" = disabled
 	ScanOnStart           bool   `json:"scanOnStart"`           // quick scan of every library when the server starts
 	GenreSeparators       string `json:"genreSeparators"`       // runes that split multi-genre tags
-	ArtistSeparators      string `json:"artistSeparators"`      // space separated texts that split one ARTIST / ALBUMARTIST value ("" = only real multi-value tags)
+	ArtistSeparators      string `json:"artistSeparators"`      // space separated texts that split one ARTIST / ALBUMARTIST value (DefaultArtistSeparators; "" = only real multi-value tags)
 	ArtistSplitExceptions string `json:"artistSplitExceptions"` // newline separated artist names, such as groups, that ArtistSeparators never split
 	IgnoredArticles       string `json:"ignoredArticles"`       // space separated
 	CoverArtFiles         string `json:"coverArtFiles"`         // comma separated glob patterns, by priority
@@ -749,13 +749,18 @@ type QueuedScrobble struct {
 	CreatedAt     int64   `db:"created_at"`
 }
 
+// DefaultArtistSeparators is the default Settings.ArtistSeparators. Migration
+// 0021_default_artist_separators stores the same text where the earlier empty default is
+// stored; keep the two equal.
+const DefaultArtistSeparators = "/ 、 ; ； & feat. ft."
+
 // DefaultSettings returns the settings used when nothing is stored. scanInterval is the
 // RAINY_SCAN_INTERVAL value.
 func DefaultSettings(scanInterval time.Duration) Settings {
 	return Settings{
 		ScanInterval:          FormatDuration(scanInterval),
 		GenreSeparators:       ";/,",
-		ArtistSeparators:      "",
+		ArtistSeparators:      DefaultArtistSeparators,
 		ArtistSplitExceptions: "",
 		IgnoredArticles:       "The El La Los Las Le Les",
 		CoverArtFiles:         "cover.*,folder.*,front.*,album.*,albumart*.*",

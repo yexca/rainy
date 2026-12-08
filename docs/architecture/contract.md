@@ -176,7 +176,7 @@ Runtime-editable settings live in the `settings` table (see `model.Settings`, §
 ## 5. Backend contracts
 
 ### 5.1 Database
-The schema is the numbered migrations `internal/db/migrations/0001_init.sql` … `0020_artist_members.sql`; read them,
+The schema is the numbered migrations `internal/db/migrations/0001_init.sql` … `0021_default_artist_separators.sql`; read them,
 their column comments are part of this contract. Migrations are embedded, applied in lexical order, each in its own
 transaction, and tracked in `schema_migrations(version TEXT PK, applied_at INTEGER)`. Released migrations are immutable;
 a schema change adds the next number (see [Migrations](../development/migrations.md)).
@@ -346,7 +346,7 @@ type Settings struct {
     ScanInterval      string `json:"scanInterval"`      // Go duration, "0" = disabled; default from RAINY_SCAN_INTERVAL ("0")
     ScanOnStart       bool   `json:"scanOnStart"`       // quick scan of every library when the server starts; default from RAINY_SCAN_ON_START (false)
     GenreSeparators   string `json:"genreSeparators"`   // default ";/,"
-    ArtistSeparators  string `json:"artistSeparators"`  // default "": space-separated texts that split one ARTIST / ALBUMARTIST value (§5.8)
+    ArtistSeparators  string `json:"artistSeparators"`  // default "/ 、 ; ； & feat. ft." (DefaultArtistSeparators): space-separated texts that split one ARTIST / ALBUMARTIST value (§5.8); "" = only multi-valued tags split
     ArtistSplitExceptions string `json:"artistSplitExceptions"` // default "": newline-separated artist names ArtistSeparators never split (§5.8); trimmed, de-duplicated, ≤ 4000 runes
     IgnoredArticles   string `json:"ignoredArticles"`   // default "The El La Los Las Le Les"
     CoverArtFiles     string `json:"coverArtFiles"`     // default "cover.*,folder.*,front.*,album.*,albumart*.*"
@@ -995,7 +995,7 @@ Fallbacks when building a `model.Track`: title ← filename without extension; a
 `"Various Artists"` if compilation, else artist (the raw tag is kept in `album_artist_tag`); genres split on
 `settings.genreSeparators`. Each value of a multi-valued ARTIST or ALBUMARTIST tag is its own artist (`Track.Artists` /
 `AlbumArtists`, stored in `track_artists`); `util.SplitArtists` also splits each value on the space-separated texts of
-`settings.artistSeparators`, empty by default so a name such as `Up/Down` stays whole. A separator with a letter or
+`settings.artistSeparators`, by default `/ 、 ; ； & feat. ft.` (`model.DefaultArtistSeparators`), so a name such as `Up/Down` splits unless it is listed below; empty splits only multi-valued tags. A separator with a letter or
 digit, such as `feat.`, matches only as a word, and a bracket the split leaves open is dropped (`A (feat. B)` → A, B).
 A name of `settings.artistSplitExceptions` is never split where it fills a whole part: it starts where the part starts
 (after spaces and opening brackets) and ends the value or is followed, after spaces, by a separator or a closing

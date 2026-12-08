@@ -269,9 +269,9 @@ func TestScanGroupsByMusicBrainzAlbum(t *testing.T) {
 	}
 }
 
-// Each value of a multi-valued ARTIST tag becomes its own artist; one value is split on text
-// separators only when settings.artistSeparators asks for it, so names such as Up/Down stay
-// whole, and never inside a name of settings.artistSplitExceptions.
+// Each value of a multi-valued ARTIST tag becomes its own artist; one value is also split on
+// the text separators of settings.artistSeparators (by default /, 、, &, …), never inside a
+// name of settings.artistSplitExceptions, and not at all once the separators are cleared.
 func TestScanSplitsArtists(t *testing.T) {
 	src := filepath.Join("..", "..", "testdata", "music", "Synthetic Artist 4", "Synthetic Album 4", "01 Synthetic Track 13.ogg")
 	data, err := os.ReadFile(src)
@@ -326,30 +326,47 @@ func TestScanSplitsArtists(t *testing.T) {
 	if got, display := names("Circle/Works/01.ogg"); len(got) != 2 || got[0] != "テスト歌手A" || got[1] != "テスト歌手B" || display != "テスト歌手A / テスト歌手B" {
 		t.Fatalf("multi-valued artists %q (%q)", got, display)
 	}
-	if got, _ := names("Circle/Works/02.ogg"); len(got) != 1 || got[0] != "テスト歌手A、テスト歌手B" {
-		t.Fatalf("one value split without separators: %q", got)
+	if got, display := names("Circle/Works/02.ogg"); len(got) != 2 || got[1] != "テスト歌手B" || display != "テスト歌手A、テスト歌手B" {
+		t.Fatalf("default separators %q (%q)", got, display)
 	}
-	if songs("テスト歌手A") != 1 || songs("テスト歌手B") != 1 || songs("Circle") != 2 || songs("テスト歌手A / テスト歌手B") != 0 {
+	if got, _ := names("Band/Rock/01.ogg"); len(got) != 2 || got[0] != "Up" || got[1] != "Down" {
+		t.Fatalf("Up/Down with the default separators = %q", got)
+	}
+	if got, _ := names("Band/Rock/02.ogg"); len(got) != 2 || got[0] != "Synthetic" || got[1] != "Band" {
+		t.Fatalf("Synthetic & Band with the default separators = %q", got)
+	}
+	if songs("テスト歌手A") != 2 || songs("テスト歌手B") != 2 || songs("Circle") != 2 || songs("テスト歌手A / テスト歌手B") != 0 || songs("テスト歌手A、テスト歌手B") != 0 {
 		t.Fatalf("song counts テスト歌手A %d, テスト歌手B %d, Circle %d", songs("テスト歌手A"), songs("テスト歌手B"), songs("Circle"))
 	}
 
 	set := model.DefaultSettings(0)
-	set.ArtistSeparators = "、 &"
-	set.ArtistSplitExceptions = "Synthetic & Band"
+	set.ArtistSplitExceptions = "Synthetic & Band\nup/down"
 	if err := e.st.SaveSettings(e.ctx, set); err != nil {
 		t.Fatal(err)
 	}
 	e.run(true)
-	if got, display := names("Circle/Works/02.ogg"); len(got) != 2 || got[1] != "テスト歌手B" || display != "テスト歌手A、テスト歌手B" {
-		t.Fatalf("separated artists %q (%q)", got, display)
-	}
-	if got, _ := names("Band/Rock/01.ogg"); len(got) != 1 || got[0] != "Up/Down" {
-		t.Fatalf("Up/Down = %q", got)
+	if got, _ := names("Band/Rock/01.ogg"); len(got) != 1 || got[0] != "Up/Down" || songs("Up") != 0 {
+		t.Fatalf("a listed Up/Down = %q", got)
 	}
 	if got, _ := names("Band/Rock/02.ogg"); len(got) != 1 || got[0] != "Synthetic & Band" || songs("Synthetic") != 0 {
 		t.Fatalf("a listed name split: %q", got)
 	}
-	if songs("テスト歌手A") != 2 || songs("テスト歌手B") != 2 || songs("テスト歌手A、テスト歌手B") != 0 {
-		t.Fatalf("song counts after splitting テスト歌手A %d, テスト歌手B %d", songs("テスト歌手A"), songs("テスト歌手B"))
+	if got, _ := names("Circle/Works/02.ogg"); len(got) != 2 {
+		t.Fatalf("other values still split: %q", got)
+	}
+
+	set.ArtistSeparators = ""
+	if err := e.st.SaveSettings(e.ctx, set); err != nil {
+		t.Fatal(err)
+	}
+	e.run(true)
+	if got, _ := names("Circle/Works/02.ogg"); len(got) != 1 || got[0] != "テスト歌手A、テスト歌手B" {
+		t.Fatalf("one value split without separators: %q", got)
+	}
+	if got, _ := names("Circle/Works/01.ogg"); len(got) != 2 {
+		t.Fatalf("multi-valued artists without separators: %q", got)
+	}
+	if songs("テスト歌手A") != 1 || songs("テスト歌手B") != 1 || songs("テスト歌手A、テスト歌手B") != 1 {
+		t.Fatalf("song counts without separators テスト歌手A %d, テスト歌手B %d", songs("テスト歌手A"), songs("テスト歌手B"))
 	}
 }
