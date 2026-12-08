@@ -40,9 +40,10 @@ produces this layout automatically; see
   flag counts too); a compilation without ALBUMARTIST is filed under
   `Various Artists`. Set ALBUMARTIST when you want to choose the album artist
   yourself. An artist's page shows the albums filed under the artist in
-  **Discography**, which opens on **Albums**; **Appears on** has other
-  artists' albums with the artist's songs, and **Compilations** the
-  compilations they are on.
+  **Discography**, which opens on **Albums**; **Group albums** has the
+  albums of the [groups](management.md#group-members) the artist is a member
+  of, **Appears on** other artists' albums with the artist's songs, and
+  **Compilations** the compilations they are on.
 - **ARTIST** and **ALBUMARTIST** can hold several values, as taggers such as
   MusicBrainz Picard or foobar2000 write them. Each value is its own artist:
   a song tagged `Artist A` and `Artist B` is listed on both artists' pages,

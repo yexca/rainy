@@ -107,11 +107,12 @@ export interface ArtistMember extends Artist { hasPage: boolean }
 /** GET /api/manage/artist-groups: a group with a member list, with its members in list order. */
 export interface ArtistGroup extends ArtistMember { members: ArtistMember[] }
 /**
- * `albums`, `appearsOn` and `topTracks` leave program shows and episodes out; `programs` lists the shows.
- * `members` are the group's members in list order; `memberOf` the groups the artist is a member of.
+ * `albums`, `appearsOn`, `groupAlbums` and `topTracks` leave program shows and episodes out; `programs` lists the
+ * shows. `members` are the group's members in list order; `memberOf` the groups the artist is a member of;
+ * `groupAlbums` those groups' albums that are in neither `albums` nor `appearsOn`, newest first.
  */
 export interface ArtistDetail extends Artist {
-  albums: Album[]; appearsOn: Album[]; programs: Album[]; topTracks: Track[]; members: ArtistMember[]; memberOf: ArtistMember[]
+  albums: Album[]; appearsOn: Album[]; groupAlbums: Album[]; programs: Album[]; topTracks: Track[]; members: ArtistMember[]; memberOf: ArtistMember[]
 }
 export interface Genre { id: string; name: string; songCount: number; albumCount: number }
 export interface SearchResult { artists: Artist[]; albums: Album[]; tracks: Track[] }

@@ -86,6 +86,27 @@ func (s *Store) ArtistMembers(ctx context.Context, artistID, userID string) (mem
 	return resolve(memberRefs), resolve(groupRefs), nil
 }
 
+// GroupAlbums returns the albums of the groups the artist is a member of (as album artist)
+// that are neither the artist's own albums nor albums it appears on (a readable track linked
+// to it as artist), outside program folders, newest first. Never nil.
+func (s *Store) GroupAlbums(ctx context.Context, artistID, userID string) ([]model.Album, error) {
+	w := &where{}
+	w.add(`(al.album_artist_id IN (SELECT group_id FROM artist_members WHERE member_id = ?)
+		OR al.id IN (SELECT xt.album_id FROM artist_members m JOIN track_artists xa ON xa.artist_id = m.group_id
+			JOIN tracks xt ON xt.id = xa.track_id WHERE m.member_id = ? AND xa.role = 'album_artist' AND xt.missing = 0))`,
+		artistID, artistID)
+	w.add(`al.album_artist_id != ? AND al.id NOT IN (`+albumArtistAlbums("?")+`)`, artistID, artistID)
+	w.add(`NOT EXISTS (SELECT 1 FROM track_artists ta JOIN `+TracksFrom(ctx)+` t ON t.id = ta.track_id
+		WHERE ta.artist_id = ? AND ta.role = 'artist' AND t.album_id = al.id AND t.missing = 0)`, artistID)
+	programsFilter(w, ProgramsExclude, s.albumProgram(ctx, "al"))
+	var albums []model.Album
+	if err := s.db.R.SelectContext(ctx, &albums, s.albumSelect(ctx)+annotationJoin("album", "al.id")+w.sql()+
+		` ORDER BY al.year DESC, `+albumDate+` DESC NULLS LAST, al.sort_name, al.id`, append([]any{userID}, w.args...)...); err != nil {
+		return nil, fmt.Errorf("listing group albums: %w", err)
+	}
+	return fillAlbums(albums), nil
+}
+
 // ArtistGroups returns every group with members, by name, each with its members in list
 // order; groups and members are resolved as in ArtistMembers. Never nil.
 func (s *Store) ArtistGroups(ctx context.Context, userID string) ([]model.ArtistGroup, error) {

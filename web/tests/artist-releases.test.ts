@@ -41,9 +41,30 @@ describe('artistReleases', () => {
     )
   })
 
+  it('files the albums of the artist’s groups under their own filter, after its own albums', () => {
+    const groupAlbums = [album('band-debut', 2012), album('band-best-of', 2016, true)]
+    const { all, filters } = artistReleases(own, appearsOn, groupAlbums)
+    assert.deepEqual(filters, ['all', 'albums', 'groups', 'appearsOn', 'compilations'])
+    assert.deepEqual(
+      all.map((r) => r.album.id),
+      ['best-of', 'various', 'band-best-of', 'guest', 'band-debut', 'debut'],
+    )
+    // A group's best-of stays with the group, not with the compilations.
+    assert.deepEqual(
+      all.filter((r) => matchesRelease('groups', r)).map((r) => r.album.id),
+      ['band-best-of', 'band-debut'],
+    )
+    assert.deepEqual(
+      all.filter((r) => matchesRelease('compilations', r)).map((r) => r.album.id),
+      ['various'],
+    )
+    assert.equal(resolveReleaseFilter(null, artistReleases([], [], groupAlbums).filters), 'groups')
+  })
+
   it('offers no filters when the releases are all of one kind', () => {
     assert.deepEqual(artistReleases(own, []).filters, ['albums'])
     assert.deepEqual(artistReleases([], [album('guest', 2015)]).filters, ['appearsOn'])
+    assert.deepEqual(artistReleases([], [], [album('band', 2015)]).filters, ['groups'])
     assert.deepEqual(artistReleases([], []).filters, [])
   })
 })

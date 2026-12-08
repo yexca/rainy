@@ -3,9 +3,15 @@
  * imports it directly.
  */
 
-/** Filters in display order: everything, the artist's own albums, guest appearances, compilations. */
-export const RELEASE_FILTERS = ['all', 'albums', 'appearsOn', 'compilations'] as const
+/**
+ * Filters in display order: everything, the artist's own albums, the albums of its groups, guest
+ * appearances, compilations.
+ */
+export const RELEASE_FILTERS = ['all', 'albums', 'groups', 'appearsOn', 'compilations'] as const
 export type ReleaseFilter = (typeof RELEASE_FILTERS)[number]
+
+/** Where a release comes from: the artist's own albums, one of its groups' albums, or another artist's album. */
+export type ReleaseSource = 'own' | 'group' | 'appearsOn'
 
 export interface ReleaseAlbum {
   id: string
@@ -16,9 +22,14 @@ export interface ReleaseAlbum {
   compilation: boolean
 }
 
+export interface Release<T extends ReleaseAlbum> {
+  album: T
+  source: ReleaseSource
+}
+
 export interface ArtistReleases<T extends ReleaseAlbum> {
-  /** Every release, newest first; `own` marks the artist's own albums. */
-  all: { album: T; own: boolean }[]
+  /** Every release, newest first. */
+  all: Release<T>[]
   /** Non-empty filters in display order; `all` only when two other filters have releases. */
   filters: ReleaseFilter[]
 }
@@ -31,17 +42,23 @@ const newestFirst = (a: ReleaseAlbum, b: ReleaseAlbum) =>
   a.name.localeCompare(b.name)
 
 /**
- * Splits an artist's releases into their own albums, the albums of others they appear on, and
- * the compilations they appear on. The artist's own albums stay under `albums` even when tagged
- * as compilations, such as a best-of.
+ * Splits an artist's releases into their own albums, the albums of the groups they are a member
+ * of, the albums of others they appear on, and the compilations they appear on. Own and group
+ * albums stay under their filter even when tagged as compilations, such as a best-of.
  */
-export function artistReleases<T extends ReleaseAlbum>(albums: readonly T[], appearsOn: readonly T[]): ArtistReleases<T> {
-  const all = [
-    ...albums.map((album) => ({ album, own: true })),
-    ...appearsOn.map((album) => ({ album, own: false })),
+export function artistReleases<T extends ReleaseAlbum>(
+  albums: readonly T[],
+  appearsOn: readonly T[],
+  groupAlbums: readonly T[] = [],
+): ArtistReleases<T> {
+  const all: Release<T>[] = [
+    ...albums.map((album) => ({ album, source: 'own' as const })),
+    ...groupAlbums.map((album) => ({ album, source: 'group' as const })),
+    ...appearsOn.map((album) => ({ album, source: 'appearsOn' as const })),
   ].sort((a, b) => newestFirst(a.album, b.album))
   const counts: Record<Exclude<ReleaseFilter, 'all'>, number> = {
     albums: albums.length,
+    groups: groupAlbums.length,
     appearsOn: appearsOn.filter((album) => !album.compilation).length,
     compilations: appearsOn.filter((album) => album.compilation).length,
   }
@@ -50,16 +67,18 @@ export function artistReleases<T extends ReleaseAlbum>(albums: readonly T[], app
 }
 
 /** Whether a release belongs under `filter`. */
-export function matchesRelease(filter: ReleaseFilter, release: { album: ReleaseAlbum; own: boolean }): boolean {
+export function matchesRelease(filter: ReleaseFilter, release: Release<ReleaseAlbum>): boolean {
   switch (filter) {
     case 'all':
       return true
     case 'albums':
-      return release.own
+      return release.source === 'own'
+    case 'groups':
+      return release.source === 'group'
     case 'appearsOn':
-      return !release.own && !release.album.compilation
+      return release.source === 'appearsOn' && !release.album.compilation
     case 'compilations':
-      return !release.own && release.album.compilation
+      return release.source === 'appearsOn' && release.album.compilation
   }
 }
 

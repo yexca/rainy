@@ -579,6 +579,9 @@ CountAlbums(ctx, AlbumQuery) (int, error) // the ListAlbums total (paging, sort 
 AlbumsAppearsOn(ctx, artistID, userID string) ([]model.Album, error) // albums with present tracks linked to the artist as artist
                                          // whose album artists do not include it (compilations, features, a circle's albums),
                                          // ordered by year, release_date (undated last) and sort name
+GroupAlbums(ctx, artistID, userID string) ([]model.Album, error) // albums of the groups the artist is a member of (artist_members) as
+                                         // album artist, neither its own albums nor AlbumsAppearsOn's, outside program folders,
+                                         // ordered by year, release_date (undated last) newest first, then sort name; never nil
 type ArtistQuery struct {
     UserID, Q string; LibraryID int64; AlbumArtistsOnly bool /*album_count>0*/; Starred bool
     ExcludePrograms bool /*only artists with a readable present track outside program folders (of their own albums with AlbumArtistsOnly)*/
@@ -1858,7 +1861,7 @@ stored.
 | GET | `/api/albums/{id}` | | `AlbumDetail` (`Album & {tracks: Track[], discs: number[], discArt: DiscArt[], coverIsDisc: boolean}`): `discArt` by disc number (`{disc, coverArt}`, a `dc-` cover-art id), `coverIsDisc` when the album has no folder image or embedded picture, so its cover is its lowest disc's art |
 | GET | `/api/artists` | `q, sort, order, offset, limit, all (include non-album artists), starred, libraryId, programs(include)` | `Page<Artist>` |
 | GET | `/api/artists/index` | `q, order, all, starred, libraryId, programs(include)` (as `/api/artists`) | `ArtistLetter[]`: the letters of `/api/artists?sort=name` with the same filters, in list order, each with its count and the offset of its first artist (`ArtistIndex`) |
-| GET | `/api/artists/{id}` | | `ArtistDetail` (`Artist & {albums: Album[], appearsOn: Album[], programs: Album[], topTracks: Track[]}`; albums, appears-on and top tracks leave program shows and episodes out, `programs` lists the artist's shows, most recent first, then the shows it appears in; `albumCount` and `songCount` count music only, `ArtistMusicCounts`; `members: ArtistMember[]` lists a group's members in the manager's order and `memberOf: ArtistMember[]` the groups the artist is a member of, by name, `ArtistMembers`) |
+| GET | `/api/artists/{id}` | | `ArtistDetail` (`Artist & {albums: Album[], appearsOn: Album[], programs: Album[], topTracks: Track[]}`; albums, appears-on and top tracks leave program shows and episodes out, `programs` lists the artist's shows, most recent first, then the shows it appears in; `albumCount` and `songCount` count music only, `ArtistMusicCounts`; `members: ArtistMember[]` lists a group's members in the manager's order and `memberOf: ArtistMember[]` the groups the artist is a member of, by name, `ArtistMembers`; `groupAlbums: Album[]` the albums of those groups that are in neither `albums` nor `appearsOn`, newest first, `GroupAlbums`) |
 | GET | `/api/tracks` | `q, sort, order, offset, limit, albumId, artistId, genre, starred, fromYear, toYear, libraryId, dir, dirPrefix, missing(include|only), ids(comma), programs(include|only)` | `Page<Track>` |
 | GET | `/api/tracks/{id}` | | `Track` |
 | GET | `/api/tracks/{id}/segments` | | `TrackSegment[]` (the songs inside a readable track's file, from its `.cue` sheet; `[]` without one) |
@@ -2237,7 +2240,8 @@ export interface ArtistLetter { key: string; count: number; offset: number } // 
 export interface ArtistMember extends Artist { hasPage: boolean } // without hasPage only id and name are set
 export interface ArtistGroup extends ArtistMember { members: ArtistMember[] } // GET /api/manage/artist-groups
 export interface ArtistDetail extends Artist {
-  albums: Album[]; appearsOn: Album[]; programs: Album[]; topTracks: Track[]; members: ArtistMember[]; memberOf: ArtistMember[]
+  albums: Album[]; appearsOn: Album[]; groupAlbums: Album[]; programs: Album[]; topTracks: Track[]
+  members: ArtistMember[]; memberOf: ArtistMember[]
 }
 export interface Genre { id: string; name: string; songCount: number; albumCount: number }
 export interface SearchResult { artists: Artist[]; albums: Album[]; tracks: Track[] }

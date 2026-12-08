@@ -90,7 +90,7 @@ function ArtistContent({
   const [membersOpen, setMembersOpen] = useState(false)
   const top = artist.topTracks
   const shownTop = expanded ? top : top.slice(0, TOP_COLLAPSED)
-  const releases = artist.albums.length > 0 || artist.appearsOn.length > 0
+  const releases = artist.albums.length > 0 || artist.appearsOn.length > 0 || artist.groupAlbums.length > 0
   const groups = artist.members.length > 0 || artist.memberOf.length > 0
   // The counts cover music only; an artist known only from programs counts its shows instead.
   const meta = [
@@ -197,18 +197,22 @@ function MemberSection({ title, artists, first }: { title: string; artists: Arti
 const RELEASE_LABEL_KEYS: Record<ReleaseFilter, string> = {
   all: 'artist.releases.all',
   albums: 'artist.releases.albums',
+  groups: 'artist.releases.groups',
   appearsOn: 'artist.releases.appearsOn',
   compilations: 'artist.releases.compilations',
 }
 
 /**
- * The artist's albums and the ones they appear on in one grid, newest first, filtered by pills
+ * The artist's albums, its groups' albums and the ones it appears on in one grid, newest first, filtered by pills
  * (own albums by default). The filter is kept in `?releases=` so going back restores it.
  */
 function Releases({ artist }: { artist: ArtistDetail }) {
   const { t } = useTranslation('library')
   const [searchParams, setSearchParams] = useSearchParams()
-  const { all, filters } = useMemo(() => artistReleases(artist.albums, artist.appearsOn), [artist.albums, artist.appearsOn])
+  const { all, filters } = useMemo(
+    () => artistReleases(artist.albums, artist.appearsOn, artist.groupAlbums),
+    [artist.albums, artist.appearsOn, artist.groupAlbums],
+  )
   const active = resolveReleaseFilter(searchParams.get('releases'), filters)
   if (!active) return null
 
@@ -239,8 +243,8 @@ function Releases({ artist }: { artist: ArtistDetail }) {
         }
       />
       <CardGrid>
-        {shown.map(({ album, own }) => (
-          <AlbumCard key={album.id} album={album} subtitle={own ? 'year' : 'artistYear'} />
+        {shown.map(({ album, source }) => (
+          <AlbumCard key={album.id} album={album} subtitle={source === 'own' ? 'year' : 'artistYear'} />
         ))}
       </CardGrid>
     </section>

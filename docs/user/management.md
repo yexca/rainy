@@ -440,7 +440,10 @@ On a group's artist page, such as a band's or a duo's, choose **… → Edit
 members**, or open **Maintenance → Groups** and choose **Add group** and the
 group's artist, and enter the members' names, one per line, spelled as the
 songs tag them. The group's page then lists them under **Members**, and each member's
-page lists the group under **Member of**. A member without songs is shown by
+page lists the group under **Member of** and the group's albums under
+**Discography → Group albums**; an album with the member's own songs stays
+under **Albums** or **Appears on**. Playing a member's page plays only the
+member's own songs. A member without songs is shown by
 name, without a link. For a user limited to some libraries, a group or member
 whose songs are all in libraries or folders they cannot open is left out. The
 list is kept in Rainy's database, not in your files, so it stays through

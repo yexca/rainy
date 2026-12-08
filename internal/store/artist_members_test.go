@@ -88,6 +88,42 @@ func TestArtistMembers(t *testing.T) {
 	}
 }
 
+// A member's page lists the albums of its groups that it neither has as its own nor appears
+// on, newest first, and only the ones the reader can see.
+func TestGroupAlbums(t *testing.T) {
+	s := newStore(t)
+	a, b := newLibrary(t, s, "/path/to/a"), newLibrary(t, s, "/path/to/b")
+	upsert(t, s, a.ID,
+		trk{path: "Group/Debut/1.mp3", title: "One", artist: "Example Group", album: "Debut", year: 2010},
+		trk{path: "Group/Second/1.mp3", title: "Two", artist: "Example Group", album: "Second", year: 2014},
+		trk{path: "Group/Live/1.mp3", title: "Three", artist: "Member A", albumArtist: "Example Group", album: "Live", year: 2016},
+		trk{path: "Solo/1.mp3", title: "Four", artist: "Member A", album: "Solo", year: 2018},
+		trk{path: "Other/1.mp3", title: "Five", artist: "Other Band", album: "Unrelated", year: 2019},
+	)
+	upsert(t, s, b.ID, trk{path: "Group/Later/1.mp3", title: "Six", artist: "Example Group", album: "Later", year: 2020})
+	if err := s.SetArtistMembers(ctx, util.ArtistID("Example Group"), "Example Group", []string{"Member A"}); err != nil {
+		t.Fatal(err)
+	}
+	names := func(albums []model.Album) string {
+		var out []string
+		for _, al := range albums {
+			out = append(out, al.Name)
+		}
+		return strings.Join(out, ", ")
+	}
+	member := util.ArtistID("Member A")
+	// Live, which Member A appears on, and its own Solo stay in their own lists.
+	if albums, err := s.GroupAlbums(ctx, member, ""); err != nil || names(albums) != "Later, Second, Debut" {
+		t.Fatalf("group albums = %q, %v", names(albums), err)
+	}
+	if albums, err := s.GroupAlbums(store.WithLibraryScope(ctx, []int64{a.ID}), member, ""); err != nil || names(albums) != "Second, Debut" {
+		t.Fatalf("scoped group albums = %q, %v", names(albums), err)
+	}
+	if albums, err := s.GroupAlbums(ctx, util.ArtistID("Other Band"), ""); err != nil || albums == nil || len(albums) != 0 {
+		t.Fatalf("not a member = %+v, %v", albums, err)
+	}
+}
+
 // The groups list shows every group with members by name, also one without songs, and a
 // removed list is gone from it.
 func TestArtistGroups(t *testing.T) {

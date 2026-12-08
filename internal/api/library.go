@@ -178,15 +178,16 @@ func (a *API) libArtistIndex(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, letters)
 }
 
-// artistDetail is `Artist & {albums, appearsOn, programs, topTracks, members, memberOf}`.
+// artistDetail is `Artist & {albums, appearsOn, groupAlbums, programs, topTracks, members, memberOf}`.
 type artistDetail struct {
 	model.Artist
-	Albums    []model.Album        `json:"albums"`
-	AppearsOn []model.Album        `json:"appearsOn"`
-	Programs  []model.Album        `json:"programs"` // program shows of the artist, then those it appears in
-	TopTracks []model.Track        `json:"topTracks"`
-	Members   []model.ArtistMember `json:"members"`  // when the artist is a group
-	MemberOf  []model.ArtistMember `json:"memberOf"` // the groups the artist is a member of
+	Albums      []model.Album        `json:"albums"`
+	AppearsOn   []model.Album        `json:"appearsOn"`
+	GroupAlbums []model.Album        `json:"groupAlbums"` // of the groups in MemberOf, neither in Albums nor AppearsOn
+	Programs    []model.Album        `json:"programs"`    // program shows of the artist, then those it appears in
+	TopTracks   []model.Track        `json:"topTracks"`
+	Members     []model.ArtistMember `json:"members"`  // when the artist is a group
+	MemberOf    []model.ArtistMember `json:"memberOf"` // the groups the artist is a member of
 }
 
 func (a *API) libArtist(w http.ResponseWriter, r *http.Request) {
@@ -238,7 +239,14 @@ func (a *API) libArtist(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, r, err)
 		return
 	}
-	writeJSON(w, http.StatusOK, artistDetail{Artist: *artist, Albums: nonNil(albums), AppearsOn: music,
+	groupAlbums := []model.Album{}
+	if len(memberOf) > 0 {
+		if groupAlbums, err = a.app.Store.GroupAlbums(ctx, artist.ID, uid); err != nil {
+			writeErr(w, r, err)
+			return
+		}
+	}
+	writeJSON(w, http.StatusOK, artistDetail{Artist: *artist, Albums: nonNil(albums), AppearsOn: music, GroupAlbums: groupAlbums,
 		Programs: nonNil(programs), TopTracks: top, Members: members, MemberOf: memberOf})
 }
 
