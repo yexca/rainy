@@ -84,6 +84,9 @@ Changes through v0.4.0 are summarized in [v0.4.0](v0.4.0.md).
   scan panel's edge.
 - The upload list on **Add → Upload** shows the most recently added files
   first; files added together keep the order they upload in.
+- Leaving **Maintenance → Doctor** during a check and coming back shows the
+  check still running instead of offering **Check library** or **Refresh**
+  again.
 - After a scan with errors, **Error details** under the counters on **Admin →
   Libraries** lists the files that failed, up to 50, with their path in the
   library and why: an unsupported or corrupt file, an extension that does not

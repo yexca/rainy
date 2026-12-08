@@ -64,15 +64,26 @@ export default function DoctorPage() {
 
   const queryClient = useQueryClient()
   // The last check's report: reading it never checks, so it is cheap to refetch on library
-  // events. While a check runs (started here, in another tab, or before leaving the page) it
-  // is polled until the check ends.
+  // events. It is read again on every visit, so a check started in another tab or before
+  // leaving the page shows as running; while one runs it is polled until the check ends.
   const summary = useQuery({
     queryKey: manageKeys.issuesSummary,
     queryFn: ({ signal }) => api.manage.issues.summary({ signal }),
+    refetchOnMount: 'always',
     refetchInterval: (query) => (query.state.data?.running ? 1500 : false),
   })
   const check = useMutation({
     mutationFn: () => api.manage.issues.check(),
+    // The check outlives this page: mark it running in the cached report, so the page shows it
+    // (and polls) after leaving and coming back, before the summary is read again.
+    onMutate: async () => {
+      await queryClient.cancelQueries({ queryKey: manageKeys.issuesSummary })
+      queryClient.setQueryData<IssueReport>(manageKeys.issuesSummary, (old) => ({
+        checkedAt: old?.checkedAt ?? null,
+        counts: old?.counts ?? null,
+        running: true,
+      }))
+    },
     onSuccess: (report) => queryClient.setQueryData(manageKeys.issuesSummary, report),
     onError: (error) => {
       toastError(error)
