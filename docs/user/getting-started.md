@@ -36,8 +36,10 @@ If the library stays empty, see
 - **Library** and **Playlists** (on phones; **Radio** gets a tab of its own
   once it has a station or a program show) or the sidebar (on tablets and
   desktops) lead to playlists, albums, artists, songs, favorites, your
-  listening report, and radio. Filter albums and songs by genre from their
-  toolbars.
+  listening report, and radio. Filter albums and songs by favorites, genre,
+  or text (a title, artist, or album name) from their toolbars; the filters
+  combine with the sort order, and **Play** and **Shuffle** on the Songs page
+  play the filtered songs. Filter artists by name the same way.
 - **Search** (top right on Home, the search button in the bar, or Ctrl+K / ⌘K)
   finds songs, albums, artists, playlists, and pages; it ignores case, accents,
   and full-width characters.

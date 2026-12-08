@@ -2464,9 +2464,9 @@ web/src/
 | `/` | Home | library |
 | `/search` | Search | library |
 | `/library` | Mobile library hub (list of sections; below 768px Radio is left out while it has a tab, see §9.3 Layout) | library |
-| `/albums`, `/albums/:id` | Albums grid, album detail (a `program` album redirects to `/radio/programs/:id`) | library |
-| `/artists`, `/artists/:id` | Artists, artist detail | library |
-| `/songs` | Songs (virtualized) | library |
+| `/albums`, `/albums/:id` | Albums grid (`?sort`, `?order`, `?starred=1`, `?genre`, filter text `?q`), album detail (a `program` album redirects to `/radio/programs/:id`) | library |
+| `/artists`, `/artists/:id` | Artists (`?sort`, `?order`, `?all=1`, filter text `?q`; letter sections and the A–Z rail only when sorted by name without filter text), artist detail | library |
+| `/songs` | Songs, virtualized (`?sort`, `?order`, `?starred=1`, `?genre`, filter text `?q`); Play queues the list in its order and Shuffle shuffles it, up to the queue limit, except that Shuffle with no filter, only the favorites or only a genre plays the library or that collection | library |
 | `/genres`, `/genres/:name` | Redirects to `/albums` and `/albums?genre=<name>` (`GenreRedirect`) | library |
 | `/favorites` | Starred | library |
 | `/playlists`, `/playlists/:id` | Playlists, playlist detail | library |

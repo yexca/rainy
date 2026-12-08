@@ -57,6 +57,21 @@ function clean<T extends Paged>(params: T): T {
   return out as T
 }
 
+/** The cleaned filters other than the filter text `q`, comparable as a string. */
+function filtersBesidesText(params: object): string {
+  return JSON.stringify(Object.entries(clean(params as Paged)).filter(([key]) => key !== 'q'))
+}
+
+/**
+ * True when `previousKey` is a list key (`[root, 'list', params, …]`) for the same filters as
+ * `params` apart from the text: a list filter's results then keep the previous ones on screen
+ * while they load instead of flashing the skeleton on every pause in typing.
+ */
+function onlyTextChanged(previousKey: readonly unknown[] | undefined, params: Paged): boolean {
+  const previous = previousKey?.[2]
+  return !!previous && typeof previous === 'object' && filtersBesidesText(previous) === filtersBesidesText(params)
+}
+
 export const homeQuery = () =>
   queryOptions({
     queryKey: queryKeys.home,
@@ -174,6 +189,7 @@ export const albumsInfiniteQuery = (params: Omit<AlbumListParams, 'offset' | 'li
     getNextPageParam: nextOffset,
     // Random order must not reshuffle when refetched in the background.
     staleTime: params.sort === 'random' ? Number.POSITIVE_INFINITY : 30_000,
+    placeholderData: (previous, previousQuery) => (onlyTextChanged(previousQuery?.queryKey, params) ? previous : undefined),
   })
 
 export const artistsInfiniteQuery = (params: Omit<ArtistListParams, 'offset' | 'limit'>) =>
@@ -183,6 +199,7 @@ export const artistsInfiniteQuery = (params: Omit<ArtistListParams, 'offset' | '
       api.artists.list({ ...params, offset: pageParam, limit: ARTIST_PAGE_SIZE }, { signal }),
     initialPageParam: 0,
     getNextPageParam: nextOffset,
+    placeholderData: (previous, previousQuery) => (onlyTextChanged(previousQuery?.queryKey, params) ? previous : undefined),
   })
 
 /** The A–Z index of the artist list sorted by name (letters, counts and offsets). */
@@ -210,6 +227,7 @@ export const tracksInfiniteQuery = (params: Omit<TrackListParams, 'offset' | 'li
     initialPageParam: 0,
     getNextPageParam: nextOffset,
     staleTime: params.sort === 'random' ? Number.POSITIVE_INFINITY : 30_000,
+    placeholderData: (previous, previousQuery) => (onlyTextChanged(previousQuery?.queryKey, params) ? previous : undefined),
   })
 
 /**

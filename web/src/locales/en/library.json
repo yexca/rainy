@@ -105,7 +105,10 @@
     "genre": "Genre",
     "allGenres": "All genres",
     "clear": "Clear {{name}} filter",
-    "reset": "Clear filters"
+    "reset": "Clear filters",
+    "albums": "Filter albums",
+    "artists": "Filter artists",
+    "songs": "Filter songs"
   },
   "albums": {
     "count_one": "{{formatted}} album",
@@ -135,7 +138,9 @@
     "index": "Alphabetical index",
     "jumpTo": "Jump to {{letter}}",
     "emptyTitle": "No artists yet",
-    "emptyDescription": "Artists appear here once your library has been scanned."
+    "emptyDescription": "Artists appear here once your library has been scanned.",
+    "emptyFilteredTitle": "No matching artists",
+    "emptyFilteredDescription": "Try a different name."
   },
   "artist": {
     "kind": "Artist",

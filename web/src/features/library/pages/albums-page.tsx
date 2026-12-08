@@ -13,10 +13,11 @@ import { useIsMobile } from '@/hooks/use-media-query'
 import type { AlbumSort, SortOrder } from '@/lib/api/endpoints'
 import type { Album } from '@/lib/api/types'
 import { formatNumber } from '@/lib/format'
+import { cn } from '@/lib/utils'
 
 import { AlbumCard, AlbumCardSkeleton } from '../components/album-card'
 import { CardGrid, VirtualCardGrid } from '../components/card-grid'
-import { ChoiceFilter, FilterChip, ListToolbar, SortMenu, type SortOption } from '../components/list-toolbar'
+import { ChoiceFilter, FilterChip, ListFilter, ListToolbar, SortMenu, type SortOption } from '../components/list-toolbar'
 import { ALBUM_CAPTION_HEIGHT } from '../lib/layout'
 import { albumsInfiniteQuery, genresQuery, useFlattenedPages } from '../lib/queries'
 
@@ -45,6 +46,7 @@ export default function AlbumsPage() {
   const order: SortOrder = orderParam === 'asc' || orderParam === 'desc' ? orderParam : (DEFAULT_ORDER[sort] ?? 'asc')
   const starred = params.get('starred') === '1'
   const genre = params.get('genre')
+  const text = params.get('q')?.trim() ?? ''
 
   const update = useCallback(
     (patch: Record<string, string | null>) => {
@@ -71,16 +73,20 @@ export default function AlbumsPage() {
   const genres = useQuery(genresQuery())
   const genreNames = useMemo(() => (genres.data ?? []).filter((g) => g.albumCount > 0).map((g) => g.name), [genres.data])
 
+  const setText = useCallback((value: string) => update({ q: value || null }), [update])
+
   const query = useInfiniteQuery(
-    albumsInfiniteQuery({ sort, order, starred: starred || undefined, genre: genre ?? undefined }),
+    albumsInfiniteQuery({ sort, order, starred: starred || undefined, genre: genre ?? undefined, q: text || undefined }),
   )
+  // While a new filter text loads, the previous results stay on screen (dimmed).
+  const stale = query.isPlaceholderData
   const { items, total } = useFlattenedPages(query.data, query.hasNextPage)
   const { hasNextPage, isFetchingNextPage, fetchNextPage } = query
   const loadMore = useCallback(() => {
-    if (hasNextPage && !isFetchingNextPage) void fetchNextPage()
-  }, [hasNextPage, isFetchingNextPage, fetchNextPage])
+    if (hasNextPage && !isFetchingNextPage && !stale) void fetchNextPage()
+  }, [hasNextPage, isFetchingNextPage, fetchNextPage, stale])
 
-  const filtered = starred || genre !== null
+  const filtered = starred || genre !== null || text !== ''
 
   return (
     <Page>
@@ -89,7 +95,7 @@ export default function AlbumsPage() {
         back={isMobile}
         subtitle={query.data ? t('albums.count', { count: total, formatted: formatNumber(total) }) : undefined}
       />
-      <ListToolbar>
+      <ListToolbar filter={<ListFilter value={text} onChange={setText} label={t('filter.albums')} />}>
         <SortMenu
           options={sortOptions}
           value={sort}
@@ -131,7 +137,7 @@ export default function AlbumsPage() {
           description={filtered ? t('albums.emptyFilteredDescription') : t('albums.emptyDescription')}
           action={
             filtered ? (
-              <Button variant="outline" onClick={() => update({ starred: null, genre: null })}>
+              <Button variant="outline" onClick={() => update({ starred: null, genre: null, q: null })}>
                 {t('filter.reset')}
               </Button>
             ) : null
@@ -148,6 +154,7 @@ export default function AlbumsPage() {
             <AlbumCard album={album} sizeHint={width} subtitle={sort === 'year' ? 'artistYear' : 'artist'} />
           )}
           renderSkeleton={() => <AlbumCardSkeleton />}
+          className={cn('transition-opacity', stale && 'opacity-60')}
         />
       )}
     </Page>

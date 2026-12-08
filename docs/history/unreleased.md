@@ -29,6 +29,21 @@ Changes through v0.4.0 are summarized in [v0.4.0](v0.4.0.md).
 </details>
 
 <details>
+<summary><strong>Library Browsing And Search</strong></summary>
+
+- **Albums**, **Artists**, and **Songs** have a filter field in their
+  toolbar: on its own line on phones, at the right of the toolbar on larger
+  screens. Songs match their title, artists, album, composer, or file name;
+  albums their name or album artist; artists their name. The filter combines
+  with the sort order and the other filters, stays in the page address, and
+  keeps the previous results on screen while new ones load.
+- On **Songs**, **Play** and **Shuffle** play the filtered songs.
+- While a filter text is set, **Artists** lists the matching artists without
+  letter sections or the A–Z index.
+
+</details>
+
+<details>
 <summary><strong>Library Management</strong></summary>
 
 - **Manage** has four sections, each with one row of tabs and its name as the

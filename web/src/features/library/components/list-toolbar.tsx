@@ -1,5 +1,5 @@
-import { ArrowDownWideNarrow, ArrowUpNarrowWide, ChevronDown, X } from 'lucide-react'
-import type { ReactNode } from 'react'
+import { ArrowDownWideNarrow, ArrowUpNarrowWide, ChevronDown, Search, X } from 'lucide-react'
+import { useEffect, useState, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 
 import {
@@ -11,24 +11,142 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu'
+import { useImeValue } from '@/hooks/use-ime-value'
 import type { SortOrder } from '@/lib/api/endpoints'
+import { isImeKeyEvent } from '@/lib/ime'
 import { cn } from '@/lib/utils'
 
 /** 36px pill; the `after:` box stretches the touch target to 44px on phones (§9.3). */
 const PILL =
   "relative inline-flex h-9 shrink-0 items-center gap-1.5 rounded-full border border-border/70 bg-transparent px-3.5 text-[13px] font-medium whitespace-nowrap transition-colors outline-none after:absolute after:inset-x-0 after:-inset-y-1 after:content-[''] hover:bg-accent focus-visible:ring-[3px] focus-visible:ring-ring/50 data-[state=open]:bg-accent md:h-8 md:after:hidden"
 
-/** Horizontal row of pills; scrolls sideways on phones instead of wrapping. */
-export function ListToolbar({ children, className }: { children: ReactNode; className?: string }) {
+const ROW =
+  'bleed-x page-x scrollbar-none flex items-center gap-2 overflow-x-auto py-1 md:mx-0 md:overflow-visible md:px-0'
+
+/**
+ * Horizontal row of pills; scrolls sideways on phones instead of wrapping. A `filter` field sits
+ * on its own full-width line below the pills on phones and at the right end of the row from 768px.
+ */
+export function ListToolbar({
+  children,
+  filter,
+  className,
+}: {
+  children: ReactNode
+  filter?: ReactNode
+  className?: string
+}) {
+  if (!filter) return <div className={cn(ROW, '-mt-2 mb-3 md:mb-4', className)}>{children}</div>
   return (
-    <div
-      className={cn(
-        'bleed-x page-x scrollbar-none -mt-2 mb-3 flex items-center gap-2 overflow-x-auto py-1 md:mx-0 md:mb-4 md:overflow-visible md:px-0',
-        className,
-      )}
-    >
-      {children}
+    <div className={cn('-mt-2 mb-3 flex flex-col gap-1 md:mb-4 md:flex-row md:items-center md:gap-3', className)}>
+      <div className={cn(ROW, 'md:min-w-0 md:flex-1')}>{children}</div>
+      {filter}
     </div>
+  )
+}
+
+const FILTER_DEBOUNCE_MS = 250
+
+/**
+ * Text filter for a list toolbar. `value` is the applied filter (from the URL); typed text
+ * reaches `onChange` after a short pause, and only text an input method has committed. Enter
+ * applies it at once; Escape clears it.
+ */
+export function ListFilter({
+  value,
+  onChange,
+  label,
+}: {
+  value: string
+  onChange: (value: string) => void
+  /** Accessible name and placeholder, e.g. "Filter songs". */
+  label: string
+}) {
+  const { t } = useTranslation()
+  const [text, setText] = useState(value)
+  // Applied value → field (back / forward, "Clear filters"); our own commits set `synced` first.
+  const [synced, setSynced] = useState(value)
+  if (value !== synced) {
+    setSynced(value)
+    setText(value)
+  }
+  const ime = useImeValue(text, setText)
+
+  const apply = (next: string) => {
+    const trimmed = next.trim()
+    setSynced(trimmed)
+    if (trimmed !== value) onChange(trimmed)
+  }
+
+  useEffect(() => {
+    const trimmed = text.trim()
+    if (trimmed === value) return
+    const timer = window.setTimeout(() => {
+      setSynced(trimmed)
+      onChange(trimmed)
+    }, FILTER_DEBOUNCE_MS)
+    return () => window.clearTimeout(timer)
+  }, [text, value, onChange])
+
+  const clear = () => {
+    setText('')
+    apply('')
+  }
+
+  return (
+    <form
+      role="search"
+      className="relative flex items-center md:w-56 md:shrink-0 lg:w-64"
+      onSubmit={(event) => {
+        event.preventDefault()
+        if (ime.isComposing()) return
+        apply(text)
+        // Hide the on-screen keyboard on phones.
+        if (window.matchMedia('(pointer: coarse)').matches) event.currentTarget.querySelector('input')?.blur()
+      }}
+    >
+      <label className="contents">
+        <span className="sr-only">{label}</span>
+        <Search
+          className="pointer-events-none absolute left-3 size-4 text-muted-foreground md:left-2.5 md:size-3.5"
+          strokeWidth={2}
+          aria-hidden
+        />
+        <input
+          type="search"
+          enterKeyHint="search"
+          autoComplete="off"
+          autoCorrect="off"
+          autoCapitalize="none"
+          spellCheck={false}
+          value={ime.value}
+          placeholder={label}
+          onChange={(event) => ime.change(event.target.value, event.nativeEvent)}
+          {...ime.handlers}
+          onKeyDown={(event) => {
+            // Escape inside an input method cancels the reading, not the filter.
+            if (event.key === 'Escape' && text && !isImeKeyEvent(event.nativeEvent)) {
+              event.preventDefault()
+              clear()
+            }
+          }}
+          className="h-10 w-full min-w-0 appearance-none rounded-full bg-secondary pr-10 pl-9 text-base outline-none placeholder:text-muted-foreground focus-visible:ring-[3px] focus-visible:ring-ring/50 md:h-8 md:pr-8 md:pl-8 md:text-[13px] dark:bg-secondary/80 [&::-webkit-search-cancel-button]:hidden"
+        />
+      </label>
+      {ime.value ? (
+        <button
+          type="button"
+          aria-label={t('common:actions.clear')}
+          onMouseDown={(event) => event.preventDefault()}
+          onClick={clear}
+          className="absolute right-0 grid size-11 place-items-center rounded-full text-muted-foreground outline-none hover:text-foreground focus-visible:ring-[3px] focus-visible:ring-ring/50 md:size-8"
+        >
+          <span className="grid size-[18px] place-items-center rounded-full bg-muted-foreground/60 text-background md:size-4">
+            <X className="size-3" strokeWidth={3} aria-hidden />
+          </span>
+        </button>
+      ) : null}
+    </form>
   )
 }
 

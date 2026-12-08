@@ -105,7 +105,10 @@
     "genre": "ジャンル",
     "allGenres": "すべてのジャンル",
     "clear": "{{name}} フィルターを解除",
-    "reset": "フィルターを解除"
+    "reset": "フィルターを解除",
+    "albums": "アルバムを絞り込む",
+    "artists": "アーティストを絞り込む",
+    "songs": "曲を絞り込む"
   },
   "albums": {
     "count_one": "{{formatted}} 枚のアルバム",
@@ -135,7 +138,9 @@
     "index": "アルファベット索引",
     "jumpTo": "{{letter}} へ移動",
     "emptyTitle": "アーティストがまだありません",
-    "emptyDescription": "ライブラリがスキャンされると、ここにアーティストが表示されます。"
+    "emptyDescription": "ライブラリがスキャンされると、ここにアーティストが表示されます。",
+    "emptyFilteredTitle": "一致するアーティストがありません",
+    "emptyFilteredDescription": "別の名前で試してください。"
   },
   "artist": {
     "kind": "アーティスト",

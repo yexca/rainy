@@ -105,7 +105,10 @@
     "genre": "流派",
     "allGenres": "全部流派",
     "clear": "清除{{name}}筛选",
-    "reset": "清除筛选"
+    "reset": "清除筛选",
+    "albums": "筛选专辑",
+    "artists": "筛选艺人",
+    "songs": "筛选歌曲"
   },
   "albums": {
     "count_other": "{{formatted}} 张专辑",
@@ -133,7 +136,9 @@
     "index": "字母索引",
     "jumpTo": "跳转到 {{letter}}",
     "emptyTitle": "还没有艺人",
-    "emptyDescription": "扫描音乐库后，艺人会显示在这里。"
+    "emptyDescription": "扫描音乐库后，艺人会显示在这里。",
+    "emptyFilteredTitle": "没有符合条件的艺人",
+    "emptyFilteredDescription": "换个名字试试。"
   },
   "artist": {
     "kind": "艺人",

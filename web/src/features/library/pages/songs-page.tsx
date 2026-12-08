@@ -15,8 +15,9 @@ import { useIsMobile } from '@/hooks/use-media-query'
 import { api, type SortOrder, type TrackSort } from '@/lib/api/endpoints'
 import { errorMessage } from '@/lib/errors'
 import { formatNumber } from '@/lib/format'
+import { cn } from '@/lib/utils'
 
-import { ChoiceFilter, FilterChip, ListToolbar, SortMenu, type SortOption } from '../components/list-toolbar'
+import { ChoiceFilter, FilterChip, ListFilter, ListToolbar, SortMenu, type SortOption } from '../components/list-toolbar'
 import { PlayShuffleButtons } from '../components/play-shuffle-buttons'
 import { TrackList, TrackListSkeleton } from '../components/track-list'
 import { MAX_QUEUE, usePlayCollection } from '../lib/play'
@@ -46,6 +47,7 @@ export default function SongsPage() {
   const order: SortOrder = orderParam === 'asc' || orderParam === 'desc' ? orderParam : (DEFAULT_ORDER[sort] ?? 'asc')
   const starred = params.get('starred') === '1'
   const genre = params.get('genre')
+  const text = params.get('q')?.trim() ?? ''
 
   const update = useCallback(
     (patch: Record<string, string | null>) => {
@@ -72,54 +74,39 @@ export default function SongsPage() {
   const genres = useQuery(genresQuery())
   const genreNames = useMemo(() => (genres.data ?? []).filter((g) => g.songCount > 0).map((g) => g.name), [genres.data])
 
-  const query = useInfiniteQuery(
-    tracksInfiniteQuery({ sort, order, starred: starred || undefined, genre: genre ?? undefined }),
-  )
+  const setText = useCallback((value: string) => update({ q: value || null }), [update])
+
+  const filters = { sort, order, starred: starred || undefined, genre: genre ?? undefined, q: text || undefined }
+  const query = useInfiniteQuery(tracksInfiniteQuery(filters))
+  // While a new filter text loads, the previous results stay on screen (dimmed).
+  const stale = query.isPlaceholderData
   const { items, total } = useFlattenedPages(query.data, query.hasNextPage)
   const { hasNextPage, isFetchingNextPage, fetchNextPage } = query
   const loadMore = useCallback(() => {
-    if (hasNextPage && !isFetchingNextPage) void fetchNextPage()
-  }, [hasNextPage, isFetchingNextPage, fetchNextPage])
+    if (hasNextPage && !isFetchingNextPage && !stale) void fetchNextPage()
+  }, [hasNextPage, isFetchingNextPage, fetchNextPage, stale])
 
-  // "Play" queues the whole list in the current order (up to MAX_QUEUE), not just the loaded pages.
-  const playAll = async () => {
+  // The whole list in the current order (up to MAX_QUEUE), not just the loaded pages.
+  const playList = async (shuffle: boolean) => {
     try {
-      const tracks = hasNextPage
-        ? (
-            await api.tracks.list({
-              sort,
-              order,
-              starred: starred || undefined,
-              genre: genre ?? undefined,
-              limit: MAX_QUEUE,
-            })
-          ).items
-        : items
-      usePlayer.getState().playTracks(tracks, undefined, { shuffle: false })
+      const tracks = hasNextPage || stale ? (await api.tracks.list({ ...filters, limit: MAX_QUEUE })).items : items
+      usePlayer.getState().playTracks(tracks, undefined, { shuffle })
     } catch (error) {
       toast.error(errorMessage(error, t))
     }
   }
 
-  const shuffleAll = async () => {
-    if (starred && genre) {
-      try {
-        const tracks = hasNextPage
-          ? (await api.tracks.list({ sort, order, starred: true, genre, limit: MAX_QUEUE })).items
-          : items
-        usePlayer.getState().playTracks(tracks, undefined, { shuffle: true })
-      } catch (error) {
-        toast.error(errorMessage(error, t))
-      }
-      return
-    }
-    if (starred) void play({ kind: 'starred' }, 'shuffle')
+  // Shuffling a single filter plays that collection (all of it, with its source); combined
+  // filters and filter text shuffle the list itself.
+  const shuffleAll = () => {
+    if (text || (starred && genre)) void playList(true)
+    else if (starred) void play({ kind: 'starred' }, 'shuffle')
     else if (genre) void play({ kind: 'genre', name: genre }, 'shuffle')
     else void play({ kind: 'library' }, 'shuffle')
   }
 
-  const filtered = starred || genre !== null
-  const emptyFavoritesOnly = starred && genre === null
+  const filtered = starred || genre !== null || text !== ''
+  const emptyFavoritesOnly = starred && genre === null && text === ''
 
   return (
     <Page>
@@ -127,9 +114,11 @@ export default function SongsPage() {
         title={t('common:nav.songs')}
         back={isMobile}
         subtitle={query.data ? t('songs.count', { count: total, formatted: formatNumber(total) }) : undefined}
-        actions={items.length > 0 ? <PlayShuffleButtons onPlay={playAll} onShuffle={shuffleAll} /> : undefined}
+        actions={
+          items.length > 0 ? <PlayShuffleButtons onPlay={() => playList(false)} onShuffle={shuffleAll} /> : undefined
+        }
       />
-      <ListToolbar>
+      <ListToolbar filter={<ListFilter value={text} onChange={setText} label={t('filter.songs')} />}>
         <SortMenu
           options={sortOptions}
           value={sort}
@@ -179,14 +168,19 @@ export default function SongsPage() {
           }
           action={
             filtered ? (
-              <Button variant="outline" onClick={() => update({ starred: null, genre: null })}>
+              <Button variant="outline" onClick={() => update({ starred: null, genre: null, q: null })}>
                 {t('filter.reset')}
               </Button>
             ) : null
           }
         />
       ) : (
-        <TrackList tracks={items} total={total} onEndReached={loadMore} />
+        <TrackList
+          tracks={items}
+          total={total}
+          onEndReached={loadMore}
+          className={cn('transition-opacity', stale && 'opacity-60')}
+        />
       )}
     </Page>
   )

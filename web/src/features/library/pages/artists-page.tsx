@@ -9,6 +9,7 @@ import { EmptyState } from '@/components/empty-state'
 import { ErrorState } from '@/components/error-state'
 import { Page } from '@/components/page'
 import { PageHeader } from '@/components/page-header'
+import { Button } from '@/components/ui/button'
 import { Skeleton } from '@/components/ui/skeleton'
 import { useIsMobile } from '@/hooks/use-media-query'
 import { usePageVirtualizer } from '@/hooks/use-page-virtualizer'
@@ -21,7 +22,7 @@ import { ArtistCard, ArtistCardSkeleton } from '../components/artist-card'
 import { CardGrid } from '../components/card-grid'
 import { Hairline } from '../components/hairline'
 import { IndexRail } from '../components/index-rail'
-import { FilterChip, ListToolbar, SortMenu, type SortOption } from '../components/list-toolbar'
+import { FilterChip, ListFilter, ListToolbar, SortMenu, type SortOption } from '../components/list-toolbar'
 import { artistRange, buildArtistRows, indexSections, type ArtistSection } from '../lib/artist-rows'
 import { ARTIST_CAPTION_HEIGHT } from '../lib/layout'
 import { artistIndexQuery, artistsInfiniteQuery, useFlattenedPages } from '../lib/queries'
@@ -61,6 +62,7 @@ export default function ArtistsPage() {
   const orderParam = params.get('order')
   const order: SortOrder = orderParam === 'asc' || orderParam === 'desc' ? orderParam : (DEFAULT_ORDER[sort] ?? 'asc')
   const all = params.get('all') === '1'
+  const text = params.get('q')?.trim() ?? ''
 
   const update = useCallback(
     (patch: Record<string, string | null>) => {
@@ -79,9 +81,12 @@ export default function ArtistsPage() {
     [setParams],
   )
 
+  const setText = useCallback((value: string) => update({ q: value || null }), [update])
+
   // Sorted by name, the server's A–Z index lays out every letter and only the pages around the
-  // visible rows load; other sorts load page after page as the list nears its end.
-  const byName = sort === 'name'
+  // visible rows load; other sorts, and any sort with filter text (a short list without letter
+  // sections), load page after page as the list nears its end.
+  const byName = sort === 'name' && !text
   const filters = useMemo<ArtistIndexParams>(() => ({ order, all: all || undefined }), [order, all])
   const indexQuery = useQuery({ ...artistIndexQuery(filters), enabled: byName })
   const letters = indexQuery.data
@@ -89,16 +94,18 @@ export default function ArtistsPage() {
   const namePages = useArtistPages(filters, indexTotal, byName)
 
   const listQuery = useInfiniteQuery({
-    ...artistsInfiniteQuery({ sort, order, all: all || undefined }),
+    ...artistsInfiniteQuery({ sort, order, all: all || undefined, q: text || undefined }),
     enabled: !byName,
   })
+  // While a new filter text loads, the previous results stay on screen (dimmed).
+  const stale = listQuery.isPlaceholderData
   const { items, total: listTotal } = useFlattenedPages(listQuery.data, listQuery.hasNextPage)
   const { hasNextPage, isFetchingNextPage, fetchNextPage } = listQuery
   const loadNear = useCallback(
     (_from: number, to: number) => {
-      if (to >= items.length - LOAD_AHEAD && hasNextPage && !isFetchingNextPage) void fetchNextPage()
+      if (to >= items.length - LOAD_AHEAD && hasNextPage && !isFetchingNextPage && !stale) void fetchNextPage()
     },
-    [items.length, hasNextPage, isFetchingNextPage, fetchNextPage],
+    [items.length, hasNextPage, isFetchingNextPage, fetchNextPage, stale],
   )
   const itemAt = useCallback((index: number) => items[index], [items])
 
@@ -122,7 +129,7 @@ export default function ArtistsPage() {
         back={isMobile}
         subtitle={query.data ? t('artists.count', { count: total, formatted: formatNumber(total) }) : undefined}
       />
-      <ListToolbar>
+      <ListToolbar filter={<ListFilter value={text} onChange={setText} label={t('filter.artists')} />}>
         <SortMenu
           options={sortOptions}
           value={sort}
@@ -158,7 +165,21 @@ export default function ArtistsPage() {
       ) : query.isError && sections.length === 0 ? (
         <ErrorState error={query.error} onRetry={() => void query.refetch()} retrying={query.isFetching} />
       ) : sections.length === 0 ? (
-        <EmptyState icon={MicVocal} art="empty" title={t('artists.emptyTitle')} description={t('artists.emptyDescription')} />
+        text ? (
+          <EmptyState
+            icon={MicVocal}
+            art="empty"
+            title={t('artists.emptyFilteredTitle')}
+            description={t('artists.emptyFilteredDescription')}
+            action={
+              <Button variant="outline" onClick={() => update({ q: null })}>
+                {t('filter.reset')}
+              </Button>
+            }
+          />
+        ) : (
+          <EmptyState icon={MicVocal} art="empty" title={t('artists.emptyTitle')} description={t('artists.emptyDescription')} />
+        )
       ) : (
         <ArtistsList
           sections={sections}
@@ -166,6 +187,7 @@ export default function ArtistsPage() {
           grouped={grouped}
           mobile={isMobile}
           onVisible={byName ? namePages.setVisible : loadNear}
+          className={cn('transition-opacity', stale && 'opacity-60')}
         />
       )}
     </Page>
@@ -178,6 +200,7 @@ function ArtistsList({
   grouped,
   mobile,
   onVisible,
+  className,
 }: {
   sections: readonly ArtistSection[]
   /** The artist at a list index; `undefined` draws a placeholder until its page arrives. */
@@ -186,6 +209,7 @@ function ArtistsList({
   mobile: boolean
   /** Called with the list indexes of the first and last artists in (or near) view. */
   onVisible: (from: number, to: number) => void
+  className?: string
 }) {
   const [ref, geometry] = useElementGeometry<HTMLDivElement>()
   const gap = 24
@@ -234,7 +258,7 @@ function ArtistsList({
   const showRail = grouped && letterRows.size > 1 && total > 20
 
   return (
-    <div className={cn('relative', showRail && 'pr-5 md:pr-8')}>
+    <div className={cn('relative', showRail && 'pr-5 md:pr-8', className)}>
       <div ref={ref} className="relative w-full" style={{ height: virtualizer.getTotalSize() }}>
         {virtualItems.map((item) => {
           const row = rows[item.index]
