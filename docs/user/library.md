@@ -160,6 +160,17 @@ music changed outside Rainy:
 Start either one under **Admin → Libraries**, or rescan a single folder from
 **Tracks → Folders**.
 
+When a scan cannot read some files, the scan panel counts them under
+**Errors**; **Error details** lists up to 50 of them with their path in the
+library and the reason, such as an unsupported format or a corrupt file, a file
+Rainy has no permission to read, or a whole library that was skipped. The
+server log records every error with its full message.
+
+A file whose extension does not match its content, such as a FLAC file named
+`.mp3` or an M4A file named `.aac`, is listed with the extension it needs.
+Rename it and scan again: Rainy and players choose how to read and play a file
+by its extension.
+
 Rainy skips:
 
 - Hidden files and folders (names starting with `.`, such as `.@__thumb`).

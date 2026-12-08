@@ -69,6 +69,23 @@ The image includes ffmpeg. When running the binary yourself, install ffmpeg or
 set `RAINY_FFMPEG_PATH`. **Admin → Status** shows whether ffmpeg was
 found and its version. Without ffmpeg, Rainy streams original files.
 
+## A Scan Reports Errors
+
+Open **Error details** under the counters on **Admin → Libraries** to see
+which files failed and why. For the full message, search the server log for
+`scanner: cannot read tags` and `scanner: cannot save track`, or `scanning
+library` for a library that was skipped:
+
+```sh
+docker logs rainy 2>&1 | grep -E "scanner: cannot|scanning library"
+```
+
+A file reported with the wrong extension plays once renamed to the extension
+the list gives. A file reported as unsupported or corrupt also fails in other
+players; replace it or convert it to a
+[supported format](../user/library.md#supported-formats).
+A permission error means `PUID:PGID` cannot read the file.
+
 ## Scan Progress Does Not Move
 
 A reverse proxy is buffering `/api/events`. Disable buffering for that path;

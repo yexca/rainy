@@ -82,6 +82,14 @@ Changes through v0.4.0 are summarized in [v0.4.0](v0.4.0.md).
 - On phones, **Admin → Libraries** fits the screen when a library's folder
   path is long: the path is cut short instead of widening the page past the
   scan panel's edge.
+- After a scan with errors, **Error details** under the counters on **Admin →
+  Libraries** lists the files that failed, up to 50, with their path in the
+  library and why: an unsupported or corrupt file, an extension that does not
+  match the content (with the extension to rename it to, such as `.flac` for
+  a FLAC file named `.mp3`), no permission to read it, a file that
+  disappeared, a song that could not be saved, or a library that was
+  skipped. Songs that could not be saved count as errors during the scan
+  too.
 - With FFmpeg installed, an empty or non-audio file named like a FLAC file is
   reported as an unsupported or corrupt file instead of being added as a song
   without sound. A full scan reports the ones already in the library as

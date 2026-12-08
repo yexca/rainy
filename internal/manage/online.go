@@ -1,8 +1,6 @@
 package manage
 
 import (
-	"bufio"
-	"bytes"
 	"context"
 	"errors"
 	"fmt"
@@ -342,44 +340,19 @@ func (s *Service) downloadAudio(j *downloadJob, dir, link string) (string, error
 // sniffAudio returns the file extension for the audio format of a file, judged by its
 // content (links often end in a misleading name, and a failed link may return HTML).
 func sniffAudio(path string) (string, error) {
-	f, err := os.Open(path)
-	if err != nil {
-		return "", err
-	}
-	defer func() { _ = f.Close() }()
-	head := make([]byte, 64)
-	n, _ := io.ReadFull(bufio.NewReader(f), head)
-	head = head[:n]
-	// Skip an ID3v2 tag in front of FLAC or MPEG data.
-	if len(head) >= 10 && bytes.HasPrefix(head, []byte("ID3")) {
-		size := int64(head[6]&0x7f)<<21 | int64(head[7]&0x7f)<<14 | int64(head[8]&0x7f)<<7 | int64(head[9]&0x7f)
-		if head[5]&0x10 != 0 {
-			size += 10 // footer
+	switch format := tags.SniffFormat(path); format {
+	case "flac", "m4a", "ogg", "opus", "wav", "ape", "wv", "mp3":
+		return "." + format, nil
+	case "":
+		// An ID3v2 tag followed by something unrecognised is still most likely MPEG audio.
+		if f, err := os.Open(path); err == nil {
+			head := make([]byte, 3)
+			n, _ := io.ReadFull(f, head)
+			_ = f.Close()
+			if string(head[:n]) == "ID3" {
+				return ".mp3", nil
+			}
 		}
-		next := make([]byte, 4)
-		if _, err := f.ReadAt(next, 10+size); err == nil && string(next) == "fLaC" {
-			return ".flac", nil
-		}
-		return ".mp3", nil
-	}
-	switch {
-	case bytes.HasPrefix(head, []byte("fLaC")):
-		return ".flac", nil
-	case len(head) >= 12 && string(head[4:8]) == "ftyp":
-		return ".m4a", nil
-	case bytes.HasPrefix(head, []byte("OggS")):
-		if bytes.Contains(head, []byte("OpusHead")) {
-			return ".opus", nil
-		}
-		return ".ogg", nil
-	case len(head) >= 12 && string(head[:4]) == "RIFF" && string(head[8:12]) == "WAVE":
-		return ".wav", nil
-	case bytes.HasPrefix(head, []byte("MAC ")):
-		return ".ape", nil
-	case bytes.HasPrefix(head, []byte("wvpk")):
-		return ".wv", nil
-	case len(head) >= 2 && head[0] == 0xff && head[1]&0xe0 == 0xe0 && head[1]&0x06 != 0:
-		return ".mp3", nil // MPEG audio frame (an ADTS AAC header has layer bits 00)
 	}
 	return "", errors.New("the link did not lead to a playable audio file")
 }

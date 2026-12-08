@@ -25,6 +25,7 @@ import (
 	"fmt"
 	"log/slog"
 	"runtime"
+	"slices"
 	"sync"
 	"sync/atomic"
 	"time"
@@ -61,7 +62,31 @@ const (
 	batchSize = 200
 	// publishInterval throttles "scan" events (≤ 2/s).
 	publishInterval = 500 * time.Millisecond
+	// maxFailures bounds Status.Failures; Status.Errors keeps counting past it.
+	maxFailures = 50
 )
+
+// Reasons reported in Failure.Reason.
+const (
+	FailUnsupported = "unsupported" // not a format TagLib or ffprobe can read, or a corrupt file
+	FailPermission  = "permission"  // the file cannot be opened for reading
+	FailMissing     = "missing"     // the file disappeared during the scan
+	FailUnreadable  = "unreadable"  // any other read error (the server log has it in full)
+	// FailWrongExtension: the content is another audio format than the extension says
+	// (Failure.Format names the extension that format uses).
+	FailWrongExtension = "wrongExtension"
+	FailSave           = "saveFailed" // the track could not be written to the database
+	FailLibrary        = "library"    // the whole library was skipped (Status.LastError says why)
+)
+
+// Failure is a file, or a whole library, that a scan could not index. It carries no raw
+// error: those can name host paths and are logged in full instead.
+type Failure struct {
+	LibraryID int64  `json:"libraryId"`
+	Path      string `json:"path"` // library-relative; "" for FailLibrary
+	Reason    string `json:"reason"`
+	Format    string `json:"format"` // for FailWrongExtension: the extension the content needs, such as "flac"
+}
 
 // Options selects what to scan.
 type Options struct {
@@ -84,6 +109,17 @@ type Status struct {
 	StartedAt  int64  `json:"startedAt"`
 	FinishedAt int64  `json:"finishedAt"`
 	LastError  string `json:"lastError"`
+	// Failures lists the first maxFailures errors of the scan (never nil); Errors counts all.
+	Failures []Failure `json:"failures"`
+}
+
+// fail counts an error and lists it while the list has room. Appending copies the list, so
+// a published snapshot never shares an array that is still written to.
+func (st *Status) fail(f Failure) {
+	st.Errors++
+	if len(st.Failures) < maxFailures {
+		st.Failures = append(slices.Clip(st.Failures), f)
+	}
 }
 
 // Scanner scans libraries.
@@ -115,7 +151,7 @@ func New(st *store.Store, bus *events.Bus, cfg *config.Config) *Scanner {
 		cfg:     cfg,
 		libLock: make(chan struct{}, 1),
 		workers: max(1, runtime.NumCPU()),
-		status:  Status{Phase: PhaseIdle},
+		status:  Status{Phase: PhaseIdle, Failures: []Failure{}},
 	}
 }
 
@@ -172,7 +208,7 @@ func (s *Scanner) begin(ctx context.Context, opt Options) (context.Context, erro
 	runCtx, cancel := context.WithCancel(ctx)
 	s.cancelRun = cancel
 	s.done = make(chan struct{})
-	s.status = Status{Scanning: true, Full: opt.Full, LibraryID: opt.LibraryID, Phase: PhaseWalking, StartedAt: util.NowMs()}
+	s.status = Status{Scanning: true, Full: opt.Full, LibraryID: opt.LibraryID, Phase: PhaseWalking, StartedAt: util.NowMs(), Failures: []Failure{}}
 	s.publishLocked(true)
 	return runCtx, nil
 }
@@ -293,7 +329,10 @@ func (s *Scanner) scanAll(ctx context.Context, opt Options) error {
 				return ctx.Err()
 			}
 			slog.Error("scanning library", "library", lib.Name, "path", lib.Path, "err", err)
-			s.update(true, func(st *Status) { st.Errors++; st.LastError = err.Error() })
+			s.update(true, func(st *Status) {
+				st.fail(Failure{LibraryID: lib.ID, Reason: FailLibrary})
+				st.LastError = err.Error()
+			})
 			failed[lib.ID] = true
 			errs = append(errs, fmt.Errorf("library %q: %w", lib.Name, err))
 			continue

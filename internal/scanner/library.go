@@ -8,6 +8,7 @@ import (
 	"log/slog"
 	"math"
 	"path"
+	"path/filepath"
 	"slices"
 	"sort"
 	"strings"
@@ -142,6 +143,8 @@ type readResult struct {
 	track     model.Track
 	state     *trackState
 	err       error
+	reason    string // Failure.Reason and Failure.Format when err != nil
+	format    string
 	path      string
 	unchanged bool // identical to the stored row
 	hashOnly  bool // identical to the stored row but for the picture hash
@@ -365,10 +368,7 @@ func (ls *libScan) readAndWrite(ctx context.Context, jobs []readJob, candidates 
 	g.Go(func() error {
 		for r := range out {
 			if r.err != nil {
-				ls.res.errors++
-				if ls.progress {
-					s.update(false, func(st *Status) { st.Errors++ })
-				}
+				ls.fail(r.path, r.reason, r.format)
 				slog.Warn("scanner: cannot read tags", "path", r.path, "err", r.err)
 				continue
 			}
@@ -522,11 +522,42 @@ func (ls *libScan) count(r readResult, moved bool) {
 	}
 }
 
+// fail counts a file the scan could not index and lists it in the status.
+func (ls *libScan) fail(rel, reason, format string) {
+	ls.res.errors++
+	if ls.progress {
+		ls.s.update(false, func(st *Status) {
+			st.fail(Failure{LibraryID: ls.lib.ID, Path: rel, Reason: reason, Format: format})
+		})
+	}
+}
+
+// readFailure maps a tag-reading error of the file at abs to a Failure reason. A file whose
+// content is a known audio format other than its extension says is FailWrongExtension, with
+// the extension that format uses.
+func readFailure(abs string, err error) (reason, format string) {
+	switch {
+	case errors.Is(err, fs.ErrPermission):
+		return FailPermission, ""
+	case errors.Is(err, fs.ErrNotExist):
+		return FailMissing, ""
+	}
+	if f := tags.SniffFormat(abs); f != "" && !tags.ExtensionFits(filepath.Ext(abs), f) {
+		return FailWrongExtension, f
+	}
+	if errors.Is(err, tags.ErrUnsupported) {
+		return FailUnsupported, ""
+	}
+	return FailUnreadable, ""
+}
+
 // read reads one file and builds its track.
 func (ls *libScan) read(ctx context.Context, j readJob) readResult {
 	meta, err := tags.Read(j.f.abs, tags.ReadOptions{FixEncoding: ls.set.FixEncodingOnScan, HashPicture: true})
 	if err != nil {
-		return readResult{err: err, path: j.f.rel, state: j.state}
+		r := readResult{err: err, path: j.f.rel, state: j.state}
+		r.reason, r.format = readFailure(j.f.abs, err)
+		return r
 	}
 	t := buildTrack(ls.lib.ID, j.f, meta, ls.set)
 	r := readResult{track: t, state: j.state, path: j.f.rel}
@@ -552,7 +583,7 @@ func (ls *libScan) read(ctx context.Context, j readJob) readResult {
 // adopting the id of the row that owns the path.
 func (ls *libScan) upsert(ctx context.Context, batch []model.Track) error {
 	return upsertResilient(ctx, ls.s.st, ls.lib.ID, batch, func(t *model.Track, err error) {
-		ls.res.errors++
+		ls.fail(t.Path, FailSave, "")
 		slog.Warn("scanner: cannot save track", "path", t.Path, "err", err)
 	})
 }

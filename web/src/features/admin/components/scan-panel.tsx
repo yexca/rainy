@@ -15,6 +15,7 @@ import { formatDateTime, formatDuration, formatNumber, formatRelative } from '@/
 import { cn } from '@/lib/utils'
 
 import { useScanStatus } from '../scan'
+import { ScanFailures } from './scan-failures'
 import { ScanSettings } from './scan-settings'
 
 function useNow(enabled: boolean): number {
@@ -134,7 +135,8 @@ export function ScanPanel({ libraries }: { libraries: LibraryInfo[] }) {
             {s.lastError}
           </p>
         ) : null}
-        {status.isError ? <p className="text-sm text-destructive">{t('scan.statusUnavailable')}</p> : null}
+        {s ? <ScanFailures status={s} libraries={libraries} /> : null}
+        {status.isError ?<p className="text-sm text-destructive">{t('scan.statusUnavailable')}</p> : null}
       </div>
 
       <ScanSettings />

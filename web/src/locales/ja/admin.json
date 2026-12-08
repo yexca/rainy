@@ -140,6 +140,20 @@
     "removed": "削除",
     "moved": "移動",
     "errors": "エラー",
+    "failures": {
+      "show": "エラーの詳細",
+      "more_one": "ほか {{formatted}} 件のエラーはサーバーログにのみ記録されています",
+      "more_other": "ほか {{formatted}} 件のエラーはサーバーログにのみ記録されています",
+      "reason": {
+        "unsupported": "対応していない形式、または破損したファイル",
+        "wrongExtension": "拡張子が実際の形式と一致しません。.{{format}} に変更してください",
+        "permission": "ファイルを読み取る権限がありません",
+        "missing": "スキャン中にファイルが移動または削除されました",
+        "unreadable": "ファイルを読み取れませんでした（詳細はサーバーログ）",
+        "saveFailed": "曲をデータベースに保存できませんでした",
+        "library": "ライブラリ全体をスキップしました"
+      }
+    },
     "phase": {
       "idle": "待機中",
       "walking": "ファイルを検索中…",

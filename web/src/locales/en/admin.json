@@ -140,6 +140,20 @@
     "removed": "Removed",
     "moved": "Moved",
     "errors": "Errors",
+    "failures": {
+      "show": "Error details",
+      "more_one": "{{formatted}} more error is only in the server log",
+      "more_other": "{{formatted}} more errors are only in the server log",
+      "reason": {
+        "unsupported": "Unsupported format or corrupt file",
+        "wrongExtension": "The extension does not match the content; rename the file to .{{format}}",
+        "permission": "No permission to read the file",
+        "missing": "The file disappeared during the scan",
+        "unreadable": "The file could not be read; the server log has the details",
+        "saveFailed": "The song could not be saved to the database",
+        "library": "The whole library was skipped"
+      }
+    },
     "phase": {
       "idle": "Idle",
       "walking": "Looking for files…",

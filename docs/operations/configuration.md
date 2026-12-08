@@ -165,7 +165,7 @@ letting them change anything:
 - Administration pages leave out the data directory, library and FFmpeg paths,
   email addresses, the Last.fm API key, the links music-source scripts were
   imported from, and the text of scan errors, which can name a library path;
-  the scan panel still counts the errors.
+  the scan panel still counts the errors and lists the files that failed.
 - The server scans its libraries once at startup and makes no scheduled scans;
   restart it after changing the music. Daily and Weekly Mixes are kept in
   memory: they stay the same all day (week) and are made again after a

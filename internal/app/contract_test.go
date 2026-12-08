@@ -34,7 +34,8 @@ func TestServiceJSONMatchesTSContract(t *testing.T) {
 		{"FormatStat", store.FormatStat{}, `suffix count size`},
 		{"SearchResult", store.SearchResult{}, `artists albums tracks`},
 		{"ScanStatus", scanner.Status{}, `scanning full libraryId phase filesSeen added updated removed moved
-			errors startedAt finishedAt lastError`},
+			errors startedAt finishedAt lastError failures`},
+		{"ScanFailure", scanner.Failure{}, `libraryId path reason format`},
 		{"Lyrics", lyrics.Lyrics{}, `synced lines source raw offset lang`},
 		{"LyricsLine", lyrics.Line{}, `start text`},
 		{"NowPlayingEntry", nowplaying.Entry{}, `userId username trackId player since`},

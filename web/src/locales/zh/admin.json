@@ -140,6 +140,20 @@
     "removed": "移除",
     "moved": "移动",
     "errors": "错误",
+    "failures": {
+      "show": "错误详情",
+      "more_one": "另有 {{formatted}} 个错误只记录在服务器日志中",
+      "more_other": "另有 {{formatted}} 个错误只记录在服务器日志中",
+      "reason": {
+        "unsupported": "格式不受支持或文件已损坏",
+        "wrongExtension": "扩展名与实际格式不符，请改为 .{{format}}",
+        "permission": "没有读取该文件的权限",
+        "missing": "扫描期间文件被移走或删除",
+        "unreadable": "无法读取该文件，详情见服务器日志",
+        "saveFailed": "无法将这首歌写入数据库",
+        "library": "已跳过整个库"
+      }
+    },
     "phase": {
       "idle": "空闲",
       "walking": "正在查找文件…",

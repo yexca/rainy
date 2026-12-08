@@ -296,6 +296,15 @@ export interface ScanStatus {
   phase: 'idle' | 'walking' | 'reading' | 'refreshing' | 'done' | 'error'
   filesSeen: number; added: number; updated: number; removed: number; moved: number; errors: number
   startedAt: number; finishedAt: number; lastError: string
+  /** The first 50 errors; `errors` counts every one. */
+  failures: ScanFailure[]
+}
+/** A file the scan could not index (`path` library-relative), or a skipped library (`reason: 'library'`, `path: ''`). */
+export interface ScanFailure {
+  libraryId: number; path: string
+  reason: 'unsupported' | 'wrongExtension' | 'permission' | 'missing' | 'unreadable' | 'saveFailed' | 'library'
+  /** For `wrongExtension`: the extension the content needs, such as `flac`; otherwise empty. */
+  format: string
 }
 export interface Settings {
   scanInterval: string; scanOnStart: boolean; genreSeparators: string; ignoredArticles: string; coverArtFiles: string

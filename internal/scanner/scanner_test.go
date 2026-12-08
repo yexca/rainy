@@ -11,6 +11,7 @@ import (
 	"path/filepath"
 	"reflect"
 	"runtime"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -399,7 +400,8 @@ func TestLibraryUnavailable(t *testing.T) {
 	if err := e.sc.Run(e.ctx, Options{}); !errors.Is(err, ErrLibraryUnavailable) {
 		t.Fatalf("missing root: %v", err)
 	}
-	if st := e.sc.Status(); st.Phase != PhaseError || st.LastError == "" {
+	if st := e.sc.Status(); st.Phase != PhaseError || st.LastError == "" ||
+		!slices.Equal(st.Failures, []Failure{{LibraryID: e.lib.ID, Reason: FailLibrary}}) {
 		t.Fatalf("status: %+v", st)
 	}
 	// Mount point present but empty.
@@ -735,6 +737,87 @@ func TestBackslashNamesSkipped(t *testing.T) {
 	}
 	if st := e.run(false); st.Added != visibleTracks || st.Errors != 0 {
 		t.Fatalf("scan: %+v", st)
+	}
+}
+
+// The scan status names the files it could not read, library-relative and with a reason code
+// rather than the raw error; the list is bounded while Errors keeps counting.
+func TestScanListsFailures(t *testing.T) {
+	e := newEnv(t)
+	dir := e.abs("Broken")
+	if err := os.MkdirAll(dir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	const broken = maxFailures + 5
+	for i := range broken {
+		if err := os.WriteFile(filepath.Join(dir, fmt.Sprintf("bad %02d.mp3", i)), []byte("not audio at all"), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	st := e.run(false)
+	if st.Added != visibleTracks || st.Errors != broken || len(st.Failures) != maxFailures {
+		t.Fatalf("scan: added %d, errors %d, %d failures listed", st.Added, st.Errors, len(st.Failures))
+	}
+	for _, f := range st.Failures {
+		if f.LibraryID != e.lib.ID || !strings.HasPrefix(f.Path, "Broken/bad ") || f.Reason != FailUnsupported {
+			t.Fatalf("failure: %+v", f)
+		}
+	}
+
+	// A clean rescan starts a fresh list.
+	if err := os.RemoveAll(dir); err != nil {
+		t.Fatal(err)
+	}
+	if st := e.run(false); st.Errors != 0 || st.Failures == nil || len(st.Failures) != 0 {
+		t.Fatalf("clean rescan: %+v", st)
+	}
+}
+
+func TestReadFailureReasons(t *testing.T) {
+	gone := filepath.Join(t.TempDir(), "x.mp3")
+	for err, want := range map[error]string{
+		fmt.Errorf("reading tags of x.mp3: %w", tags.ErrUnsupported):                   FailUnsupported,
+		&fs.PathError{Op: "open", Path: "/path/to/music/x.mp3", Err: fs.ErrPermission}: FailPermission,
+		&fs.PathError{Op: "stat", Path: "/path/to/music/x.mp3", Err: fs.ErrNotExist}:   FailMissing,
+		errors.New("ffprobe x.mp3: exit status 1"):                                     FailUnreadable,
+	} {
+		if got, format := readFailure(gone, err); got != want || format != "" {
+			t.Errorf("readFailure(%v) = %q, %q, want %q", err, got, format, want)
+		}
+	}
+}
+
+// A real FLAC named .mp3 is reported as such, with the extension it needs; one whose
+// content matches its extension is just corrupt.
+func TestScanReportsWrongExtension(t *testing.T) {
+	e := newEnv(t)
+	flac := e.abs("Synthetic Artist 1/Synthetic Album 1/CD1/1-01 Synthetic Track 1.flac")
+	data, err := os.ReadFile(flac)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.MkdirAll(e.abs("Renamed"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(e.abs("Renamed/lossless.mp3"), data, 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(e.abs("Renamed/cut.flac"), data[:8], 0o644); err != nil {
+		t.Fatal(err)
+	}
+	st := e.run(false)
+	got := map[string]Failure{}
+	for _, f := range st.Failures {
+		got[f.Path] = f
+	}
+	if f := got["Renamed/lossless.mp3"]; f.Reason != FailWrongExtension || f.Format != "flac" {
+		t.Errorf("FLAC named .mp3: %+v", f)
+	}
+	if f := got["Renamed/cut.flac"]; f.Reason != FailUnsupported || f.Format != "" {
+		t.Errorf("truncated FLAC: %+v", f)
+	}
+	if st.Errors != 2 {
+		t.Errorf("errors = %d, failures %+v", st.Errors, st.Failures)
 	}
 }
 
