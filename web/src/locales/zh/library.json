@@ -156,8 +156,10 @@
     "memberOf": "所属组合",
     "membersDialog": {
       "title": "{{name}} 的成员",
-      "description": "每行一个名字，写法与歌曲标签里的艺人名一致。每位成员的页面都会链接回 {{name}}。",
+      "description": "写法与歌曲标签里的艺人名一致。每位成员的页面都会链接回 {{name}}。",
       "label": "成员名",
+      "placeholder": "输入名字，按逗号或回车添加",
+      "add": "添加成员…",
       "findOnMusicBrainz": "在 MusicBrainz 中查找",
       "noMatch": "MusicBrainz 上没有名为 {{name}} 的组合。",
       "suggestions": "MusicBrainz 的建议",

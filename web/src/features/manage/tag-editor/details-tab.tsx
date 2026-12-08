@@ -3,16 +3,16 @@ import type { ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 
 import { Button } from '@/components/ui/button'
+import { MultiValueInput } from '@/components/multi-value-input'
 import { Label } from '@/components/ui/label'
 import { Switch } from '@/components/ui/switch'
 import type { TrackTags } from '@/lib/api/types'
 import { cn } from '@/lib/utils'
 
-import { FIELD_BY_ID, type FieldDef, type FieldId } from '../lib/tag-fields'
+import { FIELD_BY_ID, MULTI_SEPARATOR, splitMulti, type FieldDef, type FieldId } from '../lib/tag-fields'
 import { changeField, revertKeys, summarizeField, type Edits, type FieldSummary } from '../lib/tag-state'
 import { DraftInput, DraftTextarea } from './draft-input'
 import { GenreInput } from './genre-input'
-import { MultiValueInput } from './multi-value-input'
 
 export interface DetailsTabProps {
   items: readonly TrackTags[]
@@ -117,8 +117,8 @@ function FieldRow({ def, summary, label, multipleLabel, addLabel, revertLabel, h
       control = (
         <MultiValueInput
           id={id}
-          value={summary.value}
-          onChange={onChange}
+          values={splitMulti(summary.value)}
+          onChange={(values) => onChange(values.join(MULTI_SEPARATOR))}
           placeholder={placeholder}
           addPlaceholder={addLabel}
           disabled={disabled}

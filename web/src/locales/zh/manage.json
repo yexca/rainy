@@ -59,8 +59,6 @@
     "revertField": "还原{{field}}",
     "revert": "还原",
     "revertAll": "全部还原",
-    "removeValue": "移除 {{value}}",
-    "editValue": "编辑 {{value}}",
     "addValue": "添加…",
     "addGenre": "添加流派…",
     "pending_one": "{{count}} 首歌曲有未保存的改动",

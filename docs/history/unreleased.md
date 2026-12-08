@@ -10,3 +10,14 @@ Changes through v0.4.1 are summarized in [v0.4.1](v0.4.1.md).
   appears on.
 
 </details>
+
+<details>
+<summary><strong>Library Management</strong></summary>
+
+- **Edit members** takes names as chips: a comma, `、`, a semicolon, or Enter
+  adds one, a pasted list splits into one chip per name, and a chip can be
+  edited or removed.
+- Genre fields in the tag editor also split on `、`, and pasting a list into
+  an artist or genre field adds one chip per value.
+
+</details>

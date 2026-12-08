@@ -1,10 +1,11 @@
 import { useQuery } from '@tanstack/react-query'
 import { useTranslation } from 'react-i18next'
 
+import { MultiValueInput } from '@/components/multi-value-input'
 import { api } from '@/lib/api/endpoints'
 import { queryKeys } from '@/lib/query-keys'
 
-import { MultiValueInput } from './multi-value-input'
+import { MULTI_SEPARATOR, splitMulti } from '../lib/tag-fields'
 
 export interface GenreInputProps {
   id?: string
@@ -27,8 +28,8 @@ export function GenreInput({ id, value, onChange, placeholder, disabled }: Genre
   return (
     <MultiValueInput
       id={id}
-      value={value}
-      onChange={onChange}
+      values={splitMulti(value)}
+      onChange={(values) => onChange(values.join(MULTI_SEPARATOR))}
       placeholder={placeholder}
       addPlaceholder={t('editor.addGenre')}
       suggestions={(genres.data ?? []).map((g) => g.name)}

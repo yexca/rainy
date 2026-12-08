@@ -60,8 +60,6 @@
     "revertField": "{{field}}を元に戻す",
     "revert": "元に戻す",
     "revertAll": "すべて元に戻す",
-    "removeValue": "{{value}} を削除",
-    "editValue": "{{value}} を編集",
     "addValue": "追加…",
     "addGenre": "ジャンルを追加…",
     "pending_one": "{{count}} トラックに未保存の変更があります",

@@ -2,68 +2,68 @@ import { X } from 'lucide-react'
 import { useId, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 
+import { insertValues, parseValues, startEdit } from '@/lib/multi-value'
 import { cn } from '@/lib/utils'
-
-import { insertValues, parseValues, startEdit } from '../lib/multi-value'
-import { MULTI_SEPARATOR, splitMulti } from '../lib/tag-fields'
 
 export interface MultiValueInputProps {
   id?: string
-  /** `"Artist A; Artist B"` */
-  value: string
-  onChange: (value: string) => void
+  /** The values in order. */
+  values: readonly string[]
+  onChange: (values: string[]) => void
   placeholder?: string
   /** Placeholder of the text field once there is at least one value. */
   addPlaceholder?: string
   /** Offered as completions. */
   suggestions?: readonly string[]
-  /** Also split typed text on commas (genres; artist names may contain them). */
+  /** Also split typed text on commas and `、` (genres, member names; tag artist names may contain them). */
   splitComma?: boolean
   disabled?: boolean
+  autoFocus?: boolean
 }
 
 /**
- * Multi-value tag editor: every value is a chip, so the field shows that it holds several
- * values without a caption. Typing `;` (or Enter, or leaving the field) adds a chip; a click on
- * a chip takes it back into the text field for editing, and committing puts it back in its place
- * (the first artist stays first); Backspace on an empty field removes the last one.
+ * Multi-value editor: every value is a chip, so the field shows that it holds several values
+ * without a caption. Typing `;` (or `,` with `splitComma`, or Enter, or leaving the field) adds a
+ * chip, and pasted text splits the same way; a click on a chip takes it back into the text field
+ * for editing, and committing puts it back in its place (the first artist stays first);
+ * Backspace on an empty field removes the last one.
  */
 export function MultiValueInput({
   id,
-  value,
+  values,
   onChange,
   placeholder,
   addPlaceholder,
   suggestions,
   splitComma = false,
   disabled,
+  autoFocus,
 }: MultiValueInputProps) {
-  const { t } = useTranslation('manage')
+  const { t } = useTranslation()
   const listId = useId()
   const inputRef = useRef<HTMLInputElement>(null)
   const composing = useRef(false)
   const [text, setText] = useState('')
   /** Where the text goes back when it came from a chip (`null`: new values go last). */
   const [editAt, setEditAt] = useState<number | null>(null)
-  const values = splitMulti(value)
-  const separator = splitComma ? /[;,；，]$/ : /[;；]$/
+  const separator = splitComma ? /[;,；，、]$/ : /[;；]$/
 
   const commit = (raw: string) => {
     const added = parseValues(raw, splitComma)
-    if (added.length > 0) onChange(insertValues(values, added, editAt).join(MULTI_SEPARATOR))
+    if (added.length > 0) onChange(insertValues(values, added, editAt))
     setText('')
     setEditAt(null)
   }
 
   const remove = (index: number) => {
-    onChange(values.filter((_, i) => i !== index).join(MULTI_SEPARATOR))
+    onChange(values.filter((_, i) => i !== index))
     if (editAt !== null && index < editAt) setEditAt(editAt - 1)
   }
 
   const edit = (index: number) => {
     // What was being typed stays as its own value rather than being lost.
     const next = startEdit(values, index, parseValues(text, splitComma), editAt)
-    onChange(next.values.join(MULTI_SEPARATOR))
+    onChange(next.values)
     setText(next.text)
     setEditAt(next.at)
     inputRef.current?.focus()
@@ -85,7 +85,7 @@ export function MultiValueInput({
           <button
             type="button"
             onClick={() => edit(i)}
-            aria-label={t('editor.editValue', { value: v })}
+            aria-label={t('common:values.edit', { value: v })}
             className="min-w-0 truncate rounded-full py-0.5 pl-2.5 hover:text-foreground"
           >
             {v}
@@ -93,7 +93,7 @@ export function MultiValueInput({
           <button
             type="button"
             onClick={() => remove(i)}
-            aria-label={t('editor.removeValue', { value: v })}
+            aria-label={t('common:values.remove', { value: v })}
             className="mr-0.5 grid size-5 shrink-0 place-items-center rounded-full text-muted-foreground hover:bg-background/80 hover:text-foreground"
           >
             <X className="size-3" />
@@ -106,7 +106,9 @@ export function MultiValueInput({
         value={text}
         list={suggestions ? listId : undefined}
         disabled={disabled}
+        autoFocus={autoFocus}
         autoComplete="off"
+        spellCheck={false}
         placeholder={values.length === 0 ? placeholder : addPlaceholder}
         onCompositionStart={() => (composing.current = true)}
         onCompositionEnd={(e) => {
@@ -119,6 +121,15 @@ export function MultiValueInput({
           const v = e.target.value
           if (!composing.current && !(e.nativeEvent as InputEvent).isComposing && separator.test(v)) commit(v)
           else setText(v)
+        }}
+        onPaste={(e) => {
+          // A pasted list (one per line, or separated) becomes chips at once; a single value is
+          // pasted as text to keep editing.
+          const pasted = e.clipboardData.getData('text')
+          const lines = pasted.split(/\r?\n/)
+          if (lines.length < 2 && parseValues(pasted, splitComma).length < 2) return
+          e.preventDefault()
+          commit(text + lines.join(';'))
         }}
         onKeyDown={(e) => {
           if (e.nativeEvent.isComposing || composing.current) return

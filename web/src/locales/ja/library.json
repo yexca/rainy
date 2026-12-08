@@ -158,8 +158,10 @@
     "memberOf": "所属グループ",
     "membersDialog": {
       "title": "{{name}} のメンバー",
-      "description": "1行に1人、曲のタグと同じ表記で入力します。各メンバーのページから {{name}} にリンクされます。",
+      "description": "曲のタグと同じ表記で入力します。各メンバーのページから {{name}} にリンクされます。",
       "label": "メンバー名",
+      "placeholder": "名前を入力し、読点か Enter で追加",
+      "add": "メンバーを追加…",
       "findOnMusicBrainz": "MusicBrainz で探す",
       "noMatch": "MusicBrainz に {{name}} というグループはありません。",
       "suggestions": "MusicBrainz の候補",

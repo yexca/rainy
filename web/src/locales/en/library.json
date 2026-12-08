@@ -158,8 +158,10 @@
     "memberOf": "Member of",
     "membersDialog": {
       "title": "Members of {{name}}",
-      "description": "One name per line, spelled as in the song tags. Each member’s page links back to {{name}}.",
+      "description": "Spelled as in the song tags. Each member’s page links back to {{name}}.",
       "label": "Member names",
+      "placeholder": "Type a name, then a comma or Enter",
+      "add": "Add member…",
       "findOnMusicBrainz": "Find on MusicBrainz",
       "noMatch": "MusicBrainz has no group called {{name}}.",
       "suggestions": "MusicBrainz suggestions",

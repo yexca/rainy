@@ -60,8 +60,6 @@
     "revertField": "Revert {{field}}",
     "revert": "Revert",
     "revertAll": "Revert all",
-    "removeValue": "Remove {{value}}",
-    "editValue": "Edit {{value}}",
     "addValue": "Add…",
     "addGenre": "Add genre…",
     "pending_one": "Unsaved changes in {{count}} track",

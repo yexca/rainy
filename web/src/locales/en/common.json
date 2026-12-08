@@ -251,6 +251,10 @@
     "count_one": "{{count}} song",
     "count_other": "{{count}} songs"
   },
+  "values": {
+    "edit": "Edit {{value}}",
+    "remove": "Remove {{value}}"
+  },
   "outbound": {
     "contacts": "Services contacted",
     "services": {

@@ -242,6 +242,10 @@
     "count_one": "{{count}} 首",
     "count_other": "{{count}} 首"
   },
+  "values": {
+    "edit": "编辑 {{value}}",
+    "remove": "移除 {{value}}"
+  },
   "outbound": {
     "contacts": "会访问的服务",
     "services": {

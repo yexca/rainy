@@ -61,7 +61,8 @@ is also available from the "…" menu of any track.
 - **Details** edits common fields. With several tracks selected, fields that
   differ show "Multiple values" and are written only if you change them. Each
   field can be reverted before saving. Artists, album artists, composers, and
-  genres hold several values as chips: type `;` or press Enter to add one,
+  genres hold several values as chips: type `;` (for genres also a comma or
+  `、`) or press Enter to add one, and a pasted list splits the same way;
   click a chip to edit it in place (the first artist stays first).
 - **Cover** previews the picture; click the preview, drop, or paste an image to
   replace it. It can remove the cover, apply it to the whole album, or save it
@@ -438,13 +439,15 @@ again.
 
 On a group's artist page, such as a band's or a duo's, choose **… → Edit
 members**, or open **Maintenance → Groups** and choose **Add group** and the
-group's artist, and enter the members' names, one per line, spelled as the
-songs tag them. The group's page then lists them under **Members**, and each member's
-page lists the group under **Member of** and the group's albums under
-**Discography → Group albums**; an album with the member's own songs stays
-under **Albums** or **Appears on**. Playing a member's page plays only the
-member's own songs. A member without songs is shown by
-name, without a link. For a user limited to some libraries, a group or member
+group's artist, and enter the members' names, spelled as the songs tag
+them. A comma (`,`, `，`, or `、`), a semicolon, or Enter turns the name into a
+chip, and a pasted list splits the same way; select a chip to change it, or
+its **×** to remove it. The group's page then lists them under **Members**,
+and each member's page lists the group under **Member of** and the group's
+albums under **Discography → Group albums**; an album with the member's own
+songs stays under **Albums** or **Appears on**. Playing a member's page plays
+only the member's own songs. A member without songs is shown by name, without
+a link. For a user limited to some libraries, a group or member
 whose songs are all in libraries or folders they cannot open is left out. The
 list is kept in Rainy's database, not in your files, so it stays through
 rescans and tag edits; a group or member renamed in the tags is a different

@@ -1,12 +1,12 @@
 /**
- * Value list edits of the tag editor's multi-value fields (`MultiValueInput`): artists and
- * genres as chips. The order of the values is kept, since the first artist is the main one.
+ * Value list edits of `MultiValueInput` (`@/components/multi-value-input`): the tag editor's
+ * artists and genres and a group's members as chips. The order of the values is kept, since the first artist is the main one.
  */
 // No imports, so node --test (tests/multi-value.test.ts) can load it.
 
-/** Typed text as values: `;` (and `；`) separate them; with `splitComma` also `,` and `，`. */
+/** Typed text as values: `;` (and `；`) separate them; with `splitComma` also `,`, `，` and `、`. */
 export function parseValues(raw: string, splitComma: boolean): string[] {
-  const normalized = (splitComma ? raw.replace(/[,，]/g, ';') : raw).replace(/；/g, ';')
+  const normalized = (splitComma ? raw.replace(/[,，、]/g, ';') : raw).replace(/；/g, ';')
   return normalized
     .split(';')
     .map((v) => v.trim())

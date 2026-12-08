@@ -251,6 +251,10 @@
     "count_one": "{{count}} 曲",
     "count_other": "{{count}} 曲"
   },
+  "values": {
+    "edit": "{{value}} を編集",
+    "remove": "{{value}} を削除"
+  },
   "outbound": {
     "contacts": "接続するサービス",
     "services": {

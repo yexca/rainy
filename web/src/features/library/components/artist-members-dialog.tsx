@@ -4,9 +4,9 @@ import { useId, useState, type FormEvent } from 'react'
 import { useTranslation } from 'react-i18next'
 import { toast } from 'sonner'
 
+import { MultiValueInput } from '@/components/multi-value-input'
 import { Button } from '@/components/ui/button'
 import { Label } from '@/components/ui/label'
-import { Textarea } from '@/components/ui/textarea'
 import { api } from '@/lib/api/endpoints'
 import type { Artist, ArtistMember, GroupCandidate } from '@/lib/api/types'
 import { errorMessage } from '@/lib/errors'
@@ -26,7 +26,7 @@ export interface ArtistMembersDialogProps {
 }
 
 /**
- * Edit a group's members: one artist name per line, in order (managers). A cross-feature
+ * Edit a group's members: artist names as chips, in order, added with a comma or Enter (managers). A cross-feature
  * contract (docs/architecture/contract.md §9.2): Maintenance › Groups opens it too.
  */
 export function ArtistMembersDialog({ open, onOpenChange, artist, onSaved }: ArtistMembersDialogProps) {
@@ -64,7 +64,7 @@ function MembersForm({
   const { t } = useTranslation()
   const queryClient = useQueryClient()
   const id = useId()
-  const [text, setText] = useState(() => artist.members.map((member) => member.name).join('\n'))
+  const [names, setNames] = useState<string[]>(() => artist.members.map((member) => member.name))
   // MusicBrainz suggestions are offered only while an administrator allows online lookups, and
   // looked up only when the manager asks.
   const online = useQuery({
@@ -79,11 +79,7 @@ function MembersForm({
   })
 
   const save = useMutation({
-    mutationFn: () =>
-      api.manage.setArtistMembers(
-        artist.id,
-        text.split('\n').map((name) => name.trim()).filter(Boolean),
-      ),
+    mutationFn: () => api.manage.setArtistMembers(artist.id, names),
     onSuccess: () => {
       toast.success(t('library:toast.membersSaved'))
       // The group's page and every member's page show the link.
@@ -102,15 +98,14 @@ function MembersForm({
     <form onSubmit={onSubmit} className="flex flex-col gap-5" noValidate>
       <div className="grid gap-2">
         <Label htmlFor={`${id}-members`}>{t('library:artist.membersDialog.label')}</Label>
-        <Textarea
+        <MultiValueInput
           id={`${id}-members`}
-          value={text}
-          rows={5}
+          values={names}
+          onChange={setNames}
+          placeholder={t('library:artist.membersDialog.placeholder')}
+          addPlaceholder={t('library:artist.membersDialog.add')}
+          splitComma
           autoFocus
-          autoComplete="off"
-          spellCheck={false}
-          onChange={(event) => setText(event.target.value)}
-          className="max-h-64 text-base md:text-sm"
         />
       </div>
       {online.data?.enabled ? (
@@ -131,7 +126,7 @@ function MembersForm({
             ) : (
               <ul className="grid gap-2" aria-label={t('library:artist.membersDialog.suggestions')}>
                 {lookup.data.candidates.map((candidate) => (
-                  <Candidate key={candidate.mbid} candidate={candidate} onUse={(names) => setText(names.join('\n'))} />
+                  <Candidate key={candidate.mbid} candidate={candidate} onUse={setNames} />
                 ))}
               </ul>
             )

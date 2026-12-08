@@ -2,13 +2,14 @@
 import assert from 'node:assert/strict'
 import { describe, it } from 'node:test'
 
-import { insertValues, parseValues, startEdit } from '../src/features/manage/lib/multi-value.ts'
+import { insertValues, parseValues, startEdit } from '../src/lib/multi-value.ts'
 
 describe('multi-value edits', () => {
   it('splits typed text on semicolons, and on commas when asked', () => {
     assert.deepEqual(parseValues(' Artist A ；Artist B; ', false), ['Artist A', 'Artist B'])
     assert.deepEqual(parseValues('Artist, With Comma', false), ['Artist, With Comma'])
-    assert.deepEqual(parseValues('Rock，Pop, Jazz', true), ['Rock', 'Pop', 'Jazz'])
+    assert.deepEqual(parseValues('Rock，Pop, Jazz、Soul', true), ['Rock', 'Pop', 'Jazz', 'Soul'])
+    assert.deepEqual(parseValues('Member A、Member B', false), ['Member A、Member B'])
   })
 
   it('adds new values at the end and skips ones already there', () => {
