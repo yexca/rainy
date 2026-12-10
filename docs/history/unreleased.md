@@ -8,6 +8,10 @@ Changes through v0.4.1 are summarized in [v0.4.1](v0.4.1.md).
 - A member's artist page lists the albums of its groups under
   **Discography → Group albums**, next to its own albums and the ones it
   appears on.
+- On phones, a song's **More** sheet low in a long album stays open instead of
+  closing as it opens, and in Safari opening it no longer resets the page's
+  position: going to an artist or album from the sheet opens that page at the
+  top, and Back returns to the same place in the album.
 
 </details>
 

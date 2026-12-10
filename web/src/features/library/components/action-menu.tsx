@@ -1,6 +1,18 @@
 import { MoreHorizontal } from 'lucide-react'
-import { Fragment, useCallback, useEffect, useMemo, useRef, useState, type ReactElement, type ReactNode } from 'react'
-import { useTranslation } from 'react-i18next'
+import { Slot } from 'radix-ui'
+import {
+  Fragment,
+  useCallback,
+  useContext,
+  useEffect,
+  useId,
+  useMemo,
+  useRef,
+  useState,
+  type MouseEvent,
+  type ReactElement,
+  type ReactNode,
+} from 'react'
 
 import { Button } from '@/components/ui/button'
 import { ContextMenuItem, ContextMenuSeparator } from '@/components/ui/context-menu'
@@ -11,10 +23,11 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu'
-import { Drawer, DrawerContent, DrawerDescription, DrawerTitle, DrawerTrigger } from '@/components/ui/drawer'
 import { useIsMobile } from '@/hooks/use-media-query'
+import { PopupSurfaceContext } from '@/hooks/use-popup-surface'
 import { cn } from '@/lib/utils'
 
+import { useActionSheet, type ActionSheetContent } from '../lib/action-sheet'
 import {
   ActionMenuContext,
   useActionMenu,
@@ -173,7 +186,11 @@ export interface ActionMenuProps {
   onOpenChange?: (open: boolean) => void
 }
 
-/** "…" menu: DropdownMenu on desktop, bottom action sheet (vaul Drawer) on phones. */
+/**
+ * "…" menu: DropdownMenu on desktop, the bottom action sheet on phones. The sheet is the one
+ * `<ActionSheetHost/>` (lib/action-sheet.ts): this menu only opens it and keeps it up to date,
+ * so it stays open when this menu unmounts, such as a virtual list row leaving the rendered range.
+ */
 export function ActionMenu({
   label,
   children,
@@ -184,9 +201,11 @@ export function ActionMenu({
   responsive = true,
   onOpenChange,
 }: ActionMenuProps) {
-  const { t } = useTranslation()
   const isMobile = useIsMobile()
+  const id = useId()
+  const surface = useContext(PopupSurfaceContext)
   const [open, setOpen] = useState(false)
+  const sheetOpen = useActionSheet((s) => s.open && s.owner === id)
   // Latest callback without re-creating the context value on every render.
   const onOpenChangeRef = useRef(onOpenChange)
   useEffect(() => {
@@ -198,9 +217,22 @@ export function ActionMenu({
   }, [])
   const sheet = responsive && isMobile
   const context = useMemo<ActionMenuContextValue>(
-    () => ({ kind: sheet ? 'sheet' : 'dropdown', close: () => setOpenState(false) }),
-    [sheet, setOpenState],
+    () => ({ kind: 'dropdown', close: () => setOpenState(false) }),
+    [setOpenState],
   )
+
+  const sheetContent: ActionSheetContent = { label, header: sheetHeader, body: children, surface }
+  // While its sheet is up, the sheet shows this menu's latest actions (a song starred meanwhile).
+  useEffect(() => {
+    if (sheetOpen) useActionSheet.getState().update(id, sheetContent)
+  })
+  // The sheet closes from the host, so the change is reported from here.
+  const reported = useRef(false)
+  useEffect(() => {
+    if (reported.current === sheetOpen) return
+    reported.current = sheetOpen
+    onOpenChangeRef.current?.(sheetOpen)
+  }, [sheetOpen])
 
   const button = trigger ?? (
     <Button
@@ -217,27 +249,14 @@ export function ActionMenu({
   )
 
   if (sheet) {
+    const show = (event: MouseEvent<HTMLElement>) => {
+      if (event.defaultPrevented) return
+      useActionSheet.getState().show(id, sheetContent, event.currentTarget)
+    }
     return (
-      <Drawer open={open} onOpenChange={setOpenState}>
-        <DrawerTrigger asChild>{button}</DrawerTrigger>
-        <DrawerContent className="ui-chrome max-h-[88dvh] rounded-t-2xl border-none bg-background pb-[calc(var(--safe-bottom)+0.75rem)]">
-          <DrawerTitle className="sr-only">{label}</DrawerTitle>
-          <DrawerDescription className="sr-only">{label}</DrawerDescription>
-          <div className="min-h-0 overflow-y-auto overscroll-contain pt-2">
-            {sheetHeader ? <div className="px-5 pt-2 pb-4">{sheetHeader}</div> : null}
-            <ActionMenuContext.Provider value={context}>{children}</ActionMenuContext.Provider>
-            <div className="px-3 pt-3">
-              <button
-                type="button"
-                onClick={() => setOpenState(false)}
-                className="h-[52px] w-full rounded-2xl bg-muted/70 text-[17px] font-semibold text-primary transition-colors active:bg-foreground/10 dark:bg-muted/50"
-              >
-                {t('common:actions.cancel')}
-              </button>
-            </div>
-          </div>
-        </DrawerContent>
-      </Drawer>
+      <Slot.Root onClick={show} aria-haspopup="dialog" aria-expanded={sheetOpen} data-state={sheetOpen ? 'open' : 'closed'}>
+        {button}
+      </Slot.Root>
     )
   }
 

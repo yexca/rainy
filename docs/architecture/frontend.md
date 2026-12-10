@@ -64,6 +64,9 @@ puts a new page at the top and a page reached with Back where it was. Lists in
 the page use `usePageVirtualizer` instead of TanStack's `useWindowVirtualizer`:
 it starts the virtualizer from the window's offset when it attaches, so a list
 rendered during navigation does not scroll back to the previous page's offset.
+A virtual row can unmount while one of its overlays is open, so a row's "…"
+menu on phones only opens the shared action sheet (`<ActionSheetHost/>`)
+rather than owning a Drawer of its own.
 
 ## Player and PWA
 
