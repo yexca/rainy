@@ -1,24 +1,9 @@
 import { useQuery, useQueryClient } from '@tanstack/react-query'
-import {
-  CaseSensitive,
-  ChevronDown,
-  Copy,
-  Eraser,
-  FileText,
-  Globe,
-  ListOrdered,
-  Lock,
-  Replace,
-  TriangleAlert,
-  Wand2,
-  X,
-} from 'lucide-react'
-import { useEffect, useMemo, useState, type KeyboardEvent } from 'react'
+import { CaseSensitive, Copy, Eraser, FileText, Globe, ListOrdered, Lock, Replace, TriangleAlert, Wand2 } from 'lucide-react'
+import { useEffect, useMemo, useRef, useState, type ComponentProps, type KeyboardEvent, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 import { toast } from 'sonner'
 
-import { ConfirmDialog } from '@/components/confirm-dialog'
-import { CoverArt } from '@/components/cover-art'
 import { ErrorState } from '@/components/error-state'
 import { Spinner } from '@/components/spinner'
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert'
@@ -40,18 +25,18 @@ import { cn } from '@/lib/utils'
 
 import { initialLyricsDraft, lyricsDirtyState, lyricsSaveSteps } from '../lib/lyrics-draft'
 import { checkRows, rowsOf, sameSegments, type SegmentRow } from '../lib/segments'
-import { FIELDS } from '../lib/tag-fields'
-import { buildTagEdits, keepEdits, setFieldValues, type Edits } from '../lib/tag-state'
+import { HIDDEN_RAW_KEYS, type FieldId } from '../lib/tag-fields'
+import { buildTagEdits, keepEdits, reviewTagChanges, setFieldValues, type Edits } from '../lib/tag-state'
 import type { FieldValues, ToolId } from '../lib/tag-tools'
 import { useTrackTags } from '../lib/use-track-tags'
 import { invalidateLibrary } from '../queries'
-import { CoverTab } from './cover-tab'
-import { DetailsTab } from './details-tab'
-import { FileTab } from './file-tab'
+import { EditorHeader } from './editor-header'
 import { LyricsTab } from './lyrics-tab'
 import { OnlineDialog, type OnlineApply } from './online-dialog'
 import { RawTab } from './raw-tab'
+import { SaveBar } from './save-bar'
 import { SegmentsTab } from './segments-tab'
+import { TagsTab } from './tags-tab'
 import { ToolsDialog } from './tools-dialog'
 import type { EditorTab, LyricsDraft, PendingCover } from './types'
 
@@ -63,8 +48,6 @@ const TOOL_ICONS = {
   copy: Copy,
   clear: Eraser,
 } as const
-
-const DETAIL_KEYS = new Set(FIELDS.flatMap((f) => f.keys))
 
 export interface TagEditorProps {
   trackIds: readonly string[]
@@ -84,14 +67,17 @@ export function TagEditor({ trackIds, onClose, onRequestClose, onDirtyChange }: 
   const [edits, setEdits] = useState<Edits>({})
   const [cover, setCover] = useState<PendingCover | null>(null)
   const [lyricsDraft, setLyricsDraft] = useState<LyricsDraft | null>(null)
-  const [tab, setTab] = useState<EditorTab>('details')
+  const [selectedTab, setTab] = useState<EditorTab>('tags')
   const [tool, setTool] = useState<ToolId | null>(null)
   const [onlineOpen, setOnlineOpen] = useState(false)
   const [saving, setSaving] = useState(false)
-  const [confirmSave, setConfirmSave] = useState(false)
+  // Set synchronously, so a second Ctrl+S cannot start another save before `saving` renders.
+  const savingRef = useRef(false)
   const [saveErrors, setSaveErrors] = useState<ItemError[]>([])
 
   const single = items.length === 1 ? items[0] : undefined
+  // Lyrics and songs are edited one track at a time; several tracks show Tags and Raw tags only.
+  const tab: EditorTab = !single && (selectedTab === 'lyrics' || selectedTab === 'segments') ? 'tags' : selectedTab
   const lyricsInitial = useMemo(() => initialLyricsDraft(single), [single])
   const lyrics = lyricsDraft ?? lyricsInitial
   const lyricsDirty = useMemo(() => lyricsDirtyState(single, lyricsDraft), [single, lyricsDraft])
@@ -114,6 +100,7 @@ export function TagEditor({ trackIds, onClose, onRequestClose, onDirtyChange }: 
   const segmentsInvalid = segmentsDirty && segmentCheck.problems.size > 0
 
   const tagEdits = useMemo(() => buildTagEdits(items, edits), [items, edits])
+  const changes = useMemo(() => reviewTagChanges(items, edits, HIDDEN_RAW_KEYS), [items, edits])
   const coverInvalid = cover?.kind === 'set' && !cover.embed && !cover.saveToFolder
   const invalid = coverInvalid || segmentsInvalid
   const dirty = tagEdits.length > 0 || cover !== null || lyricsDirty.any || segmentsDirty
@@ -121,6 +108,11 @@ export function TagEditor({ trackIds, onClose, onRequestClose, onDirtyChange }: 
   const readonlyCount = items.filter((i) => !i.writable).length
   const allReadonly = items.length > 0 && readonlyCount === items.length
   const busy = saving || status === 'loading'
+  const canSave = dirty && !busy && !invalid && !allReadonly
+  // Files written: every track with a tag diff, plus all of them for a cover, lyrics or songs change;
+  // not known here when the cover goes to the whole album.
+  const fileCount =
+    cover?.scope === 'album' ? null : cover || lyricsDirty.any || segmentsDirty ? items.length : tagEdits.length
 
   useEffect(() => onDirtyChange(dirty), [dirty, onDirtyChange])
 
@@ -133,7 +125,8 @@ export function TagEditor({ trackIds, onClose, onRequestClose, onDirtyChange }: 
     [previewUrl],
   )
 
-  const detailsDirty = Object.values(edits).some((patch) => Object.keys(patch).some((k) => DETAIL_KEYS.has(k)))
+  const tagsDirty = changes.some((c) => c.field)
+  const rawDirty = changes.some((c) => c.key)
 
   const applyTool = (values: Record<string, FieldValues>) => setEdits((current) => setFieldValues(items, current, values))
 
@@ -146,8 +139,22 @@ export function TagEditor({ trackIds, onClose, onRequestClose, onDirtyChange }: 
     if (text !== null && single) setLyricsDraft({ ...lyrics, [lyrics.active]: text })
   }
 
+  const editField = (field: FieldId) => {
+    setTab('tags')
+    requestAnimationFrame(() => document.getElementById(`tag-field-${field}`)?.focus())
+  }
+
+  const revertAll = () => {
+    setEdits({})
+    setCover(null)
+    setLyricsDraft(null)
+    setSegmentsDraft(null)
+    setSaveErrors([])
+  }
+
   const save = async () => {
-    if (!dirty || busy || invalid || allReadonly) return
+    if (!canSave || savingRef.current) return
+    savingRef.current = true
     setSaving(true)
     setSaveErrors([])
     const errors: ItemError[] = []
@@ -193,6 +200,7 @@ export function TagEditor({ trackIds, onClose, onRequestClose, onDirtyChange }: 
     void invalidateLibrary(queryClient)
 
     if (!failed && errors.length === 0) {
+      savingRef.current = false
       setSaving(false)
       toast.success(t('editor.saved', { count: Math.max(tagEdits.length, cover ? ids.length : 0, fileEdits) }))
       onClose()
@@ -207,30 +215,32 @@ export function TagEditor({ trackIds, onClose, onRequestClose, onDirtyChange }: 
     if (lyricsDone) setLyricsDraft(null)
     if (segmentsDone) setSegmentsDraft(null)
     setSaveErrors(errors)
+    savingRef.current = false
     setSaving(false)
     if (errors.length > 0) toast.error(t('batch.failed', { count: errors.length, ok: ids.length - failedIds.size }))
-  }
-
-  const requestSave = () => {
-    if (dirty && !busy && !invalid && !allReadonly && !confirmSave) setConfirmSave(true)
   }
 
   const onKeyDown = (e: KeyboardEvent) => {
     if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 's') {
       e.preventDefault()
-      requestSave()
+      if (!e.repeat) void save()
     }
   }
+
+  const disabled = saving || allReadonly
+  const toolsDisabled = status !== 'ready' || saving || allReadonly
 
   return (
     <div className="flex h-full min-h-0 flex-col" onKeyDown={onKeyDown}>
       <EditorHeader
         items={items}
+        edits={edits}
         trackCount={trackIds.length}
+        cover={cover}
+        onCoverChange={setCover}
+        onFindOnline={() => setOnlineOpen(true)}
         onClose={onRequestClose}
-        onTool={setTool}
-        onOnline={() => setOnlineOpen(true)}
-        toolsDisabled={status !== 'ready' || saving || allReadonly}
+        coverDisabled={toolsDisabled}
       />
 
       {status === 'loading' ? (
@@ -245,108 +255,100 @@ export function TagEditor({ trackIds, onClose, onRequestClose, onDirtyChange }: 
         </div>
       ) : (
         <Tabs value={tab} onValueChange={(v) => setTab(v as EditorTab)} className="min-h-0 flex-1 gap-0">
-          <div className="hairline-b px-4 pb-3 sm:px-5">
-            <TabsList className="scrollbar-none w-full justify-start overflow-x-auto">
-              <EditorTabTrigger value="details" dirty={detailsDirty}>
-                {t('tabs.details')}
+          <div className="hairline-b flex items-center gap-2 px-4 pb-3 sm:px-5">
+            <TabsList className="scrollbar-none min-w-0 flex-1 justify-start overflow-x-auto sm:flex-none">
+              <EditorTabTrigger value="tags" dirty={tagsDirty}>
+                {t('tabs.tags')}
               </EditorTabTrigger>
-              <EditorTabTrigger value="cover" dirty={cover !== null}>
-                {t('tabs.cover')}
-              </EditorTabTrigger>
-              <EditorTabTrigger value="lyrics" dirty={lyricsDirty.any}>
-                {t('tabs.lyrics')}
-              </EditorTabTrigger>
-              <EditorTabTrigger value="segments" dirty={segmentsDirty}>
-                {t('tabs.segments')}
-              </EditorTabTrigger>
-              <EditorTabTrigger value="raw" dirty={tagEdits.length > 0}>
+              {single ? (
+                <>
+                  <EditorTabTrigger value="lyrics" dirty={lyricsDirty.any}>
+                    {t('tabs.lyrics')}
+                  </EditorTabTrigger>
+                  <EditorTabTrigger value="segments" dirty={segmentsDirty}>
+                    {t('tabs.segments')}
+                  </EditorTabTrigger>
+                </>
+              ) : null}
+              <EditorTabTrigger value="raw" dirty={rawDirty}>
                 {t('tabs.raw')}
               </EditorTabTrigger>
-              <EditorTabTrigger value="file">{t('tabs.file')}</EditorTabTrigger>
             </TabsList>
+            <div className="ml-auto flex shrink-0 items-center gap-0.5">
+              <IconAction label={t('online.button')} disabled={toolsDisabled} onClick={() => setOnlineOpen(true)}>
+                <Globe />
+              </IconAction>
+              <DropdownMenu>
+                <DropdownMenuTrigger asChild>
+                  <IconAction label={t('tools.menu')} disabled={toolsDisabled}>
+                    <Wand2 />
+                  </IconAction>
+                </DropdownMenuTrigger>
+                <DropdownMenuContent align="end" className="min-w-56 rounded-xl">
+                  <DropdownMenuLabel className="text-xs text-muted-foreground">{t('tools.menuHint')}</DropdownMenuLabel>
+                  {(Object.keys(TOOL_ICONS) as ToolId[]).map((id) => {
+                    const Icon = TOOL_ICONS[id]
+                    return (
+                      <DropdownMenuItem key={id} onSelect={() => setTool(id)}>
+                        <Icon />
+                        {t(`tools.${id}.title`)}
+                      </DropdownMenuItem>
+                    )
+                  })}
+                </DropdownMenuContent>
+              </DropdownMenu>
+            </div>
           </div>
 
-          <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-4 pt-4 sm:px-5">
+          <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-4 pt-5 sm:px-5">
             <Notices failures={failures.length} readonly={readonlyCount} total={items.length} saveErrors={saveErrors} items={items} />
-            <TabsContent value="details">
-              <DetailsTab items={items} edits={edits} onEditsChange={setEdits} disabled={saving || allReadonly} />
+            <TabsContent value="tags">
+              <TagsTab items={items} edits={edits} onEditsChange={setEdits} disabled={disabled} />
             </TabsContent>
-            <TabsContent value="cover">
-              <CoverTab items={items} pending={cover} onPendingChange={setCover} disabled={saving || allReadonly} />
-            </TabsContent>
-            <TabsContent value="lyrics">
-              {single ? (
-                <LyricsTab item={single} draft={lyrics} onDraftChange={setLyricsDraft} disabled={saving || allReadonly} />
-              ) : (
-                <p className="py-10 text-center text-sm text-balance text-muted-foreground">{t('lyrics.singleOnly')}</p>
-              )}
-            </TabsContent>
-            <TabsContent value="segments">
-              {single ? (
-                segmentsQuery.isError ? (
-                  <ErrorState error={segmentsQuery.error} size="compact" onRetry={() => void segmentsQuery.refetch()} />
-                ) : segmentsQuery.isPending ? (
-                  <div className="grid place-items-center py-10">
-                    <Spinner />
-                  </div>
-                ) : (
-                  <SegmentsTab
-                    item={single}
-                    rows={segmentRows}
-                    problems={segmentsDirty ? segmentCheck.problems : new Map()}
-                    onRowsChange={setSegmentsDraft}
-                    disabled={saving || allReadonly}
-                  />
-                )
-              ) : (
-                <p className="py-10 text-center text-sm text-balance text-muted-foreground">{t('segments.singleOnly')}</p>
-              )}
-            </TabsContent>
+            {single ? (
+              <>
+                <TabsContent value="lyrics">
+                  <LyricsTab item={single} draft={lyrics} onDraftChange={setLyricsDraft} disabled={disabled} />
+                </TabsContent>
+                <TabsContent value="segments">
+                  {segmentsQuery.isError ? (
+                    <ErrorState error={segmentsQuery.error} size="compact" onRetry={() => void segmentsQuery.refetch()} />
+                  ) : segmentsQuery.isPending ? (
+                    <div className="grid place-items-center py-10">
+                      <Spinner />
+                    </div>
+                  ) : (
+                    <SegmentsTab
+                      item={single}
+                      rows={segmentRows}
+                      problems={segmentsDirty ? segmentCheck.problems : new Map()}
+                      onRowsChange={setSegmentsDraft}
+                      disabled={disabled}
+                    />
+                  )}
+                </TabsContent>
+              </>
+            ) : null}
             <TabsContent value="raw">
-              <RawTab items={items} edits={edits} onEditsChange={setEdits} disabled={saving || allReadonly} />
-            </TabsContent>
-            <TabsContent value="file">
-              <FileTab items={items} />
+              <RawTab items={items} edits={edits} onEditsChange={setEdits} onEditField={editField} disabled={disabled} />
             </TabsContent>
           </div>
         </Tabs>
       )}
 
-      <footer className="hairline-t flex items-center gap-3 px-4 pt-3 pb-[calc(var(--safe-bottom)+0.75rem)] sm:px-5 sm:pb-4">
-        <p className="min-w-0 flex-1 truncate text-sm text-muted-foreground">
-          {dirty ? t('editor.pending', { count: Math.max(tagEdits.length, fileEdits) }) : null}
-        </p>
-        {dirty ? (
-          <Button
-            variant="ghost"
-            className="max-sm:h-11"
-            disabled={saving}
-            onClick={() => {
-              setEdits({})
-              setCover(null)
-              setLyricsDraft(null)
-              setSegmentsDraft(null)
-              setSaveErrors([])
-            }}
-          >
-            {t('editor.revertAll')}
-          </Button>
-        ) : null}
-        <Button className="min-w-24 max-sm:h-11" onClick={requestSave} disabled={!dirty || busy || invalid || allReadonly}>
-          {saving ? <Spinner size="sm" className="text-current" /> : null}
-          {t('common:actions.save')}
-        </Button>
-      </footer>
-
-      <ConfirmDialog
-        open={confirmSave}
-        onOpenChange={setConfirmSave}
-        title={t('confirmation.saveTitle')}
-        description={t('confirmation.saveDescription')}
-        confirmLabel={t('common:actions.save')}
-        twoStep
-        onConfirm={save}
+      <SaveBar
+        changes={changes}
+        cover={cover}
+        lyrics={lyricsDirty}
+        segments={segmentsDirty ? segmentCheck.segments.length : null}
+        trackCount={items.length || trackIds.length}
+        fileCount={fileCount}
+        saving={saving}
+        canSave={canSave}
+        onSave={() => void save()}
+        onRevertAll={revertAll}
       />
+
       <ToolsDialog tool={tool} items={items} edits={edits} onApply={applyTool} onClose={() => setTool(null)} />
       <OnlineDialog
         open={onlineOpen}
@@ -362,78 +364,26 @@ export function TagEditor({ trackIds, onClose, onRequestClose, onDirtyChange }: 
 
 function EditorTabTrigger({ value, dirty, children }: { value: EditorTab; dirty?: boolean; children: string }) {
   return (
-    <TabsTrigger value={value} className="flex-none gap-1.5 px-3">
+    <TabsTrigger value={value} className="flex-none gap-1.5 px-3 max-sm:h-9 max-sm:px-2">
       {children}
       {dirty ? <span className="size-1.5 rounded-full bg-primary" aria-hidden /> : null}
     </TabsTrigger>
   )
 }
 
-interface EditorHeaderProps {
-  items: readonly TrackTags[]
-  trackCount: number
-  onClose: () => void
-  onTool: (tool: ToolId) => void
-  onOnline: () => void
-  toolsDisabled: boolean
-}
-
-function EditorHeader({ items, trackCount, onClose, onTool, onOnline, toolsDisabled }: EditorHeaderProps) {
-  const { t } = useTranslation('manage')
-  const first = items[0]?.track
-  const albums = new Set(items.map((i) => i.track.albumId))
-  const subtitle =
-    trackCount === 1 && first
-      ? [first.artist, first.album].filter(Boolean).join(' — ')
-      : albums.size === 1 && first
-        ? first.album
-        : t('editor.variousAlbums')
-
+function IconAction({ label, children, className, ...props }: { label: string; children: ReactNode } & ComponentProps<typeof Button>) {
   return (
-    <header className="flex items-center gap-3 px-4 pt-4 pb-3 sm:px-5 sm:pt-5">
-      <div className="relative shrink-0">
-        <CoverArt coverArt={first?.coverArt} size={44} />
-        {trackCount > 1 ? (
-          <span className="tnum absolute -right-1.5 -bottom-1.5 min-w-5 rounded-full bg-primary px-1 text-center text-[11px] leading-5 font-semibold text-primary-foreground ring-2 ring-background">
-            {trackCount > 999 ? '999+' : trackCount}
-          </span>
-        ) : null}
-      </div>
-      <div className="min-w-0 flex-1">
-        <h2 id="tag-editor-title" className="truncate text-[17px] font-semibold tracking-tight">
-          {trackCount === 1 && first ? first.title : t('editor.titleMany', { count: trackCount })}
-        </h2>
-        <p className="truncate text-[13px] text-muted-foreground">{items.length > 0 ? subtitle : t('common:tagEditor.title')}</p>
-      </div>
-      <Button variant="outline" size="sm" disabled={toolsDisabled} onClick={onOnline} className="max-sm:size-11 max-sm:px-0">
-        <Globe />
-        <span className="max-sm:sr-only">{t('online.button')}</span>
-      </Button>
-      <DropdownMenu>
-        <DropdownMenuTrigger asChild>
-          <Button variant="outline" size="sm" disabled={toolsDisabled} className="max-sm:size-11 max-sm:px-0">
-            <Wand2 />
-            <span className="max-sm:sr-only">{t('tools.menu')}</span>
-            <ChevronDown className="opacity-60 max-sm:hidden" />
-          </Button>
-        </DropdownMenuTrigger>
-        <DropdownMenuContent align="end" className="min-w-56 rounded-xl">
-          <DropdownMenuLabel className="text-xs text-muted-foreground">{t('tools.menuHint')}</DropdownMenuLabel>
-          {(Object.keys(TOOL_ICONS) as ToolId[]).map((id) => {
-            const Icon = TOOL_ICONS[id]
-            return (
-              <DropdownMenuItem key={id} onSelect={() => onTool(id)}>
-                <Icon />
-                {t(`tools.${id}.title`)}
-              </DropdownMenuItem>
-            )
-          })}
-        </DropdownMenuContent>
-      </DropdownMenu>
-      <Button variant="ghost" size="icon" onClick={onClose} aria-label={t('common:actions.close')} className="-mr-2 max-sm:size-11">
-        <X className="size-5" />
-      </Button>
-    </header>
+    <Button
+      type="button"
+      variant="ghost"
+      size="icon"
+      aria-label={label}
+      title={label}
+      className={cn('text-muted-foreground hover:text-foreground max-sm:size-11', className)}
+      {...props}
+    >
+      {children}
+    </Button>
   )
 }
 

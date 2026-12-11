@@ -1,42 +1,62 @@
 import type { TFunction } from 'i18next'
-import { Lock } from 'lucide-react'
-import { useState, type ReactNode } from 'react'
+import { ChevronDown, Lock } from 'lucide-react'
+import { useId, useState, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import type { TrackTags } from '@/lib/api/types'
 import { formatBitrate, formatBytes, formatDateTime, formatDuration, formatSampleRate } from '@/lib/format'
+import { cn } from '@/lib/utils'
 
 const PAGE = 50
 
-/** Read-only technical info for each file. */
-export function FileTab({ items }: { items: readonly TrackTags[] }) {
+/** Collapsible read-only technical info at the bottom of the Tags tab. */
+export function FileInfo({ items }: { items: readonly TrackTags[] }) {
   const { t } = useTranslation('manage')
+  const panelId = useId()
+  const [open, setOpen] = useState(false)
   const [shown, setShown] = useState(PAGE)
   const totalSize = items.reduce((sum, i) => sum + (i.file.size || i.track.size), 0)
   const totalDuration = items.reduce((sum, i) => sum + (i.file.duration || i.track.duration), 0)
+  const summary =
+    items.length > 1
+      ? t('file.summary', { count: items.length, size: formatBytes(totalSize), duration: formatDuration(totalDuration) })
+      : formatBytes(totalSize)
 
   return (
-    <div className="grid gap-3 pb-2">
-      {items.length > 1 ? (
-        <p className="text-sm text-muted-foreground">
-          {t('file.summary', { count: items.length, size: formatBytes(totalSize), duration: formatDuration(totalDuration) })}
-        </p>
+    <section className="hairline-t pt-1.5">
+      <Button
+        type="button"
+        variant="ghost"
+        className="w-full justify-between gap-3 px-1.5 font-medium text-foreground/80 max-sm:h-11"
+        aria-expanded={open}
+        aria-controls={panelId}
+        onClick={() => setOpen((v) => !v)}
+      >
+        {t('editor.fileInfo')}
+        <span className="flex min-w-0 items-center gap-2 text-xs font-normal text-muted-foreground">
+          <span className="tnum truncate">{summary}</span>
+          <ChevronDown className={cn('transition-transform', open && 'rotate-180')} />
+        </span>
+      </Button>
+      {open ? (
+        <div id={panelId} className="grid gap-3 pt-2">
+          {items.slice(0, shown).map((item) => (
+            <FileCard key={item.track.id} item={item} framed={items.length > 1} />
+          ))}
+          {items.length > shown ? (
+            <Button variant="outline" className="max-sm:h-11" onClick={() => setShown((n) => n + PAGE)}>
+              {t('file.showMore', { count: items.length - shown })}
+            </Button>
+          ) : null}
+        </div>
       ) : null}
-      {items.slice(0, shown).map((item) => (
-        <FileCard key={item.track.id} item={item} />
-      ))}
-      {items.length > shown ? (
-        <Button variant="outline" onClick={() => setShown((n) => n + PAGE)}>
-          {t('file.showMore', { count: items.length - shown })}
-        </Button>
-      ) : null}
-    </div>
+    </section>
   )
 }
 
-function FileCard({ item }: { item: TrackTags }) {
+function FileCard({ item, framed }: { item: TrackTags; framed: boolean }) {
   const { t } = useTranslation('manage')
   const f = item.file
   const rows: [string, ReactNode][] = [
@@ -59,7 +79,7 @@ function FileCard({ item }: { item: TrackTags }) {
     ])
   }
   return (
-    <section className="rounded-lg border p-3">
+    <div className={cn('px-1.5', framed && 'rounded-lg border p-3')}>
       <div className="mb-2 flex items-start gap-2">
         <p className="min-w-0 flex-1 font-mono text-xs break-all text-foreground/85">{f.path || item.track.path}</p>
         {item.writable ? null : (
@@ -79,7 +99,7 @@ function FileCard({ item }: { item: TrackTags }) {
           </div>
         ))}
       </dl>
-    </section>
+    </div>
   )
 }
 

@@ -23,5 +23,17 @@ Changes through v0.4.1 are summarized in [v0.4.1](v0.4.1.md).
   edited or removed.
 - Genre fields in the tag editor also split on `、`, and pasting a list into
   an artist or genre field adds one chip per value.
+- The tag editor is reorganized into **Tags**, **Lyrics**, **Songs**, and
+  **Raw tags**. The larger header cover is the cover control (choose, drop,
+  find online, remove, whole album), the title and artist follow your edits,
+  and a format line shows bitrate, sample rate, and length. **Tags** groups
+  the album fields, shows optional fields only when they hold a value, and
+  ends with collapsible file information. **Raw tags** links fields edited on
+  **Tags** and edits the others in place.
+- Saving in the tag editor no longer asks twice: the footer counts the
+  changes, opens a review of each old and new value, and saves directly.
+- With several tracks selected, the tag editor shows only their shared
+  fields, offers an **N values** menu where they disagree, and lists every
+  track's number, title, and disc for editing one by one.
 
 </details>

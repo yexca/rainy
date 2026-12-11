@@ -58,21 +58,40 @@ The toolbar applies actions to the selection: **Edit tags**, **Cover**,
 The tag editor opens as a side panel on desktop and full screen on phones. It
 is also available from the "…" menu of any track.
 
-- **Details** edits common fields. With several tracks selected, fields that
-  differ show "Multiple values" and are written only if you change them. Each
-  field can be reverted before saving. Artists, album artists, composers, and
-  genres hold several values as chips: type `;` (for genres also a comma or
-  `、`) or press Enter to add one, and a pasted list splits the same way;
-  click a chip to edit it in place (the first artist stays first).
-- **Cover** previews the picture; click the preview, drop, or paste an image to
-  replace it. It can remove the cover, apply it to the whole album, or save it
-  as the folder image.
+The header shows the cover, the title and artist as you edit them, and the
+format, bitrate, sample rate, and length. The cover is its own control: click
+it, or drop an image on it, to choose an image, find one online, or remove the
+cover, and to apply the change to the selected tracks or the whole album. A new
+image can be embedded in the files, saved as the folder image, or both;
+removing can also move the folder image to the trash. A pending change shows a
+badge on the cover until you save or undo it.
+
+- **Tags** edits the common fields: title, artists, then the album group
+  (album, album artist, track and disc number with their totals, date, and
+  genre). Composer, disc subtitle, BPM, compilation, and comment appear when
+  they hold a value; otherwise add them from the **+** chips. Each changed
+  field shows a dot and can be reverted before saving. Artists, album artists,
+  composers, and genres hold several values as chips: type `;` (for genres
+  also a comma or `、`) or press Enter to add one, and a pasted list splits the
+  same way; click a chip to edit it in place (the first artist stays first).
+  **File info** at the bottom shows read-only file information, including the
+  embedded pictures.
 - **Lyrics** edits embedded lyrics or the `.lrc` file (see below).
 - **Songs** marks the songs inside a long file (see
   [Songs Inside a File](#songs-inside-a-file)).
-- **All tags** shows every raw tag, including custom ones, and lets you add or
-  remove them.
-- **File** shows read-only file information, including the embedded pictures.
+- **Raw tags** lists every tag as stored in the file, including custom ones.
+  Tags that a field on **Tags** edits link there; the others are edited in
+  place. Removing a tag can be undone until you save, and new tags are added
+  in the last row.
+
+With several tracks selected, **Tags** shows only what they share (artists,
+the album group, the optional fields, and the cover), and **Lyrics** and
+**Songs** are hidden. A field the tracks disagree on shows "Multiple values"
+and is written only if you change it; when they hold at most five different
+values, the **N values** menu lists each with its number of tracks, and
+picking one writes it to all of them. Below, **Tracks** lists every track's
+number, title, and disc for editing one by one; the results of the tools
+appear there too.
 
 The **Tools** menu previews each change before applying it: auto-number tracks
 in the current order, tags from the file name, find and replace (with optional
@@ -95,8 +114,11 @@ usual. The search terms are sent to the chosen service from the server; see
 return few results because the server is outside mainland China, an
 administrator can also turn on **Pretend to search from mainland China**.
 
-Saving writes only the fields that changed for each track and reports any
-per-track errors.
+The footer counts the pending changes; open it to review each one (field: old
+→ new value, the cover, lyrics, songs, and raw tags) and the number of files
+that will be written. **Save** (or Ctrl/Cmd+S) writes them directly, only the
+fields that changed for each track, and reports any per-track errors; failed
+tracks keep their changes so you can try again.
 
 **Rebuild tags** reads the file's existing tags first and writes them again
 through TagLib. WAV INFO stays active alongside ID3; rewritten INFO text may
@@ -111,7 +133,7 @@ updates the index without changing files.
 
 ## Covers
 
-From the **Cover** action or the editor's Cover tab, you can embed a picture in
+From the **Cover** action or the tag editor's cover, you can embed a picture in
 the audio files, save it as `cover.jpg` or `cover.png` in the album folder, or
 both. WebP, GIF, and BMP images, and JPEG or PNG images larger than 1600
 pixels or 3 MB, are first converted to a JPEG of at most 1400 pixels. Saving a

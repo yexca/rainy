@@ -6,9 +6,9 @@
  * A patch entry equal to the original value is dropped, so `edits` always is the exact diff that
  * `POST /api/manage/tags` needs.
  */
-import type { TagEdit, TagMap, TrackTags } from '@/lib/api/types'
+import type { TagEdit, TagMap, TrackTags } from '../../../lib/api/types.ts'
 
-import { FIELD_BY_ID, type FieldContext, type FieldDef, type FieldId } from './tag-fields'
+import { FIELD_BY_ID, FIELD_OF_KEY, FIELDS, MULTI_SEPARATOR, type FieldContext, type FieldDef, type FieldId } from './tag-fields.ts'
 
 export type Edits = Readonly<Record<string, TagMap>>
 
@@ -205,6 +205,97 @@ export function buildTagEdits(items: readonly TrackTags[], edits: Edits): TagEdi
 
 export function changedTrackCount(items: readonly TrackTags[], edits: Edits): number {
   return buildTagEdits(items, edits).length
+}
+
+export interface FieldChoice {
+  value: string
+  /** Tracks holding this value. */
+  count: number
+}
+
+/**
+ * The distinct values a field holds across the tracks, most common first, for the "N values"
+ * picker; `null` when there are more than `limit` (picking one of many is not a useful shortcut).
+ */
+export function fieldChoices(items: readonly TrackTags[], edits: Edits, field: FieldDef, limit = 5): FieldChoice[] | null {
+  const counts = new Map<string, number>()
+  for (const item of items) {
+    const value = field.get(effectiveTags(item, edits))
+    counts.set(value, (counts.get(value) ?? 0) + 1)
+    if (counts.size > limit) return null
+  }
+  return [...counts].map(([value, count]) => ({ value, count })).sort((a, b) => b.count - a.count)
+}
+
+/** One track's current value of a field and whether it differs from the file. */
+export function trackField(item: TrackTags, edits: Edits, field: FieldDef): { value: string; dirty: boolean } {
+  const value = field.get(effectiveTags(item, edits))
+  return { value, dirty: value !== field.get(item.tags) }
+}
+
+/** Drop one track's pending changes to the given keys. */
+export function revertTrackKeys(edits: Edits, trackId: string, keys: readonly string[]): Edits {
+  const patch = edits[trackId]
+  if (!patch) return edits
+  const rest: TagMap = { ...patch }
+  for (const key of keys) delete rest[key]
+  const next: Record<string, TagMap> = { ...edits }
+  if (Object.keys(rest).length > 0) next[trackId] = rest
+  else delete next[trackId]
+  return next
+}
+
+/** A value across the tracks: the common one, or `mixed`. */
+export interface CommonValue {
+  value: string
+  mixed: boolean
+}
+
+export interface TagChange {
+  /** A Tags-tab field, or a raw key no field edits. */
+  field?: FieldId
+  key?: string
+  from: CommonValue
+  to: CommonValue
+  /** Tracks whose value changes. */
+  tracks: number
+}
+
+function common(values: readonly string[]): CommonValue {
+  const first = values[0] ?? ''
+  return values.every((v) => v === first) ? { value: first, mixed: false } : { value: '', mixed: true }
+}
+
+function cleanValues(values: readonly string[] | undefined): string[] {
+  return (values ?? []).filter((v) => v !== '')
+}
+
+/**
+ * What saving would change, for the review list: every Tags-tab field whose value differs on at
+ * least one track (compared by value, so a total rewritten into `TRACKNUMBER` does not also list
+ * the track number), then every other raw key with a pending change.
+ */
+export function reviewTagChanges(items: readonly TrackTags[], edits: Edits, hidden: ReadonlySet<string>): TagChange[] {
+  const out: TagChange[] = []
+  const effective = items.map((item) => effectiveTags(item, edits))
+  for (const def of FIELDS) {
+    const before = items.map((item) => def.get(item.tags))
+    const after = effective.map((tags) => def.get(tags))
+    const tracks = before.filter((v, i) => v !== after[i]).length
+    if (tracks > 0) out.push({ field: def.id, from: common(before), to: common(after), tracks })
+  }
+  const keys = new Set<string>()
+  for (const patch of Object.values(edits)) for (const key of Object.keys(patch)) keys.add(key)
+  for (const key of [...keys].sort()) {
+    if (FIELD_OF_KEY.has(key) || hidden.has(key)) continue
+    const before = items.map((item) => cleanValues(item.tags[key]))
+    const after = effective.map((tags) => cleanValues(tags[key]))
+    const tracks = before.filter((v, i) => !sameValues(v, after[i])).length
+    if (tracks === 0) continue
+    const join = (v: string[]) => v.join(MULTI_SEPARATOR)
+    out.push({ key, from: common(before.map(join)), to: common(after.map(join)), tracks })
+  }
+  return out
 }
 
 /** Keep only edits for the given track ids (e.g. the ones that failed to save). */

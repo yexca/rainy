@@ -20,4 +20,5 @@ export type PendingCover =
 
 export type { LyricsDraft, LyricsTarget } from '../lib/lyrics-draft'
 
-export type EditorTab = 'details' | 'cover' | 'lyrics' | 'segments' | 'raw' | 'file'
+/** Lyrics and segments are edited one track at a time, so several tracks show only tags and raw. */
+export type EditorTab = 'tags' | 'lyrics' | 'segments' | 'raw'

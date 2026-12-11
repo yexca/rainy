@@ -7,7 +7,7 @@
  * number + total) keep the file's existing style: `3/12` in `TRACKNUMBER` for ID3 / MP4 / APE
  * files, separate `TRACKTOTAL` for Vorbis-comment formats (FLAC, Ogg, Opus).
  */
-import type { TagMap } from '@/lib/api/types'
+import type { TagMap } from '../../../lib/api/types.ts'
 
 export type FieldId =
   | 'title'
@@ -225,6 +225,14 @@ export const FIELD_BY_ID: Readonly<Record<FieldId, FieldDef>> = Object.fromEntri
 
 /** Fields text tools (find & replace, case, copy) can target. */
 export const TEXT_FIELDS: readonly FieldDef[] = FIELDS.filter((f) => f.textual)
+
+/** Tag key → the Tags-tab field that edits it (the raw table links there instead of editing it). */
+export const FIELD_OF_KEY: ReadonlyMap<string, FieldId> = new Map(
+  [...FIELDS].reverse().flatMap((f) => f.keys.map((k) => [k, f.id] as const)),
+)
+
+/** Optional fields: shown when they hold a value, otherwise offered as "+ Field" chips. */
+export const OPTIONAL_FIELDS: readonly FieldId[] = ['composer', 'discSubtitle', 'bpm', 'compilation', 'comment']
 
 /** Keys edited elsewhere (Lyrics tab, Cover tab) and hidden from the raw "All tags" table. */
 export const HIDDEN_RAW_KEYS: ReadonlySet<string> = new Set(['LYRICS', 'UNSYNCEDLYRICS'])
