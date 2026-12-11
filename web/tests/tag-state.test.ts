@@ -3,7 +3,7 @@ import assert from 'node:assert/strict'
 import { describe, it } from 'node:test'
 
 import type { TagMap, TrackTags } from '../src/lib/api/types.ts'
-import { FIELD_BY_ID, HIDDEN_RAW_KEYS } from '../src/features/manage/lib/tag-fields.ts'
+import { FIELD_BY_ID, FIELD_OF_KEY, HIDDEN_RAW_KEYS } from '../src/features/manage/lib/tag-fields.ts'
 import {
   buildTagEdits,
   changeField,
@@ -25,6 +25,14 @@ const album = [
   item('t2', { TITLE: ['Two'], ALBUM: ['Synthetic'], GENRE: ['Pop'], TRACKNUMBER: ['2'], DATE: ['2020'] }),
   item('t3', { TITLE: ['Three'], ALBUM: ['Synthetic'], GENRE: ['Rock'], TRACKNUMBER: ['3'], DATE: ['2021'], MOOD: ['calm'] }),
 ]
+
+describe('FIELD_OF_KEY', () => {
+  it('links a total key to its total field, so the raw table opens that input', () => {
+    assert.equal(FIELD_OF_KEY.get('TRACKNUMBER'), 'trackNumber')
+    assert.equal(FIELD_OF_KEY.get('TRACKTOTAL'), 'trackTotal')
+    assert.equal(FIELD_OF_KEY.get('TOTALDISCS'), 'discTotal')
+  })
+})
 
 describe('fieldChoices', () => {
   it('lists the distinct values with their track counts, most common first', () => {

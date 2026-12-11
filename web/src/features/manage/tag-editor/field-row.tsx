@@ -207,6 +207,8 @@ export function PairRow({ kind, ...props }: FieldProps & { kind: 'track' | 'disc
 
   const input = (def: FieldDef, summary: typeof num, placeholder: string) => (
     <DraftInput
+      // The Raw tags tab focuses a field by this id.
+      id={`tag-field-${def.id}`}
       value={summary.value}
       onValueChange={(value) => onEditsChange(changeField(items, edits, def, value))}
       placeholder={summary.mixed ? t('editor.mixedShort') : placeholder}

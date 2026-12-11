@@ -226,10 +226,15 @@ export const FIELD_BY_ID: Readonly<Record<FieldId, FieldDef>> = Object.fromEntri
 /** Fields text tools (find & replace, case, copy) can target. */
 export const TEXT_FIELDS: readonly FieldDef[] = FIELDS.filter((f) => f.textual)
 
-/** Tag key → the Tags-tab field that edits it (the raw table links there instead of editing it). */
-export const FIELD_OF_KEY: ReadonlyMap<string, FieldId> = new Map(
-  [...FIELDS].reverse().flatMap((f) => f.keys.map((k) => [k, f.id] as const)),
-)
+/**
+ * Tag key → the Tags-tab field that edits it (the raw table links there instead of editing it).
+ * The first field with the key wins, except that a total key goes to its total field.
+ */
+export const FIELD_OF_KEY: ReadonlyMap<string, FieldId> = new Map([
+  ...[...FIELDS].reverse().flatMap((f) => f.keys.map((k) => [k, f.id] as const)),
+  ...TRACK_KEYS.totals.map((k) => [k, 'trackTotal'] as const),
+  ...DISC_KEYS.totals.map((k) => [k, 'discTotal'] as const),
+])
 
 /** Optional fields: shown when they hold a value, otherwise offered as "+ Field" chips. */
 export const OPTIONAL_FIELDS: readonly FieldId[] = ['composer', 'discSubtitle', 'bpm', 'compilation', 'comment']

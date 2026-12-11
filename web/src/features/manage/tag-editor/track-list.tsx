@@ -34,8 +34,16 @@ export function TrackList({ items, edits, onEditsChange, disabled }: FieldProps)
         <span>{t('fields.title')}</span>
         <span className="text-center">{t('editor.disc')}</span>
       </div>
-      {items.slice(0, shown).map((item) => (
-        <TrackRow key={item.track.id} item={item} items={items} edits={edits} onEditsChange={onEditsChange} disabled={disabled} />
+      {items.slice(0, shown).map((item, i) => (
+        <TrackRow
+          key={item.track.id}
+          item={item}
+          items={items}
+          edits={edits}
+          onEditsChange={onEditsChange}
+          disabled={disabled}
+          first={i === 0}
+        />
       ))}
       {items.length > shown ? (
         <Button variant="outline" className="mt-1 max-sm:h-11" onClick={() => setShown((n) => n + PAGE)}>
@@ -46,7 +54,8 @@ export function TrackList({ items, edits, onEditsChange, disabled }: FieldProps)
   )
 }
 
-function TrackRow({ item, items, edits, onEditsChange, disabled }: FieldProps & { item: TrackTags }) {
+/** `first`: the top row's number and title cells carry the field ids the Raw tags tab focuses. */
+function TrackRow({ item, items, edits, onEditsChange, disabled, first }: FieldProps & { item: TrackTags; first: boolean }) {
   const { t } = useTranslation('manage')
   const id = item.track.id
   const [num, title, disc] = ROW_FIELDS.map((f) => trackField(item, edits, FIELD_BY_ID[f]))
@@ -62,6 +71,8 @@ function TrackRow({ item, items, edits, onEditsChange, disabled }: FieldProps & 
 
   const cell = (field: FieldId, state: typeof num, label: string, extra?: { placeholder?: string; numeric?: boolean }) => (
     <DraftInput
+      // The disc number has its own shared field above.
+      id={first && field !== 'discNumber' ? `tag-field-${field}` : undefined}
       value={state.value}
       onValueChange={(value) => set(field, value)}
       aria-label={label}
