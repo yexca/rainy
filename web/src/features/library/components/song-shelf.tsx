@@ -149,7 +149,8 @@ export const SongRow = memo(function SongRow({ track, index, onPlay, rank, subti
                 aria-current={current ? 'true' : undefined}
                 className={cn(
                   'block w-full truncate text-left text-[15px] leading-snug font-medium outline-none md:text-sm',
-                  'after:absolute after:inset-0 after:rounded-lg focus-visible:after:ring-2 focus-visible:after:ring-ring/50',
+                  // Inset: an outside ring would be clipped by the shelf's scroller at its top edge.
+                  'after:absolute after:inset-0 after:rounded-lg focus-visible:after:ring-2 focus-visible:after:ring-inset focus-visible:after:ring-ring/50',
                   current && 'text-primary',
                 )}
               >
