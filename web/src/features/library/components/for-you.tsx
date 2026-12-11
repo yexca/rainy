@@ -145,7 +145,14 @@ function MixCard({ tracks, to, icon, eyebrow, title, openLabel, playLabel, badge
     }
     return out
   }, [tracks])
-  const artists = useMemo(() => [...new Set(tracks.map((tr) => tr.artist))].slice(0, 3), [tracks])
+  // Each artist once, so a song with several artists doesn't repeat a name already listed.
+  const artists = useMemo(
+    () =>
+      [...new Set(tracks.flatMap((tr) => (tr.artists?.length ? tr.artists.map((a) => a.name) : [tr.artist])))]
+        .filter(Boolean)
+        .slice(0, 3),
+    [tracks],
+  )
 
   const artwork =
     covers.length === 4 ? (

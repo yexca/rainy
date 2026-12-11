@@ -2632,7 +2632,7 @@ features only through the player store, types and dock and the shell slots liste
   `useRadioAvailable(enabled = true)` (a station or a program show exists, `radioAvailable` in `@/lib/radio-available`,
   unit-tested; until both lists have loaded, or when they fail, the last answer seen in this browser, `useUI.radioTab`;
   `false` when disabled). Shared by the Radio page and the phone tab bar (§9.3 Layout).
-- `@/features/library/components/track-actions` — `<TrackActionsMenu tracks={Track[]} context?:{playlistId?:string, position?:number} trigger?>` renders a "…" button (DropdownMenu on desktop, Drawer action sheet on mobile) with: Play next, Add to queue, Add to playlist, Go to album, Go to artist, Star/Unstar, Songs… (a single track with `segmentCount > 0` → `openSegments`), Download, Edit tags (managers → `openTagEditor`), Remove from playlist (when in playlist context).
+- `@/features/library/components/track-actions` — `<TrackActionsMenu tracks={Track[]} context?:{playlistId?:string, position?:number} trigger?>` renders a "…" button (DropdownMenu on desktop, Drawer action sheet on mobile) with: Play next, Add to queue, Add to playlist, Go to album, Go to artist (one "Go to {name}" entry per artist when the tracks have several, `goToArtistItems`), Star/Unstar, Songs… (a single track with `segmentCount > 0` → `openSegments`), Download, Edit tags (managers → `openTagEditor`), Remove from playlist (when in playlist context).
 - `@/features/library/components/artist-members-dialog` — `<ArtistMembersDialog open onOpenChange artist={{id, name, members: {name}[]}} onSaved?>` edits a group's members (a `MultiValueInput` of names in order: `,` `，` `、` `;` or Enter adds one, a pasted list splits; MusicBrainz suggestions while online metadata is on) and saves them with `PUT /api/manage/artists/{id}/members`; the artist page's **Edit members** and Maintenance › Groups open it.
 
 ### 9.3 Design system
@@ -2859,8 +2859,8 @@ features only through the player store, types and dock and the shell slots liste
   after the artist (`SongRow` `note`). Columns hold four rows (60px, 56px from 768px; 44px artwork, title, artist, the
   track menu, a context menu): one column and a peek of the next on phones, two from 640px, three side by side from 1024px. A row plays the active mode's
   list from that song (or toggles the current one) and shows the playing indicator over its artwork; the play button
-  stretches over the row, and from 768px the artist name above it links to `/artists/{artistId}` (on phones a tap on the
-  name plays the row; Go to artist stays in the track menu). The header button plays from the top. The song modes come
+  stretches over the row, and from 768px each artist name above it links to that artist's page (`<ArtistLinks/>` over
+  `Track.artists`; on phones a tap on the names plays the row; Go to artist stays in the track menu). The header button plays from the top. The song modes come
   from one request (`songPicksQuery`, key `['random', 'picks']`, fresh for 30 minutes and outside `LIBRARY_QUERY_ROOTS` so
   library events don't reshuffle them; stars are patched through `STAR_ROOTS`); while it loads the shelf shows a skeleton,
   and a failed request hides the song shelf.

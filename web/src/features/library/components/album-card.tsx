@@ -4,6 +4,7 @@ import { memo, type PointerEvent, useEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Link } from 'react-router'
 
+import { ArtistLinks } from '@/components/artist-links'
 import { CoverArt } from '@/components/cover-art'
 import { Skeleton } from '@/components/ui/skeleton'
 import { coverSeedsQuery } from '@/hooks/use-cover-seeds'
@@ -64,7 +65,7 @@ export const AlbumCard = memo(function AlbumCard({
     void queryClient.prefetchQuery(albumQuery(album.id))
     if (immersive && album.coverArt) void queryClient.prefetchQuery(coverSeedsQuery(album.coverArt))
   }
-  const prefetchArtist = () => void queryClient.prefetchQuery(artistQuery(album.artistId))
+  const prefetchArtist = (id: string) => void queryClient.prefetchQuery(artistQuery(id))
 
   // Mouse hover prefetches after a short delay; a press prefetches at once.
   const hoverPrefetch = (event: PointerEvent, prefetch: () => void) => {
@@ -109,15 +110,17 @@ export const AlbumCard = memo(function AlbumCard({
         {showArtist || year ? (
           <p className="truncate text-[14px] leading-5 text-muted-foreground md:text-[13px]">
             {showArtist && album.artistId ? (
-              <Link
-                to={`/artists/${album.artistId}`}
+              <ArtistLinks
+                display={album.artist}
+                artists={album.artists}
+                fallbackId={album.artistId}
                 className="rounded-sm outline-none hover:text-foreground hover:underline focus-visible:ring-[3px] focus-visible:ring-ring/50"
-                onPointerEnter={(event) => hoverPrefetch(event, prefetchArtist)}
-                onPointerDown={prefetchArtist}
-                onPointerLeave={cancelPrefetch}
-              >
-                {album.artist}
-              </Link>
+                pointerEvents={(id) => ({
+                  onPointerEnter: (event) => hoverPrefetch(event, () => prefetchArtist(id)),
+                  onPointerDown: () => prefetchArtist(id),
+                  onPointerLeave: cancelPrefetch,
+                })}
+              />
             ) : showArtist ? (
               album.artist
             ) : null}

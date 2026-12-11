@@ -1,4 +1,4 @@
-import { Download, ListEnd, ListPlus, ListStart, MicVocal, Shuffle, Star, StarOff, Tags, Users } from 'lucide-react'
+import { Download, ListEnd, ListPlus, ListStart, Shuffle, Star, StarOff, Tags, Users } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 import { useLocation, useNavigate } from 'react-router'
 import { toast } from 'sonner'
@@ -10,6 +10,7 @@ import { errorMessage } from '@/lib/errors'
 import { useUI } from '@/stores/ui'
 
 import type { ActionGroups, ActionItem } from './actions'
+import { artistRefs, goToArtistItems } from './go-to-artist'
 import { useCollectionTracks, usePlayCollection, type CollectionSource } from './play'
 import { useToggleStar } from './star'
 
@@ -60,16 +61,7 @@ export function useAlbumActionGroups(album: Album): ActionGroups {
       },
     ],
     [
-      ...(album.artistId && pathname !== `/artists/${album.artistId}`
-        ? [
-            {
-              key: 'goToArtist',
-              label: t('common:actions.goToArtist'),
-              icon: MicVocal,
-              onSelect: () => navigate(`/artists/${album.artistId}`),
-            },
-          ]
-        : []),
+      ...goToArtistItems(artistRefs(album.artists, album.artistId, album.artist), pathname, navigate, t),
       {
         key: 'star',
         label: album.starred ? t('common:actions.unfavorite') : t('common:actions.favorite'),

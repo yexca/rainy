@@ -59,6 +59,7 @@
     "addToPlaylist": "プレイリストに追加…",
     "goToAlbum": "アルバムへ移動",
     "goToArtist": "アーティストへ移動",
+    "goToNamedArtist": "{{name}} へ移動",
     "favorite": "お気に入りに追加",
     "unfavorite": "お気に入りから削除",
     "download": "ダウンロード",

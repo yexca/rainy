@@ -59,6 +59,7 @@
     "addToPlaylist": "添加到歌单…",
     "goToAlbum": "前往专辑",
     "goToArtist": "前往艺人",
+    "goToNamedArtist": "前往 {{name}}",
     "favorite": "收藏",
     "unfavorite": "取消收藏",
     "download": "下载",

@@ -91,8 +91,9 @@ belongs to.
 Below **Made for You**, **Picked for You** offers a song shelf above the album
 shelves, with pills beside the title (under it on a phone) to switch between
 modes. Tap a song to play the active mode from there, or the play button beside
-the title to start from the top. On a wider screen, click an artist name to open the artist; on
-a phone, use **Go to artist** in the song's **…** menu.
+the title to start from the top. On a wider screen, click an artist name to open the artist
+(a song with several artists links each one); on a phone, use **Go to artist** in the song's
+**…** menu, which lists each artist of a song that has several.
 
 - **Quick picks**: a dozen songs that suit what you have been playing, by your
   top artists of the last 90 days and artists like them. The refresh button

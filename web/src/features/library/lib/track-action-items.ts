@@ -1,5 +1,5 @@
 import { useQueryClient } from '@tanstack/react-query'
-import { Disc3, Download, ListEnd, ListMinus, ListMusic, ListPlus, ListStart, MicVocal, Star, StarOff, Tags } from 'lucide-react'
+import { Disc3, Download, ListEnd, ListMinus, ListMusic, ListPlus, ListStart, Star, StarOff, Tags } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 import { useLocation, useNavigate } from 'react-router'
 import { toast } from 'sonner'
@@ -14,6 +14,7 @@ import { queryKeys } from '@/lib/query-keys'
 import { useUI } from '@/stores/ui'
 
 import type { ActionGroups } from './actions'
+import { artistRefs, goToArtistItems } from './go-to-artist'
 import { withoutPositions } from './playlist-edits'
 import { useToggleStar } from './star'
 
@@ -25,6 +26,9 @@ export interface TrackActionsContext {
   /** The playlist is editable by the current user (defaults to true when `playlistId` is set). */
   canEditPlaylist?: boolean
 }
+
+/** The ids of a track's artists, in order. */
+const artistKey = (track: Track) => (track.artists?.length ? track.artists.map((artist) => artist.id).join('\n') : track.artistId)
 
 /** Menu entries for one or more tracks (docs/architecture/contract.md §9.2). */
 export function useTrackActionGroups(tracks: readonly Track[], context?: TrackActionsContext): ActionGroups {
@@ -41,7 +45,14 @@ export function useTrackActionGroups(tracks: readonly Track[], context?: TrackAc
   const first = list[0]
   const single = list.length === 1
   const albumId = list.every((track) => track.albumId === first.albumId) ? first.albumId : ''
-  const artistId = list.every((track) => track.artistId === first.artistId) ? first.artistId : ''
+  // Several tracks: every artist when they all have the same ones, else only a shared first artist.
+  const refs = artistRefs(first.artists, first.artistId, first.artist)
+  const sameArtists = list.every((track) => artistKey(track) === artistKey(first))
+  const artists = sameArtists
+    ? refs
+    : list.every((track) => track.artistId === first.artistId) && refs.length > 0
+      ? [refs[0]]
+      : []
   const allStarred = list.every((track) => track.starred)
   const canRemove =
     !!context?.playlistId && context.position !== undefined && single && context.canEditPlaylist !== false
@@ -116,16 +127,7 @@ export function useTrackActionGroups(tracks: readonly Track[], context?: TrackAc
             },
           ]
         : []),
-      ...(artistId && pathname !== `/artists/${artistId}`
-        ? [
-            {
-              key: 'goToArtist',
-              label: t('common:actions.goToArtist'),
-              icon: MicVocal,
-              onSelect: () => navigate(`/artists/${artistId}`),
-            },
-          ]
-        : []),
+      ...goToArtistItems(artists, pathname, navigate, t),
     ],
     [
       {

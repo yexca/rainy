@@ -59,6 +59,7 @@
     "addToPlaylist": "Add to playlist…",
     "goToAlbum": "Go to album",
     "goToArtist": "Go to artist",
+    "goToNamedArtist": "Go to {{name}}",
     "favorite": "Favorite",
     "unfavorite": "Remove from favorites",
     "download": "Download",

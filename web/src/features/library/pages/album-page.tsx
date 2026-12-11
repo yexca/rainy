@@ -286,7 +286,8 @@ function MoreByArtist({ album }: { album: AlbumDetail }) {
   if (others.length === 0) return null
   return (
     <HorizontalShelf
-      title={t('album.moreBy', { artist: album.artist })}
+      // The shelf lists the first album artist's albums, so it names only that artist.
+      title={t('album.moreBy', { artist: album.artists[0]?.name || album.artist })}
       to={`/artists/${album.artistId}`}
       className="mt-12 md:mt-14"
     >

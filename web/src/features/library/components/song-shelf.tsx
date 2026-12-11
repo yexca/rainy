@@ -1,8 +1,7 @@
 import { Play } from 'lucide-react'
 import { memo, useCallback, useMemo, useState, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
-import { Link } from 'react-router'
-
+import { ArtistLinks } from '@/components/artist-links'
 import { CoverArt } from '@/components/cover-art'
 import { Button } from '@/components/ui/button'
 import { ContextMenu, ContextMenuContent, ContextMenuTrigger } from '@/components/ui/context-menu'
@@ -102,15 +101,15 @@ export interface SongRowProps {
 
 /**
  * Compact song row: a tap plays from this song; "…" and right-click open its actions. The
- * duration shows from tablet width up, and so does the link on the artist name (shown when the
- * row's second line is the artist).
+ * duration shows from tablet width up, and so do the links on the artist names (one per artist,
+ * shown when the row's second line is the artist).
  */
 export const SongRow = memo(function SongRow({ track, index, onPlay, rank, subtitle, star, note }: SongRowProps) {
   const state = useTrackState(track.id)
   const current = state !== 'none'
   const [menuOpen, setMenuOpen] = useState(false)
   const contextValue = useMemo<ActionMenuContextValue>(() => ({ kind: 'context', close: () => {} }), [])
-  const artistLink = subtitle === undefined && track.artistId ? `/artists/${track.artistId}` : undefined
+  const artistLinks = subtitle === undefined && !!track.artistId
 
   return (
     <ContextMenu onOpenChange={setMenuOpen}>
@@ -157,14 +156,14 @@ export const SongRow = memo(function SongRow({ track, index, onPlay, rank, subti
                 {track.title}
               </button>
               <span className="block truncate text-[13px] leading-snug text-muted-foreground">
-                {artistLink ? (
-                  // A link from tablet width up; on phones a tap on the name plays the row.
-                  <Link
-                    to={artistLink}
+                {artistLinks ? (
+                  // Links from tablet width up, one per artist; on phones a tap on the names plays the row.
+                  <ArtistLinks
+                    display={track.artist}
+                    artists={track.artists}
+                    fallbackId={track.artistId}
                     className="pointer-events-none relative rounded-sm outline-none hover:text-foreground hover:underline focus-visible:ring-2 focus-visible:ring-ring/50 md:pointer-events-auto"
-                  >
-                    {track.artist}
-                  </Link>
+                  />
                 ) : (
                   (subtitle ?? track.artist)
                 )}
