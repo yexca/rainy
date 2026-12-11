@@ -38,6 +38,13 @@ export interface UIState {
   headerTitle: HeaderTitle | null
   setHeaderTitle: (headerTitle: HeaderTitle | null) => void
 
+  /**
+   * Phones: a page bar covers the tab bar (the manager's selection actions), so the shell hides
+   * the mini player above it until the bar goes.
+   */
+  miniPlayerHidden: boolean
+  setMiniPlayerHidden: (hidden: boolean) => void
+
   /** Desktop sidebar expanded (persisted). Tablets always show the icon rail. */
   sidebarOpen: boolean
   setSidebarOpen: (open: boolean) => void
@@ -91,6 +98,9 @@ export const useUI = create<UIState>()(
 
       headerTitle: null,
       setHeaderTitle: (headerTitle) => set({ headerTitle }),
+
+      miniPlayerHidden: false,
+      setMiniPlayerHidden: (miniPlayerHidden) => set({ miniPlayerHidden }),
 
       sidebarOpen: true,
       setSidebarOpen: (sidebarOpen) => set({ sidebarOpen }),

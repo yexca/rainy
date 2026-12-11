@@ -47,7 +47,8 @@ bitrate, time, size, path, and last change), search, and filters by library,
 album, artist, genre, folder, or missing files. Select tracks with click,
 Shift-click for a range, Ctrl/Cmd-click to toggle, or select everything that
 matches; double-click a track to edit it. On phones, the list switches to a
-selection mode.
+selection mode, whose action bar takes the place of the tab bar and the mini
+player until you tap **Done**.
 
 The toolbar applies actions to the selection: **Edit tags**, **Cover**,
 **Rename / organize**, **Fix encoding**, **Rebuild tags**, **Rescan**, and

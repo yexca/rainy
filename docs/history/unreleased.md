@@ -38,7 +38,8 @@ Changes through v0.4.1 are summarized in [v0.4.1](v0.4.1.md).
 - With several tracks selected, the tag editor shows only their shared
   fields, offers an **N values** menu where they disagree, and lists every
   track's number, title, and disc for editing one by one.
-- On phones in immersive mode, the **Tracks** selection bar takes on the
-  cover's colours instead of a flat band.
+- On phones, the **Tracks** selection bar hides the mini player while
+  selecting, and in immersive mode it takes on the cover's colours instead of
+  a flat band.
 
 </details>

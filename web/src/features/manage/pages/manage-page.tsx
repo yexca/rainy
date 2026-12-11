@@ -446,9 +446,14 @@ interface MobileActionBarProps {
   actions: { id: Action; icon: LucideIcon; label: string; short?: string; destructive?: boolean }[]
 }
 
-/** Bottom action bar of the phone selection mode (covers the mini player while selecting). */
+/** Bottom action bar of the phone selection mode: covers the tab bar and hides the mini player. */
 function MobileActionBar({ count, busy, onAction, actions }: MobileActionBarProps) {
   const { t } = useTranslation('manage')
+  const setMiniPlayerHidden = useUI((s) => s.setMiniPlayerHidden)
+  useEffect(() => {
+    setMiniPlayerHidden(true)
+    return () => setMiniPlayerHidden(false)
+  }, [setMiniPlayerHidden])
   const primary = actions.filter((a) => a.id === 'edit' || a.id === 'rename' || a.id === 'delete')
   const secondary = actions.filter((a) => !primary.includes(a))
   const disabled = count === 0 || busy !== null

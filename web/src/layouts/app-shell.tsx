@@ -59,7 +59,8 @@ const LABEL_RAIL_STYLE = { ...SIDEBAR_STYLE, '--sidebar-width-icon': '5rem' } as
  * - `<MascotCompanion/>` (≥ 768px, Settings › Mascot) sits on top of that chrome in the
  *   bottom-right corner (`--player-clearance`, `--mascot-right`).
  * - `<MiniPlayer/>` renders inside a `fixed` slot 8px above the tab bar with 8px side margins
- *   and owns its height (`h-(--miniplayer-h)`); it may render nothing when idle.
+ *   and owns its height (`h-(--miniplayer-h)`); it may render nothing when idle. The slot is
+ *   hidden while a page bar covers the tab bar (`useUI.miniPlayerHidden`).
  * Slots have no transform/filter, so `position: fixed` descendants stay viewport-relative.
  * `<ImmersiveTheme/>` colours the whole app with the current cover while immersive mode is on,
  * and draws the cover's colour fields behind the sidebar, the header and the page.
@@ -73,6 +74,7 @@ export function AppShell() {
   const sidebarOpen = useUI((s) => s.sidebarOpen)
   const setSidebarOpen = useUI((s) => s.setSidebarOpen)
   const mascotCompanion = useUI((s) => s.mascotCompanion)
+  const miniPlayerHidden = useUI((s) => s.miniPlayerHidden)
   const [tabletOpen, setTabletOpen] = useState(false)
   // Phones have no sidebar, so they keep the header whatever the style.
   const { style } = useTheme()
@@ -116,9 +118,13 @@ export function AppShell() {
 
       {isMobile ? (
         <>
-          <PhoneChromeSky />
+          <PhoneChromeSky miniPlayer={!miniPlayerHidden} />
           <NowPlayingTint />
-          <div data-slot="mini-player" className="fixed inset-x-2 bottom-[calc(var(--tabbar-h)+var(--safe-bottom)+8px)] z-40">
+          <div
+            data-slot="mini-player"
+            hidden={miniPlayerHidden}
+            className="fixed inset-x-2 bottom-[calc(var(--tabbar-h)+var(--safe-bottom)+8px)] z-40"
+          >
             <MiniPlayer />
           </div>
           <MobileTabBar />
