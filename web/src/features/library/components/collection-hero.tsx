@@ -45,7 +45,10 @@ export interface CollectionHeroProps {
 /**
  * Blurred, saturated artwork glow behind a hero, in immersive mode only: with the mode off the
  * hero sits on the style's plain page and no cover is drawn behind it. It fades out through a
- * mask rather than into the page colour, because the immersive page is see-through.
+ * mask rather than into the page colour, because the immersive page is see-through. On phones it
+ * also fades in from its top edge: it starts at the app header's bottom edge, and the header
+ * shows only the colour fields (`.chrome-sky`), so a glow starting at full strength there would
+ * draw a seam under the header.
  */
 export function ArtworkBackdrop({ coverArt, className }: { coverArt: string; className?: string }) {
   const immersive = useImmersive()
@@ -55,7 +58,7 @@ export function ArtworkBackdrop({ coverArt, className }: { coverArt: string; cla
     <div
       aria-hidden
       className={cn(
-        'pointer-events-none absolute inset-x-0 top-0 -z-10 overflow-hidden [mask-image:linear-gradient(to_bottom,rgb(0_0_0/0.9),rgb(0_0_0/0.45),transparent)]',
+        'pointer-events-none absolute inset-x-0 top-0 -z-10 overflow-hidden [mask-image:linear-gradient(to_bottom,rgb(0_0_0/0.9),rgb(0_0_0/0.45),transparent)] max-md:[mask-image:linear-gradient(to_bottom,transparent,rgb(0_0_0/0.9)_3rem,rgb(0_0_0/0.45)_50%,transparent)]',
         className,
       )}
     >

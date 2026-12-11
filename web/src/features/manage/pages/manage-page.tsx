@@ -453,7 +453,7 @@ function MobileActionBar({ count, busy, onAction, actions }: MobileActionBarProp
   const secondary = actions.filter((a) => !primary.includes(a))
   const disabled = count === 0 || busy !== null
   return (
-    <div className="ui-chrome glass hairline-t fixed inset-x-0 bottom-0 z-50 pb-safe pl-safe pr-safe">
+    <div className="ui-chrome glass sky-bottom-bar hairline-t fixed inset-x-0 bottom-0 z-50 pb-safe pl-safe pr-safe [--sky-bar-h:calc(var(--tabbar-h)+8px+var(--safe-bottom))]">
       <div className="mx-auto flex h-[calc(var(--tabbar-h)+8px)] max-w-lg items-stretch px-2">
         {primary.map((a) => (
           <button

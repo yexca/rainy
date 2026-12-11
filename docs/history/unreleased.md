@@ -12,6 +12,8 @@ Changes through v0.4.1 are summarized in [v0.4.1](v0.4.1.md).
   closing as it opens, and in Safari opening it no longer resets the page's
   position: going to an artist or album from the sheet opens that page at the
   top, and Back returns to the same place in the album.
+- On phones in immersive mode, album, artist, and playlist pages no longer
+  show a seam under the header: the cover's glow fades in below it.
 
 </details>
 
@@ -36,5 +38,7 @@ Changes through v0.4.1 are summarized in [v0.4.1](v0.4.1.md).
 - With several tracks selected, the tag editor shows only their shared
   fields, offers an **N values** menu where they disagree, and lists every
   track's number, title, and disc for editing one by one.
+- On phones in immersive mode, the **Tracks** selection bar takes on the
+  cover's colours instead of a flat band.
 
 </details>

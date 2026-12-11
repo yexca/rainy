@@ -975,11 +975,22 @@
   }
 }
 
+/* A phone bar flush with the viewport's bottom edge that covers the tab bar (the manager's
+   selection actions), --sky-bar-h high: in immersive mode it repaints the colour fields behind
+   it from its top edge, like `.chrome-sky`, so it reads as the backdrop, not a flat band. */
+@utility sky-bottom-bar {
+  :root[data-immersive] & {
+    --sky-y: calc(100dvh - var(--sky-bar-h));
+    @apply sky-fields;
+  }
+}
+
 /* Sticky top bars once the page scrolls under them (page and detail bars): a soft scroll edge
    instead of a band. The bar stays transparent with no hairline; a layer behind its controls
    reaches --bar-fade below it and fades out there, so content dissolves under the title. Phones
-   paint the page colour (no filters while scrolling natively); larger screens blur with a light
-   tint that the mask fades, lightest in immersive mode so the backdrop's colours show through. */
+   (< 768px) render neither bar. Short windows (landscape phones) paint the page colour (no
+   filters while scrolling natively); taller ones blur with a light tint that the mask fades,
+   lightest in immersive mode so the backdrop's colours show through. */
 @keyframes glass-bar-in {
   from {
     opacity: 0;
@@ -998,20 +1009,6 @@
     pointer-events: none;
     background: linear-gradient(to bottom, var(--background) calc(100% - var(--bar-fade)), transparent);
     animation: glass-bar-in 200ms ease-out;
-  }
-
-  /* Phones (< 768px, the bar spans the viewport) in immersive mode: the stuck bar repaints the
-     colour fields behind it (`sky-fields`, placed from its top edge) and fades them out, so it
-     reads as part of the backdrop. */
-  @media (width < 48rem) {
-    :root[data-immersive] &::before {
-      --sky-y: var(--app-header-h);
-      --sky-field-1: right -22vmax top calc(100dvh - 54vmax - var(--sky-y));
-      @apply sky-fields;
-      background-color: var(--background);
-      -webkit-mask-image: linear-gradient(to bottom, #000 calc(100% - var(--bar-fade)), transparent);
-      mask-image: linear-gradient(to bottom, #000 calc(100% - var(--bar-fade)), transparent);
-    }
   }
 
   @media (width >= 48rem) and (height > 540px) {
