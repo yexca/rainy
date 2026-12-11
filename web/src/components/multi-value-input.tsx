@@ -2,7 +2,7 @@ import { X } from 'lucide-react'
 import { useId, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 
-import { insertValues, parseValues, startEdit } from '@/lib/multi-value'
+import { commitText, parseValues, startEdit } from '@/lib/multi-value'
 import { cn } from '@/lib/utils'
 
 export interface MultiValueInputProps {
@@ -15,7 +15,10 @@ export interface MultiValueInputProps {
   addPlaceholder?: string
   /** Offered as completions. */
   suggestions?: readonly string[]
-  /** Also split typed text on commas and `、` (genres, member names; tag artist names may contain them). */
+  /**
+   * Also split new text on commas and `、` (genres, member names; tag artist names may contain
+   * them). A value being edited from its chip keeps its commas.
+   */
   splitComma?: boolean
   disabled?: boolean
   autoFocus?: boolean
@@ -25,8 +28,8 @@ export interface MultiValueInputProps {
  * Multi-value editor: every value is a chip, so the field shows that it holds several values
  * without a caption. Typing `;` (or `,` with `splitComma`, or Enter, or leaving the field) adds a
  * chip, and pasted text splits the same way; a click on a chip takes it back into the text field
- * for editing, and committing puts it back in its place (the first artist stays first);
- * Backspace on an empty field removes the last one.
+ * for editing, where commas stay part of the value, and committing puts it back in its place (the
+ * first artist stays first); Backspace on an empty field removes the last one.
  */
 export function MultiValueInput({
   id,
@@ -46,11 +49,13 @@ export function MultiValueInput({
   const [text, setText] = useState('')
   /** Where the text goes back when it came from a chip (`null`: new values go last). */
   const [editAt, setEditAt] = useState<number | null>(null)
-  const separator = splitComma ? /[;,；，、]$/ : /[;；]$/
+  // A value being edited from its chip keeps its commas (`Artist, With Comma`).
+  const commaSplits = splitComma && editAt === null
+  const separator = commaSplits ? /[;,；，、]$/ : /[;；]$/
 
   const commit = (raw: string) => {
-    const added = parseValues(raw, splitComma)
-    if (added.length > 0) onChange(insertValues(values, added, editAt))
+    const next = commitText(values, raw, splitComma, editAt)
+    if (next.length !== values.length) onChange(next)
     setText('')
     setEditAt(null)
   }
@@ -62,7 +67,7 @@ export function MultiValueInput({
 
   const edit = (index: number) => {
     // What was being typed stays as its own value rather than being lost.
-    const next = startEdit(values, index, parseValues(text, splitComma), editAt)
+    const next = startEdit(values, index, parseValues(text, commaSplits), editAt)
     onChange(next.values)
     setText(next.text)
     setEditAt(next.at)
@@ -127,7 +132,7 @@ export function MultiValueInput({
           // pasted as text to keep editing.
           const pasted = e.clipboardData.getData('text')
           const lines = pasted.split(/\r?\n/)
-          if (lines.length < 2 && parseValues(pasted, splitComma).length < 2) return
+          if (lines.length < 2 && parseValues(pasted, commaSplits).length < 2) return
           e.preventDefault()
           commit(text + lines.join(';'))
         }}

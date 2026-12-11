@@ -20,7 +20,8 @@ Changes through v0.4.1 are summarized in [v0.4.1](v0.4.1.md).
 
 - **Edit members** takes names as chips: a comma, `、`, a semicolon, or Enter
   adds one, a pasted list splits into one chip per name, and a chip can be
-  edited or removed.
+  edited or removed. A chip being edited keeps its commas, so a name with a
+  comma stays one member.
 - Genre fields in the tag editor also split on `、`, and pasting a list into
   an artist or genre field adds one chip per value.
 - The tag editor is reorganized into **Tags**, **Lyrics**, **Songs**, and

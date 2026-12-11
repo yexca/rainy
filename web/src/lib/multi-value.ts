@@ -30,6 +30,18 @@ export function insertValues(values: readonly string[], added: readonly string[]
   return [...values.slice(0, pos), ...fresh, ...values.slice(pos)]
 }
 
+/**
+ * `values` after committing the text field's `raw` text at `at` (the end when `null`). Commas
+ * split only new text: a value taken out of a chip for editing (`at` set) keeps its commas, so
+ * a name such as `Artist, With Comma` stays one value; a trailing comma just ends it.
+ */
+export function commitText(values: readonly string[], raw: string, splitComma: boolean, at: number | null): string[] {
+  const editing = at !== null
+  const text = splitComma && editing ? raw.replace(/[\s,，、]+$/, '') : raw
+  const added = parseValues(text, splitComma && !editing)
+  return added.length > 0 ? insertValues(values, added, at) : [...values]
+}
+
 export interface ValueEdit {
   /** The values without the one being edited. */
   values: string[]

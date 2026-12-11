@@ -73,7 +73,8 @@ badge on the cover until you save or undo it.
   field shows a dot and can be reverted before saving. Artists, album artists,
   composers, and genres hold several values as chips: type `;` (for genres
   also a comma or `、`) or press Enter to add one, and a pasted list splits the
-  same way; click a chip to edit it in place (the first artist stays first).
+  same way; click a chip to edit it in place (the first artist stays first),
+  where commas stay part of the value.
   **File info** at the bottom shows read-only file information, including the
   embedded pictures.
 - **Lyrics** edits embedded lyrics or the `.lrc` file (see below).
@@ -464,7 +465,9 @@ members**, or open **Maintenance → Groups** and choose **Add group** and the
 group's artist, and enter the members' names, spelled as the songs tag
 them. A comma (`,`, `，`, or `、`), a semicolon, or Enter turns the name into a
 chip, and a pasted list splits the same way; select a chip to change it, or
-its **×** to remove it. The group's page then lists them under **Members**,
+its **×** to remove it. A chip being changed keeps its commas, so for a name
+with a comma, add the part before the comma, then select its chip and type the
+rest. The group's page then lists them under **Members**,
 and each member's page lists the group under **Member of** and the group's
 albums under **Discography → Group albums**; an album with the member's own
 songs stays under **Albums** or **Appears on**. Playing a member's page plays

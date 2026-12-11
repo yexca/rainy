@@ -2,7 +2,7 @@
 import assert from 'node:assert/strict'
 import { describe, it } from 'node:test'
 
-import { insertValues, parseValues, startEdit } from '../src/lib/multi-value.ts'
+import { commitText, insertValues, parseValues, startEdit } from '../src/lib/multi-value.ts'
 
 describe('multi-value edits', () => {
   it('splits typed text on semicolons, and on commas when asked', () => {
@@ -23,6 +23,14 @@ describe('multi-value edits', () => {
     assert.deepEqual(insertValues(edit.values, ['Main'], edit.at), ['Main', 'Guest'])
     // A corrected value keeps the position too.
     assert.deepEqual(insertValues(edit.values, ['Main Artist'], edit.at), ['Main Artist', 'Guest'])
+  })
+
+  it('keeps the commas of a value edited from its chip, and splits new text on them', () => {
+    const edit = startEdit(['Artist, With Comma', 'Other'], 0, [], null)
+    assert.deepEqual(commitText(edit.values, edit.text, true, edit.at), ['Artist, With Comma', 'Other'])
+    // A comma typed at the end of the edited value only ends it.
+    assert.deepEqual(commitText(edit.values, `${edit.text}、`, true, edit.at), ['Artist, With Comma', 'Other'])
+    assert.deepEqual(commitText(['Other'], 'Member A, Member B', true, null), ['Other', 'Member A', 'Member B'])
   })
 
   it('keeps text still being typed before taking a chip out', () => {
