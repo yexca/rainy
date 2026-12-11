@@ -97,6 +97,16 @@ describe('reviewTagChanges', () => {
     )
   })
 
+  it('lists a key a field edit cleans up even when no field value changes', () => {
+    const flac = [item('f1', { TRACKNUMBER: ['3'], TRACKTOTAL: ['12'], TOTALTRACKS: ['12'] })]
+    // Writing the same number drops the duplicate total, which saving would write.
+    const edits = setField(flac, {}, FIELD_BY_ID.trackNumber, '3')
+    assert.deepEqual(buildTagEdits(flac, edits), [{ trackId: 'f1', tags: { TOTALTRACKS: [] } }])
+    assert.deepEqual(reviewTagChanges(flac, edits, HIDDEN_RAW_KEYS), [
+      { key: 'TOTALTRACKS', from: { value: '12', mixed: false }, to: { value: '', mixed: false }, tracks: 1 },
+    ])
+  })
+
   it('reports deleted and added raw keys that no field edits', () => {
     let edits = setRawKey(album, {}, 'MOOD', [])
     edits = setRawKey(album, edits, 'ISRC', ['XX-ZZZ-00-00001'])

@@ -18,6 +18,8 @@ export interface SaveBarProps {
   /** Songs in the file after saving, or `null` when unchanged. */
   segments: number | null
   trackCount: number
+  /** Whether the editor holds unsaved changes (Revert all and Save follow it, not the review lines). */
+  dirty: boolean
   /** Files the save writes, or `null` when not known here (a cover for the whole album). */
   fileCount: number | null
   saving: boolean
@@ -37,7 +39,19 @@ interface ReviewLine {
  * Footer: "N changes" opens the review (field: old → new, cover, lyrics, songs, raw keys), and
  * Save writes them directly.
  */
-export function SaveBar({ changes, cover, lyrics, segments, trackCount, fileCount, saving, canSave, onSave, onRevertAll }: SaveBarProps) {
+export function SaveBar({
+  changes,
+  cover,
+  lyrics,
+  segments,
+  trackCount,
+  dirty,
+  fileCount,
+  saving,
+  canSave,
+  onSave,
+  onRevertAll,
+}: SaveBarProps) {
   const { t } = useTranslation('manage')
   const panelId = useId()
   const [open, setOpen] = useState(false)
@@ -70,8 +84,7 @@ export function SaveBar({ changes, cover, lyrics, segments, trackCount, fileCoun
   }
   if (segments !== null) lines.push({ id: 'segments', label: t('tabs.segments'), to: t('editor.songCount', { count: segments }) })
 
-  const dirty = lines.length > 0
-  const expanded = open && dirty
+  const expanded = open && lines.length > 0
 
   return (
     <div className="shrink-0">
@@ -103,7 +116,7 @@ export function SaveBar({ changes, cover, lyrics, segments, trackCount, fileCoun
       ) : null}
       <footer className="hairline-t flex items-center gap-2 px-4 pt-3 pb-[calc(var(--safe-bottom)+0.75rem)] sm:gap-3 sm:px-5 sm:pb-4">
         <div className="min-w-0 flex-1">
-          {dirty ? (
+          {lines.length > 0 ? (
             <Button
               type="button"
               variant="ghost"
@@ -131,7 +144,7 @@ export function SaveBar({ changes, cover, lyrics, segments, trackCount, fileCoun
             <span className="max-sm:hidden">{t('editor.revertAll')}</span>
           </Button>
         ) : null}
-        <Button className="min-w-24 max-sm:h-11" onClick={onSave} disabled={!dirty || !canSave}>
+        <Button className="min-w-24 max-sm:h-11" onClick={onSave} disabled={!canSave}>
           {saving ? <Spinner size="sm" className="text-current" /> : null}
           {trackCount > 1 ? t('editor.saveTo', { count: trackCount }) : t('common:actions.save')}
         </Button>

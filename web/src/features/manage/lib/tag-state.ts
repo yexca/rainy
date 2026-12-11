@@ -8,7 +8,7 @@
  */
 import type { TagEdit, TagMap, TrackTags } from '../../../lib/api/types.ts'
 
-import { FIELD_BY_ID, FIELD_OF_KEY, FIELDS, MULTI_SEPARATOR, type FieldContext, type FieldDef, type FieldId } from './tag-fields.ts'
+import { FIELD_BY_ID, FIELDS, MULTI_SEPARATOR, type FieldContext, type FieldDef, type FieldId } from './tag-fields.ts'
 
 export type Edits = Readonly<Record<string, TagMap>>
 
@@ -252,7 +252,7 @@ export interface CommonValue {
 }
 
 export interface TagChange {
-  /** A Tags-tab field, or a raw key no field edits. */
+  /** A Tags-tab field, or a raw key whose change no listed field shows. */
   field?: FieldId
   key?: string
   from: CommonValue
@@ -273,25 +273,33 @@ function cleanValues(values: readonly string[] | undefined): string[] {
 /**
  * What saving would change, for the review list: every Tags-tab field whose value differs on at
  * least one track (compared by value, so a total rewritten into `TRACKNUMBER` does not also list
- * the track number), then every other raw key with a pending change.
+ * the track number), then every raw key that saving writes and no listed field covers, such as a
+ * duplicate `TOTALTRACKS` a field edit cleans up while its value stays. A key counts as changed
+ * exactly as `buildTagEdits` writes it, so every pending tag edit shows here.
  */
 export function reviewTagChanges(items: readonly TrackTags[], edits: Edits, hidden: ReadonlySet<string>): TagChange[] {
   const out: TagChange[] = []
+  const listed = new Set<string>()
   const effective = items.map((item) => effectiveTags(item, edits))
   for (const def of FIELDS) {
     const before = items.map((item) => def.get(item.tags))
     const after = effective.map((tags) => def.get(tags))
     const tracks = before.filter((v, i) => v !== after[i]).length
-    if (tracks > 0) out.push({ field: def.id, from: common(before), to: common(after), tracks })
+    if (tracks === 0) continue
+    out.push({ field: def.id, from: common(before), to: common(after), tracks })
+    for (const key of def.keys) listed.add(key)
   }
   const keys = new Set<string>()
   for (const patch of Object.values(edits)) for (const key of Object.keys(patch)) keys.add(key)
   for (const key of [...keys].sort()) {
-    if (FIELD_OF_KEY.has(key) || hidden.has(key)) continue
+    if (listed.has(key) || hidden.has(key)) continue
+    const tracks = items.filter((item) => {
+      const values = edits[item.track.id]?.[key]
+      return values !== undefined && !sameValues(cleanValues(values), item.tags[key])
+    }).length
+    if (tracks === 0) continue
     const before = items.map((item) => cleanValues(item.tags[key]))
     const after = effective.map((tags) => cleanValues(tags[key]))
-    const tracks = before.filter((v, i) => !sameValues(v, after[i])).length
-    if (tracks === 0) continue
     const join = (v: string[]) => v.join(MULTI_SEPARATOR)
     out.push({ key, from: common(before.map(join)), to: common(after.map(join)), tracks })
   }

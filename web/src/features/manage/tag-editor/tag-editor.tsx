@@ -342,6 +342,7 @@ export function TagEditor({ trackIds, onClose, onRequestClose, onDirtyChange }: 
         lyrics={lyricsDirty}
         segments={segmentsDirty ? segmentCheck.segments.length : null}
         trackCount={items.length || trackIds.length}
+        dirty={dirty}
         fileCount={fileCount}
         saving={saving}
         canSave={canSave}
