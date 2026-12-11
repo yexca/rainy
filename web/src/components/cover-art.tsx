@@ -3,7 +3,8 @@ import { useCallback, useEffect, useState, type CSSProperties } from 'react'
 import { useTranslation } from 'react-i18next'
 
 import { useMascotArt } from '@/hooks/use-mascot-art'
-import { coverSrcSet, coverUrlForPixels } from '@/lib/cover'
+import { coverSrcSet, coverUrlForPixels, snapCoverSize } from '@/lib/cover'
+import { coverStandIn, forgetCover, isCoverLoaded, rememberCover } from '@/lib/loaded-covers'
 import { placeholderArt, type PlaceholderKind } from '@/lib/placeholder-art'
 import { cn } from '@/lib/utils'
 
@@ -55,7 +56,9 @@ export interface CoverArtProps {
  * Square artwork with lazy loading, a fade-in, a 1x/2x `srcset`, and a placeholder when the
  * cover is missing or fails to load: the mascot (docs/development/design.md#mascot), or a soft
  * gradient with a glyph when illustrations are off (docs/architecture/contract.md §9.3). A cover
- * that is still loading sits on the plain gradient, so the mascot never flashes before it.
+ * that is still loading sits on the plain gradient, so the mascot never flashes before it, or on
+ * another size of it the page has already loaded (`coverStandIn`). A cover the page has loaded
+ * before (`@/lib/loaded-covers`) shows at once when the element mounts.
  */
 export function CoverArt({
   coverArt,
@@ -90,20 +93,52 @@ export function CoverArt({
     return () => window.clearTimeout(timer)
   }, [layers.under])
   const radius = shape === 'circle' ? 'rounded-full' : ROUNDED[rounded ?? (size >= 160 ? 'lg' : 'md')]
-  const src = coverArt ? coverUrlForPixels(coverArt, size) : ''
+  const id = coverArt ?? ''
+  const src = id ? coverUrlForPixels(id, size) : ''
+  const srcSet = id ? coverSrcSet(id, size) : ''
+  const px = snapCoverSize(size)
   const iconSize = Math.round(Math.min(64, Math.max(14, size * 0.34)))
   const mascot = useMascotArt()
   const [failed, setFailed] = useState('')
   const missing = !src || failed === src
   const kind: PlaceholderKind =
     placeholder ?? (shape === 'circle' ? 'artist' : Icon === ListMusic ? 'playlist' : Icon === Radio ? 'radio' : 'cover')
+
+  // A size of this cover the page has not loaded yet starts from another size it has (picked
+  // when `src` changes), until the new one has faded in over it.
+  const [standIn, setStandIn] = useState(() => ({ src, image: id ? coverStandIn(id, { src, srcSet }) : null }))
+  if (standIn.src !== src) setStandIn({ src, image: id ? coverStandIn(id, { src, srcSet }) : null })
+  const [loaded, setLoaded] = useState('')
+  const [faded, setFaded] = useState('')
+  useEffect(() => {
+    if (!loaded) return
+    const timer = window.setTimeout(() => setFaded(loaded), FADE_MS + 50)
+    return () => window.clearTimeout(timer)
+  }, [loaded])
+  const onLoaded = useCallback(
+    (image: LoadedImage | null) => {
+      if (image) setLoaded(image.src)
+      if (keepPrevious) settle(image)
+    },
+    [keepPrevious, settle],
+  )
+  const onFailed = useCallback(
+    (failedSrc: string, failedSet: string) => {
+      setFailed(failedSrc)
+      forgetCover(id, { src: failedSrc, srcSet: failedSet })
+    },
+    [id],
+  )
+  const preview = standIn.image && standIn.src === src && faded !== src && !missing ? standIn.image : null
+
   // While a new cover loads, the last loaded one sits beneath it; once it has loaded, the one
-  // it replaced stays until the fade-in ends. Both are rendered from one keyed list so the old
+  // it replaced stays until the fade-in ends. All are rendered from one keyed list so the old
   // <img> keeps its DOM node (no reload or decode flash) when it moves underneath.
   const below = keepPrevious && src ? (layers.shown && layers.shown.src !== src ? layers.shown : layers.under) : null
-  const images: { image: LoadedImage; current: boolean }[] = []
-  if (below && below.src !== src) images.push({ image: below, current: false })
-  if (src) images.push({ image: { src, srcSet: coverSrcSet(coverArt ?? '', size) }, current: true })
+  const images: { image: LoadedImage & { px?: number }; layer: 'below' | 'preview' | 'current' }[] = []
+  if (below && below.src !== src && below.src !== preview?.src) images.push({ image: below, layer: 'below' })
+  if (preview) images.push({ image: preview, layer: 'preview' })
+  if (src) images.push({ image: { src, srcSet }, layer: 'current' })
 
   return (
     <div
@@ -136,17 +171,32 @@ export function CoverArt({
           className="absolute inset-0 size-full object-cover"
         />
       ) : null}
-      {images.map(({ image, current }) => (
-        <CoverImage
-          key={image.src}
-          src={image.src}
-          srcSet={image.srcSet}
-          alt={current ? (alt ?? t('a11y.coverArt')) : ''}
-          priority={priority}
-          onSettled={current && keepPrevious ? settle : undefined}
-          onError={current ? setFailed : undefined}
-        />
-      ))}
+      {images.map(({ image, layer }) =>
+        layer === 'current' ? (
+          <CoverImage
+            key={image.src}
+            src={image.src}
+            srcSet={image.srcSet}
+            alt={alt ?? t('a11y.coverArt')}
+            priority={priority}
+            coverId={id}
+            px={px}
+            fadeIn={Boolean(below)}
+            onSettled={onLoaded}
+            onError={onFailed}
+          />
+        ) : (
+          <CoverImage
+            key={image.src}
+            src={image.src}
+            srcSet={image.srcSet}
+            alt=""
+            priority={priority}
+            fadeIn={layer === 'preview' && Boolean(below)}
+            soft={layer === 'preview' && (image.px ?? px) < px}
+          />
+        ),
+      )}
     </div>
   )
 }
@@ -162,29 +212,47 @@ interface LoadedImage {
 interface CoverImageProps {
   src: string
   srcSet: string
-  /** `''` marks the image decorative (a previous cover underneath the current one). */
+  /** `''` marks the image decorative (a previous cover or another size underneath the current one). */
   alt: string
   priority?: boolean
+  /** The current cover's id: remembered once loaded (`rememberCover`), and shown at once if it was. */
+  coverId?: string
+  /** The current cover's snapped size (`snapCoverSize`). */
+  px?: number
+  /** Fade in even when already loaded (a previous cover is underneath to cross-fade from). Layers without `coverId` otherwise start shown. */
+  fadeIn?: boolean
+  /** A smaller size standing in for the current cover: blurred a little, so it reads as soft, not blocky. */
+  soft?: boolean
   /** Called with the image once it loaded, or `null` if it failed. */
   onSettled?: (image: LoadedImage | null) => void
-  /** Called with `src` when it fails to load. */
-  onError?: (src: string) => void
+  /** Called with `src` and `srcSet` when it fails to load. */
+  onError?: (src: string, srcSet: string) => void
 }
 
 /** Keyed by `src` so load/error state resets whenever the cover changes. */
-function CoverImage({ src, srcSet, alt, priority, onSettled, onError }: CoverImageProps) {
-  const [state, setState] = useState<'loading' | 'loaded' | 'error'>('loading')
+function CoverImage({ src, srcSet, alt, priority, coverId, px = 0, fadeIn, soft, onSettled, onError }: CoverImageProps) {
+  // A cover this page has shown before is in the memory cache: no fade from the placeholder.
+  // Layers underneath were shown already.
+  const [state, setState] = useState<'loading' | 'loaded' | 'error'>(() =>
+    !fadeIn && (coverId === undefined || isCoverLoaded(coverId, { src, srcSet })) ? 'loaded' : 'loading',
+  )
   const loaded = useCallback(() => {
     setState('loaded')
+    if (coverId) rememberCover(coverId, px, { src, srcSet })
     onSettled?.({ src, srcSet })
-  }, [onSettled, src, srcSet])
+  }, [coverId, px, onSettled, src, srcSet])
 
+  const [crossFades] = useState(Boolean(fadeIn))
   // Cached images can finish before React attaches `onLoad`.
   const ref = useCallback(
     (img: HTMLImageElement | null) => {
-      if (img?.complete && img.naturalWidth > 0) loaded()
+      if (!img?.complete || img.naturalWidth === 0) return
+      // Resolve the transparent start first, or a decoded image would be shown before the first
+      // paint without its cross-fade.
+      if (crossFades) void getComputedStyle(img).opacity
+      loaded()
     },
-    [loaded],
+    [crossFades, loaded],
   )
 
   if (state === 'error') return null
@@ -203,11 +271,12 @@ function CoverImage({ src, srcSet, alt, priority, onSettled, onError }: CoverIma
       onError={() => {
         setState('error')
         onSettled?.(null)
-        onError?.(src)
+        onError?.(src, srcSet)
       }}
       className={cn(
         'absolute inset-0 size-full object-cover transition-opacity duration-300 ease-out',
         state === 'loaded' ? 'opacity-100' : 'opacity-0',
+        soft && 'scale-105 blur-[3px]',
       )}
     />
   )

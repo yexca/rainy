@@ -3,6 +3,16 @@
 Changes through v0.4.1 are summarized in [v0.4.1](v0.4.1.md).
 
 <details>
+<summary><strong>Playback And The Web Player</strong></summary>
+
+- A cover already shown on the page appears at once when the player
+  artwork opens or re-lays out, such as full-screen Now Playing or its
+  queue, instead of fading in again. A larger size still loading starts
+  from the smaller one already shown and sharpens as it arrives.
+
+</details>
+
+<details>
 <summary><strong>Library Browsing And Search</strong></summary>
 
 - A member's artist page lists the albums of its groups under
