@@ -190,11 +190,15 @@ export default function HomePage() {
   const noLibrary = isAdmin && empty && libraries.data?.length === 0
   const chromeHasSearch = STYLE_QUICK_ACTIONS[style] !== 'none'
 
-  // The server keeps the Discover albums for a while; this asks it for new ones.
+  // The server keeps the Discover albums for a while; this asks it for new ones. A home fetch
+  // still in flight may answer with the old pick, so it is cancelled before the new one is set.
   const refreshRandom = async () => {
     setRefreshingRandom(true)
     try {
-      queryClient.setQueryData(homeQuery().queryKey, await api.home({ reshuffle: true }))
+      const { queryKey } = homeQuery()
+      const reshuffled = await api.home({ reshuffle: true })
+      await queryClient.cancelQueries({ queryKey, exact: true })
+      queryClient.setQueryData(queryKey, reshuffled)
     } catch (error) {
       toast.error(errorMessage(error, t))
     } finally {
