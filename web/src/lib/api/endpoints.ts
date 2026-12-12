@@ -383,7 +383,9 @@ export const api = {
   },
 
   // ---- §7.2 library
-  home: (opts?: CallOptions) => request<Home>('/home', opts),
+  /** `reshuffle` picks new Discover albums (otherwise the server keeps them for an hour). */
+  home: (params: { reshuffle?: boolean } = {}, opts?: CallOptions) =>
+    request<Home>('/home', { ...opts, query: { ...params } }),
   albums: {
     list: (params: AlbumListParams = {}, opts?: CallOptions) =>
       request<Page<Album>>('/albums', { ...opts, query: { ...params } }),

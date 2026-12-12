@@ -116,7 +116,7 @@ export interface ArtistDetail extends Artist {
 }
 export interface Genre { id: string; name: string; songCount: number; albumCount: number }
 export interface SearchResult { artists: Artist[]; albums: Album[]; tracks: Track[] }
-/** Home shelves (≤ 12 albums each, program shows left out); `recentlyAdded` holds only albums added in the last 14 days. */
+/** Home shelves (≤ 12 albums each, program shows left out); `recentlyAdded` holds only albums added in the last 14 days; `random` stays for an hour unless `api.home({ reshuffle: true })`. */
 export interface Home {
   recentlyAdded: Album[]; recentlyPlayed: Album[]; random: Album[]
   stats: { tracks: number; albums: number; artists: number }

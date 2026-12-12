@@ -3,6 +3,7 @@ import { Disc3, FolderPlus, FolderUp, RefreshCw, Shuffle } from 'lucide-react'
 import { useMemo, useState, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Link } from 'react-router'
+import { toast } from 'sonner'
 
 import { EmptyState } from '@/components/empty-state'
 import { ErrorState } from '@/components/error-state'
@@ -15,7 +16,9 @@ import { useIsMobile } from '@/hooks/use-media-query'
 import { useTheme } from '@/hooks/use-theme'
 import { QuickActionsField } from '@/layouts/quick-actions'
 import { librariesQuery } from '@/lib/admin-queries'
+import { api } from '@/lib/api/endpoints'
 import type { Album, PickReason, SongPicks } from '@/lib/api/types'
+import { errorMessage } from '@/lib/errors'
 import { STYLE_QUICK_ACTIONS } from '@/lib/theme-styles'
 import { cn } from '@/lib/utils'
 
@@ -187,10 +190,13 @@ export default function HomePage() {
   const noLibrary = isAdmin && empty && libraries.data?.length === 0
   const chromeHasSearch = STYLE_QUICK_ACTIONS[style] !== 'none'
 
+  // The server keeps the Discover albums for a while; this asks it for new ones.
   const refreshRandom = async () => {
     setRefreshingRandom(true)
     try {
-      await queryClient.refetchQueries({ queryKey: homeQuery().queryKey, exact: true })
+      queryClient.setQueryData(homeQuery().queryKey, await api.home({ reshuffle: true }))
+    } catch (error) {
+      toast.error(errorMessage(error, t))
     } finally {
       setRefreshingRandom(false)
     }

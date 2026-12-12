@@ -79,6 +79,46 @@ func TestNativeHome(t *testing.T) {
 	}
 }
 
+// Discover keeps its random pick across visits (read again, so stars show) until it expires,
+// ?reshuffle=1 asks for a new one, or an album of the pick is gone.
+func TestNativeHomeDiscoverKeepsItsPick(t *testing.T) {
+	e := newNativeEnv(t)
+	ctx := t.Context()
+	first := nativeAlbumIDs(nativeJSON[home](t, e.do("GET", "/home", e.aliceTok, nil), 200).Random)
+	if len(first) != 3 {
+		t.Fatalf("discover %v", first)
+	}
+	// Three albums have six orders: ten uncached picks would almost surely differ.
+	for range 10 {
+		if got := nativeAlbumIDs(nativeJSON[home](t, e.do("GET", "/home", e.aliceTok, nil), 200).Random); !slices.Equal(got, first) {
+			t.Fatalf("discover changed from %v to %v", first, got)
+		}
+	}
+	if err := e.app.Store.SetStarred(ctx, e.alice.ID, "album", []string{first[0]}, true); err != nil {
+		t.Fatal(err)
+	}
+	if h := nativeJSON[home](t, e.do("GET", "/home", e.aliceTok, nil), 200); h.Random[0].StarredAt == nil {
+		t.Error("the kept pick does not show the new star")
+	}
+	if got := nativeJSON[home](t, e.do("GET", "/home?reshuffle=1", e.aliceTok, nil), 200).Random; len(got) != 3 {
+		t.Errorf("reshuffled discover %v", nativeAlbumIDs(got))
+	}
+
+	api := New(e.app)
+	now := time.Now()
+	api.discover.put(e.alice.ID, []string{e.tones, "gone"}, now)
+	got, err := api.discoverShelf(ctx, e.alice.ID, false)
+	if err != nil || len(got) != 3 {
+		t.Fatalf("pick with a removed album: %v %v", nativeAlbumIDs(got), err)
+	}
+	if ids, ok := api.discover.get(e.alice.ID, now); !ok || slices.Contains(ids, "gone") {
+		t.Errorf("new pick %v %v", ids, ok)
+	}
+	if _, ok := api.discover.get(e.alice.ID, now.Add(discoverTTL)); ok {
+		t.Error("the pick outlives discoverTTL")
+	}
+}
+
 func TestNativeAlbums(t *testing.T) {
 	e := newNativeEnv(t)
 	list := func(q string) Page[model.Album] {

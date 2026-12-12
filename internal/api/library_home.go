@@ -32,7 +32,8 @@ type home struct {
 }
 
 // libHome serves the home page shelves and totals, leaving program shows and episodes out;
-// the queries run concurrently on the reader pool.
+// the queries run concurrently on the reader pool. Discover keeps its albums for discoverTTL
+// unless ?reshuffle=1 asks for new ones.
 func (a *API) libHome(w http.ResponseWriter, r *http.Request) {
 	uid := userFrom(r).ID
 	st := a.app.Store
@@ -50,7 +51,11 @@ func (a *API) libHome(w http.ResponseWriter, r *http.Request) {
 	recent := time.Now().Add(-homeRecentWindow).UnixMilli()
 	shelf(&h.RecentlyAdded, store.AlbumQuery{Sort: "recent", CreatedAfter: recent})
 	shelf(&h.RecentlyPlayed, store.AlbumQuery{Played: true, Sort: "played"})
-	shelf(&h.Random, store.AlbumQuery{Sort: "random"})
+	g.Go(func() error {
+		albums, err := a.discoverShelf(ctx, uid, queryBool(r, "reshuffle"))
+		h.Random = nonNil(albums)
+		return err
+	})
 	g.Go(func() error {
 		n, err := st.CountAlbums(ctx, store.AlbumQuery{Programs: store.ProgramsExclude})
 		h.Stats.Albums = n

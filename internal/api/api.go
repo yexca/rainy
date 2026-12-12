@@ -17,7 +17,8 @@ import (
 
 // API serves /api.
 type API struct {
-	app *app.App
+	app      *app.App
+	discover discoverCache // home Discover picks by user
 }
 
 // New creates the API.

@@ -568,7 +568,7 @@ TouchAlbums(ctx, ids []string) error     // bump updated_at (cover cache busting
 type AlbumQuery struct {
     UserID, Q, ArtistID /*an album artist of it (track_artists)*/, Genre string; LibraryID int64; FromYear, ToYear int /*swapped when From > To*/
     Starred bool; Played bool /*play_count > 0*/; Programs string /*ProgramsAll | ProgramsExclude | ProgramsOnly — program shows*/
-    CreatedAfter int64 /*created_at >= it, unix ms; 0 = any*/
+    CreatedAfter int64 /*created_at >= it, unix ms; 0 = any*/; IDs []string /*only these when non-nil; empty matches nothing*/
     Sort string /*"name","artist","year","recent","random","played","frequent","starred","rating","songCount","duration"*/
     Order string; Offset, Limit int; NoTotal bool /*skip the count; ListAlbums returns total -1*/
 }
@@ -1856,7 +1856,7 @@ stored.
 ### 7.2 Library
 | Method | Path | Query | Response |
 |---|---|---|---|
-| GET | `/api/home` | | `Home` |
+| GET | `/api/home` | `reshuffle` | `Home` |
 | GET | `/api/albums` | `q, sort, order, offset, limit, artistId, genre, fromYear, toYear, starred, libraryId, programs(include|only)` | `Page<Album>` |
 | GET | `/api/albums/{id}` | | `AlbumDetail` (`Album & {tracks: Track[], discs: number[], discArt: DiscArt[], coverIsDisc: boolean}`): `discArt` by disc number (`{disc, coverArt}`, a `dc-` cover-art id), `coverIsDisc` when the album has no folder image or embedded picture, so its cover is its lowest disc's art |
 | GET | `/api/artists` | `q, sort, order, offset, limit, all (include non-album artists), starred, libraryId, programs(include)` | `Page<Artist>` |
@@ -1875,7 +1875,7 @@ stored.
 | PUT | `/api/bookmarks/{trackId}` | body `{positionMs ≥ 0}` | `Bookmark` (keeps the comment); 404 for a track the user cannot read |
 | DELETE | `/api/bookmarks/{trackId}` | | 204, also when there is none; 404 for a track the user cannot read |
 
-`Home` = `{recentlyAdded: Album[12], recentlyPlayed: Album[12], random: Album[12], stats: {tracks,albums,artists}}`; program shows and episodes stay out of the shelves and totals. `recentlyAdded` holds the newest albums whose `createdAt` lies within the last 14 days (none when nothing was added in that time); `stats.albums` counts every album.
+`Home` = `{recentlyAdded: Album[12], recentlyPlayed: Album[12], random: Album[12], stats: {tracks,albums,artists}}`; program shows and episodes stay out of the shelves and totals. `recentlyAdded` holds the newest albums whose `createdAt` lies within the last 14 days (none when nothing was added in that time); `stats.albums` counts every album. `random` (Discover) is a random pick the server keeps in memory per user for an hour (`discoverTTL`) and reads again on each request, so stars and names are current; it picks again when the hour is up, with `reshuffle=1`, when an album of the pick is gone or no longer readable, when a pick shorter than 12 no longer covers every album, and after a restart.
 Tracks in `/api/tracks` include `missing` only when requested; `missing` filter parameters are only
 honoured for managers. `ids` takes at most 1000 ids; without `sort` the result keeps their order.
 
@@ -2245,7 +2245,7 @@ export interface ArtistDetail extends Artist {
 }
 export interface Genre { id: string; name: string; songCount: number; albumCount: number }
 export interface SearchResult { artists: Artist[]; albums: Album[]; tracks: Track[] }
-/** Home shelves (≤ 12 albums each, program shows left out); `recentlyAdded` holds only albums added in the last 14 days. */
+/** Home shelves (≤ 12 albums each, program shows left out); `recentlyAdded` holds only albums added in the last 14 days; `random` stays for an hour unless `api.home({ reshuffle: true })`. */
 export interface Home {
   recentlyAdded: Album[]; recentlyPlayed: Album[]; random: Album[]
   stats: { tracks: number; albums: number; artists: number }
@@ -2848,7 +2848,8 @@ features only through the player store, types and dock and the shell slots liste
   day or week · song count, play / shuffle, track list).
 - **Home shelves** (`pages/home-page.tsx`, pick-mode helpers in `features/library/lib/home.ts`, unit-tested): below Made for You, one
   consolidated song shelf (**Picked for You**, `PickedSongs`) sits above the album shelves — **Discover** (`random`,
-  with a refresh button, linking to `/albums?sort=random`), **Recently played** (`/albums?sort=played`), and **Recently
+  kept by the server for an hour, with a refresh button that asks `api.home({ reshuffle: true })` and puts the answer in
+  the `home` query, linking to `/albums?sort=random`), **Recently played** (`/albums?sort=played`), and **Recently
   added** (`Home.recentlyAdded`, which the server limits to albums added within 14 days; linking to `/albums?sort=recent`);
   any shelf without items is not rendered. `PickedSongs` renders a single song shelf
   (`components/song-shelf.tsx`, on `HorizontalShelf` with `itemSize="column"`) with inline `tablist` capsule pills beside the

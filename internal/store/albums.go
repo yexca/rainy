@@ -36,7 +36,8 @@ type AlbumQuery struct {
 	Programs  string // ProgramsAll | ProgramsExclude | ProgramsOnly (Album.Program)
 	// CreatedAfter keeps albums whose created_at is at or after this unix ms time (0 = any).
 	CreatedAfter int64
-	Sort         string // name, artist, year, recent, random, played, frequent, starred, rating, songCount, duration
+	IDs          []string // only these albums when non-nil (an empty list matches nothing)
+	Sort         string   // name, artist, year, recent, random, played, frequent, starred, rating, songCount, duration
 	Order        string
 	Offset       int
 	Limit        int  // 0 = unlimited
@@ -92,6 +93,9 @@ func (q *AlbumQuery) where(ctx context.Context, s *Store) *where {
 	}
 	if q.CreatedAfter > 0 {
 		w.add("al.created_at >= ?", q.CreatedAfter)
+	}
+	if q.IDs != nil {
+		w.in("al.id", q.IDs)
 	}
 	if q.Programs != ProgramsAll {
 		programsFilter(w, q.Programs, s.albumProgram(ctx, "al"))

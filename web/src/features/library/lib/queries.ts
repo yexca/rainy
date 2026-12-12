@@ -75,7 +75,7 @@ function onlyTextChanged(previousKey: readonly unknown[] | undefined, params: Pa
 export const homeQuery = () =>
   queryOptions({
     queryKey: queryKeys.home,
-    queryFn: ({ signal }) => api.home({ signal }),
+    queryFn: ({ signal }) => api.home({}, { signal }),
   })
 
 /** The browser's IANA time zone ('' when unknown: the server then uses UTC). */

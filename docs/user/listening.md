@@ -111,7 +111,8 @@ the title to start from the top. On a wider screen, click an artist name to open
   haven't heard for longer come first, with some variety each time.
 
 Quick picks, Try new, and Rediscover are picked again each time the home page
-loads.
+loads. The **Discover** albums below stay the same for an hour; the refresh
+button beside either shelf picks new ones at once.
 
 A song appears in one mode only, and modes without songs are hidden, so a new
 user sees **Quick picks** directly, drawn from the whole library.

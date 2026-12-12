@@ -24,6 +24,9 @@ Changes through v0.4.1 are summarized in [v0.4.1](v0.4.1.md).
   top, and Back returns to the same place in the album.
 - On phones in immersive mode, album, artist, and playlist pages no longer
   show a seam under the header: the cover's glow fades in below it.
+- **Discover** on the home page keeps its albums for an hour instead of
+  picking new ones on every visit; its refresh button still picks new ones at
+  once.
 
 </details>
 
