@@ -108,13 +108,16 @@ func TestNativeHomeDiscoverKeepsItsPick(t *testing.T) {
 	now := time.Now()
 	api.discover.put(e.alice.ID, []string{e.tones, "gone"}, now)
 	got, err := api.discoverShelf(ctx, e.alice.ID, false)
+	// The new pick expires discoverTTL after discoverShelf's own clock reading, which falls
+	// between now and picked.
+	picked := time.Now()
 	if err != nil || len(got) != 3 {
 		t.Fatalf("pick with a removed album: %v %v", nativeAlbumIDs(got), err)
 	}
 	if ids, ok := api.discover.get(e.alice.ID, now); !ok || slices.Contains(ids, "gone") {
 		t.Errorf("new pick %v %v", ids, ok)
 	}
-	if _, ok := api.discover.get(e.alice.ID, now.Add(discoverTTL)); ok {
+	if _, ok := api.discover.get(e.alice.ID, picked.Add(discoverTTL)); ok {
 		t.Error("the pick outlives discoverTTL")
 	}
 }
