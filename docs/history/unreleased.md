@@ -59,3 +59,11 @@ Changes through v0.4.1 are summarized in [v0.4.1](v0.4.1.md).
   a flat band.
 
 </details>
+
+<details>
+<summary><strong>Operations And Deployment</strong></summary>
+
+- The Go toolchain moves to go1.26.12 for standard library security fixes in
+  `net/http`, `net/http/httputil`, and `mime/multipart`.
+
+</details>
