@@ -100,8 +100,13 @@ func TestNativeHomeDiscoverKeepsItsPick(t *testing.T) {
 	if h := nativeJSON[home](t, e.do("GET", "/home", e.aliceTok, nil), 200); h.Random[0].StarredAt == nil {
 		t.Error("the kept pick does not show the new star")
 	}
-	if got := nativeJSON[home](t, e.do("GET", "/home?reshuffle=1", e.aliceTok, nil), 200).Random; len(got) != 3 {
-		t.Errorf("reshuffled discover %v", nativeAlbumIDs(got))
+	reshuffled := nativeAlbumIDs(nativeJSON[home](t, e.do("GET", "/home?reshuffle=1", e.aliceTok, nil), 200).Random)
+	if len(reshuffled) != 3 {
+		t.Errorf("reshuffled discover %v", reshuffled)
+	}
+	// The reshuffled pick is the one kept for the next visits.
+	if got := nativeAlbumIDs(nativeJSON[home](t, e.do("GET", "/home", e.aliceTok, nil), 200).Random); !slices.Equal(got, reshuffled) {
+		t.Errorf("discover after a reshuffle %v, want %v", got, reshuffled)
 	}
 
 	api := New(e.app)
