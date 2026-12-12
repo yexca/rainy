@@ -27,6 +27,9 @@ Changes through v0.4.1 are summarized in [v0.4.1](v0.4.1.md).
 - **Discover** on the home page keeps its albums for an hour instead of
   picking new ones on every visit; its refresh button still picks new ones at
   once.
+- On tablets and desktops, horizontal shelves (home, album, search, and the
+  listening report) fade out at the page edges as they scroll, leaving a clear
+  margin by the sidebar instead of being cut off there.
 
 </details>
 

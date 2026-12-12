@@ -35,7 +35,8 @@ export interface HorizontalShelfProps {
 
 /**
  * A titled, horizontally scrolling row with snap points (Apple Music shelves). It bleeds to the
- * screen edges on phones; on desktop, hover reveals previous / next page buttons.
+ * screen edges on phones; from tablets up a side with items scrolled past it fades them out (`gutter-fade-x`) and
+ * hover reveals previous / next page buttons.
  */
 export function HorizontalShelf({ title, tabs, to, actions, itemSize = 'md', id, children, className }: HorizontalShelfProps) {
   const { t } = useTranslation()
@@ -74,7 +75,9 @@ export function HorizontalShelf({ title, tabs, to, actions, itemSize = 'md', id,
       <div className="group/shelf relative">
         <div
           ref={setScroller}
-          className="bleed-x page-x scrollbar-none flex snap-x snap-mandatory gap-4 overflow-x-auto overscroll-x-contain scroll-px-[calc(var(--page-px)+var(--safe-left))] pb-2 md:gap-5"
+          data-more-start={edges.start ? undefined : ''}
+          data-more-end={edges.end ? undefined : ''}
+          className="bleed-x page-x gutter-fade-x scrollbar-none flex snap-x snap-mandatory gap-4 overflow-x-auto overscroll-x-contain pb-2 md:gap-5"
         >
           {Children.map(children, (child) =>
             child ? <div className={cn('shrink-0 snap-start', ITEM_WIDTH[itemSize])}>{child}</div> : null,

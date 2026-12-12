@@ -239,6 +239,12 @@ right edges across every tab of a section:
 
 Sticky top bars and collection selection bars bleed across the full content pane
 through `.bleed-x` while keeping their controls aligned to the page column.
+Horizontal shelves bleed the same way; from 768 px they add `.gutter-fade-x`: a
+side with items scrolled past it keeps a clear band at the pane edge and fades
+items in over the gutter and the first 40 px of the column, instead of cutting
+them at the pane edge. A side with nothing hidden has no fade, and items snap
+past the fade so a snapped item is never faded. Phones keep the edge-to-edge
+scroll.
 SBars inside a page (the Tracks actions and column headings, selection bars,
 day headings) scroll with the page: no background, just a hairline below
 them. Multi-section

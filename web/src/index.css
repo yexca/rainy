@@ -892,6 +892,54 @@
   margin-right: calc(-1 * var(--page-gutter-r, calc(var(--page-px) + var(--safe-right))));
 }
 
+/* Horizontal scroller that bleeds into the page gutters (`.bleed-x .page-x`): from tablets up,
+   where the pane edge meets the sidebar, a side with items scrolled past it (`data-more-start` /
+   `data-more-end`, set by the component) keeps a clear band at the pane edge and fades items in
+   over the gutter and the first --gutter-fade-in of the column, instead of cutting them at the
+   pane edge. A side without hidden items has no fade, so resting items stay crisp; the 0–1
+   amounts are registered so the fade eases in and out. Snap points sit past the fade, so a
+   snapped item is never faded: the one before it shows in the fade. */
+@property --gutter-fade-start {
+  syntax: '<number>';
+  inherits: false;
+  initial-value: 0;
+}
+
+@property --gutter-fade-end {
+  syntax: '<number>';
+  inherits: false;
+  initial-value: 0;
+}
+
+@utility gutter-fade-x {
+  --gutter-fade-l: var(--page-gutter-l, calc(var(--page-px) + var(--safe-left)));
+  --gutter-fade-r: var(--page-gutter-r, calc(var(--page-px) + var(--safe-right)));
+  --gutter-fade-in: 2.5rem;
+  scroll-padding-inline: var(--gutter-fade-l) var(--gutter-fade-r);
+
+  @media (width >= 48rem) {
+    scroll-padding-left: calc(var(--gutter-fade-l) + var(--gutter-fade-in));
+    mask-image: linear-gradient(
+      to right,
+      transparent calc(var(--gutter-fade-l) * 0.75 * var(--gutter-fade-start)),
+      #000 calc((var(--gutter-fade-l) + var(--gutter-fade-in)) * var(--gutter-fade-start)),
+      #000 calc(100% - (var(--gutter-fade-r) + var(--gutter-fade-in)) * var(--gutter-fade-end)),
+      transparent calc(100% - var(--gutter-fade-r) * 0.75 * var(--gutter-fade-end))
+    );
+    transition:
+      --gutter-fade-start 200ms ease-out,
+      --gutter-fade-end 200ms ease-out;
+
+    &[data-more-start] {
+      --gutter-fade-start: 1;
+    }
+
+    &[data-more-end] {
+      --gutter-fade-end: 1;
+    }
+  }
+}
+
 /* Centered page frame (`<Page centered>`): queries the pane width from tablets up so `.page-x`
    centres up to `--page-max-w` while `.bleed-x` bars still span the full pane. */
 @utility page-frame {
