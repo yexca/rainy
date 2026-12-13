@@ -13,8 +13,8 @@ Every operation in `internal/manage`:
 
 1. Resolves paths with `util.SafeJoin(root, rel)`, which rejects absolute
    paths, `..`, NUL bytes, and results outside the library root, and then
-   checks the result with the symlink-aware `util.EnsureWithinRoot`, so a
-   symlink inside a library cannot redirect a write outside it.
+   checks the result with the link-aware `util.EnsureWithinRoot`, so a link
+   inside a library cannot redirect a write outside it (see [Links](#links)).
 2. Holds the scanner's library lock across the file change and the rescan, so a
    scheduled scan never sees a half-finished operation. HTTP handlers wait a
    bounded time for the lock and answer `409` when the library stays busy.
@@ -25,6 +25,44 @@ Every operation in `internal/manage`:
 
 Read-only mounts fail gracefully with the `readonly` error and a helpful
 message instead of partial writes.
+
+## Links
+
+A link inside a library is a symbolic link or, on Windows, a directory
+junction or volume mount point. `util.EnsureWithinRoot` resolves every kind
+(Go's `filepath.EvalSymlinks` does not resolve junctions) and refuses a path
+that resolves outside the library root, or that passes through a dangling
+link or one it cannot resolve. A Windows volume mount point resolves to its
+volume, so it always leads outside the root. Streaming, downloads, artwork, lyrics, and every management operation
+check it, so a link that stays inside the root works like a folder or file at
+the link's path, and a link that leaves the root makes its files unavailable.
+
+The scanner applies the same rule, so that every track it indexes can also be
+played and edited:
+
+- A link that resolves outside the root is not followed: nothing behind it is
+  indexed, and the scanner logs a `scanner:` warning naming the link and its
+  target. Cover images and cue sheets linked from outside the root are
+  ignored the same way.
+- Tracks already indexed behind such a link (a folder replaced by a link, or a
+  library indexed by an older Rainy) are left unchanged, like the tracks of an
+  unreadable folder. They keep their IDs, stars, ratings, play counts, and
+  playlist entries and are never marked missing or purged as a side effect;
+  they cannot be played while the link leads outside the library. A targeted
+  rescan of such a file leaves its row unchanged too.
+- A dangling link, or one whose target is offline, is treated like an
+  unreadable folder as well.
+- A link back to a folder already walked (a loop) is walked once.
+
+Leaving those tracks unchanged, rather than marking them missing, keeps user
+data safe when a link is temporary or misconfigured. To use music stored
+outside the library, add its folder as its own library, or on Linux mount it
+inside the library folder: a Linux mount point, such as a Docker bind mount,
+is a directory, not a link. To keep the IDs of tracks indexed behind a link, move the files
+into the library at the same paths, or add the link's target as a library and
+then delete the link: the tracks that go missing take over their files in the
+new library through cross-library reconciliation
+([contract §5.8](contract.md#58-scanner)).
 
 The web app requires two explicit confirmation stages before saving tags, covers,
 lyrics, renaming files, repairing/rebuilding tags, deleting music to trash, or

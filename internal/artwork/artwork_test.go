@@ -390,16 +390,16 @@ func TestFindFolderImage(t *testing.T) {
 		}
 	}
 	patterns := model.DefaultSettings(0).CoverArtPatterns()
-	if got := artwork.FindFolderImage(dir, patterns); filepath.Base(got) != "Cover.JPG" {
+	if got := artwork.FindFolderImage(dir, dir, patterns); filepath.Base(got) != "Cover.JPG" {
 		t.Fatalf("FindFolderImage = %q", got)
 	}
-	if got := artwork.FindFolderImage(dir, []string{"albumart*.*"}); filepath.Base(got) != "albumart_small.jpg" {
+	if got := artwork.FindFolderImage(dir, dir, []string{"albumart*.*"}); filepath.Base(got) != "albumart_small.jpg" {
 		t.Fatalf("FindFolderImage(albumart) = %q", got)
 	}
-	if got := artwork.FindFolderImage(dir, []string{"nothing.*"}); got != "" {
+	if got := artwork.FindFolderImage(dir, dir, []string{"nothing.*"}); got != "" {
 		t.Fatalf("no match = %q", got)
 	}
-	if got := artwork.FindFolderImage(filepath.Join(dir, "missing"), patterns); got != "" {
+	if got := artwork.FindFolderImage(dir, filepath.Join(dir, "missing"), patterns); got != "" {
 		t.Fatalf("missing dir = %q", got)
 	}
 	if got := artwork.MatchFolderImage([]string{"b.png", "FOLDER.PNG", "cover.gif"}, patterns); got != "FOLDER.PNG" {

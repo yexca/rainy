@@ -308,7 +308,7 @@ func (s *Service) afterCoverChange(ctx context.Context, u *model.User, ok []mode
 		if p, saved := folderImages[dir]; saved {
 			albumCover[t.AlbumID] = p
 		} else {
-			albumCover[t.AlbumID] = artwork.FindFolderImage(dir, patterns)
+			albumCover[t.AlbumID] = artwork.FindFolderImage(lib.Path, dir, patterns)
 		}
 	}
 	albumIDs := make([]string, 0, len(albumCover))

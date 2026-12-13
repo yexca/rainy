@@ -6,6 +6,7 @@ import (
 	"io"
 	"io/fs"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"regexp"
 	"runtime"
@@ -287,6 +288,24 @@ func requireTags(t *testing.T, file string) {
 }
 
 func init() { lockTimeout = 5 * time.Second }
+
+// linkDir links the directory link to target: a symlink, or on Windows without the
+// symlink privilege a directory junction. The test is skipped when neither works.
+func linkDir(t *testing.T, target, link string) {
+	t.Helper()
+	err := os.Symlink(target, link)
+	if err == nil {
+		return
+	}
+	if runtime.GOOS == "windows" {
+		out, jerr := exec.Command("cmd", "/c", "mklink", "/J", link, target).CombinedOutput()
+		if jerr == nil {
+			return
+		}
+		t.Logf("mklink /J: %v %s", jerr, out)
+	}
+	t.Skipf("links unavailable: %v", err)
+}
 
 func mustRead(t *testing.T, p string) []byte {
 	t.Helper()

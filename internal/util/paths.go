@@ -4,7 +4,6 @@ import (
 	"errors"
 	"fmt"
 	"io/fs"
-	"os"
 	"path"
 	"path/filepath"
 	"runtime"
@@ -19,7 +18,7 @@ var ErrUnsafePath = errors.New("unsafe path")
 // absolute OS path. It rejects NUL bytes, absolute or volume paths ("/x", `C:\x`, "C:x",
 // `\\server\share`), any ".." component and — on Windows — components the OS would
 // normalise into something else (only dots/spaces) or alternate data streams ("a:b").
-// The result is root itself or lexically inside it (see EnsureWithinRoot for symlinks).
+// The result is root itself or lexically inside it (see EnsureWithinRoot for links).
 // rel "" or "." yields root.
 func SafeJoin(root, rel string) (string, error) {
 	if root == "" {
@@ -77,42 +76,30 @@ func within(root, p string) bool {
 // IsWithin reports whether abs is root or lexically inside root.
 func IsWithin(root, abs string) bool { return within(filepath.Clean(root), filepath.Clean(abs)) }
 
-// EnsureWithinRoot resolves symlinks of root and of abs (or of its deepest existing
-// ancestor when abs does not exist yet) and returns an ErrUnsafePath error if abs resolves
-// outside root. Use it before writing or deleting files obtained via SafeJoin when
-// symlinked directories inside a library are a concern.
+// EnsureWithinRoot resolves the links of root and of abs (or of its deepest existing
+// ancestor when abs does not exist yet) with ResolveLinks — symbolic links and, on
+// Windows, directory junctions and mount points — and returns an ErrUnsafePath error if
+// abs resolves outside root. A dangling link on the way, or one that cannot be resolved,
+// is an ErrUnsafePath error too: a later open or create would follow it. Use it before
+// serving or mutating files obtained via SafeJoin.
 func EnsureWithinRoot(root, abs string) error {
-	realRoot, err := filepath.EvalSymlinks(root)
+	realRoot, err := ResolveLinks(root)
 	if err != nil {
 		return fmt.Errorf("resolving root: %w", err)
 	}
-	p := filepath.Clean(abs)
-	var suffix []string
-	for {
-		real, err := filepath.EvalSymlinks(p)
-		if err == nil {
-			full := filepath.Join(append([]string{real}, suffix...)...)
-			if !within(filepath.Clean(realRoot), full) {
-				return fmt.Errorf("%w: %q resolves outside the library", ErrUnsafePath, abs)
-			}
-			return nil
-		}
-		if !errors.Is(err, os.ErrNotExist) {
-			return fmt.Errorf("resolving %q: %w", p, err)
-		}
-		// A dangling symlink causes EvalSymlinks to return ErrNotExist even though the
-		// link entry itself exists on disk. Never allow a dangling symlink to bypass root
-		// containment (a subsequent non-O_EXCL open/create would follow it outside root).
-		if lfi, lerr := os.Lstat(p); lerr == nil && lfi.Mode()&os.ModeSymlink != 0 {
-			return fmt.Errorf("%w: %q is a dangling symlink", ErrUnsafePath, abs)
-		}
-		parent := filepath.Dir(p)
-		if parent == p {
-			return fmt.Errorf("%w: %q has no existing ancestor", ErrUnsafePath, abs)
-		}
-		suffix = append([]string{filepath.Base(p)}, suffix...)
-		p = parent
+	real, missing, err := resolveLinks(abs)
+	switch {
+	case errors.Is(err, errDangling):
+		return fmt.Errorf("%w: %q leads through a dangling link", ErrUnsafePath, abs)
+	case errors.Is(err, errUnresolvable):
+		return fmt.Errorf("%w: %q leads through a link that cannot be resolved: %v", ErrUnsafePath, abs, err)
+	case err != nil:
+		return fmt.Errorf("resolving %q: %w", abs, err)
 	}
+	if !within(realRoot, filepath.Join(real, missing)) {
+		return fmt.Errorf("%w: %q resolves outside the library", ErrUnsafePath, abs)
+	}
+	return nil
 }
 
 // ToRel converts an absolute path under root to a library-relative forward-slash path

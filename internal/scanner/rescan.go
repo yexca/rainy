@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"io/fs"
+	"log/slog"
 	"os"
 	"path"
 	"sort"
@@ -105,6 +106,12 @@ func (s *Scanner) RescanFiles(ctx context.Context, libraryID int64, relPaths []s
 	var gone []*trackState
 	for _, rel := range audio {
 		abs, _ := util.SafeJoin(lib.Path, rel)
+		if err := util.EnsureWithinRoot(lib.Path, abs); errors.Is(err, util.ErrUnsafePath) {
+			// Behind a link out of the library (or a dangling one), like a full scan: the
+			// file is not indexed and a row already there is left unchanged.
+			slog.Warn("scanner: file is behind a link out of the library or a dangling link; left unchanged", "path", abs, "err", err)
+			continue
+		}
 		fi, err := os.Stat(abs)
 		switch {
 		case errors.Is(err, fs.ErrNotExist) || (err == nil && !fi.Mode().IsRegular()):
@@ -124,9 +131,13 @@ func (s *Scanner) RescanFiles(ctx context.Context, libraryID int64, relPaths []s
 			return nil, fmt.Errorf("stat %s: %w", rel, err)
 		}
 		base := strings.TrimSuffix(abs, path.Ext(abs))
+		cue := cueOf(abs)
+		if cue.abs != "" && util.EnsureWithinRoot(lib.Path, cue.abs) != nil {
+			cue = cueFile{} // a sheet linked from outside the library is never read
+		}
 		present = append(present, &item{
 			f: fileInfo{rel: rel, abs: abs, size: fi.Size(), mtime: fi.ModTime().UnixMilli(),
-				hasLrc: fileExists(base+".lrc") || fileExists(base+".LRC"), cue: cueOf(abs)},
+				hasLrc: fileExists(base+".lrc") || fileExists(base+".LRC"), cue: cue},
 			state: states[rel],
 		})
 	}

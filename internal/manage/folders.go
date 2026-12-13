@@ -176,8 +176,8 @@ func (s *Service) ListFolder(ctx context.Context, libraryID int64, dir, userID s
 			continue
 		}
 		entryAbs := filepath.Join(abs, name)
-		if info.Mode()&fs.ModeSymlink != 0 {
-			// Follow symlinks only when they stay inside the library.
+		if util.IsLink(info.Mode()) {
+			// Follow links (and Windows junctions) only when they stay inside the library.
 			if info, err = os.Stat(entryAbs); err != nil {
 				continue
 			}
@@ -301,7 +301,7 @@ func hasVisibleSubdir(root, abs string) bool {
 		if e.IsDir() {
 			return true
 		}
-		if e.Type()&fs.ModeSymlink != 0 {
+		if util.IsLink(e.Type()) {
 			sub := filepath.Join(abs, name)
 			if fi, err := os.Stat(sub); err == nil && fi.IsDir() && util.EnsureWithinRoot(root, sub) == nil {
 				return true
@@ -544,7 +544,7 @@ func (s *Service) refreshDirCovers(ctx context.Context, libraryID int64, dirs []
 			slog.Warn("manage: listing albums of dir", "dir", dir, "err", err)
 			continue
 		}
-		img := artwork.FindFolderImage(abs, patterns)
+		img := artwork.FindFolderImage(lib.Path, abs, patterns)
 		for _, id := range albumIDs {
 			al, err := s.st.GetAlbum(ctx, id, "")
 			if err != nil {

@@ -851,10 +851,13 @@ func linkDir(t *testing.T, target, link string) {
 	t.Skipf("links unavailable: %v", err)
 }
 
-// A linked folder whose target is unreachable (a NAS share linked into the library that
-// is offline) must be treated like an unreadable directory: its tracks are left alone
-// instead of being marked missing, and its albums keep their covers and artist images.
-func TestOfflineLinkedShareKeepsTracksAndCovers(t *testing.T) {
+// A folder with indexed tracks that becomes a link out of the library (music moved to a NAS
+// share and linked back, or a library indexed before links were checked) is not followed:
+// nothing outside a library root may be served or edited. It is treated like an unreadable
+// directory, whether its target is reachable or offline: its tracks keep their ids (and with
+// them plays, stars and playlist entries) instead of being marked missing, its albums keep
+// their covers and artist images, and a file added behind the link is not indexed.
+func TestLinkOutOfLibraryKeepsIndexedTracks(t *testing.T) {
 	src := filepath.Join("..", "..", "testdata", "music")
 	if _, err := os.Stat(src); err != nil {
 		t.Skip("testdata/music missing")
@@ -862,13 +865,12 @@ func TestOfflineLinkedShareKeepsTracksAndCovers(t *testing.T) {
 	base := t.TempDir()
 	root := filepath.Join(base, "music")
 	copyDir(t, filepath.Join(src, "Synthetic Artist 4"), filepath.Join(root, "Synthetic Artist 4"))
-	share := filepath.Join(base, "nas", "示例歌手1")
-	copyDir(t, filepath.Join(src, "示例歌手1"), share)
-	linkDir(t, share, filepath.Join(root, "示例歌手1"))
+	copyDir(t, filepath.Join(src, "示例歌手1"), filepath.Join(root, "示例歌手1"))
 	e := newEnvAt(t, root)
 	e.run(false)
-	if n := len(e.tracks("")); n != 15 {
-		t.Fatalf("initial scan: %d tracks, want 15", n)
+	before := e.tracks("")
+	if len(before) != 15 {
+		t.Fatalf("initial scan: %d tracks, want 15", len(before))
 	}
 	city := e.album("测试专辑2")
 	artist, err := e.st.GetArtist(e.ctx, city.AlbumArtistID, "")
@@ -876,27 +878,97 @@ func TestOfflineLinkedShareKeepsTracksAndCovers(t *testing.T) {
 		t.Fatalf("initial covers: album %q artist %q %v", city.CoverPath, artist.ImagePath, err)
 	}
 
+	share := filepath.Join(base, "nas", "示例歌手1")
+	if err := os.MkdirAll(filepath.Dir(share), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Rename(filepath.Join(root, "示例歌手1"), share); err != nil {
+		t.Fatal(err)
+	}
+	linkDir(t, share, filepath.Join(root, "示例歌手1"))
+	extra, err := os.ReadFile(filepath.Join(share, "测试专辑2 (2019)", "01 测试专辑2.flac"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(share, "测试专辑2 (2019)", "10 Extra Track.flac"), append(extra, 0), 0o644); err != nil {
+		t.Fatal(err)
+	}
+
+	check := func(stage string) {
+		t.Helper()
+		for _, full := range []bool{false, true} {
+			st := e.run(full)
+			if counts(st) != [4]int{} || len(e.tracks("only")) != 0 {
+				t.Fatalf("%s (full=%v): %+v, missing=%d; want tracks left alone", stage, full, st, len(e.tracks("only")))
+			}
+			if after := e.tracks(""); !slices.EqualFunc(after, before, func(a, b model.Track) bool { return a.ID == b.ID && a.Path == b.Path }) {
+				t.Fatalf("%s (full=%v): %d tracks, want the same 15", stage, full, len(after))
+			}
+			a := e.album("测试专辑2")
+			ar, _ := e.st.GetArtist(e.ctx, city.AlbumArtistID, "")
+			if a.CoverPath != city.CoverPath || a.UpdatedAt != city.UpdatedAt || ar.ImagePath != artist.ImagePath {
+				t.Fatalf("%s (full=%v): cover %q → %q, artist image %q → %q", stage, full, city.CoverPath, a.CoverPath, artist.ImagePath, ar.ImagePath)
+			}
+		}
+		// A targeted rescan agrees with the walk: neither read nor marked missing.
+		got, err := e.sc.RescanFiles(e.ctx, e.lib.ID, []string{"示例歌手1/测试专辑2 (2019)/01 测试专辑2.flac", "示例歌手1/测试专辑2 (2019)/10 Extra Track.flac"})
+		if err != nil || len(got) != 0 || len(e.tracks("")) != 15 || len(e.tracks("only")) != 0 {
+			t.Fatalf("%s: RescanFiles = %d tracks, %v; live %d, missing %d", stage, len(got), err, len(e.tracks("")), len(e.tracks("only")))
+		}
+	}
+	check("link out of the library")
+
 	offline := filepath.Join(base, "nas-offline")
 	if err := os.Rename(filepath.Join(base, "nas"), offline); err != nil {
 		t.Fatal(err)
 	}
-	for _, full := range []bool{false, true} {
-		st := e.run(full)
-		if st.Removed != 0 || len(e.tracks("only")) != 0 {
-			t.Fatalf("share offline (full=%v): removed=%d missing=%d; want tracks left alone", full, st.Removed, len(e.tracks("only")))
-		}
-		a := e.album("测试专辑2")
-		ar, _ := e.st.GetArtist(e.ctx, city.AlbumArtistID, "")
-		if a.CoverPath != city.CoverPath || a.UpdatedAt != city.UpdatedAt || ar.ImagePath != artist.ImagePath {
-			t.Fatalf("share offline (full=%v): cover %q → %q, artist image %q → %q", full, city.CoverPath, a.CoverPath, artist.ImagePath, ar.ImagePath)
-		}
-	}
+	check("share offline")
 
 	if err := os.Rename(offline, filepath.Join(base, "nas")); err != nil {
 		t.Fatal(err)
 	}
-	if st := e.run(false); counts(st) != [4]int{} || len(e.tracks("")) != 15 {
-		t.Fatalf("share back: %+v", st)
+	check("share back")
+}
+
+// Links are followed only while they stay inside the library, so that everything indexed can
+// also be streamed, downloaded and edited (every file access checks util.EnsureWithinRoot):
+// a link to a folder elsewhere in the library is indexed through its own path, a link out of
+// it is not indexed at all, and a link back to a folder already walked is not walked twice.
+func TestLinksIndexedOnlyInsideLibrary(t *testing.T) {
+	src := filepath.Join("..", "..", "testdata", "music")
+	if _, err := os.Stat(src); err != nil {
+		t.Skip("testdata/music missing")
+	}
+	base := t.TempDir()
+	root := filepath.Join(base, "music")
+	hidden := filepath.Join(root, ".store", "示例歌手1") // walked only through the link
+	copyDir(t, filepath.Join(src, "示例歌手1"), hidden)
+	copyDir(t, filepath.Join(src, "Synthetic Artist 4"), filepath.Join(base, "outside", "Synthetic Artist 4"))
+	linkDir(t, hidden, filepath.Join(root, "Linked"))
+	linkDir(t, filepath.Join(base, "outside", "Synthetic Artist 4"), filepath.Join(root, "Out"))
+	linkDir(t, filepath.Join(root, "Linked"), filepath.Join(hidden, "loop"))
+	// A linked cover from outside the library is never used (file links need symlinks).
+	if err := os.WriteFile(filepath.Join(base, "outside", "folder.jpg"), []byte("\xff\xd8\xff"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	coverLink := os.Symlink(filepath.Join(base, "outside", "folder.jpg"), filepath.Join(hidden, "测试专辑1 (2021)", "folder.jpg")) == nil
+
+	e := newEnvAt(t, root)
+	if st := e.run(false); st.Added != 11 {
+		t.Fatalf("scan: %+v, want the 11 tracks behind the link inside the library", st)
+	}
+	for _, tr := range e.tracks("") {
+		if !strings.HasPrefix(tr.Path, "Linked/") || strings.HasPrefix(tr.Path, "Linked/loop/") {
+			t.Errorf("indexed %q, want only paths below Linked/ (not through the loop)", tr.Path)
+		}
+		if err := util.EnsureWithinRoot(root, e.abs(tr.Path)); err != nil {
+			t.Errorf("indexed %q, which serving refuses: %v", tr.Path, err)
+		}
+	}
+	if coverLink {
+		if a := e.album("测试专辑1"); a.CoverPath != "" {
+			t.Errorf("album cover %q comes from a link out of the library", a.CoverPath)
+		}
 	}
 }
 

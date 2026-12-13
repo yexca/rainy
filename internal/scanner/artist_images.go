@@ -331,7 +331,7 @@ func loadNamedImages(root string, articles []string) namedImages {
 	}
 	var names []string
 	if err == nil {
-		names, err = listImages(dir)
+		names, err = listImages(root, dir)
 	}
 	if err != nil {
 		n.ok = false

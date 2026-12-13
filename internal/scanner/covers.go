@@ -7,6 +7,7 @@ import (
 	"maps"
 	"path"
 	"regexp"
+	"slices"
 	"sort"
 
 	"rainy/internal/model"
@@ -81,6 +82,8 @@ func (s *Scanner) updateCovers(ctx context.Context, albumIDs []string, set model
 			roots[l.ID] = l.Path
 		}
 	}
+	// Linked images count only when they resolve inside their library.
+	cache.setRoots(slices.Collect(maps.Values(roots)))
 	unavailable := func(libID int64) bool { _, ok := roots[libID]; return !ok }
 	abs := func(libID int64, rel string) string {
 		root, ok := roots[libID]

@@ -105,8 +105,16 @@ out of every API response, log line, and error message.
 
 - Build every absolute path with `util.SafeJoin(root, rel)`. It rejects
   absolute input, `..`, NUL bytes, and anything outside the root. Use the
-  symlink-aware helper `EnsureWithinRoot` before reading or moving images and
-  other files found by pattern.
+  link-aware helper `EnsureWithinRoot` before reading or moving images and
+  other files found by pattern. It resolves symbolic links and Windows
+  directory junctions and mount points itself, because
+  `filepath.EvalSymlinks` does not resolve junctions and `os.Lstat` reports
+  them as irregular files, not `fs.ModeSymlink`. Code that decides whether
+  to follow a directory entry tests `util.IsLink`, never `fs.ModeSymlink`
+  alone.
+- Follow a link found while walking only when it resolves inside the library
+  root, as the scanner does; see
+  [Links](../architecture/library-management.md#links).
 - Never touch files outside a library root or the data directory. A library
   may not overlap the data directory or another library.
 - Hold the scanner's library lock across a mutation and its rescan, write an

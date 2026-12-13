@@ -30,6 +30,16 @@ Changes through v0.4.2 are summarized in [v0.4.2](v0.4.2.md).
   afresh. A script can no longer send a `Host` header naming a different
   host than its URL, which could make a configured HTTP proxy fetch an
   internal address.
+- A link inside a library folder that leads outside it, such as a Windows
+  directory junction to another drive, no longer lets Rainy reach files
+  outside your libraries: on Windows, a tag edit, rename, upload, or delete
+  through a junction could change files elsewhere on the disk. Scans no
+  longer add songs behind such a link (on Linux they showed up but never
+  played). Songs added from behind one earlier stay in the library with
+  their plays, stars, and playlist entries, but cannot be played until their
+  folder is moved into the library or added as a library of its own. Links
+  that stay inside a library work as before, and a junction that loops back
+  into its own folder no longer adds the same songs again and again.
 
 </details>
 

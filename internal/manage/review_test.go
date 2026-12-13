@@ -342,13 +342,27 @@ func TestLibraryRootMissingIsConflict(t *testing.T) {
 	}
 }
 
-// A symlinked folder inside the library that points outside it must never be written to
-// or listed: rename targets, upload folders, the folder browser and restores all refuse.
-func TestSymlinkedDirEscapes(t *testing.T) {
+// A linked folder (a symlink, or a directory junction on Windows) inside the library that
+// points outside it must never be written to or listed: rename targets, upload folders, the
+// folder browser and restores all refuse. A link that stays inside is browsed as a folder.
+func TestLinkedDirEscapes(t *testing.T) {
 	e := newEnv(t)
 	outside := t.TempDir()
-	if err := os.Symlink(outside, e.abs("Escape")); err != nil {
-		t.Skipf("symlinks unavailable: %v", err)
+	linkDir(t, outside, e.abs("Escape"))
+	linkDir(t, e.abs("Synthetic Artist 4"), e.abs("Inside"))
+	root, err := e.svc.ListFolder(e.ctx, e.lib.ID, "", e.user.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var folders, files []string
+	for _, f := range root.Folders {
+		folders = append(folders, f.Name)
+	}
+	for _, f := range root.Files {
+		files = append(files, f.Name)
+	}
+	if !slices.Contains(folders, "Inside") || slices.Contains(folders, "Escape") || slices.Contains(files, "Escape") {
+		t.Fatalf("root listing: folders %v, files %v; want Inside listed and Escape hidden", folders, files)
 	}
 	tr := e.track("Synthetic Artist 4/Synthetic Album 4/01 Synthetic Track 13.ogg")
 	plans, err := e.svc.PreviewRename(e.ctx, []string{tr.ID}, "Escape/{title}")
@@ -376,9 +390,7 @@ func TestSymlinkedDirEscapes(t *testing.T) {
 	if err := os.RemoveAll(dir); err != nil {
 		t.Fatal(err)
 	}
-	if err := os.Symlink(outside, dir); err != nil {
-		t.Fatal(err)
-	}
+	linkDir(t, outside, dir)
 	trash, _ := e.svc.ListTrash(e.ctx)
 	res, err = e.svc.Restore(e.ctx, e.user, []string{trash[0].ID})
 	if err != nil || len(res.Errors) != 1 {

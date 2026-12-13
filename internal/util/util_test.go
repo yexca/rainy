@@ -5,6 +5,7 @@ import (
 	"encoding/hex"
 	"errors"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"reflect"
 	"runtime"
@@ -387,5 +388,116 @@ func TestEnsureWithinRootRejectsDanglingSymlink(t *testing.T) {
 	}
 	if err := EnsureWithinRoot(root, link); !errors.Is(err, ErrUnsafePath) {
 		t.Fatalf("EnsureWithinRoot(dangling symlink) = %v, want ErrUnsafePath", err)
+	}
+}
+
+// junction creates a Windows directory junction at link pointing at target; elsewhere the
+// test is skipped.
+func junction(t *testing.T, link, target string) {
+	t.Helper()
+	if runtime.GOOS != "windows" {
+		t.Skip("directory junctions exist only on Windows")
+	}
+	if out, err := exec.Command("cmd", "/c", "mklink", "/J", link, target).CombinedOutput(); err != nil {
+		t.Fatalf("mklink /J: %v %s", err, out)
+	}
+}
+
+// Go reports a directory junction as an irregular file and filepath.EvalSymlinks does not
+// resolve it, so containment must resolve junctions itself: a junction out of the library,
+// or a dangling one, must not let a read or write reach outside it.
+func TestEnsureWithinRootJunctions(t *testing.T) {
+	base := t.TempDir()
+	root := filepath.Join(base, "lib")
+	outside := filepath.Join(base, "outside")
+	for _, d := range []string{filepath.Join(root, "inside"), outside, filepath.Join(base, "gone")} {
+		if err := os.MkdirAll(d, 0o755); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for _, f := range []string{filepath.Join(outside, "a.mp3"), filepath.Join(root, "inside", "a.mp3")} {
+		if err := os.WriteFile(f, []byte("x"), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	junction(t, filepath.Join(root, "Out"), outside)
+	junction(t, filepath.Join(root, "In"), filepath.Join(root, "inside"))
+	junction(t, filepath.Join(root, "Gone"), filepath.Join(base, "gone"))
+	junction(t, filepath.Join(base, "lib-link"), root)
+	if err := os.Remove(filepath.Join(base, "gone")); err != nil {
+		t.Fatal(err)
+	}
+
+	fi, err := os.Lstat(filepath.Join(root, "Out"))
+	if err != nil || !IsLink(fi.Mode()) {
+		t.Fatalf("IsLink(junction) = false (%v, %v)", fi, err)
+	}
+	if fi, _ := os.Lstat(filepath.Join(root, "inside")); IsLink(fi.Mode()) {
+		t.Fatal("IsLink(directory) = true")
+	}
+
+	for _, tc := range []struct {
+		root, abs string
+		ok        bool
+	}{
+		{root, filepath.Join(root, "Out"), false},
+		{root, filepath.Join(root, "Out", "a.mp3"), false},
+		{root, filepath.Join(root, "Out", "new", "b.mp3"), false},
+		{root, filepath.Join(root, "Gone"), false},
+		{root, filepath.Join(root, "Gone", "b.mp3"), false},
+		{root, filepath.Join(root, "In", "a.mp3"), true},
+		{root, filepath.Join(root, "In", "new", "b.mp3"), true},
+		// A library root reached through a junction.
+		{filepath.Join(base, "lib-link"), filepath.Join(base, "lib-link", "inside", "a.mp3"), true},
+		{filepath.Join(base, "lib-link"), filepath.Join(base, "lib-link", "Out", "a.mp3"), false},
+	} {
+		err := EnsureWithinRoot(tc.root, tc.abs)
+		if tc.ok && err != nil || !tc.ok && !errors.Is(err, ErrUnsafePath) {
+			t.Errorf("EnsureWithinRoot(%q, %q) = %v, want ok=%v", tc.root, tc.abs, err, tc.ok)
+		}
+	}
+
+	viaLink, err := ResolveLinks(filepath.Join(root, "In", "a.mp3"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	direct, err := ResolveLinks(filepath.Join(root, "inside", "a.mp3"))
+	if err != nil || !strings.EqualFold(viaLink, direct) {
+		t.Fatalf("ResolveLinks through a junction = %q, want %q (%v)", viaLink, direct, err)
+	}
+}
+
+// Relative link targets resolve from the link's own folder (".." included), and a link loop
+// is refused instead of followed forever.
+func TestEnsureWithinRootRelativeLinksAndLoops(t *testing.T) {
+	base := t.TempDir()
+	root := filepath.Join(base, "lib")
+	if err := os.MkdirAll(filepath.Join(root, "a", "b"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	for _, d := range []string{filepath.Join(root, "x"), filepath.Join(base, "outside")} {
+		if err := os.MkdirAll(d, 0o755); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := os.Symlink(filepath.Join("..", "a", "b"), filepath.Join(root, "x", "up")); err != nil {
+		t.Skipf("symlinks unavailable: %v", err)
+	}
+	for link, target := range map[string]string{
+		filepath.Join(root, "a", "b", "esc"): filepath.Join("..", "..", "..", "outside"),
+		filepath.Join(root, "loop1"):         "loop2",
+		filepath.Join(root, "loop2"):         "loop1",
+	} {
+		if err := os.Symlink(target, link); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := EnsureWithinRoot(root, filepath.Join(root, "x", "up", "new.mp3")); err != nil {
+		t.Errorf("relative link inside the root: %v", err)
+	}
+	for _, p := range []string{filepath.Join(root, "a", "b", "esc", "x.mp3"), filepath.Join(root, "loop1", "x.mp3")} {
+		if err := EnsureWithinRoot(root, p); !errors.Is(err, ErrUnsafePath) {
+			t.Errorf("EnsureWithinRoot(%q) = %v, want ErrUnsafePath", p, err)
+		}
 	}
 }

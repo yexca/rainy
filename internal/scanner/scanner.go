@@ -14,7 +14,10 @@
 //
 // Safety: a library whose root is missing, unreadable or empty while the database still has
 // tracks for it is skipped with an error instead of marking everything missing (NAS share
-// offline). Sub-directories that cannot be read are excluded from missing-marking too.
+// offline). Sub-directories that cannot be read are excluded from missing-marking too, and
+// so are links that lead out of the library root or dangle: the walker follows a link
+// (symlink, Windows junction) only while it resolves inside the root, the same rule
+// util.EnsureWithinRoot applies to every read and write.
 //
 // docs/architecture/contract.md §5.8.
 package scanner

@@ -550,20 +550,22 @@ func sniff(data []byte) string {
 	return "application/octet-stream"
 }
 
-// FindFolderImage returns the absolute path of the first image in dir matching patterns
-// (by pattern priority, case-insensitive; jpg/jpeg/png/webp), or "".
-func FindFolderImage(dir string, patterns []string) string {
+// FindFolderImage returns the absolute path of the first image in dir, a directory of the
+// library at root, matching patterns (by pattern priority, case-insensitive;
+// jpg/jpeg/png/webp), or "". A linked image counts only when it resolves inside root
+// (util.EnsureWithinRoot), so the image found is one that can be served.
+func FindFolderImage(root, dir string, patterns []string) string {
 	entries, err := os.ReadDir(dir)
 	if err != nil {
 		return ""
 	}
 	names := make([]string, 0, len(entries))
 	for _, e := range entries {
-		switch {
+		switch p := filepath.Join(dir, e.Name()); {
 		case e.Type().IsRegular():
-		case e.Type()&os.ModeSymlink != 0:
-			fi, err := os.Stat(filepath.Join(dir, e.Name()))
-			if err != nil || !fi.Mode().IsRegular() {
+		case util.IsLink(e.Type()):
+			fi, err := os.Stat(p)
+			if err != nil || !fi.Mode().IsRegular() || util.EnsureWithinRoot(root, p) != nil {
 				continue
 			}
 		default:

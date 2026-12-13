@@ -99,7 +99,7 @@ rainy/
 - Paths in the DB/API are **library-relative with forward slashes**. Convert with
   `filepath.ToSlash`/`filepath.FromSlash`; build absolute paths only via `util.SafeJoin(root, rel)`,
   which rejects anything escaping the root (`..`, absolute input, NUL); serving or mutating files also calls the
-  symlink-aware `util.EnsureWithinRoot(root, abs)`.
+  link-aware `util.EnsureWithinRoot(root, abs)`.
 - The server may run on Windows during development — never hardcode `/` for OS paths.
 - Logging: `log/slog` (JSON handler in docker, text handler in dev). No `fmt.Println`.
 - Errors: wrap with `fmt.Errorf("doing x: %w", err)`. Store returns `store.ErrNotFound` for
@@ -432,7 +432,12 @@ func IsImageSuffix(suffix string) bool
 func SplitMulti(values []string, seps string) []string // split each value on any rune in seps, trim, dedupe (case-insensitive), drop empty
 var ErrUnsafePath error
 func SafeJoin(root, rel string) (string, error)  // clean; reject abs, "..", NUL; result must stay under root
-func EnsureWithinRoot(root, abs string) error     // symlink-aware: the resolved path stays under the resolved root
+func EnsureWithinRoot(root, abs string) error     // link-aware: the resolved path stays under the resolved root; a dangling or
+                                                  // unresolvable link on the way is ErrUnsafePath too
+func ResolveLinks(p string) (string, error)       // absolute path with symlinks and Windows junctions/mount points resolved
+                                                  // (filepath.EvalSymlinks skips junctions); p must exist; link loops fail
+func IsLink(mode fs.FileMode) bool                // Lstat/DirEntry mode that may be a link: ModeSymlink, or on Windows an
+                                                  // irregular non-directory (junction, mount point); resolve before following
 func IsWithin(root, abs string) bool; func ToRel(root, abs string) (string, error)
 func PathParts(rel string) (dir, filename, suffix string) // suffix lower-case, without dot
 func IsHiddenOrSystem(name string) bool           // ".*" (incl. ".@__thumb"), "@eaDir", "#recycle", "#snapshot", "@Recycle",
@@ -983,9 +988,12 @@ file), audio files only; quick scan re-reads only when size/mtime differ, the tr
 picture without a `cover_hash` (when nothing else differs, only the hash is written with `SetCoverHashes`, and the track does
 not count as updated); full scan
 re-reads everything. Worker pool (NumCPU) reads tags; single writer upserts in batches of 200.
-The scanner may index a linked NAS subtree so an unavailable share does not erase its indexed tracks;
-media and artwork reads reject a link that resolves outside the configured library root, so configure a
-NAS share as a library root when its files must be playable.
+Links (symlinks, Windows junctions) are followed only while `util.ResolveLinks` places them inside the library root,
+the rule every read and write applies through `util.EnsureWithinRoot`: a link out of the root, or a dangling one, is
+not followed and is logged; its subtree counts as unreadable, so tracks already indexed behind it are left unchanged
+(never marked missing). `RescanFiles` leaves a path behind such a link unchanged too; cover images and cue sheets
+linked from outside the root are ignored; a link loop is walked once
+([Library management](library-management.md#links)).
 Unseen tracks → `missing=1` (deleted files are marked missing, never purged by a scan). Moved-file detection
 after the walk: a new file matching a vanished track by size + duration (±1 s) + title reuses that track id (path
 updated); files keeping their name are matched first, and a track that vanished in this scan beats an older missing
@@ -1123,7 +1131,8 @@ func (s *Service) Get(ctx context.Context, coverArtID string, size int) (*Image,
 func (s *Service) Placeholder(size int) *Image // neutral gradient image with a music-note glyph (for Subsonic clients), 16–1024px
 func (s *Service) ClearCache() (freed int64, err error)
 func (s *Service) CacheSize() (int64, error)
-func FindFolderImage(dir string, patterns []string) string // first match by pattern priority, case-insensitive; jpg/jpeg/png/webp
+func FindFolderImage(root, dir string, patterns []string) string // first match by pattern priority, case-insensitive;
+    // jpg/jpeg/png/webp; a linked image counts only when it resolves inside the library root
 func MatchFolderImage(names []string, patterns []string) string
 func EncodeJPEG(img image.Image, quality int) ([]byte, error) // q85 for the cache; manage writes covers at q90
 ```
