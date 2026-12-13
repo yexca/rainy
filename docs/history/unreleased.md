@@ -58,6 +58,16 @@ Changes through v0.4.2 are summarized in [v0.4.2](v0.4.2.md).
   folder is moved into the library or added as a library of its own. Links
   that stay inside a library work as before, and a junction that loops back
   into its own folder no longer adds the same songs again and again.
+- **Manage → Tracks** on a computer fits its tools in one row. With nothing
+  selected the row holds search, **Filters**, **Columns**, and rescan;
+  selecting tracks turns it into the selection bar with **Edit tags**,
+  **Rename / organize**, and **Delete**, and **Cover**, **Fix encoding**,
+  **Rebuild tags**, and **Rescan** under **More**, so the actions keep their
+  names on narrower windows instead of shrinking to unlabeled icons. **Trash**
+  and **Review** show their actions only once something is selected, in the
+  same bar. Each problem in **Maintenance → Doctor** has one button for its
+  usual fix, with any other action under **…**, and on phones the buttons
+  keep their names.
 
 </details>
 

@@ -14,7 +14,7 @@ import {
   Upload,
   type LucideIcon,
 } from 'lucide-react'
-import { useCallback, useEffect, useMemo, useRef, useState, type MouseEvent } from 'react'
+import { Fragment, useCallback, useEffect, useMemo, useRef, useState, type MouseEvent } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Link, useSearchParams } from 'react-router'
 import { toast } from 'sonner'
@@ -32,7 +32,6 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu'
-import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { useLibraries } from '@/hooks/use-libraries'
 import { useIsMobile } from '@/hooks/use-media-query'
 import { TRACKS_SECTION } from '@/layouts/nav'
@@ -47,7 +46,8 @@ import { useUI } from '@/stores/ui'
 
 import { BatchDialogs, type BatchDialogKind, type BatchDialogState } from '../components/batch-dialogs'
 import { TracksViewSwitch } from '../components/tracks-view-switch'
-import { ManageToolbar } from '../components/manage-toolbar'
+import { ColumnsMenu, FilterChips, ManageSearchBar, SortMenu } from '../components/manage-toolbar'
+import { SelectionBar } from '../components/selection-bar'
 import { MOBILE_ROW_HEIGHT, MobileTrackRows } from '../components/track-list-mobile'
 import { DESKTOP_ROW_HEIGHT, TrackTableHeader, TrackTableRows } from '../components/track-table'
 import { COLUMNS, loadVisibleColumns, saveVisibleColumns, type ColumnId } from '../lib/columns'
@@ -63,6 +63,9 @@ const MAX_EDITOR_TRACKS = 2000
 const MAX_RESCAN_DIRS = 20
 
 type Action = 'edit' | BatchDialogKind | 'rescan'
+
+/** Actions shown as buttons on a selection; the others are under More. */
+const PRIMARY_ACTIONS: readonly Action[] = ['edit', 'rename', 'delete']
 
 export default function ManagePage() {
   const { t } = useTranslation('manage')
@@ -321,6 +324,10 @@ export default function ManagePage() {
     { id: 'rescan', icon: FolderSync, label: t('actions.rescan') },
     { id: 'delete', icon: Trash2, label: t('actions.delete'), destructive: true },
   ]
+  const primaryActions = actions.filter((a) => PRIMARY_ACTIONS.includes(a.id))
+  const secondaryActions = actions.filter((a) => !PRIMARY_ACTIONS.includes(a.id))
+  const filterBar = { filters, onChange: update, libraries, albumLabel, artistLabel }
+  const selected = count > 0
 
   return (
     <Page centered>
@@ -344,69 +351,125 @@ export default function ManagePage() {
           ) : null
         }
       >
-        <ManageToolbar
-          filters={filters}
-          onChange={update}
-          libraries={libraries}
-          albumLabel={albumLabel}
-          artistLabel={artistLabel}
-          visibleColumns={visibleColumns}
-          onVisibleColumnsChange={(next: ReadonlySet<ColumnId>) => {
-            setVisibleColumns(next)
-            saveVisibleColumns(next)
-          }}
-          isMobile={isMobile}
-        />
+        {isMobile ? (
+          <div className="grid gap-3 pb-3">
+            <ManageSearchBar {...filterBar} end={<SortMenu sort={filters.sort} order={filters.order} onChange={update} />} />
+            <FilterChips {...filterBar} />
+          </div>
+        ) : null}
       </PageHeader>
 
-      {!isMobile && total > 0 ? (
-        <div className="hairline-b">
-          <div className="flex h-12 items-center gap-2">
-            <p className="tnum min-w-0 flex-1 truncate text-sm">
-              {count > 0 ? (
+      {!isMobile ? (
+        <div className={cn('-mt-2', total > 0 && 'hairline-b')}>
+          {/* One 48 px row: the search bar, or the selection bar while something is selected, so the
+              rows below never move. The search bar is only hidden, so a pending debounced query survives. */}
+          <div className={cn('h-12 items-center', selected ? 'hidden' : 'flex')}>
+            <ManageSearchBar
+              {...filterBar}
+              className="flex-1"
+              end={
                 <>
-                  <span className="font-medium">{t('selection.count', { count, formatted: formatNumber(count) })}</span>
-                  {selection.selection.kind === 'ids' && count < total ? (
-                    <Button variant="link" size="sm" className="h-auto px-2" onClick={selection.selectAll}>
-                      {t('selection.selectAllMatching', { count: total, formatted: formatNumber(total) })}
-                    </Button>
-                  ) : null}
-                  <Button variant="link" size="sm" className="h-auto px-2 text-muted-foreground" onClick={selection.clear}>
-                    {t('common:actions.clear')}
+                  <ColumnsMenu
+                    visible={visibleColumns}
+                    onChange={(next: ReadonlySet<ColumnId>) => {
+                      setVisibleColumns(next)
+                      saveVisibleColumns(next)
+                    }}
+                  />
+                  <Button
+                    variant="ghost"
+                    size="icon"
+                    className="text-muted-foreground"
+                    disabled={busy !== null}
+                    onClick={() => void run('rescan')}
+                    aria-label={t('actions.rescan')}
+                    title={t('actions.rescan')}
+                  >
+                    {busy === 'rescan' ? <Spinner size="sm" className="text-current" /> : <FolderSync />}
                   </Button>
                 </>
-              ) : null}
-            </p>
-            {actions.map((action) => {
-              const disabled = busy !== null || (action.id !== 'rescan' && count === 0)
-              return (
-                <Tooltip key={action.id}>
-                  <TooltipTrigger asChild>
-                    <Button
-                      variant="ghost"
-                      size="sm"
-                      disabled={disabled}
-                      onClick={() => void run(action.id)}
-                      className={cn('gap-1.5 max-xl:size-8 max-xl:px-0', action.destructive && 'text-destructive hover:text-destructive')}
-                      aria-label={action.label}
-                    >
-                      {busy === action.id ? <Spinner size="sm" className="text-current" /> : <action.icon />}
-                      <span className="max-xl:sr-only">{action.label}</span>
-                    </Button>
-                  </TooltipTrigger>
-                  <TooltipContent className="xl:hidden">{action.label}</TooltipContent>
-                </Tooltip>
-              )
-            })}
+              }
+            />
           </div>
-          <TrackTableHeader
-            columns={columns}
-            sort={filters.sort}
-            order={filters.order}
-            onSort={sortBy}
-            checked={headerChecked}
-            onCheckedChange={(checked) => (checked ? selection.selectAll() : selection.clear())}
-          />
+          {selected ? (
+            <SelectionBar
+              count={count}
+              onClear={selection.clear}
+              className="h-12"
+              extra={
+                selection.selection.kind === 'ids' && count < total ? (
+                  <Button variant="link" size="sm" className="h-auto px-3" onClick={selection.selectAll}>
+                    {t('selection.selectAllMatching', { count: total, formatted: formatNumber(total) })}
+                  </Button>
+                ) : null
+              }
+            >
+              {primaryActions.map((action) =>
+                action.destructive ? (
+                  <Button
+                    key={action.id}
+                    variant="ghost"
+                    size="icon"
+                    disabled={busy !== null}
+                    onClick={() => void run(action.id)}
+                    className="text-destructive hover:text-destructive"
+                    aria-label={action.label}
+                    title={action.label}
+                  >
+                    {busy === action.id ? <Spinner size="sm" className="text-current" /> : <action.icon />}
+                  </Button>
+                ) : (
+                  <Button
+                    key={action.id}
+                    variant={action.id === 'edit' ? 'outline' : 'ghost'}
+                    size="sm"
+                    disabled={busy !== null}
+                    onClick={() => void run(action.id)}
+                    aria-label={action.label}
+                  >
+                    {busy === action.id ? <Spinner size="sm" className="text-current" /> : <action.icon />}
+                    {action.short ? (
+                      <>
+                        <span className="lg:hidden">{action.short}</span>
+                        <span className="max-lg:hidden">{action.label}</span>
+                      </>
+                    ) : (
+                      action.label
+                    )}
+                  </Button>
+                ),
+              )}
+              <DropdownMenu>
+                <DropdownMenuTrigger asChild>
+                  <Button variant="ghost" size="icon" disabled={busy !== null} aria-label={t('common:actions.more')} title={t('common:actions.more')}>
+                    {busy && secondaryActions.some((a) => a.id === busy) ? <Spinner size="sm" className="text-current" /> : <MoreHorizontal />}
+                  </Button>
+                </DropdownMenuTrigger>
+                <DropdownMenuContent align="end" className="min-w-52 rounded-xl">
+                  {secondaryActions.map((action) => (
+                    <Fragment key={action.id}>
+                      {action.id === 'rescan' ? <DropdownMenuSeparator /> : null}
+                      <DropdownMenuItem onSelect={() => void run(action.id)}>
+                        <action.icon />
+                        {action.label}
+                      </DropdownMenuItem>
+                    </Fragment>
+                  ))}
+                </DropdownMenuContent>
+              </DropdownMenu>
+            </SelectionBar>
+          ) : null}
+          <FilterChips {...filterBar} className="pb-3" />
+          {total > 0 ? (
+            <TrackTableHeader
+              columns={columns}
+              sort={filters.sort}
+              order={filters.order}
+              onSort={sortBy}
+              checked={headerChecked}
+              onCheckedChange={(checked) => (checked ? selection.selectAll() : selection.clear())}
+            />
+          ) : null}
         </div>
       ) : null}
 
@@ -454,7 +517,7 @@ function MobileActionBar({ count, busy, onAction, actions }: MobileActionBarProp
     setMiniPlayerHidden(true)
     return () => setMiniPlayerHidden(false)
   }, [setMiniPlayerHidden])
-  const primary = actions.filter((a) => a.id === 'edit' || a.id === 'rename' || a.id === 'delete')
+  const primary = actions.filter((a) => PRIMARY_ACTIONS.includes(a.id))
   const secondary = actions.filter((a) => !primary.includes(a))
   const disabled = count === 0 || busy !== null
   return (

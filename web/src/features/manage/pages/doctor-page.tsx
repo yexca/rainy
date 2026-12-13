@@ -5,8 +5,10 @@ import {
   DiscAlbum,
   FileQuestion,
   ImageOff,
+  ImagePlus,
   Languages,
   Link2,
+  MoreHorizontal,
   RefreshCw,
   Stethoscope,
   Tags,
@@ -27,6 +29,7 @@ import { PageHeader } from '@/components/page-header'
 import { PageLoader, Spinner } from '@/components/spinner'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
 import { Skeleton } from '@/components/ui/skeleton'
 import { useMascotArt } from '@/hooks/use-mascot-art'
 import { MAINTENANCE_SECTION } from '@/layouts/nav'
@@ -376,6 +379,14 @@ function IssueList({ type, count }: { type: IssueType; count: number }) {
   )
 }
 
+interface CardAction {
+  icon: LucideIcon
+  label: string
+  run: () => void
+  destructive?: boolean
+  disabled?: boolean
+}
+
 interface IssueCardProps {
   issue: Issue
   icon: LucideIcon
@@ -389,9 +400,25 @@ interface IssueCardProps {
 function IssueCard({ issue, icon: Icon, onEdit, onDialog, onPurge, onRelink, purging }: IssueCardProps) {
   const { t } = useTranslation('manage')
   const ids = issue.tracks.map((tr) => tr.id)
+  const edit = { icon: Tags, label: t('actions.editTags'), run: () => onEdit(ids) }
+  // One labelled fix per card; whatever else applies goes under More.
+  const primary: CardAction =
+    issue.type === 'missing_files'
+      ? { icon: Link2, label: t('relink.action'), run: () => onRelink(issue.tracks[0]) }
+      : issue.type === 'encoding'
+        ? { icon: Languages, label: t('actions.fixEncoding'), run: () => onDialog({ kind: 'encoding', trackIds: ids }) }
+        : issue.type === 'no_cover'
+          ? { icon: ImagePlus, label: t('actions.cover'), run: () => onDialog({ kind: 'cover', trackIds: ids }) }
+          : edit
+  const more: CardAction[] =
+    issue.type === 'missing_files'
+      ? [{ icon: Trash2, label: t('doctor.purge'), run: () => onPurge(ids), destructive: true, disabled: purging }]
+      : primary === edit
+        ? []
+        : [edit]
   return (
     <li className="overflow-hidden rounded-xl border">
-      <div className="flex items-start gap-3 p-3 sm:p-4">
+      <div className="flex flex-wrap items-start gap-x-3 gap-y-2 p-3 sm:flex-nowrap sm:p-4">
         {issue.album ? (
           <CoverArt coverArt={issue.album.coverArt} size={44} />
         ) : (
@@ -416,36 +443,39 @@ function IssueCard({ issue, icon: Icon, onEdit, onDialog, onPurge, onRelink, pur
             </Badge>
           ) : null}
         </div>
-        <div className="flex shrink-0 flex-wrap justify-end gap-1">
-          {issue.type === 'missing_files' ? (
-            <Button variant="ghost" size="sm" className="max-sm:size-11" onClick={() => onRelink(issue.tracks[0])}>
-              <Link2 />
-              <span className="max-sm:sr-only">{t('relink.action')}</span>
-            </Button>
-          ) : null}
-          {issue.type === 'missing_files' ? (
-            <Button variant="ghost" size="sm" className="max-sm:size-11 text-destructive hover:text-destructive" disabled={purging} onClick={() => onPurge(ids)}>
-              <Trash2 />
-              <span className="max-sm:sr-only">{t('doctor.purge')}</span>
-            </Button>
-          ) : null}
-          {issue.type === 'encoding' ? (
-            <Button variant="ghost" size="sm" onClick={() => onDialog({ kind: 'encoding', trackIds: ids })}>
-              <Languages />
-              <span className="max-sm:sr-only">{t('doctor.fix')}</span>
-            </Button>
-          ) : null}
-          {issue.type === 'no_cover' ? (
-            <Button variant="ghost" size="sm" onClick={() => onDialog({ kind: 'cover', trackIds: ids })}>
-              <ImageOff />
-              <span className="max-sm:sr-only">{t('actions.cover')}</span>
-            </Button>
-          ) : null}
-          {issue.type !== 'missing_files' ? (
-            <Button variant="ghost" size="sm" onClick={() => onEdit(ids)}>
-              <Tags />
-              <span className="max-sm:sr-only">{t('actions.editTags')}</span>
-            </Button>
+        {/* Phones: the actions get their own line under the text (past the 44 px cover), labels kept. */}
+        <div className="flex shrink-0 items-center gap-1 max-sm:w-full max-sm:pl-14">
+          <Button variant="outline" size="sm" className="max-sm:h-10" onClick={primary.run}>
+            <primary.icon />
+            {primary.label}
+          </Button>
+          {more.length > 0 ? (
+            <DropdownMenu>
+              <DropdownMenuTrigger asChild>
+                <Button
+                  variant="ghost"
+                  size="icon"
+                  className="size-8 text-muted-foreground max-sm:size-10"
+                  aria-label={t('common:actions.more')}
+                  title={t('common:actions.more')}
+                >
+                  <MoreHorizontal />
+                </Button>
+              </DropdownMenuTrigger>
+              <DropdownMenuContent align="end" className="min-w-44 rounded-xl">
+                {more.map((action) => (
+                  <DropdownMenuItem
+                    key={action.label}
+                    variant={action.destructive ? 'destructive' : 'default'}
+                    disabled={action.disabled}
+                    onSelect={action.run}
+                  >
+                    <action.icon />
+                    {action.label}
+                  </DropdownMenuItem>
+                ))}
+              </DropdownMenuContent>
+            </DropdownMenu>
           ) : null}
         </div>
       </div>

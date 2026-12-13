@@ -407,7 +407,9 @@
     "count_other": "{{formatted}} 件選択中",
     "selectAllMatching_one": "一致する {{formatted}} 件をすべて選択",
     "selectAllMatching_other": "一致する {{formatted}} 件をすべて選択",
-    "deselectAll": "選択をすべて解除"
+    "deselectAll": "選択をすべて解除",
+    "clear": "選択を解除",
+    "toolbar": "選択項目の操作"
   },
   "rescan": {
     "started_one": "{{count}} 個のフォルダーを再スキャン中…",
@@ -728,7 +730,6 @@
     "purgeAllDescription_other": "ファイルが存在しない {{count}} トラックをデータベースから削除します（再生履歴とお気に入りも含まれます）。ディスク上のファイルには影響しません。",
     "purged_one": "見つからない {{count}} トラックを削除しました",
     "purged_other": "見つからない {{count}} トラックを削除しました",
-    "fix": "修復",
     "fixAll": "プレビューしてすべて修復",
     "coverShown_one": "{{count}} トラックのカバーを設定",
     "coverShown_other": "{{count}} トラックのカバーを設定",

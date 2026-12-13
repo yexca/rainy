@@ -33,28 +33,22 @@ import { EntityCombobox } from './entity-combobox'
 const ANY = '__any'
 const SEARCH_DEBOUNCE_MS = 250
 
-export interface ManageToolbarProps {
+interface FilterBarProps {
   filters: ManageFilters
   onChange: (patch: Partial<ManageFilters>) => void
   libraries: LibraryInfo[]
   albumLabel?: string
   artistLabel?: string
-  visibleColumns: ReadonlySet<ColumnId>
-  onVisibleColumnsChange: (columns: ReadonlySet<ColumnId>) => void
-  isMobile: boolean
 }
 
-/** Search field, filter popover, sort (mobile) / columns (desktop) menus and active-filter chips. */
-export function ManageToolbar({
-  filters,
-  onChange,
-  libraries,
-  albumLabel,
-  artistLabel,
-  visibleColumns,
-  onVisibleColumnsChange,
-  isMobile,
-}: ManageToolbarProps) {
+export interface ManageSearchBarProps extends FilterBarProps {
+  /** Controls at the right end: the sort menu on phones, columns and more on wider screens. */
+  end?: ReactNode
+  className?: string
+}
+
+/** Search field and filter popover, with `end` (sort on phones; columns and more on wider screens) at the right. */
+export function ManageSearchBar({ filters, onChange, libraries, albumLabel, artistLabel, end, className }: ManageSearchBarProps) {
   const { t } = useTranslation('manage')
   const [search, setSearch] = useState(filters.q)
   const searchIme = useImeValue(search, setSearch)
@@ -72,6 +66,36 @@ export function ManageToolbar({
   }, [search, filters.q, onChange])
 
   const count = activeFilterCount(filters)
+
+  return (
+    <div className={cn('flex items-center gap-2', className)}>
+      <div className="relative min-w-0 flex-1 md:max-w-sm">
+        <Search className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-muted-foreground" />
+        <Input
+          type="search"
+          value={searchIme.value}
+          onChange={(e) => searchIme.change(e.target.value, e.nativeEvent)}
+          {...searchIme.handlers}
+          placeholder={t('filters.search')}
+          aria-label={t('filters.search')}
+          className="h-10 rounded-lg pl-9 md:h-9"
+        />
+      </div>
+      <FilterPopover filters={filters} onChange={onChange} libraries={libraries} albumLabel={albumLabel} artistLabel={artistLabel}>
+        <Button variant="outline" className="h-10 gap-2 md:h-9" aria-label={t('filters.title')}>
+          <Filter />
+          <span className="max-sm:sr-only">{t('filters.title')}</span>
+          {count > 0 ? <Badge className="h-5 min-w-5 px-1.5 tabular-nums">{count}</Badge> : null}
+        </Button>
+      </FilterPopover>
+      {end ? <div className="ml-auto flex shrink-0 items-center gap-1">{end}</div> : null}
+    </div>
+  )
+}
+
+/** The active filters as removable chips; nothing when no filter is set. */
+export function FilterChips({ filters, onChange, libraries, albumLabel, artistLabel, className }: FilterBarProps & { className?: string }) {
+  const { t } = useTranslation('manage')
   const chips: { key: string; label: ReactNode; clear: Partial<ManageFilters> }[] = []
   if (filters.libraryId && libraries.length > 1) {
     const lib = libraries.find((l) => l.id === filters.libraryId)
@@ -82,62 +106,31 @@ export function ManageToolbar({
   if (filters.genre) chips.push({ key: 'genre', label: `${t('fields.genre')}: ${filters.genre}`, clear: { genre: '' } })
   if (filters.dirPrefix) chips.push({ key: 'dir', label: `${t('filters.folder')}: ${filters.dirPrefix}`, clear: { dirPrefix: '' } })
   if (filters.missing) chips.push({ key: 'missing', label: t(`filters.missing_${filters.missing}`), clear: { missing: '' } })
+  if (chips.length === 0) return null
 
   return (
-    <div className="grid gap-3 pb-3">
-      <div className="flex items-center gap-2">
-        <div className="relative min-w-0 flex-1 md:max-w-sm">
-          <Search className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-muted-foreground" />
-          <Input
-            type="search"
-            value={searchIme.value}
-            onChange={(e) => searchIme.change(e.target.value, e.nativeEvent)}
-            {...searchIme.handlers}
-            placeholder={t('filters.search')}
-            aria-label={t('filters.search')}
-            className="h-10 rounded-lg pl-9 md:h-9"
-          />
-        </div>
-        <FilterPopover filters={filters} onChange={onChange} libraries={libraries} albumLabel={albumLabel} artistLabel={artistLabel}>
-          <Button variant="outline" className="h-10 gap-2 md:h-9" aria-label={t('filters.title')}>
-            <Filter />
-            <span className="max-sm:sr-only">{t('filters.title')}</span>
-            {count > 0 ? <Badge className="h-5 min-w-5 px-1.5 tabular-nums">{count}</Badge> : null}
-          </Button>
-        </FilterPopover>
-        {isMobile ? (
-          <SortMenu sort={filters.sort} order={filters.order} onChange={onChange} />
-        ) : (
-          <ColumnsMenu visible={visibleColumns} onChange={onVisibleColumnsChange} />
-        )}
-      </div>
-      {chips.length > 0 ? (
-        <div className="flex flex-wrap items-center gap-1.5">
-          {chips.map((chip) => (
-            <button
-              key={chip.key}
-              type="button"
-              onClick={() => onChange(chip.clear)}
-              className="inline-flex h-7 max-w-full items-center gap-1 rounded-full bg-secondary pr-1.5 pl-3 text-xs font-medium text-secondary-foreground transition-colors hover:bg-secondary/70"
-              aria-label={t('filters.remove', { filter: String(chip.label) })}
-            >
-              <span className="truncate">{chip.label}</span>
-              <X className="size-3.5 shrink-0 opacity-60" />
-            </button>
-          ))}
-          {chips.length > 1 ? (
-            <Button
-              variant="link"
-              size="xs"
-              className="text-muted-foreground"
-              onClick={() =>
-                onChange({ albumId: '', artistId: '', genre: '', dirPrefix: '', libraryId: undefined, missing: '' })
-              }
-            >
-              {t('filters.clearAll')}
-            </Button>
-          ) : null}
-        </div>
+    <div className={cn('flex flex-wrap items-center gap-1.5', className)}>
+      {chips.map((chip) => (
+        <button
+          key={chip.key}
+          type="button"
+          onClick={() => onChange(chip.clear)}
+          className="inline-flex h-7 max-w-full items-center gap-1 rounded-full bg-secondary pr-1.5 pl-3 text-xs font-medium text-secondary-foreground transition-colors hover:bg-secondary/70"
+          aria-label={t('filters.remove', { filter: String(chip.label) })}
+        >
+          <span className="truncate">{chip.label}</span>
+          <X className="size-3.5 shrink-0 opacity-60" />
+        </button>
+      ))}
+      {chips.length > 1 ? (
+        <Button
+          variant="link"
+          size="xs"
+          className="text-muted-foreground"
+          onClick={() => onChange({ albumId: '', artistId: '', genre: '', dirPrefix: '', libraryId: undefined, missing: '' })}
+        >
+          {t('filters.clearAll')}
+        </Button>
       ) : null}
     </div>
   )
@@ -268,7 +261,7 @@ function FilterField({ label, children }: { label: string; children: ReactNode }
 
 const MOBILE_SORTS: readonly TrackSort[] = ['path', 'title', 'artist', 'album', 'year', 'recent', 'updated', 'duration', 'size']
 
-function SortMenu({ sort, order, onChange }: { sort: TrackSort; order: SortOrder; onChange: (patch: Partial<ManageFilters>) => void }) {
+export function SortMenu({ sort, order, onChange }: { sort: TrackSort; order: SortOrder; onChange: (patch: Partial<ManageFilters>) => void }) {
   const { t } = useTranslation('manage')
   return (
     <DropdownMenu>
@@ -300,14 +293,13 @@ function SortMenu({ sort, order, onChange }: { sort: TrackSort; order: SortOrder
   )
 }
 
-function ColumnsMenu({ visible, onChange }: { visible: ReadonlySet<ColumnId>; onChange: (columns: ReadonlySet<ColumnId>) => void }) {
+export function ColumnsMenu({ visible, onChange }: { visible: ReadonlySet<ColumnId>; onChange: (columns: ReadonlySet<ColumnId>) => void }) {
   const { t } = useTranslation('manage')
   return (
     <DropdownMenu>
       <DropdownMenuTrigger asChild>
-        <Button variant="outline" className={cn('gap-2')}>
+        <Button variant="ghost" size="icon" className="text-muted-foreground" aria-label={t('table.columns')} title={t('table.columns')}>
           <Columns3 />
-          {t('table.columns')}
         </Button>
       </DropdownMenuTrigger>
       <DropdownMenuContent align="end" className="min-w-48 rounded-xl">

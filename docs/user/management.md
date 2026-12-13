@@ -50,9 +50,11 @@ matches; double-click a track to edit it. On phones, the list switches to a
 selection mode, whose action bar takes the place of the tab bar and the mini
 player until you tap **Done**.
 
-The toolbar applies actions to the selection: **Edit tags**, **Cover**,
-**Rename / organize**, **Fix encoding**, **Rebuild tags**, **Rescan**, and
-**Delete**.
+While tracks are selected, the search row turns into the selection bar:
+**Edit tags**, **Rename / organize**, and **Delete**, with **Cover**, **Fix
+encoding**, **Rebuild tags**, and **Rescan** under **More**. **×** or Esc clears
+the selection and brings the search back. With nothing selected, the rescan
+button beside **Columns** rescans the filtered folder, or the library.
 
 ## Tag Editor
 
@@ -401,7 +403,8 @@ when they were found, and **Refresh** checks again. A check goes on if you
 leave the page. Problems you fix drop out of the lists as you go; new ones
 show up at the next check. Results are kept until the server restarts.
 Checks with problems show as cards with their count, and the first one opens
-below; checks that pass show as green chips:
+below; checks that pass show as green chips. Each problem has a button for its
+usual fix, and any other action is under **…**:
 
 - **Missing tags**: tracks without a title, artist, album, or track number.
 - **No cover**: albums without artwork.
@@ -414,7 +417,7 @@ below; checks that pass show as green chips:
   fix its tags. Songs already listed under **Duplicates** are not repeated
   here.
 - **Missing files**: tracks whose files are gone outside Rainy; **Remove**
-  deletes their entries, with their plays and favorites, once you are sure.
+  (under **…**, or **Remove all missing** for all of them) deletes their entries, with their plays and favorites, once you are sure.
   **Has listening data** marks a song someone favorited, rated, played,
   bookmarked, or put in a playlist. When the song now lives in another file
   that a rescan did not match, for example after re-encoding it, **Relink**

@@ -407,7 +407,9 @@
     "count_other": "{{formatted}} selected",
     "selectAllMatching_one": "Select all {{formatted}}",
     "selectAllMatching_other": "Select all {{formatted}}",
-    "deselectAll": "Deselect all"
+    "deselectAll": "Deselect all",
+    "clear": "Clear selection",
+    "toolbar": "Selection actions"
   },
   "rescan": {
     "started_one": "Rescanning {{count}} folder…",
@@ -728,7 +730,6 @@
     "purgeAllDescription_other": "{{count}} tracks whose files no longer exist will be removed from the database (with their plays and favorites). Files on disk are not touched.",
     "purged_one": "Removed {{count}} missing track",
     "purged_other": "Removed {{count}} missing tracks",
-    "fix": "Fix",
     "fixAll": "Preview & fix all",
     "coverShown_one": "Set cover for {{count}} track",
     "coverShown_other": "Set cover for {{count}} tracks",

@@ -28,6 +28,7 @@ import { ADD_SECTION } from '@/layouts/nav'
 import { useSectionHeader } from '@/layouts/use-section-header'
 
 import { AddTabs } from '../components/add-tabs'
+import { SelectionBar } from '../components/selection-bar'
 import { cleanDir } from '../lib/destination'
 import { REVIEW_FIELDS, conflictCount, formFromTags, stagedName, tagPatch, type ReviewForm } from '../lib/review'
 import { promptUntagged } from '../lib/untagged'
@@ -62,6 +63,35 @@ export default function ReviewPage() {
   const selectedIds = items.filter((i) => selected.has(i.id)).map((i) => i.id)
   const totalSize = items.reduce((n, i) => n + i.size, 0)
   const allChecked = items.length > 0 && selectedIds.length === items.length
+  const selectAll = (
+    <Checkbox
+      checked={allChecked ? true : selectedIds.length > 0 ? 'indeterminate' : false}
+      onCheckedChange={(v) => setSelected(v === true ? new Set(items.map((i) => i.id)) : new Set())}
+      aria-label={t('common:actions.selectAll')}
+    />
+  )
+  const policySelect = (
+    <Select
+      value={policy}
+      onValueChange={(v) => {
+        const next: StagedConflictPolicy = v === 'skip' ? 'skip' : 'keep'
+        setPolicy(next)
+        try {
+          localStorage.setItem(POLICY_KEY, next)
+        } catch {
+          // not remembered
+        }
+      }}
+    >
+      <SelectTrigger size="sm" className="w-auto max-sm:h-10" aria-label={t('review.policy')}>
+        <SelectValue />
+      </SelectTrigger>
+      <SelectContent>
+        <SelectItem value="keep">{t('review.policies.keep')}</SelectItem>
+        <SelectItem value="skip">{t('review.policies.skip')}</SelectItem>
+      </SelectContent>
+    </Select>
+  )
 
   const refresh = () => {
     void queryClient.invalidateQueries({ queryKey: manageKeys.staging })
@@ -115,54 +145,34 @@ export default function ReviewPage() {
         <EmptyState icon={ClipboardCheck} art="happy" title={t('review.emptyTitle')} />
       ) : (
         <div className="grid gap-3">
-          <div className="bleed-x page-x hairline-b flex min-h-12 flex-wrap items-center gap-x-3 gap-y-1 py-1.5 md:mx-0 md:px-0">
-            <Checkbox
-              checked={allChecked ? true : selectedIds.length > 0 ? 'indeterminate' : false}
-              onCheckedChange={(v) => setSelected(v === true ? new Set(items.map((i) => i.id)) : new Set())}
-              aria-label={t('common:actions.selectAll')}
-            />
-            <span className="tnum min-w-0 flex-1 truncate text-sm text-muted-foreground">
-              {selectedIds.length > 0 ? (
-                t('selection.count', { count: selectedIds.length, formatted: selectedIds.length })
-              ) : (
-                <span className="max-sm:sr-only">{t('review.selectHint')}</span>
-              )}
-            </span>
-            <Select
-              value={policy}
-              onValueChange={(v) => {
-                const next: StagedConflictPolicy = v === 'skip' ? 'skip' : 'keep'
-                setPolicy(next)
-                try {
-                  localStorage.setItem(POLICY_KEY, next)
-                } catch {
-                  // not remembered
-                }
-              }}
-            >
-              <SelectTrigger size="sm" className="w-auto max-sm:h-10" aria-label={t('review.policy')}>
-                <SelectValue />
-              </SelectTrigger>
-              <SelectContent>
-                <SelectItem value="keep">{t('review.policies.keep')}</SelectItem>
-                <SelectItem value="skip">{t('review.policies.skip')}</SelectItem>
-              </SelectContent>
-            </Select>
-            <Button size="sm" className="max-sm:h-10" disabled={selectedIds.length === 0 || importItems.isPending} onClick={() => importItems.mutate(selectedIds)}>
-              {importItems.isPending ? <Spinner size="sm" className="text-current" /> : <Import />}
-              {t('review.import')}
-            </Button>
-            <Button
-              variant="ghost"
-              size="sm"
-              className="text-destructive hover:text-destructive max-sm:h-10"
-              disabled={selectedIds.length === 0}
-              onClick={() => setConfirmDiscard(selectedIds)}
-              aria-label={t('review.discard')}
-            >
-              <Trash2 />
-              <span className="max-sm:sr-only">{t('review.discard')}</span>
-            </Button>
+          <div className="bleed-x page-x hairline-b md:mx-0 md:px-0">
+            {selectedIds.length > 0 ? (
+              <SelectionBar count={selectedIds.length} onClear={() => setSelected(new Set())} leading={selectAll} wrap>
+                {policySelect}
+                <Button size="sm" className="max-sm:h-10" disabled={importItems.isPending} onClick={() => importItems.mutate(selectedIds)}>
+                  {importItems.isPending ? <Spinner size="sm" className="text-current" /> : <Import />}
+                  {t('review.import')}
+                </Button>
+                <Button
+                  variant="ghost"
+                  size="sm"
+                  className="text-destructive hover:text-destructive max-sm:size-10"
+                  onClick={() => setConfirmDiscard(selectedIds)}
+                  aria-label={t('review.discard')}
+                >
+                  <Trash2 />
+                  <span className="max-sm:sr-only">{t('review.discard')}</span>
+                </Button>
+              </SelectionBar>
+            ) : (
+              <div className="flex min-h-12 items-center gap-3">
+                {selectAll}
+                <span className="min-w-0 flex-1 truncate text-sm text-muted-foreground">
+                  <span className="max-sm:sr-only">{t('review.selectHint')}</span>
+                </span>
+                {policySelect}
+              </div>
+            )}
           </div>
           <ul className="bleed-x md:mx-0">
             {items.map((item) => (

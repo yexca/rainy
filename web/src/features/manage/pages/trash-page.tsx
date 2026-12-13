@@ -21,6 +21,7 @@ import { reportBatch, toastError } from '@/lib/batch'
 import { formatBytes, formatDateTime, formatRelative } from '@/lib/format'
 import { cn } from '@/lib/utils'
 
+import { SelectionBar } from '../components/selection-bar'
 import { invalidateLibrary, manageKeys } from '../queries'
 
 export default function TrashPage() {
@@ -70,6 +71,13 @@ export default function TrashPage() {
     })
 
   const allChecked = entries.length > 0 && selectedIds.length === entries.length
+  const selectAll = (
+    <Checkbox
+      checked={allChecked ? true : selectedIds.length > 0 ? 'indeterminate' : false}
+      onCheckedChange={(v) => setSelected(v === true ? new Set(entries.map((e) => e.id)) : new Set())}
+      aria-label={t('common:actions.selectAll')}
+    />
+  )
 
   return (
     <Page centered>
@@ -96,34 +104,30 @@ export default function TrashPage() {
         <EmptyState icon={Trash2} art="happy" title={t('trash.emptyTitle')} />
       ) : (
         <div className="grid gap-3">
-          <div className="bleed-x page-x hairline-b flex h-12 items-center gap-3 md:mx-0 md:px-0">
-            <Checkbox
-              checked={allChecked ? true : selectedIds.length > 0 ? 'indeterminate' : false}
-              onCheckedChange={(v) => setSelected(v === true ? new Set(entries.map((e) => e.id)) : new Set())}
-              aria-label={t('common:actions.selectAll')}
-            />
-            <span className="tnum min-w-0 flex-1 truncate text-sm text-muted-foreground">
-              {selectedIds.length > 0 ? t('selection.count', { count: selectedIds.length, formatted: selectedIds.length }) : t('trash.selectHint')}
-            </span>
-            <Button
-              variant="ghost"
-              size="sm"
-              disabled={selectedIds.length === 0 || restore.isPending}
-              onClick={() => restore.mutate(selectedIds)}
-            >
-              {restore.isPending ? <Spinner size="sm" /> : <ArchiveRestore />}
-              {t('trash.restore')}
-            </Button>
-            <Button
-              variant="ghost"
-              size="sm"
-              className="text-destructive hover:text-destructive"
-              disabled={selectedIds.length === 0}
-              onClick={() => setConfirm('selected')}
-            >
-              <Trash2 />
-              <span className="max-sm:sr-only">{t('trash.deleteForever')}</span>
-            </Button>
+          <div className="bleed-x page-x hairline-b md:mx-0 md:px-0">
+            {selectedIds.length > 0 ? (
+              <SelectionBar count={selectedIds.length} onClear={() => setSelected(new Set())} leading={selectAll}>
+                <Button variant="outline" size="sm" className="max-sm:h-10" disabled={restore.isPending} onClick={() => restore.mutate(selectedIds)}>
+                  {restore.isPending ? <Spinner size="sm" /> : <ArchiveRestore />}
+                  {t('trash.restore')}
+                </Button>
+                <Button
+                  variant="ghost"
+                  size="sm"
+                  className="text-destructive hover:text-destructive max-sm:size-10"
+                  onClick={() => setConfirm('selected')}
+                  aria-label={t('trash.deleteForever')}
+                >
+                  <Trash2 />
+                  <span className="max-sm:sr-only">{t('trash.deleteForever')}</span>
+                </Button>
+              </SelectionBar>
+            ) : (
+              <div className="flex h-12 items-center gap-3">
+                {selectAll}
+                <span className="min-w-0 flex-1 truncate text-sm text-muted-foreground">{t('trash.selectHint')}</span>
+              </div>
+            )}
           </div>
           <ul className="bleed-x md:mx-0">
             {entries.map((entry) => (

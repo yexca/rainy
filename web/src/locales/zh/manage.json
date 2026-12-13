@@ -406,7 +406,9 @@
     "count_other": "已选 {{formatted}} 首",
     "selectAllMatching_one": "选择全部 {{formatted}} 首",
     "selectAllMatching_other": "选择全部 {{formatted}} 首",
-    "deselectAll": "取消全选"
+    "deselectAll": "取消全选",
+    "clear": "取消选择",
+    "toolbar": "所选项操作"
   },
   "rescan": {
     "started_one": "正在重新扫描 {{count}} 个文件夹…",
@@ -727,7 +729,6 @@
     "purgeAllDescription_other": "将从数据库中移除 {{count}} 首文件已不存在的歌曲（包括其播放记录和收藏），磁盘上的文件不受影响。",
     "purged_one": "已移除 {{count}} 首丢失的歌曲",
     "purged_other": "已移除 {{count}} 首丢失的歌曲",
-    "fix": "修复",
     "fixAll": "预览并全部修复",
     "coverShown_one": "为 {{count}} 首歌曲设置封面",
     "coverShown_other": "为 {{count}} 首歌曲设置封面",
