@@ -128,6 +128,7 @@
     "backToAlbums": "前往专辑",
     "undated": "无日期",
     "layout": "布局",
+    "layoutWithColon": "布局：",
     "layoutAlbum": "专辑",
     "layoutTimeline": "时间线"
   },

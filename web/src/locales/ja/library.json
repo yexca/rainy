@@ -129,6 +129,7 @@
     "backToAlbums": "アルバム一覧へ",
     "undated": "日付なし",
     "layout": "レイアウト",
+    "layoutWithColon": "レイアウト：",
     "layoutAlbum": "アルバム",
     "layoutTimeline": "タイムライン"
   },

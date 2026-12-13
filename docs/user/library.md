@@ -80,12 +80,13 @@ produces this layout automatically; see
   the releases of one year in order. The album page shows the release date
   below the songs.
 - When most songs of an album carry their own day, such as uploads collected
-  into one album per year, the album page offers **Album** and **Timeline**
-  above the songs. **Timeline** lists and plays the songs by date, with undated
-  songs last, shows each song's month and day instead of its number, groups the
-  songs by year when they span several, and gives the first and last dates
-  below them. Albums open as **Album** until you pick
-  **Timeline**; the browser remembers the choice for each album.
+  into one album per year, a **Layout** menu above the songs, beside their
+  count and length, offers **Album** and **Timeline**. **Timeline** lists and
+  plays the songs by date, with undated songs last, shows each song's month
+  and day instead of its number, groups the songs by year when they span
+  several, and gives the first and last dates below them. Albums open as
+  **Album** until you pick **Timeline**; the browser remembers the choice for
+  each album.
 - **GENRE** can hold several genres, such as `Pop; Rock`. The separators
   (default `;`, `/`, and `,`) are configurable in **Admin → Settings**.
 - **Sort tags** (`ARTISTSORT`, `ALBUMSORT`, `ALBUMARTISTSORT`, `TITLESORT`)

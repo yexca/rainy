@@ -25,6 +25,9 @@ Changes through v0.4.2 are summarized in [v0.4.2](v0.4.2.md).
   names count towards that artist in browsing, search, and Subsonic apps,
   while still showing the name they credit, and a merged name can be split
   off again.
+- On an album that offers a timeline, Album and Timeline sit in a small
+  **Layout** menu beside the songs' count and length, instead of taking a
+  row of their own above the songs.
 
 </details>
 

@@ -1,5 +1,5 @@
 import { useQuery } from '@tanstack/react-query'
-import { CalendarDays, Disc3, ListOrdered, Podcast } from 'lucide-react'
+import { CalendarDays, ChevronDown, Disc3, ListOrdered, Podcast } from 'lucide-react'
 import { useCallback, useMemo, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Navigate, useLocation, useMatch, useParams } from 'react-router'
@@ -7,7 +7,14 @@ import { Navigate, useLocation, useMatch, useParams } from 'react-router'
 import { ArtistLinks } from '@/components/artist-links'
 import { DiscFace } from '@/components/disc-face'
 import { Page } from '@/components/page'
-import { Segmented } from '@/components/segmented'
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuLabel,
+  DropdownMenuRadioGroup,
+  DropdownMenuRadioItem,
+  DropdownMenuTrigger,
+} from '@/components/ui/dropdown-menu'
 import { usePlayer } from '@/features/player/store'
 import type { AlbumDetail, Track } from '@/lib/api/types'
 import { formatDurationLong } from '@/lib/format'
@@ -27,7 +34,7 @@ import { TrackList, TrackListSkeleton, type TrackSection } from '../components/t
 import { formatGenres, formatQuality, formatReleaseDate, totalDuration } from '../lib/format'
 import { useEpisodePositions } from '../lib/programs'
 import { albumListQuery, albumQuery } from '../lib/queries'
-import { useAlbumLayout } from '../lib/album-layout'
+import { useAlbumLayout, type AlbumLayout } from '../lib/album-layout'
 import { dateKey, dateSpan, hasEpisodeDates, offersTimeline, timelineOrder, trackDate, type TrackDate } from '../lib/timeline'
 import { useCoverTheme } from '../lib/use-cover-theme'
 
@@ -148,6 +155,12 @@ function AlbumContent({
   const years = multiYear ? `${span.first.year}–${span.last.year}` : album.year > 0 ? String(album.year) : ''
   const meta = [formatGenres(album.genre), years].filter(Boolean).join(' · ')
   const quality = useMemo(() => formatQuality(tracks), [tracks])
+  const summary = t('songsAndDuration', {
+    songs: album.program
+      ? t('programs.episodes', { count: album.tracks.length })
+      : t('common:count.songs', { count: album.tracks.length }),
+    duration: formatDurationLong(album.duration || totalDuration(album.tracks)),
+  })
 
   return (
     <>
@@ -180,18 +193,10 @@ function AlbumContent({
       />
 
       {offered ? (
-        <div className="mb-3 flex justify-end md:px-2">
-          <Segmented
-            label={t('album.layout')}
-            value={layout}
-            onChange={setLayout}
-            options={[
-              { value: 'album', label: t('album.layoutAlbum'), icon: <ListOrdered className="size-4" aria-hidden /> },
-              { value: 'timeline', label: t('album.layoutTimeline'), icon: <CalendarDays className="size-4" aria-hidden /> },
-            ]}
-            // Sized to its labels rather than stretched across the page.
-            className="w-auto [&>button]:flex-none"
-          />
+        // The list's heading: what the album holds, and the order its songs are in.
+        <div className="mb-1 flex items-center justify-between gap-3 md:px-2">
+          <p className="min-w-0 truncate text-[13px] text-muted-foreground">{summary}</p>
+          <LayoutMenu value={layout} onChange={setLayout} />
         </div>
       ) : null}
 
@@ -204,9 +209,47 @@ function AlbumContent({
         numberOf={timeline ? dateOf : undefined}
       />
 
-      <AlbumFooter album={album} quality={quality} span={span} />
+      <AlbumFooter album={album} summary={summary} quality={quality} span={span} />
       <MoreByArtist album={album} />
     </>
+  )
+}
+
+const LAYOUT_ICON = { album: ListOrdered, timeline: CalendarDays } as const
+
+/**
+ * A small "Album ▾" chip over the songs that picks their order. Its `after:` box stretches the
+ * touch target to 44px on phones.
+ */
+function LayoutMenu({ value, onChange }: { value: AlbumLayout; onChange: (layout: AlbumLayout) => void }) {
+  const { t } = useTranslation('library')
+  const label = (layout: AlbumLayout) => t(layout === 'timeline' ? 'album.layoutTimeline' : 'album.layoutAlbum')
+  const Icon = LAYOUT_ICON[value]
+  return (
+    <DropdownMenu>
+      <DropdownMenuTrigger className="relative inline-flex h-8 shrink-0 items-center gap-1.5 rounded-full bg-muted px-3 text-[13px] font-medium whitespace-nowrap transition-colors outline-none after:absolute after:inset-x-0 after:-inset-y-1.5 after:content-[''] hover:bg-accent focus-visible:ring-[3px] focus-visible:ring-ring/50 data-[state=open]:bg-accent md:after:hidden">
+        <Icon className="size-4 text-muted-foreground" strokeWidth={1.75} aria-hidden />
+        <span>
+          <span className="sr-only">{t('album.layoutWithColon')}</span>
+          {label(value)}
+        </span>
+        <ChevronDown className="size-3.5 text-muted-foreground" aria-hidden />
+      </DropdownMenuTrigger>
+      <DropdownMenuContent align="end" className="min-w-44 rounded-xl">
+        <DropdownMenuLabel className="text-xs text-muted-foreground">{t('album.layout')}</DropdownMenuLabel>
+        <DropdownMenuRadioGroup value={value} onValueChange={(v) => onChange(v === 'timeline' ? 'timeline' : 'album')}>
+          {(['album', 'timeline'] as const).map((layout) => {
+            const ItemIcon = LAYOUT_ICON[layout]
+            return (
+              <DropdownMenuRadioItem key={layout} value={layout} className="h-10 md:h-8">
+                <ItemIcon className="text-muted-foreground" strokeWidth={1.75} aria-hidden />
+                {label(layout)}
+              </DropdownMenuRadioItem>
+            )
+          })}
+        </DropdownMenuRadioGroup>
+      </DropdownMenuContent>
+    </DropdownMenu>
   )
 }
 
@@ -238,15 +281,17 @@ function formatSpan({ first, last }: { first: TrackDate; last: TrackDate }): str
 
 function AlbumFooter({
   album,
+  summary,
   quality,
   span,
 }: {
   album: AlbumDetail
+  /** "12 songs, 48 minutes". */
+  summary: string
   quality: string
   /** Timeline layout: the songs' first and last dates replace the release date and the ℗ line. */
   span: { first: TrackDate; last: TrackDate } | null
 }) {
-  const { t } = useTranslation('library')
   const released = span
     ? formatSpan(span)
     : album.releaseDate
@@ -254,18 +299,10 @@ function AlbumFooter({
     : album.year > 0
       ? String(album.year)
       : ''
-  const duration = album.duration || totalDuration(album.tracks)
   return (
     <footer className="mt-6 space-y-0.5 text-[13px] text-muted-foreground md:px-2">
       {released ? <p>{released}</p> : null}
-      <p>
-        {t('songsAndDuration', {
-          songs: album.program
-            ? t('programs.episodes', { count: album.tracks.length })
-            : t('common:count.songs', { count: album.tracks.length }),
-          duration: formatDurationLong(duration),
-        })}
-      </p>
+      <p>{summary}</p>
       {quality ? <p>{quality}</p> : null}
       {!span && album.year > 0 && album.artist ? (
         <p className="pt-2 text-xs">

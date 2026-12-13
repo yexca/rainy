@@ -129,6 +129,7 @@
     "backToAlbums": "Go to albums",
     "undated": "No date",
     "layout": "Layout",
+    "layoutWithColon": "Layout: ",
     "layoutAlbum": "Album",
     "layoutTimeline": "Timeline"
   },

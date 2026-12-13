@@ -2978,8 +2978,9 @@ features only through the player store, types and dock and the shell slots liste
   `['bookmarks', trackIds]`; `api.bookmarks.list` asks in batches of 100 ids; `programs` and `bookmarks` are `LIBRARY_QUERY_ROOTS` roots).
 - **Album timeline** (album page; pure helpers in `lib/timeline.ts`, unit-tested): songs by date instead of by number.
   `parseTrackDate` reads a track's raw `date` in the forms `util.NormalizeDate` accepts, else its `year`. A program
-  show always uses the timeline once an episode has a month; another album offers an Album / Timeline `Segmented`
-  above its songs when `offersTimeline` holds (at least four in five songs carry a day, and more than half of those
+  show always uses the timeline once an episode has a month; another album offers a layout menu (`LayoutMenu`: an "Album ▾"
+  chip with Album / Timeline radio items, at the right of a heading row above the songs that carries their count and
+  length) when `offersTimeline` holds (at least four in five songs carry a day, and more than half of those
   days differ), defaulting to Album; the choice is kept per album in this browser (`lib/album-layout.ts`
   `useAlbumLayout` over `lib/timeline-albums.ts`, unit-tested: held in memory and saved to localStorage
   `rainy.library.timelineAlbums`, the 500 most recent, so the switch works while storage is unavailable or full).
