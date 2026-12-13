@@ -5,10 +5,15 @@ import { usePopupSurface } from "@/hooks/use-popup-surface"
 import { cn } from "@/lib/utils"
 import { Popover as PopoverPrimitive } from "radix-ui"
 
+/**
+ * Modal by default, like the menus: a press outside only closes the popover and never reaches what
+ * is underneath.
+ */
 function Popover({
+  modal = true,
   ...props
 }: React.ComponentProps<typeof PopoverPrimitive.Root>) {
-  return <PopoverPrimitive.Root data-slot="popover" {...props} />
+  return <PopoverPrimitive.Root data-slot="popover" modal={modal} {...props} />
 }
 
 function PopoverTrigger({

@@ -302,6 +302,8 @@ two-column reading layout inside the centered column.
   outline. The press keeps focus where it was, and Escape pulses the same way
   while a request holds the dialog, whose close button is disabled
   (`held` in `components/ui`, `dismissible` on `ResponsiveDialog`).
+- Menus, selects and popovers are modal: a press outside closes them and
+  does nothing else, so it never plays, opens or changes what is underneath.
 - Skeletons hold their place invisibly for the first 150 ms and then fade in
   and pulse (`animate-skeleton`), so content that arrives quickly never
   flashes a skeleton first and nothing shifts when it does show.
