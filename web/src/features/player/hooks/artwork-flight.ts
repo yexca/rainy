@@ -20,10 +20,28 @@ interface Flight {
 
 let current: Flight | null = null
 
+const angles = new Map<ArtworkSurface, () => number>()
+
+/**
+ * Lets the flight read how far `surface`'s picture is turned, in degrees (the stage's record);
+ * returns the unregister. Read from the caller, not the page: an animation library measuring
+ * layout can reset the picture's transform for a moment.
+ */
+export function registerArtworkAngle(surface: ArtworkSurface, angle: () => number): () => void {
+  angles.set(surface, angle)
+  return () => {
+    if (angles.get(surface) === angle) angles.delete(surface)
+  }
+}
+
+function angleOf(surface: ArtworkSurface): number {
+  return angles.get(surface)?.() ?? 0
+}
+
 /**
  * The picture in `surface`'s artwork, when it is in view: the stage's `data-player-artwork-face`
- * (the cover, or the record with its disc art), else the cover (`<CoverArt/>`,
- * `data-slot="cover-art"`).
+ * (the box of the cover, or of the record with its disc art, which does not turn), else the cover
+ * (`<CoverArt/>`, `data-slot="cover-art"`).
  */
 function coverIn(surface: ArtworkSurface): HTMLElement | null {
   const marker = document.querySelector<HTMLElement>(`[data-player-artwork="${surface}"]`)
@@ -58,7 +76,11 @@ export function flyArtwork(from: ArtworkSurface, to: ArtworkSurface, duration: n
   const ends = [source, target].sort((a, b) => b.getBoundingClientRect().width - a.getBoundingClientRect().width)
   const copy = (ends.find(showsImage) ?? source).cloneNode(true) as HTMLElement
   copy.removeAttribute('data-slot')
-  Object.assign(copy.style, { width: '100%', height: '100%', borderRadius: 'inherit', boxShadow: 'none' })
+  // The ghost gives the size and corners: no pause scale, and no radius transition lagging behind.
+  Object.assign(copy.style, { width: '100%', height: '100%', borderRadius: 'inherit', boxShadow: 'none', transform: 'none', transition: 'none' })
+  // The record's picture turns from where it is to the other end's angle, the shorter way.
+  const spin = copy.querySelector<HTMLElement>('[data-player-artwork-spin]')
+  const fromAngle = angleOf(from)
 
   const ghost = document.createElement('div')
   ghost.setAttribute('aria-hidden', 'true')
@@ -86,6 +108,10 @@ export function flyArtwork(from: ArtworkSurface, to: ArtworkSurface, duration: n
     ghost.style.height = `${height}px`
     ghost.style.borderRadius = `${mix(radii[0], radii[1])}px`
     ghost.style.boxShadow = `0 ${28 * depth}px ${60 * depth}px -12px rgba(0, 0, 0, ${0.6 * depth})`
+    if (spin) {
+      const turn = ((((angleOf(to) - fromAngle) % 360) + 540) % 360) - 180
+      spin.style.transform = `rotate(${fromAngle + turn * progress}deg)`
+    }
   }
   place(0)
 

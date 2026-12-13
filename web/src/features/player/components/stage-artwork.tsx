@@ -6,6 +6,7 @@ import { CoverArt } from '@/components/cover-art'
 import { coverSrcSet, coverUrlForPixels } from '@/lib/cover'
 import { cn } from '@/lib/utils'
 
+import { registerArtworkAngle } from '../hooks/artwork-flight'
 import { usePlaySource } from '../hooks/use-play-source'
 import { useRecordSpin } from '../hooks/use-record-spin'
 import { MORPH_BACK_DELAY_S, MORPH_S, TURNTABLE_AROUND, TURNTABLE_EASE } from '../lib/turntable'
@@ -27,8 +28,10 @@ const STAGE_CHROME = 380
  * line that appears under the title without the lyrics column, so the controls stay put.
  *
  * Paused, the cover springs smaller (Apple Music behaviour); the record does not. A double-click
- * goes to the page the song was played from (`hooks/use-play-source.ts`). Its picture
- * (`data-player-artwork-face`) is where the artwork flight lands, round on the turntable.
+ * goes to the page the song was played from (`hooks/use-play-source.ts`). The artwork flight
+ * lands on its picture's box (`data-player-artwork-face`, round on the turntable), which does not
+ * turn: the record turns inside it (`data-player-artwork-spin`), and the flight reads its angle
+ * from `registerArtworkAngle` rather than from the page, so it never measures a turned square.
  */
 export function StageArtwork({
   track,
@@ -70,6 +73,8 @@ export function StageArtwork({
   const armDown = turntable && (armIn || reduce)
   const rotate = useMotionValue(0)
   useRecordSpin(rotate, turntable, turntable && playing && armDown, reduce)
+  // A layout effect, so it is in place for the flight a parent's layout effect starts on open.
+  useLayoutEffect(() => registerArtworkAngle('stage', () => rotate.get()), [rotate])
 
   const source = usePlaySource(track)
   const onDoubleClick = source?.go
@@ -94,6 +99,7 @@ export function StageArtwork({
     >
       <AnimatePresence>{turntable ? <TurntablePlatter key="platter" reduce={reduce} /> : null}</AnimatePresence>
       <motion.div
+        data-player-artwork-face=""
         className="absolute inset-0 transition-[border-radius] ease-[cubic-bezier(0.32,0.72,0,1)] motion-reduce:transition-none"
         style={{
           borderRadius: turntable ? record / 2 : 'var(--radius-xl)',
@@ -108,7 +114,7 @@ export function StageArtwork({
         transition={PAUSE_SPRING}
       >
         <motion.div
-          data-player-artwork-face=""
+          data-player-artwork-spin=""
           className={cn(
             'absolute inset-0 overflow-hidden rounded-[inherit] transition-[box-shadow,background-color] duration-500',
             turntable
