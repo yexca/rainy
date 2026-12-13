@@ -1,22 +1,5 @@
 import { useMutation, useQueries, useQuery } from '@tanstack/react-query'
-import {
-  AlertCircle,
-  Captions,
-  CheckSquare,
-  FolderOpen,
-  FolderSync,
-  HardDrive,
-  Image as ImageIcon,
-  LibraryBig,
-  MoreHorizontal,
-  PencilLine,
-  RefreshCw,
-  Tags,
-  Trash2,
-  Upload,
-  WrapText,
-  X,
-} from 'lucide-react'
+import { AlertCircle, Captions, FolderOpen, HardDrive, Upload, WrapText } from 'lucide-react'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Link, useSearchParams } from 'react-router'
@@ -29,14 +12,6 @@ import { PageHeader } from '@/components/page-header'
 import { PageLoader } from '@/components/spinner'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
-import { Checkbox } from '@/components/ui/checkbox'
-import {
-  DropdownMenu,
-  DropdownMenuContent,
-  DropdownMenuItem,
-  DropdownMenuSeparator,
-  DropdownMenuTrigger,
-} from '@/components/ui/dropdown-menu'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { useCurrentTrack, usePlayer } from '@/features/player/store'
 import { useLibraries } from '@/hooks/use-libraries'
@@ -46,17 +21,17 @@ import { useSectionHeader } from '@/layouts/use-section-header'
 import { api } from '@/lib/api/endpoints'
 import type { FileEntry, FolderListing } from '@/lib/api/types'
 import { toastError } from '@/lib/batch'
-import { formatNumber } from '@/lib/format'
 import { cn } from '@/lib/utils'
 import { useUI } from '@/stores/ui'
 
 import { BatchDialogs, type BatchDialogState } from '../components/batch-dialogs'
+import { FolderActionsMenu, FolderSelectionBar } from '../components/folder-actions'
 import { FolderBreadcrumb } from '../components/folder-breadcrumb'
 import { ExplorerSection, ReadonlyBadge } from '../components/folder-explorer-section'
 import { FolderDocRow, FolderImageTile, FolderTile, FolderTrackRow } from '../components/folder-file-rows'
 import { FolderRail, FolderRailToggle, FolderTreeButton } from '../components/folder-navigator'
 import { FolderPreviewDialog } from '../components/folder-preview-dialog'
-import { ProgramFolderBadge, ProgramFolderMenuItem } from '../components/program-folder'
+import { ProgramFolderBadge } from '../components/program-folder'
 import { TracksViewSwitch } from '../components/tracks-view-switch'
 import {
   ancestorDirs,
@@ -69,6 +44,7 @@ import {
   type FolderPreviewItem,
 } from '../lib/folder-explorer'
 import { useProgramFolders } from '../lib/program-folders'
+import { useFolderSelection, useStoredFlag } from '../lib/use-folder-selection'
 import { manageKeys } from '../queries'
 
 const RAIL_STORAGE_KEY = 'rainy:folders-rail-hidden'
@@ -77,25 +53,6 @@ const FULL_NAMES_STORAGE_KEY = 'rainy:folders-full-names'
 const WIDE_PANEL_PX = 608
 const INITIAL_TRACK_LIMIT = 160
 const INITIAL_IMAGE_LIMIT = 24
-const EMPTY_STRING_SET: ReadonlySet<string> = new Set()
-
-function readStoredFlag(key: string): boolean {
-  try {
-    return window.localStorage.getItem(key) === '1'
-  } catch {
-    return false
-  }
-}
-
-function writeStoredFlag(key: string, enabled: boolean): void {
-  try {
-    if (enabled) window.localStorage.setItem(key, '1')
-    else window.localStorage.removeItem(key)
-  } catch {
-    // Ignore storage quota or privacy-mode failures.
-  }
-}
-
 export default function FoldersPage() {
   const { t } = useTranslation('manage')
   const isMobile = useIsMobile()
@@ -118,15 +75,10 @@ export default function FoldersPage() {
   const dir = joinDir(splitDir(rawDir))
   const folderKey = `${libraryId}:${dir}`
 
-  const [railCollapsed, setRailCollapsed] = useState(() => readStoredFlag(RAIL_STORAGE_KEY))
-  const [fullNames, setFullNames] = useState(() => readStoredFlag(FULL_NAMES_STORAGE_KEY))
+  const [railCollapsed, toggleRail] = useStoredFlag(RAIL_STORAGE_KEY)
+  const [fullNames, toggleFullNames] = useStoredFlag(FULL_NAMES_STORAGE_KEY)
   const [showAttachedLyrics, setShowAttachedLyrics] = useState(false)
   const [toggledDirs, setToggledDirs] = useState<ReadonlyMap<string, boolean>>(() => new Map())
-  const [selectionState, setSelectionState] = useState<{
-    key: string
-    ids: ReadonlySet<string>
-    anchorId: string | null
-  }>({ key: folderKey, ids: EMPTY_STRING_SET, anchorId: null })
   const [trackLimitState, setTrackLimitState] = useState<{ key: string; limit: number }>({
     key: folderKey,
     limit: INITIAL_TRACK_LIMIT,
@@ -176,7 +128,7 @@ export default function FoldersPage() {
   const navigate = (next: { libraryId?: number; dir?: string }) => {
     const targetLib = next.libraryId ?? libraryId
     const targetDir = next.dir !== undefined ? joinDir(splitDir(next.dir)) : dir
-    setSelectionState({ key: `${targetLib}:${targetDir}`, ids: EMPTY_STRING_SET, anchorId: null })
+    selection.reset(`${targetLib}:${targetDir}`)
     setPreviewState(null)
     if (next.dir !== undefined) {
       setToggledDirs((prev) => {
@@ -208,21 +160,6 @@ export default function FoldersPage() {
     })
   }
 
-  const toggleRail = () => {
-    setRailCollapsed((prev) => {
-      const next = !prev
-      writeStoredFlag(RAIL_STORAGE_KEY, next)
-      return next
-    })
-  }
-
-  const toggleFullNames = () => {
-    setFullNames((prev) => {
-      const next = !prev
-      writeStoredFlag(FULL_NAMES_STORAGE_KEY, next)
-      return next
-    })
-  }
 
   // Query the current folder and every expanded tree node (deduplicated, cached for 30s).
   const queriedDirs = useMemo(() => {
@@ -289,55 +226,12 @@ export default function FoldersPage() {
     sections.others.length,
   ].filter((n) => n > 0).length
 
-  const selected = selectionState.key === folderKey ? selectionState.ids : EMPTY_STRING_SET
   const trackLimit = trackLimitState.key === folderKey ? trackLimitState.limit : INITIAL_TRACK_LIMIT
   const showAllImages = allImagesKey === folderKey
 
   const indexedTrackIds = useMemo(() => sections.playableTracks.map((tr) => tr.id), [sections.playableTracks])
-  const selectedIds = useMemo(
-    () => indexedTrackIds.filter((id) => selected.has(id)),
-    [indexedTrackIds, selected],
-  )
-  const targetIds = selectedIds.length > 0 ? selectedIds : indexedTrackIds
-
-  const toggleSelectTrack = (id: string, shiftKey: boolean) => {
-    setSelectionState((prev) => {
-      const currentIds = prev.key === folderKey ? prev.ids : EMPTY_STRING_SET
-      const anchor = prev.key === folderKey ? prev.anchorId : null
-      const next = new Set(currentIds)
-
-      if (shiftKey && anchor && anchor !== id) {
-        const start = indexedTrackIds.indexOf(anchor)
-        const end = indexedTrackIds.indexOf(id)
-        if (start >= 0 && end >= 0) {
-          const [lo, hi] = start < end ? [start, end] : [end, start]
-          const shouldSelect = !currentIds.has(id)
-          for (let i = lo; i <= hi; i++) {
-            if (shouldSelect) next.add(indexedTrackIds[i])
-            else next.delete(indexedTrackIds[i])
-          }
-          return { key: folderKey, ids: next, anchorId: id }
-        }
-      }
-
-      if (next.has(id)) next.delete(id)
-      else next.add(id)
-      return { key: folderKey, ids: next, anchorId: id }
-    })
-  }
-
-  const toggleSelectAll = () => {
-    if (indexedTrackIds.length === 0) return
-    if (selectedIds.length === indexedTrackIds.length) {
-      setSelectionState({ key: folderKey, ids: EMPTY_STRING_SET, anchorId: null })
-    } else {
-      setSelectionState({ key: folderKey, ids: new Set(indexedTrackIds), anchorId: null })
-    }
-  }
-
-  const clearSelection = () => {
-    setSelectionState({ key: folderKey, ids: EMPTY_STRING_SET, anchorId: null })
-  }
+  const selection = useFolderSelection(folderKey, indexedTrackIds)
+  const { selected } = selection
 
   const playFolder = async (targetDir: string) => {
     if (playingFolderPath !== null) return
@@ -398,8 +292,6 @@ export default function FoldersPage() {
   const visibleImages = showAllImages ? sections.images : sections.images.slice(0, INITIAL_IMAGE_LIMIT)
   const activePreview = previewState?.key === folderKey ? previewState : null
 
-  const allSelected = indexedTrackIds.length > 0 && selectedIds.length === indexedTrackIds.length
-  const someSelected = selectedIds.length > 0 && !allSelected
 
   return (
     <Page centered>
@@ -486,77 +378,21 @@ export default function FoldersPage() {
             ) : null}
 
             {libraryId > 0 ? (
-              <DropdownMenu>
-                <DropdownMenuTrigger asChild>
-                  <Button
-                    type="button"
-                    variant="outline"
-                    size={isMobile ? 'icon' : 'sm'}
-                    className={cn(isMobile ? 'size-11' : 'h-8 gap-1.5 px-2.5 text-xs')}
-                    aria-label={t('folders.actions')}
-                  >
-                    {rescan.isPending ? <RefreshCw className="size-4 animate-spin" /> : <MoreHorizontal className="size-4" />}
-                    {isMobile ? null : <span>{t('folders.actions')}</span>}
-                  </Button>
-                </DropdownMenuTrigger>
-                <DropdownMenuContent align="end" className="min-w-56 rounded-xl">
-                  <DropdownMenuItem onSelect={() => rescan.mutate()} disabled={rescan.isPending}>
-                    <FolderSync />
-                    {t('folders.rescan')}
-                  </DropdownMenuItem>
-                  <DropdownMenuItem asChild>
-                    <Link to={managerLink}>
-                      <LibraryBig />
-                      {t('folders.openInManager')}
-                    </Link>
-                  </DropdownMenuItem>
-                  {dir ? (
-                    <ProgramFolderMenuItem
-                      status={programHere}
-                      disabled={programs.toggle.isPending}
-                      onToggle={(mark) => programs.toggle.mutate({ path: dir, mark })}
-                    />
-                  ) : null}
-                  {indexedTrackIds.length > 0 ? (
-                    <>
-                      <DropdownMenuSeparator />
-                      {!allSelected ? (
-                        <DropdownMenuItem onSelect={toggleSelectAll}>
-                          <CheckSquare />
-                          {t('folders.selectAllInFolder')}
-                        </DropdownMenuItem>
-                      ) : null}
-                      <DropdownMenuItem onSelect={() => openTagEditor(targetIds)}>
-                        <Tags />
-                        {selectedIds.length > 0
-                          ? t('folders.editSelected', { count: selectedIds.length })
-                          : t('folders.editAll', { count: indexedTrackIds.length })}
-                      </DropdownMenuItem>
-                      {writable ? (
-                        <>
-                          <DropdownMenuItem onSelect={() => setDialog({ kind: 'cover', trackIds: targetIds })}>
-                            <ImageIcon />
-                            {t('actions.cover')}
-                          </DropdownMenuItem>
-                          <DropdownMenuItem onSelect={() => setDialog({ kind: 'rename', trackIds: targetIds })}>
-                            <PencilLine />
-                            {t('actions.rename')}
-                          </DropdownMenuItem>
-                        </>
-                      ) : null}
-                      {writable && selectedIds.length > 0 ? (
-                        <DropdownMenuItem
-                          variant="destructive"
-                          onSelect={() => setDialog({ kind: 'delete', trackIds: selectedIds })}
-                        >
-                          <Trash2 />
-                          {t('actions.delete')}
-                        </DropdownMenuItem>
-                      ) : null}
-                    </>
-                  ) : null}
-                </DropdownMenuContent>
-              </DropdownMenu>
+              <FolderActionsMenu
+                isMobile={isMobile}
+                dir={dir}
+                writable={writable}
+                managerLink={managerLink}
+                rescanning={rescan.isPending}
+                onRescan={() => rescan.mutate()}
+                program={programHere}
+                programPending={programs.toggle.isPending}
+                onToggleProgram={(mark) => programs.toggle.mutate({ path: dir, mark })}
+                trackIds={indexedTrackIds}
+                selection={selection}
+                onEditTags={openTagEditor}
+                onDialog={setDialog}
+              />
             ) : null}
           </div>
         </div>
@@ -581,70 +417,8 @@ export default function FoldersPage() {
 
           <div className="min-w-0 space-y-4">
             {/* Contextual batch toolbar shown only when tracks are selected */}
-            {selectedIds.length > 0 ? (
-              <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg bg-primary/8 px-2.5 py-1.5">
-                <div className="flex items-center gap-2 text-xs font-medium">
-                  <Checkbox
-                    checked={allSelected ? true : someSelected ? 'indeterminate' : false}
-                    onCheckedChange={toggleSelectAll}
-                    aria-label={t('folders.selectAllInFolder')}
-                  />
-                  <span className="tnum">
-                    {t('selection.count', {
-                      count: selectedIds.length,
-                      formatted: formatNumber(selectedIds.length),
-                    })}
-                  </span>
-                  <Button
-                    type="button"
-                    variant="ghost"
-                    size="icon"
-                    className="size-7 text-muted-foreground hover:text-foreground"
-                    aria-label={t('selection.deselectAll')}
-                    title={t('selection.deselectAll')}
-                    onClick={clearSelection}
-                  >
-                    <X className="size-3.5" />
-                  </Button>
-                </div>
-
-                <div className="flex flex-wrap items-center gap-1.5">
-                  <Button
-                    type="button"
-                    size="sm"
-                    variant="secondary"
-                    className="h-8 gap-1.5 px-2.5 text-xs"
-                    onClick={() => openTagEditor(selectedIds)}
-                  >
-                    <Tags className="size-3.5" />
-                    <span>{t('actions.editTags')}</span>
-                  </Button>
-                  {writable ? (
-                    <>
-                      <Button
-                        type="button"
-                        size="sm"
-                        variant="outline"
-                        className="h-8 gap-1.5 px-2.5 text-xs"
-                        onClick={() => setDialog({ kind: 'rename', trackIds: selectedIds })}
-                      >
-                        <PencilLine className="size-3.5" />
-                        <span>{t('actions.renameShort')}</span>
-                      </Button>
-                      <Button
-                        type="button"
-                        size="sm"
-                        variant="outline"
-                        className="h-8 gap-1.5 px-2.5 text-xs text-destructive hover:text-destructive"
-                        onClick={() => setDialog({ kind: 'delete', trackIds: selectedIds })}
-                      >
-                        <Trash2 className="size-3.5" />
-                        <span>{t('actions.delete')}</span>
-                      </Button>
-                    </>
-                  ) : null}
-                </div>
-              </div>
+            {selection.selectedIds.length > 0 ? (
+              <FolderSelectionBar selection={selection} writable={writable} onEditTags={openTagEditor} onDialog={setDialog} />
             ) : null}
 
             {/* Folder contents */}
@@ -750,7 +524,7 @@ export default function FoldersPage() {
                             isPlaying={isCurrent && isPlaying}
                             clampNames={clampNames}
                             onToggleSelect={
-                              track ? (shiftKey) => toggleSelectTrack(track.id, shiftKey) : undefined
+                              track ? (shiftKey) => selection.toggle(track.id, shiftKey) : undefined
                             }
                             onPlay={
                               track && item.playIndex >= 0
@@ -863,7 +637,7 @@ export default function FoldersPage() {
         }}
       />
 
-      <BatchDialogs dialog={dialog} onClose={() => setDialog(null)} onDone={clearSelection} />
+      <BatchDialogs dialog={dialog} onClose={() => setDialog(null)} onDone={selection.clear} />
     </Page>
   )
 }
