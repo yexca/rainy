@@ -1,12 +1,13 @@
-import { useEffect, useMemo } from 'react'
+import { useEffect, useMemo, type CSSProperties } from 'react'
 
 import { useCurrentTrack, usePlayer } from '@/features/player/store'
 import { useCoverSeeds } from '@/hooks/use-cover-seeds'
 import { useTheme } from '@/hooks/use-theme'
+import { coverUrlForPixels } from '@/lib/cover'
 import { coverTheme, nowPlayingTint } from '@/lib/cover-theme'
 import { cn } from '@/lib/utils'
 
-import { useImmersive, usePageCover } from '../lib/use-cover-theme'
+import { useCoverGlow, useImmersive, usePageCover } from '../lib/use-cover-theme'
 
 /** Where each colour field sits: the cover's own colour behind the sidebar and header, the others across the page. */
 const FIELD_CLASSES = [
@@ -75,6 +76,39 @@ export function ImmersiveTheme() {
   useEffect(() => () => setOverride(null), [setOverride])
 
   return theme ? <Backdrop count={theme.backdrop.length} /> : null
+}
+
+/**
+ * A cover page's blurred artwork glow on phones (`usePhoneCoverGlow`, from `ArtworkBackdrop`),
+ * fixed to the top of the viewport (`.cover-glow` in index.css). The shell draws it twice with
+ * the same geometry: in the backdrop, over the colour fields and under the page, and inside
+ * `<PhoneChromeSky/>`, so the surface that hides content under the header repaints exactly what
+ * the backdrop shows there, whatever the cover. It fades out as the page scrolls past the hero.
+ */
+export function CoverGlow({ className }: { className?: string }) {
+  const coverArt = useCoverGlow((s) => s.coverArt)
+  const height = useCoverGlow((s) => s.height)
+  const loaded = useCoverGlow((s) => s.loaded !== null && s.loaded === s.coverArt)
+  if (!coverArt) return null
+  return (
+    <div
+      aria-hidden
+      className={cn('cover-glow pointer-events-none inset-x-0 top-0 overflow-hidden', className)}
+      style={{ '--glow-h': height } as CSSProperties}
+    >
+      <img
+        key={coverArt}
+        src={coverUrlForPixels(coverArt, 64)}
+        alt=""
+        decoding="async"
+        onLoad={() => useCoverGlow.setState({ loaded: coverArt })}
+        className={cn(
+          'absolute inset-0 size-full scale-125 object-cover blur-3xl saturate-150 transition-opacity duration-700',
+          loaded ? 'opacity-45 dark:opacity-40' : 'opacity-0',
+        )}
+      />
+    </div>
+  )
 }
 
 /**

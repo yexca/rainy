@@ -54,7 +54,7 @@ export default function ArtistPage() {
     <Page {...coverTheme}>
       <div className="relative isolate">
         {artist ? (
-          <ArtworkBackdrop key={artist.coverArt} coverArt={artist.coverArt} className="bleed-x h-[30rem] md:h-[24rem]" />
+          <ArtworkBackdrop key={artist.coverArt} coverArt={artist.coverArt} phoneHeight="30rem" className="bleed-x h-[24rem]" />
         ) : null}
         <DetailNavBar title={artist?.name ?? ''} watch={titleEl} parent="/artists" />
         {query.isPending ? (

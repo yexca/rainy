@@ -4,10 +4,11 @@ import { useState, type ReactNode, type Ref } from 'react'
 import { CoverArt } from '@/components/cover-art'
 import { DiscFace } from '@/components/disc-face'
 import { Skeleton } from '@/components/ui/skeleton'
+import { useIsMobile } from '@/hooks/use-media-query'
 import { coverUrlForPixels } from '@/lib/cover'
 import { cn } from '@/lib/utils'
 
-import { useImmersive } from '../lib/use-cover-theme'
+import { useImmersive, usePhoneCoverGlow } from '../lib/use-cover-theme'
 
 export interface CollectionHeroProps {
   coverArt: string
@@ -45,20 +46,30 @@ export interface CollectionHeroProps {
 /**
  * Blurred, saturated artwork glow behind a hero, in immersive mode only: with the mode off the
  * hero sits on the style's plain page and no cover is drawn behind it. It fades out through a
- * mask rather than into the page colour, because the immersive page is see-through. On phones it
- * also fades in from its top edge: it starts at the app header's bottom edge, and the header
- * shows only the colour fields (`.chrome-sky`), so a glow starting at full strength there would
- * draw a seam under the header.
+ * mask rather than into the page colour, because the immersive page is see-through. From 768px
+ * it scrolls with the hero (`className` sizes it). On phones it is part of the backdrop instead
+ * (`<CoverGlow/>`, reaching `phoneHeight` below the app header): the surface that hides content
+ * under the header repaints the backdrop, and can repaint a fixed glow but not one in the page.
  */
-export function ArtworkBackdrop({ coverArt, className }: { coverArt: string; className?: string }) {
+export function ArtworkBackdrop({
+  coverArt,
+  phoneHeight,
+  className,
+}: {
+  coverArt: string
+  phoneHeight: string
+  className?: string
+}) {
   const immersive = useImmersive()
+  const isMobile = useIsMobile()
   const [loaded, setLoaded] = useState(false)
-  if (!immersive || !coverArt) return null
+  usePhoneCoverGlow(immersive && isMobile && coverArt ? coverArt : null, phoneHeight)
+  if (!immersive || isMobile || !coverArt) return null
   return (
     <div
       aria-hidden
       className={cn(
-        'pointer-events-none absolute inset-x-0 top-0 -z-10 overflow-hidden [mask-image:linear-gradient(to_bottom,rgb(0_0_0/0.9),rgb(0_0_0/0.45),transparent)] max-md:[mask-image:linear-gradient(to_bottom,transparent,rgb(0_0_0/0.9)_3rem,rgb(0_0_0/0.45)_50%,transparent)]',
+        'pointer-events-none absolute inset-x-0 top-0 -z-10 overflow-hidden [mask-image:linear-gradient(to_bottom,rgb(0_0_0/0.9),rgb(0_0_0/0.45),transparent)]',
         className,
       )}
     >

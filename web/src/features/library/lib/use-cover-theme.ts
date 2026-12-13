@@ -25,6 +25,37 @@ function releasePageCover(): void {
   release = setTimeout(() => usePageCover.setState({ coverArt: null }), 0)
 }
 
+interface CoverGlowState {
+  /** The cover glowing behind the phone chrome and the page, or null. */
+  coverArt: string | null
+  /** How far below the app header the glow reaches (a CSS length). */
+  height: string
+  /** The cover whose glow image has loaded, so both copies fade in together. */
+  loaded: string | null
+}
+
+/** A cover page's artwork glow on phones (`ArtworkBackdrop`), drawn by `<CoverGlow/>`. */
+export const useCoverGlow = create<CoverGlowState>()(() => ({ coverArt: null, height: '0px', loaded: null }))
+
+let releaseGlow: ReturnType<typeof setTimeout> | undefined
+
+/**
+ * Show `coverArt`'s glow `height` below the app header while the caller is mounted (null: none).
+ * Like the page cover, a page that unmounts lets go of it after the commit, so the next cover
+ * page takes over without the glow blinking out.
+ */
+export function usePhoneCoverGlow(coverArt: string | null, height: string): void {
+  useEffect(() => {
+    if (!coverArt) return
+    clearTimeout(releaseGlow)
+    useCoverGlow.setState({ coverArt, height })
+    return () => {
+      clearTimeout(releaseGlow)
+      releaseGlow = setTimeout(() => useCoverGlow.setState({ coverArt: null }), 0)
+    }
+  }, [coverArt, height])
+}
+
 /** Immersive mode is on: the whole app follows the cover on screen or playing. */
 export function useImmersive(): boolean {
   return useTheme().immersive

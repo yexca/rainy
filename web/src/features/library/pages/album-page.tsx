@@ -59,7 +59,7 @@ export default function AlbumPage() {
     // In immersive mode the whole app takes on the album's colours.
     <Page {...coverTheme}>
       <div className="relative isolate">
-        {album ? <ArtworkBackdrop key={album.coverArt} coverArt={album.coverArt} className="bleed-x h-[34rem] md:h-[26rem]" /> : null}
+        {album ? <ArtworkBackdrop key={album.coverArt} coverArt={album.coverArt} phoneHeight="34rem" className="bleed-x h-[26rem]" /> : null}
         <DetailNavBar title={album?.name ?? ''} watch={titleEl} parent={asProgram ? '/radio' : '/albums'} />
         {query.isPending ? (
           <>

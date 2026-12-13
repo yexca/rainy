@@ -106,7 +106,7 @@ export default function PlaylistPage() {
     <Page {...coverTheme}>
       <div className="relative isolate">
         {playlist && playlist.songCount > 0 ? (
-          <ArtworkBackdrop key={playlist.coverArt} coverArt={playlist.coverArt} className="bleed-x h-[34rem] md:h-[26rem]" />
+          <ArtworkBackdrop key={playlist.coverArt} coverArt={playlist.coverArt} phoneHeight="34rem" className="bleed-x h-[26rem]" />
         ) : null}
         <DetailNavBar title={playlist?.name ?? ''} watch={titleEl} parent="/playlists" />
         {query.isPending ? (

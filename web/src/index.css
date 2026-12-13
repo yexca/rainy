@@ -1033,6 +1033,28 @@
   }
 }
 
+/* A cover page's artwork glow on phones (<CoverGlow/>): from the viewport's top edge down to
+   --glow-h below the app header, fading out through a mask. Fixed copies in the backdrop and in
+   `.chrome-sky` share this geometry and the root scroll timeline, so they match pixel for pixel;
+   where scroll-driven animations exist the glow fades out as the page scrolls --glow-h. */
+@keyframes cover-glow-out {
+  to {
+    opacity: 0;
+  }
+}
+
+@utility cover-glow {
+  height: calc(var(--app-header-h) + var(--glow-h));
+  -webkit-mask-image: linear-gradient(to bottom, rgb(0 0 0 / 0.9), rgb(0 0 0 / 0.45), transparent);
+  mask-image: linear-gradient(to bottom, rgb(0 0 0 / 0.9), rgb(0 0 0 / 0.45), transparent);
+
+  @supports (animation-timeline: scroll()) {
+    animation: cover-glow-out linear both;
+    animation-timeline: scroll(root);
+    animation-range: 0 var(--glow-h);
+  }
+}
+
 /* Sticky top bars once the page scrolls under them (page and detail bars): a soft scroll edge
    instead of a band. The bar stays transparent with no hairline; a layer behind its controls
    reaches --bar-fade below it and fades out there, so content dissolves under the title. Phones

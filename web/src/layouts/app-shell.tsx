@@ -5,7 +5,7 @@ import { Outlet } from 'react-router'
 import { AppToaster } from '@/components/app-toaster'
 import { SidebarInset, SidebarProvider } from '@/components/ui/sidebar'
 import { AddToPlaylistHost } from '@/features/library/components/add-to-playlist-host'
-import { ImmersiveTheme, NowPlayingTint } from '@/features/library/components/immersive-theme'
+import { CoverGlow, ImmersiveTheme, NowPlayingTint } from '@/features/library/components/immersive-theme'
 import { TagEditorHost } from '@/features/manage/tag-editor-host'
 import { AudioEngine } from '@/features/player/components/audio-engine'
 import { MascotCompanion } from '@/features/player/components/mascot-companion'
@@ -48,7 +48,9 @@ const LABEL_RAIL_STYLE = { ...SIDEBAR_STYLE, '--sidebar-width-icon': '5rem' } as
  * - < 768px: no sidebar (the header drops its toggle); bottom tab bar with a floating mini
  *   player above it. The header and tab bar draw no surface of their own: `<PhoneChromeSky/>`
  *   paints the page background (the cover's colour fields in immersive mode) behind them and the
- *   mini player, and `<NowPlayingTint/>` gives the mini player the playing cover's colour.
+ *   mini player, and `<NowPlayingTint/>` gives the mini player the playing cover's colour. A
+ *   cover page's artwork glow is part of the backdrop (`<CoverGlow/>`, also repainted by the
+ *   chrome surface).
  *
  * The document is the scroll container (native iOS behaviour; use `useWindowVirtualizer`).
  * Player chrome:
@@ -118,6 +120,8 @@ export function AppShell() {
 
       {isMobile ? (
         <>
+          {/* Over the colour fields (-z-10), under the page. */}
+          <CoverGlow className="fixed -z-[5]" />
           <PhoneChromeSky miniPlayer={!miniPlayerHidden} />
           <NowPlayingTint />
           <div

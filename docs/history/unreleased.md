@@ -28,6 +28,9 @@ Changes through v0.4.2 are summarized in [v0.4.2](v0.4.2.md).
 - On an album that offers a timeline, Album and Timeline sit in a small
   **Layout** menu beside the songs' count and length, instead of taking a
   row of their own above the songs.
+- On phones in immersive mode, the cover's glow on album, artist, and
+  playlist pages reaches up behind the header without a seam, however bright
+  the cover, and fades as you scroll past it.
 
 </details>
 
