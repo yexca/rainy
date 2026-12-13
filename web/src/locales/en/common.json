@@ -46,7 +46,8 @@
     "toggleSidebar": "Toggle sidebar",
     "listening": "Listening",
     "about": "About",
-    "demo": "About this demo"
+    "demo": "About this demo",
+    "names": "Names"
   },
   "actions": {
     "play": "Play",

@@ -978,7 +978,8 @@ func TestDefaultArtistSeparatorsMigration(t *testing.T) {
 	} {
 		d := dbtest.New(t)
 		for _, stmt := range []string{
-			`DELETE FROM schema_migrations WHERE version = '0021_default_artist_separators'`,
+			`DROP TABLE artist_aliases`,
+			`DELETE FROM schema_migrations WHERE version IN ('0021_default_artist_separators', '0022_artist_aliases')`,
 			`INSERT INTO settings (key, value) VALUES ('artistSeparators', '` + tc.stored + `')`,
 		} {
 			if _, err := d.W.ExecContext(ctx, stmt); err != nil {

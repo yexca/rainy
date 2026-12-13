@@ -16,6 +16,7 @@ import type {
   Album,
   AlbumDetail,
   Artist,
+  ArtistAliases,
   ArtistDetail,
   ArtistGroup,
   ArtistMember,
@@ -51,6 +52,7 @@ import type {
   LxSourcesInfo,
   Loudness,
   Lyrics,
+  MergedArtist,
   MetadataLyrics,
   MetadataProviderId,
   MetadataResult,
@@ -518,6 +520,16 @@ export const api = {
       request<{ members: ArtistMember[] }>(`/manage/artists/${seg(artistId)}/members`, { method: 'PUT', body: { members } }),
     /** Remove a group's member list, also of a group without songs (404 without members). */
     deleteArtistMembers: (artistId: string) => request<void>(`/manage/artists/${seg(artistId)}/members`, { method: 'DELETE' }),
+    /** Every artist with other names merged into it, by shown name. */
+    mergedArtists: (opts?: CallOptions) => request<MergedArtist[]>('/manage/merged-artists', opts),
+    /** Merge names into an artist (in order; `[]` splits them all off) and pick the name it is shown with. */
+    setArtistAliases: (artistId: string, aliases: string[], display: string) =>
+      request<{ artist: Artist; names: ArtistAliases | null }>(`/manage/artists/${seg(artistId)}/aliases`, {
+        method: 'PUT',
+        body: { aliases, display },
+      }),
+    /** Split every merged name off an artist, also of one without songs (404 without aliases). */
+    deleteArtistAliases: (artistId: string) => request<void>(`/manage/artists/${seg(artistId)}/aliases`, { method: 'DELETE' }),
     /** The group on MusicBrainz with its members, to prefill the list (403 unless `settings.onlineMetadata`). */
     artistMembersMusicBrainz: (artistId: string, opts?: CallOptions) =>
       request<{ candidates: GroupCandidate[] }>(`/manage/artists/${seg(artistId)}/members/musicbrainz`, opts),

@@ -6,7 +6,8 @@
     "scrollBack": "Scroll back",
     "scrollForward": "Scroll forward",
     "downloadAlbum": "Download album",
-    "editMembers": "Edit members"
+    "editMembers": "Edit members",
+    "editNames": "Other names"
   },
   "home": {
     "greeting": {
@@ -171,7 +172,16 @@
       "useAll": "Include former members"
     },
     "notFound": "Artist not found",
-    "backToArtists": "Go to artists"
+    "backToArtists": "Go to artists",
+    "alsoKnownAs": "Also known as {{names}}",
+    "namesDialog": {
+      "title": "Other names of {{name}}",
+      "description": "Songs credited to these names count as {{name}}’s and keep the name they credit.",
+      "label": "Other names",
+      "placeholder": "Type a name, then a comma or Enter",
+      "add": "Add name…",
+      "display": "Shown as"
+    }
   },
   "songs": {
     "count_one": "{{formatted}} song",
@@ -299,7 +309,8 @@
     "stationAdded": "Added “{{name}}”",
     "stationSaved": "Station saved",
     "stationDeleted": "Deleted “{{name}}”",
-    "membersSaved": "Members saved"
+    "membersSaved": "Members saved",
+    "namesSaved": "Names saved"
   },
   "songsAndDuration": "{{songs}}, {{duration}}",
   "listening": {

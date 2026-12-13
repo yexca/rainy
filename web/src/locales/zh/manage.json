@@ -1144,5 +1144,22 @@
       "imported": "已导入「{{name}}」",
       "importedWithError": "已导入「{{name}}」，但启动失败"
     }
+  },
+  "names": {
+    "title": "名称",
+    "count_one": "{{formatted}} 位有其他名称的艺人",
+    "count_other": "{{formatted}} 位有其他名称的艺人",
+    "add": "合并名称",
+    "addDescription": "先选择这些名称所属的艺人，再列出其他名称。",
+    "search": "搜索名称",
+    "noMatches": "没有匹配的名称",
+    "emptyTitle": "还没有合并的名称",
+    "emptyDescription": "把艺人用过的名字合并起来，这些歌曲就会显示在同一位艺人名下。",
+    "edit": "编辑 {{name}} 的名称",
+    "splitLabel": "拆分 {{name}} 的其他名称",
+    "splitTitle": "拆分 {{name}} 的其他名称？",
+    "splitDescription": "每个名称会重新成为独立的艺人。你的文件不会改变。",
+    "splitConfirm": "拆分",
+    "split": "已拆分 {{name}} 的其他名称"
   }
 }

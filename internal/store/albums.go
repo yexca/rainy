@@ -2,6 +2,8 @@ package store
 
 import (
 	"context"
+	"database/sql"
+	"errors"
 	"fmt"
 	"strings"
 
@@ -295,10 +297,21 @@ func (s *Store) ArtistIndex(ctx context.Context, q ArtistQuery) ([]model.ArtistL
 	return letters, nil
 }
 
-// GetArtist returns one artist.
+// GetArtist returns one artist; the id of an alias returns the artist it is merged into.
 func (s *Store) GetArtist(ctx context.Context, id, userID string) (*model.Artist, error) {
 	var a model.Artist
-	if err := s.db.R.GetContext(ctx, &a, artistSelect(ctx)+annotationJoin("artist", "ar.id")+` WHERE ar.id = ?`, userID, id); err != nil {
+	err := s.db.R.GetContext(ctx, &a, artistSelect(ctx)+annotationJoin("artist", "ar.id")+` WHERE ar.id = ?`, userID, id)
+	if errors.Is(err, sql.ErrNoRows) {
+		// The id of an alias (a link from before the merge) finds the artist it is merged into.
+		to, rerr := s.ResolveArtistID(ctx, id)
+		if rerr != nil {
+			return nil, rerr
+		}
+		if to != id {
+			err = s.db.R.GetContext(ctx, &a, artistSelect(ctx)+annotationJoin("artist", "ar.id")+` WHERE ar.id = ?`, userID, to)
+		}
+	}
+	if err != nil {
 		return nil, notFound(err)
 	}
 	fillArtist(&a)

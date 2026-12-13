@@ -66,17 +66,18 @@ func (s *Store) SetArtistMembers(ctx context.Context, groupID, groupName string,
 }
 
 // ArtistMembers returns the members of the artist (in list order) and the groups it is a
-// member of (by name). Each is the artist as the user sees it when it has songs the user can
-// see, else only its stored id and name; an artist whose songs are all in libraries or folders
-// the user cannot read is left out. Slices are never nil.
+// member of (by name), also those listed under the artist's aliases. Each is the artist as the
+// user sees it when it has songs the user can see, else only its stored id and name; an
+// artist whose songs are all in libraries or folders the user cannot read is left out.
+// Slices are never nil.
 func (s *Store) ArtistMembers(ctx context.Context, artistID, userID string) (members, groups []model.ArtistMember, err error) {
 	var memberRefs, groupRefs []artistRef
 	if err := s.db.R.SelectContext(ctx, &memberRefs, `SELECT member_id AS id, member_name AS name FROM artist_members
-		WHERE group_id = ? ORDER BY position, member_id`, artistID); err != nil {
+		WHERE group_id IN (`+ownNames+`) ORDER BY group_id != ?, group_id, position, member_id`, artistID, artistID, artistID); err != nil {
 		return nil, nil, err
 	}
 	if err := s.db.R.SelectContext(ctx, &groupRefs, `SELECT group_id AS id, group_name AS name FROM artist_members
-		WHERE member_id = ? ORDER BY group_name COLLATE NOCASE, group_id`, artistID); err != nil {
+		WHERE member_id IN (`+ownNames+`) ORDER BY group_name COLLATE NOCASE, group_id`, artistID, artistID); err != nil {
 		return nil, nil, err
 	}
 	resolve, err := s.artistResolver(ctx, userID, append(append([]artistRef{}, memberRefs...), groupRefs...))
@@ -91,10 +92,13 @@ func (s *Store) ArtistMembers(ctx context.Context, artistID, userID string) (mem
 // to it as artist), outside program folders, newest first. Never nil.
 func (s *Store) GroupAlbums(ctx context.Context, artistID, userID string) ([]model.Album, error) {
 	w := &where{}
-	w.add(`(al.album_artist_id IN (SELECT group_id FROM artist_members WHERE member_id = ?)
-		OR al.id IN (SELECT xt.album_id FROM artist_members m JOIN track_artists xa ON xa.artist_id = m.group_id
-			JOIN tracks xt ON xt.id = xa.track_id WHERE m.member_id = ? AND xa.role = 'album_artist' AND xt.missing = 0))`,
-		artistID, artistID)
+	// The groups of the artist and of its aliases, each as the artist it may be merged into.
+	groups := `SELECT COALESCE(ga.artist_id, m.group_id) FROM artist_members m LEFT JOIN artist_aliases ga ON ga.alias_id = m.group_id
+		WHERE m.member_id IN (` + ownNames + `)`
+	w.add(`(al.album_artist_id IN (`+groups+`)
+		OR al.id IN (SELECT xt.album_id FROM track_artists xa JOIN tracks xt ON xt.id = xa.track_id
+			WHERE xa.artist_id IN (`+groups+`) AND xa.role = 'album_artist' AND xt.missing = 0))`,
+		artistID, artistID, artistID, artistID)
 	w.add(`al.album_artist_id != ? AND al.id NOT IN (`+albumArtistAlbums("?")+`)`, artistID, artistID)
 	w.add(`NOT EXISTS (SELECT 1 FROM track_artists ta JOIN `+TracksFrom(ctx)+` t ON t.id = ta.track_id
 		WHERE ta.artist_id = ? AND ta.role = 'artist' AND t.album_id = al.id AND t.missing = 0)`, artistID)
@@ -150,6 +154,9 @@ func (s *Store) DeleteArtistMembers(ctx context.Context, groupID string) error {
 	return requireAffected(s.db.W.ExecContext(ctx, `DELETE FROM artist_members WHERE group_id = ?`, groupID))
 }
 
+// ownNames is the list of an artist id bound twice and the ids of its aliases.
+const ownNames = `SELECT ? UNION SELECT alias_id FROM artist_aliases WHERE artist_id = ?`
+
 // artistRef is an artist id with the name artist_members stores for it.
 type artistRef struct {
 	ID   string `db:"id"`
@@ -157,13 +164,18 @@ type artistRef struct {
 }
 
 // artistResolver loads the artists of refs that have songs the user can see and returns a
-// function that turns refs into members: the artist as the user sees it, else only its
-// stored id and name. For a reader limited to some libraries, an artist with songs only in
-// libraries or folders it cannot read is left out, so its name does not leak.
+// function that turns refs into members: the artist as the user sees it (an alias as the
+// artist it is merged into, listed once), else only its stored id and name. For a reader
+// limited to some libraries, an artist with songs only in libraries or folders it cannot
+// read is left out, so its name does not leak.
 func (s *Store) artistResolver(ctx context.Context, userID string, refs []artistRef) (func([]artistRef) []model.ArtistMember, error) {
+	aliases, err := loadAliasMap(ctx, s.db.R)
+	if err != nil {
+		return nil, err
+	}
 	ids := make([]string, 0, len(refs))
 	for _, r := range refs {
-		ids = append(ids, r.ID)
+		ids = append(ids, aliases.resolve(r.ID))
 	}
 	known := map[string]model.Artist{}
 	hidden := map[string]bool{}
@@ -193,10 +205,16 @@ func (s *Store) artistResolver(ctx context.Context, userID string, refs []artist
 	}
 	return func(refs []artistRef) []model.ArtistMember {
 		out := make([]model.ArtistMember, 0, len(refs))
+		listed := map[string]bool{}
 		for _, r := range refs {
-			if a, ok := known[r.ID]; ok {
+			id := aliases.resolve(r.ID)
+			if listed[id] {
+				continue
+			}
+			listed[id] = true
+			if a, ok := known[id]; ok {
 				out = append(out, model.ArtistMember{Artist: a, HasPage: true})
-			} else if !hidden[r.ID] {
+			} else if !hidden[id] {
 				out = append(out, model.ArtistMember{Artist: model.Artist{ID: r.ID, Name: r.Name}})
 			}
 		}

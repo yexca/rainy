@@ -1150,5 +1150,22 @@
       "imported": "Imported “{{name}}”",
       "importedWithError": "Imported “{{name}}”, but it didn’t start"
     }
+  },
+  "names": {
+    "title": "Names",
+    "count_one": "{{formatted}} artist with other names",
+    "count_other": "{{formatted}} artists with other names",
+    "add": "Merge names",
+    "addDescription": "Choose the artist the other names belong to, then list them.",
+    "search": "Search names",
+    "noMatches": "No names match",
+    "emptyTitle": "No merged names yet",
+    "emptyDescription": "Merge the names an artist has used, and their songs show under one artist.",
+    "edit": "Edit the names of {{name}}",
+    "splitLabel": "Split the names off {{name}}",
+    "splitTitle": "Split the other names off {{name}}?",
+    "splitDescription": "Each name becomes an artist of its own again. Your files are not changed.",
+    "splitConfirm": "Split",
+    "split": "Split the other names off {{name}}"
   }
 }

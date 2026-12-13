@@ -1,9 +1,10 @@
 import { useQuery } from '@tanstack/react-query'
 import { MicVocal } from 'lucide-react'
-import { useCallback, useMemo, useState, type CSSProperties } from 'react'
+import { useCallback, useEffect, useMemo, useState, type CSSProperties } from 'react'
 import { useTranslation } from 'react-i18next'
-import { useParams, useSearchParams } from 'react-router'
+import { useNavigate, useParams, useSearchParams } from 'react-router'
 
+import { ArtistNamesDialog } from '@/components/artist-names-dialog'
 import { Page } from '@/components/page'
 import { Button } from '@/components/ui/button'
 import { Skeleton } from '@/components/ui/skeleton'
@@ -42,6 +43,11 @@ export default function ArtistPage() {
   const artist = query.data
   const [titleEl, setTitleEl] = useState<HTMLHeadingElement | null>(null)
   const coverTheme = useCoverTheme(artist?.coverArt, query.isPending)
+  const navigate = useNavigate()
+  // The id of a merged name answers with the artist it is merged into: show that artist's own address.
+  useEffect(() => {
+    if (artist && artist.id !== id) void navigate(`/artists/${encodeURIComponent(artist.id)}`, { replace: true })
+  }, [artist, id, navigate])
 
   return (
     // Like album pages, the app takes on the artwork's colours in immersive mode.
@@ -88,6 +94,10 @@ function ArtistContent({
   const isDesktop = useIsDesktop()
   const [expanded, setExpanded] = useState(false)
   const [membersOpen, setMembersOpen] = useState(false)
+  const [namesOpen, setNamesOpen] = useState(false)
+  const otherNames = artist.names
+    ? [artist.names.name, ...artist.names.aliases].filter((name) => name !== artist.name)
+    : []
   const top = artist.topTracks
   const shownTop = expanded ? top : top.slice(0, TOP_COLLAPSED)
   const releases = artist.albums.length > 0 || artist.appearsOn.length > 0 || artist.groupAlbums.length > 0
@@ -111,6 +121,7 @@ function ArtistContent({
         title={artist.name}
         titleRef={titleRef}
         meta={meta}
+        description={otherNames.length > 0 ? t('artist.alsoKnownAs', { names: otherNames.join(' · ') }) : undefined}
         playButtons={(layout) => (
           <PlayShuffleButtons
             layout={layout}
@@ -121,7 +132,14 @@ function ArtistContent({
           />
         )}
         leading={<StarButton type="artist" item={artist} />}
-        trailing={<ArtistActionsMenu artist={artist} onEditMembers={() => setMembersOpen(true)} className="md:size-9" />}
+        trailing={
+          <ArtistActionsMenu
+            artist={artist}
+            onEditMembers={() => setMembersOpen(true)}
+            onEditNames={() => setNamesOpen(true)}
+            className="md:size-9"
+          />
+        }
       />
 
       {top.length > 0 ? (
@@ -175,6 +193,7 @@ function ArtistContent({
       ) : null}
 
       <ArtistMembersDialog open={membersOpen} onOpenChange={setMembersOpen} artist={artist} />
+      <ArtistNamesDialog open={namesOpen} onOpenChange={setNamesOpen} artist={artist} />
     </>
   )
 }

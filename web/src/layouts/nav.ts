@@ -3,6 +3,7 @@ import {
   AudioLines,
   ChartColumn,
   ClipboardCheck,
+  Contact,
   Disc3,
   FolderTree,
   Globe,
@@ -110,6 +111,7 @@ export const MAINTENANCE_SECTION: NavSection = {
   icon: Wrench,
   tabs: [
     { to: '/manage/groups', labelKey: 'nav.groups', icon: UsersRound },
+    { to: '/manage/names', labelKey: 'nav.names', icon: Contact },
     { to: '/manage/doctor', labelKey: 'nav.doctor', icon: Stethoscope },
     { to: '/manage/trash', labelKey: 'nav.trash', icon: Trash2 },
     { to: '/manage/history', labelKey: 'nav.history', icon: History },

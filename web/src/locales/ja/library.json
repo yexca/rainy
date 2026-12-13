@@ -6,7 +6,8 @@
     "scrollBack": "前へスクロール",
     "scrollForward": "次へスクロール",
     "downloadAlbum": "アルバムをダウンロード",
-    "editMembers": "メンバーを編集"
+    "editMembers": "メンバーを編集",
+    "editNames": "別名義"
   },
   "home": {
     "greeting": {
@@ -171,7 +172,16 @@
       "useAll": "元メンバーも含める"
     },
     "notFound": "アーティストが見つかりません",
-    "backToArtists": "アーティスト一覧へ"
+    "backToArtists": "アーティスト一覧へ",
+    "alsoKnownAs": "別名義：{{names}}",
+    "namesDialog": {
+      "title": "{{name}} の別名義",
+      "description": "これらの名義でクレジットされた曲は {{name}} の曲としてまとめられ、曲には元の名義が表示されます。",
+      "label": "別名義",
+      "placeholder": "名前を入力し、読点か Enter で追加",
+      "add": "名義を追加…",
+      "display": "表示名"
+    }
   },
   "songs": {
     "count_one": "{{formatted}} 曲",
@@ -299,7 +309,8 @@
     "stationAdded": "「{{name}}」を追加しました",
     "stationSaved": "ラジオ局を保存しました",
     "stationDeleted": "「{{name}}」を削除しました",
-    "membersSaved": "メンバーを保存しました"
+    "membersSaved": "メンバーを保存しました",
+    "namesSaved": "名義を保存しました"
   },
   "songsAndDuration": "{{songs}}、{{duration}}",
   "listening": {

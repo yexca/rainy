@@ -6,7 +6,8 @@
     "scrollBack": "向前滚动",
     "scrollForward": "向后滚动",
     "downloadAlbum": "下载专辑",
-    "editMembers": "编辑成员"
+    "editMembers": "编辑成员",
+    "editNames": "其他名称"
   },
   "home": {
     "greeting": {
@@ -169,7 +170,16 @@
       "useAll": "包括前成员"
     },
     "notFound": "找不到这位艺人",
-    "backToArtists": "前往艺人"
+    "backToArtists": "前往艺人",
+    "alsoKnownAs": "又名 {{names}}",
+    "namesDialog": {
+      "title": "{{name}} 的其他名称",
+      "description": "署这些名字的歌曲都归到 {{name}} 名下，歌曲上仍显示原来署的名字。",
+      "label": "其他名称",
+      "placeholder": "输入名字，按逗号或回车添加",
+      "add": "添加名称…",
+      "display": "显示为"
+    }
   },
   "songs": {
     "count_other": "{{formatted}} 首歌曲",
@@ -294,7 +304,8 @@
     "stationAdded": "已添加「{{name}}」",
     "stationSaved": "电台已保存",
     "stationDeleted": "已删除「{{name}}」",
-    "membersSaved": "成员已保存"
+    "membersSaved": "成员已保存",
+    "namesSaved": "名称已保存"
   },
   "songsAndDuration": "{{songs}}，{{duration}}",
   "listening": {

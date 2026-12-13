@@ -436,8 +436,8 @@ func (a *API) getSimilarSongs2(q *request) (*Response, error) {
 	return resp, nil
 }
 
-// getTopSongs returns an artist's (by name) songs outside program folders ordered by total
-// plays of all users.
+// getTopSongs returns an artist's (by name; an alias names the artist it is merged into) songs
+// outside program folders ordered by total plays of all users.
 func (a *API) getTopSongs(q *request) (*Response, error) {
 	name, err := q.requiredStr("artist")
 	if err != nil {
@@ -449,7 +449,10 @@ func (a *API) getTopSongs(q *request) (*Response, error) {
 	}
 	resp := newResponse()
 	resp.TopSongs = &Songs{Songs: []Child{}}
-	artistID := util.ArtistID(name)
+	artistID, err := a.app.Store.ResolveArtistID(q.ctx, util.ArtistID(name))
+	if err != nil {
+		return nil, err
+	}
 	var ids []string
 	err = a.app.Store.DB().R.SelectContext(q.ctx, &ids, `SELECT t.id FROM `+store.TracksFrom(q.ctx)+` t
 		LEFT JOIN (SELECT item_id, SUM(play_count) AS plays FROM annotations WHERE item_type = 'track' GROUP BY item_id) p

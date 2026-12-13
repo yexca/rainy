@@ -1,4 +1,4 @@
-import { Download, ListEnd, ListPlus, ListStart, Shuffle, Star, StarOff, Tags, Users } from 'lucide-react'
+import { Contact, Download, ListEnd, ListPlus, ListStart, Shuffle, Star, StarOff, Tags, Users } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 import { useLocation, useNavigate } from 'react-router'
 import { toast } from 'sonner'
@@ -94,8 +94,8 @@ export function useAlbumActionGroups(album: Album): ActionGroups {
   ]
 }
 
-/** `onEditMembers` adds "Edit members" for managers (the artist page owns the dialog). */
-export function useArtistActionGroups(artist: Artist, onEditMembers?: () => void): ActionGroups {
+/** `onEditMembers` and `onEditNames` add "Edit members" and "Other names" for managers (the artist page owns the dialogs). */
+export function useArtistActionGroups(artist: Artist, onEditMembers?: () => void, onEditNames?: () => void): ActionGroups {
   const { t } = useTranslation()
   const { isManager } = useAuth()
   const toggleStar = useToggleStar()
@@ -119,15 +119,30 @@ export function useArtistActionGroups(artist: Artist, onEditMembers?: () => void
         onSelect: () => void toggleStar('artist', [artist], !artist.starred),
       },
     ],
-    isManager && onEditMembers
+    isManager
       ? [
-          {
-            key: 'editMembers',
-            label: t('library:actions.editMembers'),
-            icon: Users,
-            deferred: true,
-            onSelect: onEditMembers,
-          },
+          ...(onEditMembers
+            ? [
+                {
+                  key: 'editMembers',
+                  label: t('library:actions.editMembers'),
+                  icon: Users,
+                  deferred: true,
+                  onSelect: onEditMembers,
+                },
+              ]
+            : []),
+          ...(onEditNames
+            ? [
+                {
+                  key: 'editNames',
+                  label: t('library:actions.editNames'),
+                  icon: Contact,
+                  deferred: true,
+                  onSelect: onEditNames,
+                },
+              ]
+            : []),
         ]
       : [],
   ]

@@ -1150,5 +1150,22 @@
       "imported": "「{{name}}」をインポートしました",
       "importedWithError": "「{{name}}」をインポートしましたが、起動に失敗しました"
     }
+  },
+  "names": {
+    "title": "名義",
+    "count_one": "別名義のあるアーティスト {{formatted}} 人",
+    "count_other": "別名義のあるアーティスト {{formatted}} 人",
+    "add": "名義をまとめる",
+    "addDescription": "別名義の持ち主のアーティストを選び、名義を並べます。",
+    "search": "名義を検索",
+    "noMatches": "一致する名義はありません",
+    "emptyTitle": "まとめた名義はまだありません",
+    "emptyDescription": "アーティストが使った名義をまとめると、その曲がひとりのアーティストに並びます。",
+    "edit": "{{name}} の名義を編集",
+    "splitLabel": "{{name}} の別名義を分ける",
+    "splitTitle": "{{name}} の別名義を分けますか？",
+    "splitDescription": "それぞれの名義が別のアーティストに戻ります。ファイルは変更されません。",
+    "splitConfirm": "分ける",
+    "split": "{{name}} の別名義を分けました"
   }
 }

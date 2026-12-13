@@ -178,7 +178,7 @@ func (a *API) libArtistIndex(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, letters)
 }
 
-// artistDetail is `Artist & {albums, appearsOn, groupAlbums, programs, topTracks, members, memberOf}`.
+// artistDetail is `Artist & {albums, appearsOn, groupAlbums, programs, topTracks, members, memberOf, names}`.
 type artistDetail struct {
 	model.Artist
 	Albums      []model.Album        `json:"albums"`
@@ -188,6 +188,7 @@ type artistDetail struct {
 	TopTracks   []model.Track        `json:"topTracks"`
 	Members     []model.ArtistMember `json:"members"`  // when the artist is a group
 	MemberOf    []model.ArtistMember `json:"memberOf"` // the groups the artist is a member of
+	Names       *model.ArtistAliases `json:"names"`    // when other names are merged into the artist, else null
 }
 
 func (a *API) libArtist(w http.ResponseWriter, r *http.Request) {
@@ -246,8 +247,13 @@ func (a *API) libArtist(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 	}
+	names, err := a.app.Store.ArtistAliases(ctx, artist.ID)
+	if err != nil {
+		writeErr(w, r, err)
+		return
+	}
 	writeJSON(w, http.StatusOK, artistDetail{Artist: *artist, Albums: nonNil(albums), AppearsOn: music, GroupAlbums: groupAlbums,
-		Programs: nonNil(programs), TopTracks: top, Members: members, MemberOf: memberOf})
+		Programs: nonNil(programs), TopTracks: top, Members: members, MemberOf: memberOf, Names: names})
 }
 
 // artistTopTracks returns up to n of the artist's tracks outside program folders: the

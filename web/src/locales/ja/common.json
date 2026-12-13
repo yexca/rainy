@@ -46,7 +46,8 @@
     "toggleSidebar": "サイドバーを切り替え",
     "listening": "再生統計",
     "about": "Rainy について",
-    "demo": "このデモについて"
+    "demo": "このデモについて",
+    "names": "名義"
   },
   "actions": {
     "play": "再生",

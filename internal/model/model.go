@@ -459,6 +459,21 @@ type ArtistGroup struct {
 	Members []ArtistMember `json:"members"`
 }
 
+// ArtistAliases is the names of an artist with aliases (artist_aliases): the name its id comes
+// from, the other names merged into it in list order, and the name it is shown with (one of
+// them).
+type ArtistAliases struct {
+	Name    string   `json:"name"`
+	Aliases []string `json:"aliases"`
+	Display string   `json:"display"`
+}
+
+// MergedArtist is an artist with aliases and its names.
+type MergedArtist struct {
+	ArtistMember
+	Names ArtistAliases `json:"names"`
+}
+
 // ArtistLetter is one index letter of an artist list sorted by name: how many artists it
 // holds and the list offset of its first one.
 type ArtistLetter struct {

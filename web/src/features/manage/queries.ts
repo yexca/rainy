@@ -14,6 +14,7 @@ export const manageKeys = {
   all: ['manage'] as const,
   trash: ['manage', 'trash'] as const,
   artistGroups: ['manage', 'artist-groups'] as const,
+  mergedArtists: ['manage', 'merged-artists'] as const,
   folders: (libraryId: number, dir: string) => ['manage', 'folders', libraryId, dir] as const,
   programFolders: ['manage', 'program-folders'] as const,
   /** `mtime` makes a changed file a new preview. */
@@ -51,7 +52,7 @@ export interface EntityOption {
 
 /**
  * The first albums or artists by name that match `q`: the Tracks album and artist filters and the
- * Groups artist picker. They share this one query, so a picker key always holds `EntityOption[]`
+ * Groups and Names artist picker. They share this one query, so a picker key always holds `EntityOption[]`
  * and never a raw `Page` that another picker cached under the same key.
  */
 export function entityPickerQuery(kind: 'album' | 'artist', q: string) {

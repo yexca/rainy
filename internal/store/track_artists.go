@@ -89,9 +89,11 @@ func fillAlbumArtists(a *model.Album) {
 	a.ArtistLinks = ""
 }
 
-// normalizeArtists makes refs a de-duplicated artist list whose ids are the hashes of their
-// names; an empty list becomes one artist (id, name), or none when name is empty.
-func normalizeArtists(refs []model.ArtistRef, id, name string) []model.ArtistRef {
+// normalizeArtists makes refs a list of distinct names whose ids are the hashes of the
+// names resolved through aliases (an alias links to the artist it is merged into, so two
+// names can share an id); an empty list becomes one artist (id, name), or none when name is
+// empty.
+func normalizeArtists(refs []model.ArtistRef, id, name string, aliases aliasMap) []model.ArtistRef {
 	out := make([]model.ArtistRef, 0, len(refs))
 	seen := map[string]bool{}
 	for _, r := range refs {
@@ -99,9 +101,10 @@ func normalizeArtists(refs []model.ArtistRef, id, name string) []model.ArtistRef
 		if r.Name == "" {
 			continue
 		}
-		r.ID = util.ArtistID(r.Name)
-		if !seen[r.ID] {
-			seen[r.ID] = true
+		own := util.ArtistID(r.Name)
+		r.ID = aliases.resolve(own)
+		if !seen[own] {
+			seen[own] = true
 			out = append(out, r)
 		}
 	}
@@ -109,7 +112,7 @@ func normalizeArtists(refs []model.ArtistRef, id, name string) []model.ArtistRef
 		if id == "" {
 			id = util.ArtistID(name)
 		}
-		out = append(out, model.ArtistRef{ID: id, Name: name})
+		out = append(out, model.ArtistRef{ID: aliases.resolve(id), Name: name})
 	}
 	return out
 }

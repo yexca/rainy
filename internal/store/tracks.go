@@ -300,7 +300,7 @@ func (s *Store) TrackFileStates(ctx context.Context, libraryID int64) (map[strin
 
 // normalizeTrack derives the columns the store owns so every writer stays consistent:
 // dir/filename/suffix from Path, Genre/Genres, search_text and timestamps.
-func normalizeTrack(t *model.Track, now int64) {
+func normalizeTrack(t *model.Track, now int64, aliases aliasMap) {
 	t.Path = strings.Trim(strings.ReplaceAll(t.Path, `\`, "/"), "/")
 	t.Dir, t.Filename, t.Suffix = util.PathParts(t.Path)
 	if len(t.Genres) > 0 {
@@ -309,8 +309,8 @@ func normalizeTrack(t *model.Track, now int64) {
 		t.Genres = util.SplitMulti([]string{t.Genre}, ";")
 	}
 	t.Genre = strings.Join(t.Genres, model.GenreJoiner)
-	t.Artists = normalizeArtists(t.Artists, t.ArtistID, t.Artist)
-	t.AlbumArtists = normalizeArtists(t.AlbumArtists, t.AlbumArtistID, t.AlbumArtist)
+	t.Artists = normalizeArtists(t.Artists, t.ArtistID, t.Artist, aliases)
+	t.AlbumArtists = normalizeArtists(t.AlbumArtists, t.AlbumArtistID, t.AlbumArtist, aliases)
 	if len(t.Artists) > 0 {
 		t.ArtistID = t.Artists[0].ID
 	}
@@ -339,9 +339,17 @@ func (s *Store) UpsertTracks(ctx context.Context, tracks []model.Track) error {
 		if tracks[i].ID == "" {
 			tracks[i].ID = util.NewID()
 		}
-		normalizeTrack(&tracks[i], now)
 	}
 	return s.db.Tx(ctx, func(tx *sqlx.Tx) error {
+		// Inside the transaction, so a concurrent change of the aliases is either seen here
+		// or relinks these rows after they are written.
+		aliases, err := loadAliasMap(ctx, tx)
+		if err != nil {
+			return err
+		}
+		for i := range tracks {
+			normalizeTrack(&tracks[i], now, aliases)
+		}
 		upsert, err := tx.PrepareNamedContext(ctx, trackUpsertSQL)
 		if err != nil {
 			return fmt.Errorf("preparing track upsert: %w", err)

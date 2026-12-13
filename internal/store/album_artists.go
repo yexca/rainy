@@ -31,6 +31,10 @@ func (s *Store) SetAlbumArtists(ctx context.Context, changes []AlbumArtistChange
 	}
 	now := util.NowMs()
 	return s.db.Tx(ctx, func(tx *sqlx.Tx) error {
+		aliases, err := loadAliasMap(ctx, tx)
+		if err != nil {
+			return err
+		}
 		targets := map[string]map[string]bool{} // old album id → new album ids
 		for _, c := range changes {
 			var t struct {
@@ -49,7 +53,7 @@ func (s *Store) SetAlbumArtists(ctx context.Context, changes []AlbumArtistChange
 				updated_at = `+bumpVersion+` WHERE id = ?`, c.AlbumArtist, c.AlbumArtistID, c.AlbumID, search, now, now, c.TrackID); err != nil {
 				return fmt.Errorf("setting album artist of %s: %w", c.TrackID, err)
 			}
-			if err := writeTrackArtists(ctx, tx, c.TrackID, RoleAlbumArtist, normalizeArtists(c.AlbumArtists, c.AlbumArtistID, c.AlbumArtist)); err != nil {
+			if err := writeTrackArtists(ctx, tx, c.TrackID, RoleAlbumArtist, normalizeArtists(c.AlbumArtists, c.AlbumArtistID, c.AlbumArtist, aliases)); err != nil {
 				return err
 			}
 			if t.AlbumID != c.AlbumID {

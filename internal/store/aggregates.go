@@ -52,6 +52,9 @@ func (s *Store) ignoredArticles(ctx context.Context) []string {
 
 // RefreshAll recomputes every album, artist and genre.
 func (s *Store) RefreshAll(ctx context.Context) error {
+	if err := s.RelinkArtistAliases(ctx); err != nil {
+		return err
+	}
 	if err := s.RefreshAlbums(ctx, nil); err != nil {
 		return err
 	}
@@ -398,7 +401,9 @@ const artistUpsertSQL = `INSERT INTO artists (` + artistStoredCols + `)
 // album artist, song_count = distinct tracks in either role, name = most common spelling,
 // sort name from the sort tags of tracks they are the only artist of (in that role) or the
 // name, index key, created_at = min. image_path is preserved. Artists without tracks are
-// deleted.
+// deleted. The id of an alias also refreshes the artist it is merged into; an artist with
+// aliases (artist_aliases) is named after its shown name, sorted by it (by a sort tag only
+// when it is also the most common spelling), and found by every one of its names.
 func (s *Store) RefreshArtists(ctx context.Context, ids []string) error {
 	all := ids == nil
 	ids = dedupe(ids)
@@ -409,6 +414,20 @@ func (s *Store) RefreshArtists(ctx context.Context, ids []string) error {
 	now := util.NowMs()
 
 	return s.db.Tx(ctx, func(tx *sqlx.Tx) error {
+		aliases, err := loadAliasMap(ctx, tx)
+		if err != nil {
+			return err
+		}
+		merged, err := loadArtistAliases(ctx, tx, "")
+		if err != nil {
+			return err
+		}
+		if !all {
+			for _, id := range ids {
+				ids = append(ids, aliases.resolve(id))
+			}
+			ids = dedupe(ids)
+		}
 		aggs := map[string]*artistAgg{}
 		existing := map[string]model.Artist{}
 		collect := func(query string, args ...any) error {
@@ -501,7 +520,11 @@ func (s *Store) RefreshArtists(ctx context.Context, ids []string) error {
 			n := model.Artist{ID: id, ImagePath: old.ImagePath, MbzArtistID: g.mbz.top(),
 				AlbumCount: len(g.albums), SongCount: len(g.songs), CreatedAt: g.createdAt}
 			n.Name = g.names.top()
-			if st := g.sorts.top(); st != "" {
+			names := merged[id]
+			if names != nil {
+				n.Name = names.Display
+			}
+			if st := g.sorts.top(); st != "" && n.Name == g.names.top() {
 				n.SortName = util.NormalizeSearch(st)
 				n.IndexKey = util.IndexKey(st, articles)
 			} else {
@@ -509,6 +532,9 @@ func (s *Store) RefreshArtists(ctx context.Context, ids []string) error {
 				n.IndexKey = util.IndexKey(n.Name, articles)
 			}
 			n.SearchText = util.NormalizeSearch(n.Name)
+			if names != nil {
+				n.SearchText = util.NormalizeSearch(append([]string{n.Name, names.Name}, names.Aliases...)...)
+			}
 			changed := !exists || old.Name != n.Name || old.SortName != n.SortName || old.IndexKey != n.IndexKey ||
 				old.AlbumCount != n.AlbumCount || old.SongCount != n.SongCount || old.MbzArtistID != n.MbzArtistID ||
 				old.SearchText != n.SearchText || old.CreatedAt != n.CreatedAt

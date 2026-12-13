@@ -107,12 +107,21 @@ export interface ArtistMember extends Artist { hasPage: boolean }
 /** GET /api/manage/artist-groups: a group with a member list, with its members in list order. */
 export interface ArtistGroup extends ArtistMember { members: ArtistMember[] }
 /**
+ * The names of an artist other names are merged into: `name` is the one its id comes from, `aliases` the others in
+ * list order, `display` the one it is shown with (one of them).
+ */
+export interface ArtistAliases { name: string; aliases: string[]; display: string }
+/** GET /api/manage/merged-artists: an artist with other names merged into it. */
+export interface MergedArtist extends ArtistMember { names: ArtistAliases }
+/**
  * `albums`, `appearsOn`, `groupAlbums` and `topTracks` leave program shows and episodes out; `programs` lists the
  * shows. `members` are the group's members in list order; `memberOf` the groups the artist is a member of;
- * `groupAlbums` those groups' albums that are in neither `albums` nor `appearsOn`, newest first.
+ * `groupAlbums` those groups' albums that are in neither `albums` nor `appearsOn`, newest first. `names` is set when
+ * other names are merged into the artist (the id of an alias answers with the artist it is merged into).
  */
 export interface ArtistDetail extends Artist {
   albums: Album[]; appearsOn: Album[]; groupAlbums: Album[]; programs: Album[]; topTracks: Track[]; members: ArtistMember[]; memberOf: ArtistMember[]
+  names: ArtistAliases | null
 }
 export interface Genre { id: string; name: string; songCount: number; albumCount: number }
 export interface SearchResult { artists: Artist[]; albums: Album[]; tracks: Track[] }

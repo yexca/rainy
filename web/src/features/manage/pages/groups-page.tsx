@@ -12,10 +12,9 @@ import { ErrorState } from '@/components/error-state'
 import { Page } from '@/components/page'
 import { PageHeader } from '@/components/page-header'
 import { ResponsiveDialog } from '@/components/responsive-dialog'
-import { PageLoader, Spinner } from '@/components/spinner'
+import { PageLoader } from '@/components/spinner'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
-import { Command, CommandEmpty, CommandGroup, CommandInput, CommandItem, CommandList } from '@/components/ui/command'
 import { Input } from '@/components/ui/input'
 import { ArtistMembersDialog, type ArtistMembersTarget } from '@/features/library/components/artist-members-dialog'
 import { useImeValue } from '@/hooks/use-ime-value'
@@ -28,8 +27,9 @@ import { toastError } from '@/lib/batch'
 import { queryKeys } from '@/lib/query-keys'
 import { cn } from '@/lib/utils'
 
+import { ArtistPicker } from '../components/artist-picker'
 import { SplittingRules } from '../components/splitting-rules'
-import { entityPickerQuery, manageKeys } from '../queries'
+import { manageKeys } from '../queries'
 
 /** Maintenance › Groups: every group with a member list, to review and edit them in one place. */
 export default function GroupsPage() {
@@ -237,50 +237,7 @@ function AddGroupDialog({
   const { t } = useTranslation('manage')
   return (
     <ResponsiveDialog open={open} onOpenChange={onOpenChange} title={t('groups.add')} description={t('groups.addDescription')} size="sm">
-      {open ? <ArtistPicker onPick={onPick} /> : null}
+      {open ? <ArtistPicker onPick={onPick} placeholder={t('groups.pickArtist')} /> : null}
     </ResponsiveDialog>
-  )
-}
-
-function ArtistPicker({ onPick }: { onPick: (artist: { id: string; name: string }) => void }) {
-  const { t } = useTranslation('manage')
-  const [search, setSearch] = useState('')
-  const searchIme = useImeValue(search, setSearch)
-  const q = useDeferredValue(search.trim())
-  const artists = useQuery(entityPickerQuery('artist', q))
-
-  return (
-    <Command shouldFilter={false} className="rounded-md border">
-      <CommandInput
-        value={searchIme.value}
-        onValueChange={(next) => searchIme.change(next)}
-        {...searchIme.handlers}
-        placeholder={t('groups.pickArtist')}
-        aria-label={t('groups.pickArtist')}
-        autoFocus
-      />
-      <CommandList className="max-h-72">
-        {artists.isPending ? (
-          <div className="flex justify-center py-6">
-            <Spinner size="sm" />
-          </div>
-        ) : (
-          <CommandEmpty>{t('filters.noResults')}</CommandEmpty>
-        )}
-        <CommandGroup>
-          {(artists.data ?? []).map((artist) => (
-            <CommandItem
-              key={artist.id}
-              value={artist.id}
-              onSelect={() => onPick({ id: artist.id, name: artist.name })}
-              className="min-h-11 md:min-h-9"
-            >
-              <CoverArt coverArt={artist.coverArt} size={28} shape="circle" flat />
-              <span className="min-w-0 flex-1 truncate">{artist.name}</span>
-            </CommandItem>
-          ))}
-        </CommandGroup>
-      </CommandList>
-    </Command>
   )
 }

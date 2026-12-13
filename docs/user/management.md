@@ -500,6 +500,30 @@ members. **Use these members** fills the list with the current members, and
 save. Check the names against your tags, since a member credited differently
 there is a different artist.
 
+## Other Names
+
+When an artist has released songs under several names, merge them into one
+artist: on the artist page choose **… → Other names**, or open
+**Maintenance → Names** and choose **Merge names** and the artist, and enter
+the other names, spelled as the songs tag them, as chips like group members.
+**Shown as** picks which of the names the artist page, the artist list and
+search show; the artist page lists the others under its name. The artist
+keeps its own page and favorites, and gets the favorite and rating of each
+name merged into it.
+
+Songs and albums credited to another name then link to that artist and count
+towards it, in browsing, search, and Subsonic apps, while still showing the
+name they credit. Searching for any of the names finds the artist, and a
+link to a merged name opens the artist it belongs to. A name belongs to one
+artist only, and an artist with other names cannot itself become another
+artist's name.
+
+**Maintenance → Names** lists every artist with other names and filters them
+by any name. Each row edits the names or splits them all off again after you
+confirm; a split name is its own artist again, with its own favorite.
+Nothing changes in your files, so the names stay through rescans and tag
+edits. Artist images follow at the next library scan.
+
 ## History
 
 **Maintenance → History** records every change Rainy made to your files:

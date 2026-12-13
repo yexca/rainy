@@ -2,6 +2,10 @@
 
 Changes through v0.4.2 are summarized in [v0.4.2](v0.4.2.md).
 
+> [!IMPORTANT]
+> This release adds a database migration (`0022_artist_aliases`). Back up the
+> application-state directory (`/config`) before upgrading.
+
 <details>
 <summary><strong>Library Browsing And Search</strong></summary>
 
@@ -15,6 +19,12 @@ Changes through v0.4.2 are summarized in [v0.4.2](v0.4.2.md).
   artist (`.artists/Example Member.jpg`), becomes that artist's picture.
   It takes precedence over `artist.jpg` and also works for group members
   and guests that have no folder of their own.
+- Managers can merge the names an artist has released under into one
+  artist, from the artist page (**… → Other names**) or **Maintenance →
+  Names**, and pick the name it is shown with. Songs credited to any of the
+  names count towards that artist in browsing, search, and Subsonic apps,
+  while still showing the name they credit, and a merged name can be split
+  off again.
 
 </details>
 
