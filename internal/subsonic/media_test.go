@@ -7,6 +7,7 @@ import (
 	"io"
 	"net/http"
 	"net/http/httptest"
+	"net/url"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -124,14 +125,31 @@ func TestDownload(t *testing.T) {
 		t.Fatal("zip content mismatch")
 	}
 
-	// Permission and setting.
-	f.exec(`UPDATE users SET can_download = 0 WHERE username = 'bob'`)
+	// Permission and setting; downloadRole reports the same decision.
+	downloadRole := func(user string) any {
+		t.Helper()
+		return jpath(t, f.ok("getUser", f.adminParams(), "username", user), "user", "downloadRole")
+	}
+	f.exec(`UPDATE users SET can_download = 0 WHERE username IN ('bob', 'admin')`)
 	if code := f.failCode("download", creds("bob", "bobpass"), "id", "track1"); code != codeNotAuthorized {
 		t.Fatalf("no download permission: %d", code)
 	}
+	// Administrators always have the permission.
+	if rec := f.get("download", merge(f.adminParams(), "id", "track1")); rec.Code != http.StatusOK || !bytes.Equal(rec.Body.Bytes(), f.fileData) {
+		t.Fatalf("admin download: %d", rec.Code)
+	}
+	if downloadRole("bob") != false || downloadRole("admin") != true || downloadRole("alice") != true {
+		t.Fatalf("downloadRole bob %v admin %v alice %v", downloadRole("bob"), downloadRole("admin"), downloadRole("alice"))
+	}
+	// The setting applies to everyone, administrators included.
 	f.exec(`INSERT INTO settings (key, value) VALUES ('enableDownloads', 'false')`)
-	if code := f.failCode("download", p, "id", "track1"); code != codeNotAuthorized {
-		t.Fatalf("downloads disabled: %d", code)
+	for _, c := range []url.Values{p, f.adminParams()} {
+		if code := f.failCode("download", c, "id", "track1"); code != codeNotAuthorized {
+			t.Fatalf("%s with downloads disabled: %d", c.Get("u"), code)
+		}
+	}
+	if downloadRole("admin") != false || downloadRole("alice") != false {
+		t.Fatalf("downloadRole with downloads disabled: admin %v alice %v", downloadRole("admin"), downloadRole("alice"))
 	}
 	// Streaming is unaffected.
 	if rec := f.get("stream", merge(p, "id", "track1")); rec.Code != http.StatusOK {

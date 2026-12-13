@@ -11,16 +11,17 @@ import (
 )
 
 // subsonicUser maps a Rainy user to Subsonic roles: adminRole = isAdmin,
-// settingsRole/playlistRole/streamRole = true, downloadRole = canDownload,
-// uploadRole/coverArtRole = canEdit (admin or manager); other roles false.
-func subsonicUser(u *model.User, folders []int64) User {
+// settingsRole/playlistRole/streamRole = true, downloadRole = download (whether the user
+// may download now, request.mayDownload), uploadRole/coverArtRole = canEdit (admin or
+// manager); other roles false.
+func subsonicUser(u *model.User, folders []int64, download bool) User {
 	return User{
 		Username:          u.Username,
 		Email:             u.Email,
 		ScrobblingEnabled: true,
 		AdminRole:         u.IsAdmin,
 		SettingsRole:      true,
-		DownloadRole:      u.CanDownload,
+		DownloadRole:      download,
 		UploadRole:        u.CanEdit(),
 		PlaylistRole:      true,
 		CoverArtRole:      u.CanEdit(),
@@ -108,7 +109,7 @@ func (a *API) getUser(q *request) (*Response, error) {
 		return nil, err
 	}
 	resp := newResponse()
-	su := a.userResponse(u, folders)
+	su := q.userResponse(u, folders)
 	resp.User = &su
 	return resp, nil
 }
@@ -127,7 +128,7 @@ func (a *API) getUsers(q *request) (*Response, error) {
 		if err != nil {
 			return nil, err
 		}
-		out = append(out, a.userResponse(&users[i], folders))
+		out = append(out, q.userResponse(&users[i], folders))
 	}
 	resp := newResponse()
 	resp.Users = &Users{Users: out}
@@ -135,9 +136,9 @@ func (a *API) getUsers(q *request) (*Response, error) {
 }
 
 // userResponse converts u; demo mode leaves out email addresses.
-func (a *API) userResponse(u *model.User, folders []int64) User {
-	su := subsonicUser(u, folders)
-	if a.app.Cfg.Demo() {
+func (q *request) userResponse(u *model.User, folders []int64) User {
+	su := subsonicUser(u, folders, q.mayDownload(u))
+	if q.api.app.Cfg.Demo() {
 		su.Email = ""
 	}
 	return su

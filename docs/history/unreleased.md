@@ -65,6 +65,10 @@ Changes through v0.4.2 are summarized in [v0.4.2](v0.4.2.md).
   devices, and someone who copied one could otherwise take over the account.
   Playing, browsing, and everything else work as before, and the web app is
   unaffected.
+- Turning off **Allow downloads** in **Admin → Settings** stops downloads
+  from Subsonic apps for administrators too, as it already did in the web
+  app, and apps are told downloads are off so they can hide their download
+  buttons.
 
 </details>
 

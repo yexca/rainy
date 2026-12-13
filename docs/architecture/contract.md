@@ -1792,8 +1792,9 @@ stored.
   error 0 "… is not supported by this server".
 - Permissions: `startScan`, radio station writes, `getUsers` and changes to other users are admin-only (`getUser`
   and `changePassword` work on your own account); admins may pass `username` to `getPlaylists`; only the owner or an
-  admin modifies a playlist. `download` needs download permission (admin, or `canDownload` with
-  `settings.enableDownloads`).
+  admin modifies a playlist. `download` needs download permission (admin or `canDownload`) while
+  `settings.enableDownloads` is on, which applies to everyone, administrators included (§7.5); the `downloadRole` of
+  `getUser(s)` reports that same decision for the user.
 - Library access: a user limited to some libraries or folders (§5.4 library scope) sees only them through every
   method: ids of unreadable items and `musicFolderId` values of other libraries answer error 70 (`getCoverArt` answers
   its placeholder). `getUser(s)` `folder` and `getMusicFolders` list the libraries readable at least in part. `createUser`
@@ -1983,8 +1984,8 @@ download permission. Paths that cannot be represented safely in M3U cause an err
 
 Streaming uses `transcode.Decide` with the server's transcode settings; a requested format the file already has is
 still transcoded when `offset > 0` (only a transcode can start at an offset). Without ffmpeg the original file is
-served. Downloads (single files and album zips) need download permission: admin, or `canDownload` with
-`settings.enableDownloads`; otherwise 403.
+served. Downloads (single files and album zips) need download permission (admin or `canDownload`) while
+`settings.enableDownloads` is on, which applies to everyone, administrators included; otherwise 403.
 
 ### 7.6 Manage (requires `canManage` or admin)
 | Method | Path | Body / Query | Response |

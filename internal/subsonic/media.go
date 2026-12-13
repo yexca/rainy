@@ -260,14 +260,19 @@ func (a *API) streamTranscoded(q *request, t *model.Track, abs string, o transco
 	return nil
 }
 
-// canDownload applies the download permission and the enableDownloads setting. Demo mode
-// never downloads, although its account reads like an administrator.
-func (q *request) canDownload() bool {
+// mayDownload reports whether u may download, as the native API decides it: the download
+// permission (administrators always have it) while the enableDownloads setting, which
+// applies to everyone, is on. Demo mode never downloads, although its account reads like
+// an administrator.
+func (q *request) mayDownload(u *model.User) bool {
 	if q.api.app.Cfg.Demo() {
 		return false
 	}
-	return q.user.IsAdmin || (q.user.CanDownload && q.appSettings().EnableDownloads)
+	return (u.IsAdmin || u.CanDownload) && q.appSettings().EnableDownloads
 }
+
+// canDownload reports whether the caller may download.
+func (q *request) canDownload() bool { return q.mayDownload(q.user) }
 
 // download sends the original file of a song, or a zip of an album's or playlist's songs.
 func (a *API) download(q *request) (*Response, error) {
