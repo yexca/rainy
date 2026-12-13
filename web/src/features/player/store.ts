@@ -75,6 +75,8 @@ export interface PlayerState {
   panel: PlayerPanel
   /** Whether Now Playing opens on the lyrics, per surface (`lib/now-playing-lyrics.ts`). */
   nowPlayingLyrics: NowPlayingLyrics
+  /** The full-screen stage shows the song on a turntable instead of its cover (persisted, default off). */
+  stageTurntable: boolean
   /** Unshuffled order while `shuffle` is on (same entry objects as `queue`), else null. */
   originalQueue: PlayableTrack[] | null
 
@@ -119,6 +121,7 @@ export interface PlayerState {
   setNowPlayingOpen(open: boolean): void
   /** Inside Now Playing this also remembers whether the surface shows the lyrics. */
   setPanel(p: PlayerPanel): void
+  setStageTurntable(on: boolean): void
   /** Replace the queue without starting playback (startup restore). */
   restoreQueue(snapshot: QueueSnapshot): void
   /** Update fields of every queue entry of a track (e.g. after starring it). */
@@ -258,6 +261,7 @@ export const usePlayer: UseBoundStore<StoreApi<PlayerState>> = create<PlayerStat
       nowPlayingOpen: false,
       panel: 'none',
       nowPlayingLyrics: DEFAULT_NOW_PLAYING_LYRICS,
+      stageTurntable: false,
       originalQueue: null,
 
       playTracks: (tracks, startIndex, opts) => {
@@ -510,6 +514,7 @@ export const usePlayer: UseBoundStore<StoreApi<PlayerState>> = create<PlayerStat
         }
         set({ panel, nowPlayingLyrics: rememberLyrics(nowPlayingLyrics, nowPlayingSurface(), panel) })
       },
+      setStageTurntable: (stageTurntable) => set({ stageTurntable }),
 
       restoreQueue: ({ queue, index, shuffle, originalQueue }) => {
         if (queue.length === 0) {
@@ -556,10 +561,16 @@ export const usePlayer: UseBoundStore<StoreApi<PlayerState>> = create<PlayerStat
         repeat: s.repeat,
         infinite: s.infinite,
         nowPlayingLyrics: s.nowPlayingLyrics,
+        stageTurntable: s.stageTurntable,
       }),
       merge: (persisted, current) => {
         const p = (persisted ?? {}) as Partial<PlayerState>
-        return { ...current, ...p, nowPlayingLyrics: sanitizeNowPlayingLyrics(p.nowPlayingLyrics) }
+        return {
+          ...current,
+          ...p,
+          nowPlayingLyrics: sanitizeNowPlayingLyrics(p.nowPlayingLyrics),
+          stageTurntable: typeof p.stageTurntable === 'boolean' ? p.stageTurntable : current.stageTurntable,
+        }
       },
     },
   ),

@@ -68,9 +68,12 @@ Changes through v0.4.2 are summarized in [v0.4.2](v0.4.2.md).
   timer, the **Filters** panel, or a tag editor menu, only closes the panel.
   The click no longer also plays a song, opens a page, or presses whatever is
   underneath, the same as with menus.
-- In full-screen Now Playing with the lyrics open, a song with disc art
-  leaves more room between the artwork and the lyrics, so the disc that
-  turns beside the cover no longer touches them.
+- Full-screen Now Playing on a computer or tablet has a **Turntable** view:
+  the song plays on a record that shows its disc art (or its cover).
+  The tonearm drops when the song plays, lifts when it pauses, and moves
+  toward the center as the song goes on, and the line being sung shows under
+  the title. The disc no longer peeks out from behind the large cover in the
+  other views, so it no longer crowds the lyrics.
 
 </details>
 

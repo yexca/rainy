@@ -4,6 +4,7 @@
   "openNowPlaying": "打开正在播放",
   "expand": "全屏播放器",
   "close": "关闭",
+  "turntable": "唱片机",
   "source": {
     "playingFrom": "播放来源",
     "label": "播放来源：{{name}}",

@@ -1,4 +1,4 @@
-import { ChevronDown, ListMusic, MessageSquareQuote, X } from 'lucide-react'
+import { ChevronDown, Disc3, ListMusic, MessageSquareQuote, X } from 'lucide-react'
 import {
   AnimatePresence,
   LayoutGroup,
@@ -27,6 +27,7 @@ import { FULL_CLIP_PATH, insetClipPath, rectCentreIn } from '../lib/dock'
 import { LANDSCAPE_PHONE_QUERY } from '../lib/now-playing-lyrics'
 import { useCurrentTrack, usePlayer } from '../store'
 import type { PlayableTrack, PlayerPanel } from '../types'
+import { CurrentLyricLine } from './current-lyric-line'
 import { LiveProgress } from './live-badge'
 import { LyricsView } from './lyrics-view'
 import { NowPlayingBackground, NowPlayingPopups } from './now-playing-background'
@@ -38,6 +39,7 @@ import { StopTimerButton } from './stop-timer-button'
 import { PipLyricsButton } from './pip-lyrics-button'
 import { TranslationToggle } from './translation-toggle'
 import { NextButton, PlayPauseButton, PrevButton, RepeatButton, ShuffleButton } from './transport'
+import { Turntable } from './turntable'
 import { SheetVolume } from './volume-control'
 
 const SHEET_SPRING = { type: 'spring', stiffness: 380, damping: 40, mass: 0.9 } as const
@@ -401,22 +403,6 @@ function useArtworkFlight(reduce: boolean) {
   }, [isPresent, reduce])
 }
 
-/**
- * Whether the disc behind the stage's cover is out: while the song plays, once the cover has flown
- * in (the flight hides the real cover, which would leave the disc on its own) and until the stage
- * starts to close.
- */
-function useStageDiscOut(playing: boolean, reduce: boolean): boolean {
-  const isPresent = useIsPresent()
-  const [landed, setLanded] = useState(reduce)
-  useEffect(() => {
-    if (reduce) return
-    const timer = window.setTimeout(() => setLanded(true), STAGE_OPEN_S * 1000)
-    return () => window.clearTimeout(timer)
-  }, [reduce])
-  return playing && (landed || reduce) && isPresent
-}
-
 function StageNowPlaying({ track }: { track: PlayableTrack }) {
   const { t } = useTranslation('player')
   const ref = useRef<HTMLDivElement>(null)
@@ -429,13 +415,18 @@ function StageNowPlaying({ track }: { track: PlayableTrack }) {
   const isPlaying = usePlayer((s) => s.isPlaying)
   const palette = useCoverColor(track.coverArt)
   useModalSurface(ref, palette.top)
-  // The disc the song is on slides out from behind the large cover and turns while it plays.
-  const disc = useDiscArt(track)
-  const discOut = useStageDiscOut(isPlaying, reduceMotion)
   // Lyrics take the right column (the shared `panel`); the queue is a card under the controls,
   // independent of it, so both can be open.
   const lyricsOpen = panel === 'lyrics'
   const [queueOpen, setQueueOpen] = useState(() => usePlayer.getState().panel === 'queue')
+  // The turntable takes the large cover's place (the record shows the picture, so no cover is on
+  // screen and the artwork flight has nowhere to land); the queue's thumbnail layout wins over it.
+  // Radio has no record to play.
+  const turntableOn = usePlayer((s) => s.stageTurntable)
+  const setStageTurntable = usePlayer((s) => s.setStageTurntable)
+  const turntable = turntableOn && !track.isRadio && !queueOpen
+  // The record shows the disc the song is on.
+  const disc = useDiscArt(track)
 
   return (
     <motion.div
@@ -463,14 +454,19 @@ function StageNowPlaying({ track }: { track: PlayableTrack }) {
           >
             <ChevronDown className="size-5" />
           </button>
-          {/* Centred in the header, clear of the close button and the toggles (up to 5 × 40px). */}
+          {/* Centred in the header, clear of the close button and the toggles (up to 6 × 40px). */}
           <div className="pointer-events-none absolute inset-x-0 top-[var(--safe-top)] bottom-0 flex items-center justify-center">
-            <PlaySourceLink track={track} variant="top" className="pointer-events-auto max-w-[calc(100%-30rem)]" />
+            <PlaySourceLink track={track} variant="top" className="pointer-events-auto max-w-[calc(100%-35rem)]" />
           </div>
           <div className="relative flex items-center gap-1">
             <StopTimerButton tone="stage" />
             <PipLyricsButton tone="stage" />
             {lyricsOpen ? <TranslationToggle track={track} tone="stage" /> : null}
+            {!track.isRadio ? (
+              <StageToggle active={turntableOn} onClick={() => setStageTurntable(!turntableOn)} label={t('turntable')}>
+                <Disc3 className="size-[18px]" strokeWidth={1.9} />
+              </StageToggle>
+            ) : null}
             <StageToggle active={lyricsOpen} onClick={() => setPanel(lyricsOpen ? 'none' : 'lyrics')} label={t('lyrics.title')}>
               <MessageSquareQuote className="size-[18px]" strokeWidth={1.9} />
             </StageToggle>
@@ -480,14 +476,10 @@ function StageNowPlaying({ track }: { track: PlayableTrack }) {
           </div>
         </header>
 
-        {/* A disc reaches past the cover by 14.4% of its width (58px at 400px): with one, the
-            lyrics keep about the same distance from the disc as they would from the cover, a
-            little less on narrow stages. It counts while the disc is in too, so pausing does not
-            move the columns. */}
         <div
           className={cn(
             'relative mx-auto flex min-h-0 w-full flex-1 px-10 pb-10',
-            lyricsOpen ? cn('max-w-6xl', disc ? 'gap-[clamp(3.5rem,8vw,7rem)]' : 'gap-14') : 'max-w-xl justify-center',
+            lyricsOpen ? 'max-w-6xl gap-14' : cn(turntable ? 'max-w-2xl' : 'max-w-xl', 'justify-center'),
             queueOpen ? 'items-stretch' : 'items-center',
           )}
         >
@@ -495,7 +487,11 @@ function StageNowPlaying({ track }: { track: PlayableTrack }) {
             <motion.div
               layout="position"
               transition={STAGE_SPRING}
-              className={cn('relative flex w-full flex-col', lyricsOpen ? 'max-w-[400px] shrink-0' : 'max-w-[440px]', queueOpen && 'min-h-0 pt-4')}
+              className={cn(
+                'relative flex w-full flex-col',
+                lyricsOpen ? 'max-w-[400px] shrink-0' : turntable ? 'max-w-[520px]' : 'max-w-[440px]',
+                queueOpen && 'min-h-0 pt-4',
+              )}
             >
               {queueOpen ? (
                 <div className="flex items-center gap-4">
@@ -504,6 +500,24 @@ function StageNowPlaying({ track }: { track: PlayableTrack }) {
                   </motion.div>
                   <NowPlayingTitle track={track} size="sm" className="min-w-0 flex-1" />
                 </div>
+              ) : turntable ? (
+                <>
+                  {/* Units of 112 × 100; below it the title and, without the lyrics column, the line
+                      being sung take about 60px more than the cover's title. */}
+                  <motion.div
+                    initial={reduceMotion ? false : { opacity: 0, scale: 0.94 }}
+                    animate={{ opacity: 1, scale: 1 }}
+                    transition={STAGE_SPRING}
+                    className={cn(
+                      'mx-auto min-w-48',
+                      lyricsOpen ? 'w-[min(100%,calc((100dvh-380px)*1.12))]' : 'w-[min(100%,calc((100dvh-440px)*1.12))]',
+                    )}
+                  >
+                    <Turntable track={track} disc={disc} playing={isPlaying} />
+                  </motion.div>
+                  <NowPlayingTitle track={track} className="mt-6" />
+                  {!lyricsOpen ? <CurrentLyricLine track={track} className="mt-3" /> : null}
+                </>
               ) : (
                 <>
                   <motion.div
@@ -512,7 +526,7 @@ function StageNowPlaying({ track }: { track: PlayableTrack }) {
                     data-player-artwork="stage"
                     className="mx-auto w-[min(100%,calc(100dvh-380px))] min-w-40"
                   >
-                    <NowPlayingArtwork track={track} playing={isPlaying} opensSource disc={disc} discOut={discOut} />
+                    <NowPlayingArtwork track={track} playing={isPlaying} opensSource />
                   </motion.div>
                   <NowPlayingTitle track={track} className="mt-7" />
                 </>

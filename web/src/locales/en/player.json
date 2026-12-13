@@ -4,6 +4,7 @@
   "openNowPlaying": "Open Now Playing",
   "expand": "Full-screen player",
   "close": "Close",
+  "turntable": "Turntable",
   "source": {
     "playingFrom": "Playing from",
     "label": "Playing from {{name}}",

@@ -49,9 +49,17 @@ the title with the artist and album under it (click either to open its page),
 a scrubber with elapsed and remaining time, transport controls, a star, and a
 "…" menu. Menus and panels opened from Now Playing or the floating window use
 the same cover colors. On iPhone and iPad, an AirPlay button appears when AirPlay devices are
-available. In the full-screen player, a song whose disc has
-[disc art](library.md#covers-and-lyrics) shows that disc spinning out from
-behind the cover while it plays; pausing slides it back.
+available.
+
+On a computer or tablet, the turntable button at the top of the full-screen
+player puts the song on a record player in place of the large cover. The
+whole record shows the song's [disc art](library.md#covers-and-lyrics), or its
+cover when the disc has none. When the song plays, the tonearm drops onto the
+record and the record starts turning; pausing stops the record and lifts the
+arm. The arm moves from the edge of the record toward the center as the song
+goes on, so it also shows how far along the song is. Under the title, the
+line being sung appears; click it to open the lyrics. The player remembers
+your choice.
 
 Lock screens, headsets, car displays, and media keys control playback through
 the Media Session API.
