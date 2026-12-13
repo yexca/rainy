@@ -27,11 +27,18 @@ credentials would cross the internet unencrypted.
 
 ## Accounts and Roles
 
-- The first visitor to a new instance creates the administrator account. Finish
-  setup before exposing the port to anyone else. Until then, a web page open
-  in any browser that can reach the port could create that account too, by
-  pointing its own name at the server (DNS rebinding), even when the port is
-  bound to loopback; create the administrator right after the first start.
+- Creating the administrator account on a new instance needs a one-time setup
+  code that Rainy prints in its server log at startup and writes to
+  `setup-code.txt` in the data folder, readable only by its owner; the web
+  app never shows it
+  ([Getting started](../user/getting-started.md#1-create-the-administrator)).
+  Someone who reaches the port before you cannot claim the instance without
+  it, and neither can a web page that points its own name at the server (DNS
+  rebinding) from your own browser. Until the administrator exists, treat the
+  log and that file as secrets: anyone who can read either can create that
+  account. Five wrong codes within 15 minutes lock that client address out of
+  setup for 15 minutes. Each start makes a new code, and once the
+  administrator exists the code stops working and the file is deleted.
 - Use strong, unique passwords. Rainy only enforces a minimum of 4
   characters, so choose much longer ones yourself.
 - Give the **manager** permission only to people you trust with your files:

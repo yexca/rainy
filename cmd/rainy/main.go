@@ -100,14 +100,29 @@ func setupLogging(cfg *config.Config) {
 	default:
 		level = slog.LevelInfo
 	}
+	slog.SetDefault(slog.New(logHandler(cfg, os.Stderr, level)))
+}
+
+// logHandler writes records at level and above to w in RAINY_LOG_FORMAT.
+func logHandler(cfg *config.Config, w io.Writer, level slog.Level) slog.Handler {
 	opts := &slog.HandlerOptions{Level: level}
-	var h slog.Handler
 	if cfg.LogFormat == "json" {
-		h = slog.NewJSONHandler(os.Stderr, opts)
-	} else {
-		h = slog.NewTextHandler(os.Stderr, opts)
+		return slog.NewJSONHandler(w, opts)
 	}
-	slog.SetDefault(slog.New(h))
+	return slog.NewTextHandler(w, opts)
+}
+
+// logSetupCode prints the first-run setup code, whatever RAINY_LOG_LEVEL says: without it
+// nobody can create the first administrator. The code has its own setupCode field, so it
+// is easy to find in text and JSON logs; file names the copy in the data folder when
+// app.New could write it.
+func logSetupCode(cfg *config.Config, w io.Writer, code string) {
+	args := []any{"setupCode", code}
+	if _, err := os.Stat(cfg.SetupCodePath()); err == nil {
+		args = append(args, "file", cfg.SetupCodePath())
+	}
+	slog.New(logHandler(cfg, w, slog.LevelDebug)).Warn(
+		"no administrator yet: open Rainy in a browser and enter this setup code to create one", args...)
 }
 
 func serve() error {
@@ -178,6 +193,9 @@ func serve() error {
 		return fmt.Errorf("listening on %s: %w", srv.Addr, err)
 	}
 	slog.Info("Rainy is listening", "url", displayURL(cfg, ln.Addr()))
+	if code := a.Auth.SetupCode(); code != "" {
+		logSetupCode(cfg, os.Stderr, code)
+	}
 	if err := server.ServeListener(ctx, srv, ln, shutdownTimeout); err != nil {
 		return err
 	}

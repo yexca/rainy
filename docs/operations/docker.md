@@ -22,10 +22,13 @@ TZ=Asia/Tokyo
 
 ```sh
 docker compose up -d --pull always
-docker compose logs -f rainy   # wait for "Rainy is listening"
+docker compose logs -f rainy   # wait for "Rainy is listening" and the setupCode line
 ```
 
-Open `http://<host>:7650` and create the administrator account. A new
+Open `http://<host>:7650` and create the administrator account with the setup
+code from that log line or from `./config/setup-code.txt` (owner-only, so
+`sudo cat` it); each start makes a new one, so use the latest
+([Getting started](../user/getting-started.md#1-create-the-administrator)). A new
 instance has no library: choose **Add library** on the home page and enter
 `/data`, the folder where Compose mounts your music. Rainy scans it right away;
 see [Getting started](../user/getting-started.md#2-add-your-music-library).

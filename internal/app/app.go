@@ -218,6 +218,13 @@ func build(ctx context.Context, cfg *config.Config, d *db.DB) (*App, error) {
 		slog.Info("demo mode: every request is the read-only demo account; signing in, writes and outbound requests are refused",
 			"user", u.Username)
 	}
+	// Until the first administrator exists, setup needs a code that only the server log and
+	// the data folder show (the caller prints Auth.SetupCode). Development and demo mode have
+	// their user by now.
+	if err := a.startSetup(ctx); err != nil {
+		cleanup()
+		return nil, err
+	}
 	return a, nil
 }
 

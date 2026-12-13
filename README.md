@@ -127,8 +127,16 @@ You need a NAS or Linux host with Docker and the Compose plugin.
    docker compose up -d --pull always
    ```
 
-4. Open `http://<host>:7650`, create the administrator account, and add
-   `/data` as a library from the home page. Rainy scans it right away.
+4. Read the one-time setup code from the data folder (or find `setupCode` in
+   `docker compose logs rainy`):
+
+   ```sh
+   sudo cat config/setup-code.txt
+   ```
+
+5. Open `http://<host>:7650`, enter the code, create the administrator
+   account, and add `/data` as a library from the home page. Rainy scans it
+   right away.
 
 To upgrade, run step 3 again. Rainy runs as root unless you set `PUID` and
 `PGID`; the [NAS guides](docs/operations/docker.md#nas-guides) have values and

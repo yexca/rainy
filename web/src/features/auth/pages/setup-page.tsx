@@ -23,6 +23,7 @@ const USERNAME_MAX = 64
 // Messages are i18n keys in the `auth` namespace (interpolated with {min, max}).
 const setupSchema = z
   .object({
+    setupCode: z.string().trim().min(1, 'validation.setupCodeRequired'),
     username: z
       .string()
       .trim()
@@ -49,17 +50,18 @@ export default function SetupPage() {
     formState: { errors },
   } = useForm<SetupValues>({
     resolver: zodResolver(setupSchema),
-    defaultValues: { username: '', password: '', confirm: '' },
+    defaultValues: { setupCode: '', username: '', password: '', confirm: '' },
   })
 
   const message = (key: string | undefined) => (key ? t(key, { min: PASSWORD_MIN, max: USERNAME_MAX }) : undefined)
   const clearServerError = () => {
     if (setup.isError) setup.reset()
   }
+  const codeRejected = isApiError(setup.error) && setup.error.code === 'setup_code_invalid'
 
-  const onSubmit = handleSubmit(({ username, password }) => {
+  const onSubmit = handleSubmit(({ setupCode, username, password }) => {
     setup.mutate(
-      { username, password },
+      { setupCode, username, password },
       {
         onError: (error) => {
           // Someone else finished the setup: the refreshed status sends us to /login.
@@ -86,6 +88,27 @@ export default function SetupPage() {
       ) : null}
 
       <form onSubmit={onSubmit} noValidate className="grid gap-4">
+        <FormField id="setup-code" label={t('fields.setupCode')} error={message(errors.setupCode?.message)}>
+          <Input
+            id="setup-code"
+            autoComplete="off"
+            autoCapitalize="characters"
+            autoCorrect="off"
+            spellCheck={false}
+            enterKeyHint="next"
+            autoFocus={!isTouch}
+            maxLength={32}
+            placeholder="XXXX-XXXX-XXXX"
+            aria-invalid={errors.setupCode || codeRejected ? true : undefined}
+            aria-describedby={errors.setupCode ? 'setup-code-hint setup-code-error' : 'setup-code-hint'}
+            className={`${inputClass} font-mono tracking-widest`}
+            {...register('setupCode', { onChange: clearServerError })}
+          />
+          <p id="setup-code-hint" className="text-[13px] text-muted-foreground">
+            {t('setup.codeHint')}
+          </p>
+        </FormField>
+
         <FormField id="username" label={t('fields.username')} error={message(errors.username?.message)}>
           <Input
             id="username"
@@ -94,7 +117,6 @@ export default function SetupPage() {
             autoCorrect="off"
             spellCheck={false}
             enterKeyHint="next"
-            autoFocus={!isTouch}
             placeholder={t('placeholders.newUsername')}
             aria-invalid={errors.username ? true : undefined}
             aria-describedby={errors.username ? 'username-error' : undefined}

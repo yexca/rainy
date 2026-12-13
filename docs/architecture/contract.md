@@ -159,12 +159,13 @@ Values are trimmed; an empty value counts as unset. Booleans accept `1/0`, `true
 BackupInterval time.Duration; BackupKeep int; BackupOnUpgrade bool; FFmpegPath, YtdlpPath string; LogLevel, LogFormat string; SessionTTL time.Duration; TrustProxy bool; DevCORS string;
 Mode, DevUser, DemoContact string; DevHosts []string` (`Development()` reports `Mode == ModeDevelopment`, `Demo()` reports `Mode == ModeDemo`)
 plus helpers `ListenAddr()`, `DBPath()`, `CacheDir()`, `ArtworkCacheDir()`, `TrashDir()`, `TmpDir()`, `YtdlpDir()`,
-`SecretKeyPath()` and `EnsureDirs()` (creates the data, cache, artwork cache, trash and tmp directories).
+`SecretKeyPath()`, `SetupCodePath()` and `EnsureDirs()` (creates the data, cache, artwork cache, trash and tmp directories).
 
 Data dir layout:
 ```
 /config/rainy.db (+ -wal, -shm)
 /config/secret.key        32 random bytes, created on first start (AES key + misc HMAC)
+/config/setup-code.txt    the first-run setup code and a newline (0600), while no user exists (§5.12)
 /config/cache/artwork/    resized cover cache
 /config/trash/<libraryId>/<original relative path>   deleted files (restorable)
 /config/tmp/              upload staging; ytdlp-job-<id>/ and online-job-<id>/ work directories of running downloads
@@ -841,6 +842,12 @@ func (s *Service) NewAppPassword(ctx, u *model.User) (string, error)            
 func (s *Service) SubsonicPassword(u *model.User) (string, error)  // app password while two-factor sign-in is on ("" = none), else Password
 func (s *Service) CheckSubsonicPassword(u *model.User, password string) bool // constant time; "" never matches
 func (s *Service) CreateSession(ctx, userID, userAgent, ip string) (string, error) // first-run setup
+// First-run setup code, in memory (setup.go)
+func (s *Service) BeginSetup() (string, error)          // new code, replacing any earlier one; app.New while no user exists
+func (s *Service) SetupCode() string                    // the open code ("" when none); cmd/rainy prints it and app writes it to a file (§5.12); no response carries it
+func (s *Service) CheckSetupCode(code, ip string) error // case, spaces and dashes ignored, constant-time; ErrRateLimited, ErrSetupCodeInvalid
+                                                        // (also when none is open); a right code stays valid until EndSetup
+func (s *Service) EndSetup()                            // after the first administrator exists (via App.EndSetup): no code works afterwards
 func (s *Service) Logout(ctx, token string) error
 func (s *Service) SessionUser(ctx, token string) (*model.User, error)         // sliding expiry (touch at most once per minute)
 func (s *Service) GenerateAPIKey(ctx, userID string) (string, error)          // returns plain key once, stores hash
@@ -869,10 +876,16 @@ func WriteError(w http.ResponseWriter, status int, code, msg string) // the §7 
 var ErrInvalidCredentials, ErrRateLimited, ErrDecrypt error
 var ErrTOTPRequired, ErrTOTPInvalid, ErrNoEnrollment, ErrTwoFactorOn, ErrTwoFactorOff error
 var ErrTOTPLocked error // errors.Is(ErrTOTPLocked, ErrRateLimited)
+var ErrSetupCodeInvalid error
 var ErrValidation error // wrapped by ErrInvalidUsername, ErrWeakPassword
 ```
 Login rate limit: in-memory, per (ip) and per (username): 10 failures / 10 min → locked for 5 min. Unknown usernames
 are compared against a dummy password so the timing does not reveal whether an account exists.
+
+Setup code: 12 characters from `23456789ABCDEFGHJKLMNPQRSTUVWXYZ` (60 bits) in groups of four (`XXXX-XXXX-XXXX`), from
+`crypto/rand`, compared as SHA-256 hashes with `subtle.ConstantTimeCompare`. Wrong codes have their own limit, per (ip)
+only: 5 failures / 15 min → locked for 15 min (`ErrRateLimited`, also for the right code). There is no global limit, so
+nobody who reaches the port can lock the operator out of setup. A restart makes a new code and clears the limit.
 
 Two-factor wrong-code budget: in-memory, per user ID, apart from the login rate limit and only reached after the correct
 password (so it cannot be spent or used to lock a user out without the password, and users without two-factor sign-in
@@ -1259,7 +1272,12 @@ type App struct {
     BeforePurge func(ctx context.Context) (string, error) // backup.BeforePurge in the data dir (§5.19); replaceable in tests
 }
 func New(ctx context.Context, cfg *config.Config) (*App, error) // EnsureDirs, open DB, Migrate, Optimize (errors logged), key, tags.SetFFmpeg, services,
-                                                                 // in demo mode the library from RAINY_MUSIC_DIR when no library exists (not even a removed one) and the path passes library boundary checks
+                                                                 // in demo mode the library from RAINY_MUSIC_DIR when no library exists (not even a removed one) and the path passes library boundary checks;
+                                                                 // Auth.BeginSetup when no user exists after the development or demo account is made, writing the code
+                                                                 // to Cfg.SetupCodePath (0600, temp file + rename; a failed write is only logged); with users, a leftover file is removed.
+                                                                 // `rainy serve` logs Auth.SetupCode after "Rainy is listening" as WARN with a setupCode field
+                                                                 // (and file, when written), whatever RAINY_LOG_LEVEL is
+func (a *App) EndSetup() // Auth.EndSetup and removes Cfg.SetupCodePath; POST /api/auth/setup calls it once the administrator exists
 func Migrate(ctx context.Context, cfg *config.Config, d *db.DB) error // backup.BeforeMigrate when cfg.BackupOnUpgrade (§5.19), then d.Migrate
 func (a *App) DefaultSettings() model.Settings                  // model.DefaultSettings(cfg.ScanInterval) with ScanOnStart from cfg.ScanOnStart
 func (a *App) Settings(ctx context.Context) model.Settings       // store.GetSettings with defaults (errors logged → defaults);
@@ -1889,7 +1907,7 @@ stored.
 - Errors: HTTP status + `{"error":{"code":"<code>","message":"<human text>"}}`, codes:
   `bad_request 400, unauthorized 401, forbidden 403, not_found 404, method_not_allowed 405, conflict 409,
   demo_read_only 403, readonly 409, rate_limited 429, internal 500, not_implemented 501, unavailable 503,
-  totp_required 401, totp_invalid 401 at login and 400 elsewhere`.
+  totp_required 401, totp_invalid 401 at login and 400 elsewhere, setup_code_invalid 401`.
   In demo mode `demoReadOnly` (`internal/api/demo.go`) answers `403 demo_read_only` before routing for every method
   but GET, HEAD and OPTIONS, except the read-only POSTs `/recommend/mix`, `/manage/rename/preview` and
   `/playlists/import/preview`, and for the outbound GETs `/manage/metadata/{search,lyrics,cover}` and
@@ -1912,7 +1930,7 @@ stored.
 |---|---|---|---|
 | GET | `/api/auth/status` (public) | | `{initialized:boolean, user:User|null, version:string, demo:boolean, mayDownload:boolean}` (`demo`: RAINY_MODE=demo; `mayDownload`: §7.5 downloads are served to this user now, false without a user; the web app shows download actions only then, while `user.canDownload` is the stored role) |
 | GET | `/api/demo` | | `DemoInfo` `{contact, credits}` (`RAINY_DEMO_CONTACT`, `App.DemoCredits`); `404 not_found` unless RAINY_MODE=demo |
-| POST | `/api/auth/setup` (public, only when 0 users) | `{username,password}` | 201 `User` (+cookie) — creates admin; 403 once set up |
+| POST | `/api/auth/setup` (public, only when 0 users) | `{username,password,setupCode}` | 201 `User` (+cookie) — creates admin and ends the setup code, deleting its file (App.EndSetup, §5.12); 400 invalid username or password (checked first, so it spends no attempt); 403 once set up; 401 `setup_code_invalid` for a missing or wrong code; 429 `rate_limited` after too many wrong codes from the client IP |
 | POST | `/api/auth/login` (public) | `{username,password,code?}` | `User` (+cookie); 401 wrong credentials, 429 locked (§5.5). With two-factor sign-in on: 401 `totp_required` for a correct password without `code`, 401 `totp_invalid` for a wrong or reused code, 429 `rate_limited` while the user's wrong-code budget is spent (§5.5) |
 | POST | `/api/auth/logout` (public, so an expired session can clear its cookie) | | 204 |
 | GET | `/api/me` | | `User` |

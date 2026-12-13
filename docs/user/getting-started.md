@@ -7,9 +7,26 @@ This page assumes Rainy is running. To install it, follow the
 ## 1. Create the Administrator
 
 Open `http://<host>:7650`. On a new instance, Rainy shows a setup page instead
-of the sign-in page. Choose a username and a strong password; this account
-becomes the administrator. Setup is available only until the first account
-exists.
+of the sign-in page. It first asks for the setup code, so only someone with
+access to the server can create the administrator. When it starts, Rainy
+writes the code, such as `7KQ4-M2XP-9HTR`, to `setup-code.txt` in the data
+folder (`./config` with Docker Compose) and prints it in its log. Read either
+one:
+
+```sh
+sudo cat config/setup-code.txt
+docker compose logs rainy | grep setupCode
+```
+
+The file is readable only by the user Rainy runs as (root unless you set
+`PUID`), hence `sudo`; on a NAS, open it in the file manager or look for the
+`setupCode` line in the container's log view. Each start makes a new code and
+rewrites the file, so after a restart use the latest one. Upper or lower case
+and the dashes do not matter.
+
+Then choose a username and a strong password; this account becomes the
+administrator. Setup is available only until the first account exists; the
+code stops working then, and Rainy deletes the file.
 
 ## 2. Add Your Music Library
 

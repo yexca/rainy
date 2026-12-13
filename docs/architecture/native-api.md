@@ -26,11 +26,16 @@ TypeScript types are in
   whether it is a demo (`demo`). On a demo server, `GET /api/demo` returns
   the copyright contact and the music credits the web app shows visitors.
   `POST /api/auth/setup` creates the first administrator and is rejected once
-  any user exists.
+  any user exists. It also needs `setupCode`, the one-time code the server
+  prints in its log and writes to `setup-code.txt` in the data folder at
+  startup while no user exists (`401 setup_code_invalid` when missing or
+  wrong); no response carries the code, and once setup succeeds it stops
+  working and the file is deleted.
 - Failed sign-ins are rate limited in memory: 10 failures within 10 minutes
   for one client IP or one username lock that key for 5 minutes. Password
   changes have their own limit: 5 wrong current passwords within 15 minutes
-  lock that user's password changes for 15 minutes.
+  lock that user's password changes for 15 minutes. Wrong setup codes have
+  theirs: 5 within 15 minutes lock that client IP out of setup for 15 minutes.
 
 ## Authorization
 

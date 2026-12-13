@@ -1,8 +1,12 @@
 package api
 
 import (
+	"errors"
 	"net/http"
 	"net/http/httptest"
+	"os"
+	"regexp"
+	"strings"
 	"testing"
 	"time"
 
@@ -43,7 +47,7 @@ func TestNativeAuthSetupAndStatus(t *testing.T) {
 	nativeErrorCode(t, serve(nativeRequest(t, "POST", "/auth/setup", "", map[string]string{"username": "bad name!", "password": "1234"})), 400)
 	nativeErrorCode(t, serve(nativeRequest(t, "POST", "/auth/setup", "", "{nope")), 400)
 
-	rec := serve(nativeRequest(t, "POST", "/auth/setup", "", map[string]string{"username": " root ", "password": "s3cret!"}))
+	rec := serve(nativeRequest(t, "POST", "/auth/setup", "", map[string]string{"username": " root ", "password": "example-root", "setupCode": a.Auth.SetupCode()}))
 	u := nativeJSON[model.User](t, rec, 201)
 	if u.Username != "root" || !u.IsAdmin || !u.CanManage || !u.CanDownload || u.LastLoginAt == 0 {
 		t.Fatalf("setup user %+v", u)
@@ -76,6 +80,81 @@ func TestNativeAuthSetupAndStatus(t *testing.T) {
 	if !st.Initialized || st.User != nil {
 		t.Fatalf("anonymous status: %+v", st)
 	}
+}
+
+// First-run setup needs the code from the server log or data folder. A missing or wrong
+// code creates nobody, wrong codes lock that client out, the right code works however it is
+// typed, and it stops working, its file gone, once the administrator exists.
+func TestNativeAuthSetupCode(t *testing.T) {
+	a, _ := newNativeApp(t)
+	h := New(a).Routes()
+	code := a.Auth.SetupCode()
+	if !regexp.MustCompile(`^[2-9A-HJ-NP-Z]{4}-[2-9A-HJ-NP-Z]{4}-[2-9A-HJ-NP-Z]{4}$`).MatchString(code) {
+		t.Fatalf("setup code %q", code)
+	}
+	setup := func(ip, setupCode string) *httptest.ResponseRecorder {
+		body := map[string]string{"username": "root", "password": "example-root"}
+		if setupCode != "" {
+			body["setupCode"] = setupCode
+		}
+		req := nativeRequest(t, "POST", "/auth/setup", "", body)
+		req.RemoteAddr = ip + ":40000"
+		return nativeServe(t, h, req)
+	}
+	noUsers := func() {
+		t.Helper()
+		if n, err := a.Store.CountUsers(t.Context()); err != nil || n != 0 {
+			t.Fatalf("users = %d, %v", n, err)
+		}
+	}
+	// One character changed: as close to the real code as a guess gets.
+	wrong := code[:len(code)-1] + "2"
+	if strings.HasSuffix(code, "2") {
+		wrong = code[:len(code)-1] + "3"
+	}
+
+	if rec := nativeServe(t, h, nativeRequest(t, "GET", "/auth/status", "", nil)); strings.Contains(rec.Body.String(), code) {
+		t.Fatal("auth status shows the setup code")
+	}
+	const client = "192.0.2.10"
+	if c := nativeErrorCode(t, setup(client, ""), 401); c != CodeSetupCodeInvalid {
+		t.Fatalf("missing code: %s", c)
+	}
+	for i := range 4 {
+		if c := nativeErrorCode(t, setup(client, wrong), 401); c != CodeSetupCodeInvalid {
+			t.Fatalf("wrong code %d: %s", i, c)
+		}
+	}
+	noUsers()
+	// Five wrong attempts lock the client out, even with the right code.
+	if c := nativeErrorCode(t, setup(client, code), 429); c != CodeRateLimited {
+		t.Fatalf("right code while locked: %s", c)
+	}
+	noUsers()
+
+	// Another client, the code typed in lower case with spaces instead of dashes.
+	typed := strings.ToLower(strings.ReplaceAll(code, "-", " "))
+	u := nativeJSON[model.User](t, setup("192.0.2.11", typed), 201)
+	if u.Username != "root" || !u.IsAdmin {
+		t.Fatalf("setup user %+v", u)
+	}
+	if a.Auth.SetupCode() != "" {
+		t.Fatal("the setup code outlives setup")
+	}
+	if _, err := os.Stat(a.Cfg.SetupCodePath()); !errors.Is(err, os.ErrNotExist) {
+		t.Fatalf("the setup code file outlives setup: %v", err)
+	}
+	if c := nativeErrorCode(t, setup("192.0.2.12", code), 403); c != CodeForbidden {
+		t.Fatalf("reused code: %s", c)
+	}
+	// Even with no user left, the used code does not open setup again.
+	if err := a.Store.DeleteUser(t.Context(), u.ID); err != nil {
+		t.Fatal(err)
+	}
+	if c := nativeErrorCode(t, setup("192.0.2.12", code), 401); c != CodeSetupCodeInvalid {
+		t.Fatalf("code after setup: %s", c)
+	}
+	noUsers()
 }
 
 func TestNativeAuthLoginLogout(t *testing.T) {

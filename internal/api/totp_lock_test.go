@@ -12,7 +12,7 @@ func TestNativeTwoFactorCodeLockout(t *testing.T) {
 	h := New(a).Routes()
 	login := func(body map[string]string) *http.Request { return nativeRequest(t, "POST", "/auth/login", "", body) }
 
-	setup := nativeServe(t, h, nativeRequest(t, "POST", "/auth/setup", "", map[string]string{"username": "root", "password": "example-root"}))
+	setup := nativeServe(t, h, nativeRequest(t, "POST", "/auth/setup", "", map[string]string{"username": "root", "password": "example-root", "setupCode": a.Auth.SetupCode()}))
 	nativeExpect(t, setup, 201)
 	own := nativeSessionCookie(setup)
 	enr := nativeJSON[totpSetupResponse](t, nativeServe(t, h, nativeWithCookie(nativeRequest(t, "POST", "/me/totp/setup", "", nil), own)), 200)

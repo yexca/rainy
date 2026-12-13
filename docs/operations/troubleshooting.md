@@ -108,6 +108,19 @@ or play:Sub are more robust for long sessions.
 Set `TZ`, for example `TZ=Asia/Tokyo`. The web app always shows times in the
 browser's time zone.
 
+## The Setup Code Is Refused
+
+Each start makes a new setup code and only the latest one works. The data
+folder always holds the latest; in the log, use the last matching line:
+
+```sh
+sudo cat config/setup-code.txt
+docker compose logs rainy | grep setupCode
+```
+
+After five wrong codes, setup refuses that browser's address for 15 minutes.
+Restarting Rainy ends the wait and prints a new code.
+
 ## A Forgotten Password
 
 Reset it from the host. For a non-root deployment, add `-u <PUID>:<PGID>`

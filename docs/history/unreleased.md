@@ -103,6 +103,17 @@ Changes through v0.4.2 are summarized in [v0.4.2](v0.4.2.md).
 <details>
 <summary><strong>Users And Access</strong></summary>
 
+- Creating the administrator on a new server needs a one-time setup code.
+  When it starts, Rainy writes the code to `setup-code.txt` in the data
+  folder (`./config`) and prints it in its log, so read it with
+  `sudo cat config/setup-code.txt` or
+  `docker compose logs rainy | grep setupCode`. Before, whoever reached the
+  port first could claim the server, and so could a web page open in your
+  own browser, even with the port bound to the host only. Each start makes a
+  new code, wrong codes are limited to five per 15 minutes, and once the
+  administrator exists the code stops working and the file is deleted.
+  Servers that already have an account are unaffected; scripts that create
+  the first administrator through the API send the code as `setupCode`.
 - Saving your name or email in **Settings → Account** changes only those
   fields. A save that overlapped an administrator's change to your account
   could put back the role, download permission, or libraries the

@@ -76,6 +76,18 @@ async function waitForHealth(base) {
   throw new Error(`server did not become healthy: ${lastError}`);
 }
 
+// The setup code from the container log: the image logs JSON ("setupCode":"…"), the text
+// format writes setupCode=….
+async function waitForSetupCode() {
+  const deadline = Date.now() + 15_000;
+  while (Date.now() < deadline) {
+    const match = /setupCode"?[:=]"?([0-9A-Z]{4}-[0-9A-Z]{4}-[0-9A-Z]{4})/.exec(run(["logs", name]));
+    if (match) return match[1];
+    await sleep(500);
+  }
+  return "";
+}
+
 async function main() {
   const ids = nonroot ? ["-e", "PUID=1000", "-e", "PGID=1000"] : [];
   run([
@@ -116,14 +128,28 @@ async function main() {
   const status = await fetch(`${base}/api/auth/status`).then((r) => r.json());
   check(status.initialized === false, "fresh instance reports initialized=false");
 
+  const setupCode = await waitForSetupCode();
+  check(setupCode !== "", "the log shows the setup code");
+  const setupCodeFile = () =>
+    run(["exec", name, "sh", "-c", "cat /config/setup-code.txt 2>/dev/null || true"]);
+  check(setupCodeFile() === setupCode, "/config/setup-code.txt holds the same setup code");
   const username = "smoke-admin";
   const password = `smoke-${process.pid}-${Date.now()}`;
-  const setup = await fetch(`${base}/api/auth/setup`, {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ username, password }),
-  });
+  const postSetup = (code) =>
+    fetch(`${base}/api/auth/setup`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ username, password, setupCode: code }),
+    });
+  const refused = await postSetup("2222-2222-2222");
+  const refusedCode = (await refused.json().catch(() => ({})))?.error?.code;
+  check(
+    refused.status === 401 && refusedCode === "setup_code_invalid",
+    `POST /api/auth/setup refuses a wrong setup code (HTTP ${refused.status} ${refusedCode})`,
+  );
+  const setup = await postSetup(setupCode);
   check(setup.status === 201, `POST /api/auth/setup creates the admin (HTTP ${setup.status})`);
+  check(setupCodeFile() === "", "setup removes /config/setup-code.txt");
   const cookie = (setup.headers.get("set-cookie") || "").split(";")[0];
   check(cookie.startsWith("rainy_session="), "setup sets the session cookie");
 

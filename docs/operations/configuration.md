@@ -63,7 +63,7 @@ JSON logging; everything else uses the program defaults.
 | --- | --- | --- | --- |
 | `RAINY_ADDRESS` | `0.0.0.0` (`127.0.0.1` with `RAINY_MODE=development`) | same | Listen address. Development mode listens on loopback unless this is set; the development Compose stack sets `0.0.0.0` inside the container and publishes the port on the host's loopback only |
 | `RAINY_PORT` | `7650` | same | Listen port. The image's built-in health check follows it; the Compose health check always requests port 7650 |
-| `RAINY_DATA_DIR` | `./config` | `/config` | Database, `secret.key`, caches, trash, upload staging, and downloads waiting for review |
+| `RAINY_DATA_DIR` | `./config` | `/config` | Database, `secret.key`, the first-run setup code, caches, trash, upload staging, and downloads waiting for review |
 | `RAINY_MUSIC_DIR` | `./data` | `/data` | Demo mode only: the library added on first start when no library exists and the path does not overlap the data directory. Other modes add no library; an administrator adds one under **Admin → Libraries** |
 | `RAINY_SCAN_INTERVAL` | `0` | same | Default for the `scanInterval` setting (**Automatic scan**); `0` disables periodic scans |
 | `RAINY_SCAN_ON_START` | `false` | same | Default for the `scanOnStart` setting (**Scan when the server starts**): a quick scan of every library at startup |
@@ -72,7 +72,7 @@ JSON logging; everything else uses the program defaults.
 | `RAINY_BACKUP_ON_UPGRADE` | `true` | same | Snapshot an existing database before pending migrations run, keeping the newest three; startup stops when that snapshot fails. See [Snapshots before upgrades](database.md#snapshots-before-upgrades) |
 | `RAINY_FFMPEG_PATH` | `ffmpeg` | same (bundled) | ffmpeg binary used for transcoding, loudness measurement, and tag fallbacks |
 | `RAINY_YTDLP_PATH` | empty | empty | A yt-dlp binary you manage yourself. Empty: Rainy installs and updates yt-dlp in `<data>/ytdlp` when an administrator asks (useful when the data folder is mounted `noexec`) |
-| `RAINY_LOG_LEVEL` | `info` | same | `debug`, `info`, `warn`, or `error` |
+| `RAINY_LOG_LEVEL` | `info` | same | `debug`, `info`, `warn`, or `error`. The first-run setup code is logged at every level |
 | `RAINY_LOG_FORMAT` | `text` | `json` | `text` or `json` |
 | `RAINY_SESSION_TTL` | `720h` | same | Sliding web session lifetime (minimum `1m`) |
 | `RAINY_TRUST_PROXY` | `false` | same | Honour the last `X-Forwarded-For` hop (else `X-Real-IP`) as the client address and `X-Forwarded-Proto` for the `Secure` cookie flag; enable only behind your own proxy |
@@ -241,6 +241,7 @@ and the web app builds the credits page from it:
 ```text
 /config/rainy.db (+ -wal, -shm)   SQLite database
 /config/secret.key                encryption key for stored passwords (created on first start)
+/config/setup-code.txt            first-run setup code (owner-only), deleted once the administrator exists
 /config/cache/artwork/            resized cover cache (safe to delete)
 /config/trash/<libraryId>/...     deleted files, restorable from Maintenance → Trash
 /config/tmp/                      upload staging and running downloads (ytdlp-job-*, online-job-*)

@@ -14,7 +14,9 @@ should use the [Security Policy](../../.github/SECURITY.md).
 
 - Unauthenticated clients may reach only the app shell, `GET /api/health`,
   `GET /api/auth/status`, sign-in, sign-out, and `POST /api/auth/setup` while
-  no user exists. Everything else requires an authenticated user.
+  no user exists, which also needs the setup code from the server log or data
+  folder.
+  Everything else requires an authenticated user.
 - Listeners may read the library and change only their own state (favorites,
   ratings, playlists, queue, bookmarks, profile, password, and API key).
 - A listener limited to some libraries or folders reads only those. The limit
@@ -153,9 +155,12 @@ out of every API response, log line, and error message.
   `403 forbidden` unless `Host` is `localhost`, a name under `.localhost`, an
   IP address, or listed in `RAINY_DEV_HOSTS`: browsers never send a loopback
   name to DNS or resolve an IP address. Production and demo serve any `Host`.
-  Before the first user exists, a production server's `POST /api/auth/setup`
-  is open to the same trick, so the operator guide says to finish setup at
-  once ([Accounts and Roles](../operations/security.md#accounts-and-roles)).
+  Before the first user exists, the same trick reaches a production server's
+  `POST /api/auth/setup`, which is why setup needs the one-time setup code:
+  `cmd/rainy` prints it in the server log, `app.New` writes it to an
+  owner-only file in the data folder, and no response carries it, so a page
+  in the operator's browser cannot read it
+  ([Accounts and Roles](../operations/security.md#accounts-and-roles)).
 - `RAINY_MODE=demo` ([Demo mode](../operations/configuration.md#demo-mode))
   fails closed. `/api` refuses every method but `GET` and `HEAD` before
   routing, except the read-only POSTs in `demoReadPosts`

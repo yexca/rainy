@@ -22,6 +22,9 @@ const (
 	maxEmailLen       = 254
 )
 
+// CodeSetupCodeInvalid answers first-run setup without the right setup code (401).
+const CodeSetupCodeInvalid = "setup_code_invalid"
+
 // setupMu serialises first-run setup so two concurrent requests cannot both create an
 // administrator.
 var setupMu sync.Mutex
@@ -82,6 +85,13 @@ type loginBody struct {
 	Code string `json:"code"`
 }
 
+// setupBody is the first-run setup request: the administrator's username and password,
+// and the setup code from the server log.
+type setupBody struct {
+	loginBody
+	SetupCode string `json:"setupCode"`
+}
+
 func (c *loginBody) validate() error {
 	c.Username = strings.TrimSpace(c.Username)
 	if c.Username == "" || c.Password == "" {
@@ -91,14 +101,24 @@ func (c *loginBody) validate() error {
 }
 
 // authSetup creates the first (administrator) account and logs it in. It is only
-// available while no user exists.
+// available while no user exists, and only with the setup code the server printed in its
+// log and data folder at startup; the code stops working once the account exists.
 func (a *API) authSetup(w http.ResponseWriter, r *http.Request) {
-	var body loginBody
+	var body setupBody
 	if err := decodeJSON(w, r, &body); err != nil {
 		writeErr(w, r, err)
 		return
 	}
 	if err := body.validate(); err != nil {
+		writeErr(w, r, err)
+		return
+	}
+	// A username or password the account cannot have does not spend a setup code attempt.
+	if err := auth.ValidateUsername(body.Username); err != nil {
+		writeErr(w, r, err)
+		return
+	}
+	if err := auth.ValidatePassword(body.Password); err != nil {
 		writeErr(w, r, err)
 		return
 	}
@@ -115,11 +135,22 @@ func (a *API) authSetup(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, r, forbidden("the server is already set up; sign in instead"))
 		return
 	}
+	if err := a.app.Auth.CheckSetupCode(body.SetupCode, auth.ClientIP(r)); err != nil {
+		switch {
+		case errors.Is(err, auth.ErrRateLimited):
+			err = newError(http.StatusTooManyRequests, CodeRateLimited, "too many wrong setup codes; try again later")
+		case errors.Is(err, auth.ErrSetupCodeInvalid):
+			err = newError(http.StatusUnauthorized, CodeSetupCodeInvalid, "the setup code is not valid; use the latest one from setup-code.txt in the data folder or the server log")
+		}
+		writeErr(w, r, err)
+		return
+	}
 	u := &model.User{Username: body.Username, IsAdmin: true, CanManage: true, CanDownload: true}
 	if err := a.app.Auth.CreateUser(ctx, u, body.Password); err != nil {
 		writeErr(w, r, err)
 		return
 	}
+	a.app.EndSetup()
 	token, err := a.app.Auth.CreateSession(ctx, u.ID, r.UserAgent(), auth.ClientIP(r))
 	if err != nil {
 		writeErr(w, r, err)

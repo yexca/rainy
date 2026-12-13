@@ -381,6 +381,9 @@ func (c *Config) YtdlpDir() string { return filepath.Join(c.DataDir, "ytdlp") }
 // SecretKeyPath is the 32-byte secret key file (AES key for stored passwords).
 func (c *Config) SecretKeyPath() string { return filepath.Join(c.DataDir, "secret.key") }
 
+// SetupCodePath holds the first-run setup code while no user exists.
+func (c *Config) SetupCodePath() string { return filepath.Join(c.DataDir, "setup-code.txt") }
+
 // EnsureDirs creates the data directory layout.
 func (c *Config) EnsureDirs() error {
 	for _, d := range []string{c.DataDir, c.CacheDir(), c.ArtworkCacheDir(), c.TrashDir(), c.TmpDir(), c.StagingDir()} {

@@ -62,6 +62,8 @@ type Service struct {
 	dummyEnc string
 	// enroll holds the open two-factor setups (totp.go).
 	enroll enrollments
+	// setup is the open first-run setup and its code (setup.go).
+	setup setupState
 }
 
 // NewService creates the auth service. sessionTTL is the sliding session lifetime.
@@ -72,6 +74,7 @@ func NewService(st *store.Store, c *Crypto, sessionTTL time.Duration) *Service {
 	s := &Service{st: st, crypto: c, ttl: sessionTTL, now: time.Now, enroll: enrollments{open: map[string]*enrollment{}}}
 	s.limiter = newLimiter(maxFailures, failureWindow, lockoutPeriod, func() time.Time { return s.now() })
 	s.codes = newCodeGuard(func() time.Time { return s.now() })
+	s.setup.limiter = newLimiter(setupMaxFailures, setupWindow, setupLockout, func() time.Time { return s.now() })
 	s.dummyEnc, _ = c.Encrypt("rainy-dummy-password")
 	return s
 }

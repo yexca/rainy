@@ -189,6 +189,8 @@ export interface RandomParams {
 }
 
 export interface Credentials { username: string; password: string }
+/** First-run setup: the administrator's credentials and the setup code from the server log (401 `setup_code_invalid` without it). */
+export interface SetupInput extends Credentials { setupCode: string }
 /** A user with two-factor sign-in on adds `code`; without it the login answers 401 `totp_required`. */
 export interface LoginInput extends Credentials { code?: string }
 /** Turning two-factor sign-in on or off: the account password and a code from the authenticator app. */
@@ -343,7 +345,7 @@ export const api = {
   // ---- §7.1 auth & me
   auth: {
     status: (opts?: CallOptions) => request<AuthStatus>('/auth/status', { ...opts, ...noAuthRedirect }),
-    setup: (body: Credentials) => request<User>('/auth/setup', { method: 'POST', body, ...noAuthRedirect }),
+    setup: (body: SetupInput) => request<User>('/auth/setup', { method: 'POST', body, ...noAuthRedirect }),
     login: (body: LoginInput) => request<User>('/auth/login', { method: 'POST', body, ...noAuthRedirect }),
     logout: () => request<void>('/auth/logout', { method: 'POST', ...noAuthRedirect }),
   },

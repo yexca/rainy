@@ -8,6 +8,7 @@ export function authErrorMessage(error: unknown, t: TFunction, mode: 'login' | '
   if (isApiError(error)) {
     if (error.status === 429 || error.code === 'rate_limited') return t('auth:errors.rateLimited')
     if (error.code === 'totp_invalid') return t('auth:errors.codeInvalid')
+    if (error.code === 'setup_code_invalid') return t('auth:errors.setupCodeInvalid')
     if (mode === 'login' && (error.status === 401 || error.code === 'unauthorized')) {
       return t('auth:errors.invalidCredentials')
     }
