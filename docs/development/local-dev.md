@@ -52,10 +52,14 @@ in as `RAINY_DEV_USER` (default `dev`; created as an administrator with a
 random password when missing, an existing account keeps its role) so the
 preview needs no login. A valid session takes precedence, so signing in as
 another account previews that account. Set `RAINY_MODE=production` to test
-signing in. Only the variables the Compose file names reach the container (`PUID`,
-`PGID`, `TZ`, `RAINY_LOG_LEVEL`, `RAINY_SCAN_INTERVAL`, `RAINY_MODE`, and
-`RAINY_DEV_USER`); set them in the shell to override their defaults. Keep
-development data separate from the real library.
+signing in. Development mode answers only requests addressed to `localhost`,
+a name under `.localhost`, or an IP address (or a name in `RAINY_DEV_HOSTS`
+on a host run); any other name gets `403 forbidden`, so another web page
+cannot reach the signed-in preview through DNS rebinding. Only the variables
+the Compose file names reach the container (`PUID`, `PGID`, `TZ`,
+`RAINY_LOG_LEVEL`, `RAINY_SCAN_INTERVAL`, `RAINY_MODE`, and `RAINY_DEV_USER`);
+set them in the shell to override their defaults. Keep development data
+separate from the real library.
 
 The Compose project is named after the checkout directory, so each Git
 worktree runs its own container. Give every checkout that runs at the same
@@ -88,8 +92,11 @@ make frontend-dev
 
 This installs the locked dependencies and serves on <http://localhost:5173>,
 proxying `/api` and `/rest` to `http://localhost:7650`. Set `RAINY_BACKEND` if
-the Docker backend uses another host port. The container serves the embedded
-production UI; Vite reflects frontend edits directly.
+the Docker backend uses another host port. The proxy sends the backend's own
+host name, so a `RAINY_BACKEND` named other than `localhost` or an IP address
+needs that name in `RAINY_DEV_HOSTS`. Vite refuses unknown host names on its
+own port. The container serves the embedded production UI; Vite reflects
+frontend edits directly.
 
 ## Backend
 

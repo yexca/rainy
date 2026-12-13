@@ -44,12 +44,17 @@ func New(a *app.App) *http.Server {
 //	/rest/*  Subsonic API (CORS: any origin)
 //	/api/*   native API (optional dev CORS)
 //	/*       embedded single-page app
+//
+// In development mode every path first passes devHostGuard.
 func Handler(a *app.App) http.Handler {
 	r := chi.NewRouter()
 	if a.Cfg.TrustProxy {
 		r.Use(realIP)
 	}
 	r.Use(requestLogger, recoverer)
+	if a.Cfg.Development() {
+		r.Use(devHostGuard(a.Cfg.DevHosts))
+	}
 
 	r.With(restCORS, compress).Mount("/rest", subsonic.New(a).Routes())
 	r.With(devCORS(a.Cfg.DevCORS), compress).Mount("/api", api.New(a).Routes())

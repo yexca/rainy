@@ -28,7 +28,10 @@ credentials would cross the internet unencrypted.
 ## Accounts and Roles
 
 - The first visitor to a new instance creates the administrator account. Finish
-  setup before exposing the port to anyone else.
+  setup before exposing the port to anyone else. Until then, a web page open
+  in any browser that can reach the port could create that account too, by
+  pointing its own name at the server (DNS rebinding), even when the port is
+  bound to loopback; create the administrator right after the first start.
 - Use strong, unique passwords. Rainy only enforces a minimum of 4
   characters, so choose much longer ones yourself.
 - Give the **manager** permission only to people you trust with your files:
@@ -42,7 +45,10 @@ credentials would cross the internet unencrypted.
   a stolen session or API key cannot set a new password and keep the account.
 - `RAINY_MODE=development` signs every native API request without a valid
   session in as `RAINY_DEV_USER`, an administrator by default. Use it only for
-  a local preview; never on a server anyone else can reach.
+  a local preview; never on a server anyone else can reach. It answers only
+  requests addressed to `localhost`, a name under `.localhost`, an IP
+  address, or a name in `RAINY_DEV_HOSTS`, so other web pages cannot reach it
+  through DNS rebinding; that does not make it safe to expose.
 - `RAINY_MODE=demo` lets anyone browse and play the server's libraries and
   open its administration pages, and refuses every change; see
   [Demo mode](configuration.md#demo-mode). Everything in its libraries and the

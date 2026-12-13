@@ -148,6 +148,7 @@ Environment variables (all optional):
 | `RAINY_DEV_CORS` | `` | extra allowed origin for /api during development (e.g. `http://localhost:5173`) |
 | `RAINY_MODE` | `production` | `production` \| `development` \| `demo`; development: `/api` requests without a valid session or API key are signed in as `RAINY_DEV_USER` (`auth.DevelopmentMiddleware` after `auth.Middleware`; a valid session still wins); `/rest` is unchanged. Local preview only (`docker/dev.yml` defaults to it). demo: read-only showcase, see [Demo mode](../operations/configuration.md#demo-mode) — `/api` uses `auth.DemoMiddleware` instead of `auth.Middleware`, then `demoReadOnly` (§7); `/rest` signs `u=demo` in with any password and refuses write methods (§6); `app.Settings` applies `app.DemoSettings`; `cmd/rainy` scans once at startup and skips `Scanner.Schedule` and `backup.Schedule`; `app.New` refuses to start without a valid `<data>/credits.json` (`demo.LoadCredits`, §5.21) |
 | `RAINY_DEV_USER` | `dev` | development-mode account; `app.New` calls `Auth.EnsureDevelopmentUser`, which creates a missing account as an administrator with a random password and uses an existing one unchanged (`App.DevUserID`) |
+| `RAINY_DEV_HOSTS` | `` | development mode only: comma-separated host names it answers besides `localhost`, `*.localhost` and IP literals (`server` router below); lower-cased, one trailing dot dropped, empty entries skipped; a scheme, port, wildcard or other non-name stops the server |
 | `RAINY_DEMO_CONTACT` | `` | demo mode's copyright contact, returned by `GET /api/demo` (§7.1): a bare email address or an `http(s)` link without credentials, anything else stops the server; empty = none (demo mode logs a warning) |
 
 Values are trimmed; an empty value counts as unset. Booleans accept `1/0`, `true/false`, `yes/no`,
@@ -156,7 +157,7 @@ Values are trimmed; an empty value counts as unset. Booleans accept `1/0`, `true
 `config.Load() (*config.Config, error)` reads them (`LoadFrom(lookup)` for tests); `Config` fields:
 `Address string; Port int; DataDir, MusicDir string /*absolute after Load*/; ScanInterval time.Duration; ScanOnStart bool;
 BackupInterval time.Duration; BackupKeep int; BackupOnUpgrade bool; FFmpegPath, YtdlpPath string; LogLevel, LogFormat string; SessionTTL time.Duration; TrustProxy bool; DevCORS string;
-Mode, DevUser, DemoContact string` (`Development()` reports `Mode == ModeDevelopment`, `Demo()` reports `Mode == ModeDemo`)
+Mode, DevUser, DemoContact string; DevHosts []string` (`Development()` reports `Mode == ModeDevelopment`, `Demo()` reports `Mode == ModeDemo`)
 plus helpers `ListenAddr()`, `DBPath()`, `CacheDir()`, `ArtworkCacheDir()`, `TrashDir()`, `TmpDir()`, `YtdlpDir()`,
 `SecretKeyPath()` and `EnsureDirs()` (creates the data, cache, artwork cache, trash and tmp directories).
 
@@ -1249,7 +1250,9 @@ func New(a *app.App) *http.Server
 func Handler(a *app.App) http.Handler // the router alone (tests)
 func Serve(ctx, srv, shutdownTimeout) error; func ServeListener(ctx, srv, ln, shutdownTimeout) error
 ```
-Router (`realIP` first when `RAINY_TRUST_PROXY` is on, then request logging and panic recovery):
+Router (`realIP` first when `RAINY_TRUST_PROXY` is on, then request logging and panic recovery; in development mode
+then `devHostGuard`, which answers every path `403 forbidden` unless the `Host` name, port aside, is `localhost`,
+ends in `.localhost`, is an IP literal or is in `Config.DevHosts` — DNS rebinding cannot produce those names):
 ```
 /rest/*          subsonic.New(app).Routes()       (CORS: allow any origin)
 /api/*           api.New(app).Routes()            (auth middleware; JSON; RAINY_DEV_CORS origin when set)

@@ -146,7 +146,16 @@ out of every API response, log line, and error message.
   a user with two-factor sign-in; a new method of that kind calls it too.
 - `RAINY_MODE=development` removes authentication from the native API. It is
   for the loopback-only development stack; never enable it in the production
-  Compose file, the image defaults, or any example meant for operators.
+  Compose file, the image defaults, or any example meant for operators. A page
+  whose name an attacker points at the server after it loads (DNS rebinding)
+  is same-origin with it and passes the cross-origin check, so in development
+  mode `devHostGuard` (`internal/server/devhost.go`) answers every path with
+  `403 forbidden` unless `Host` is `localhost`, a name under `.localhost`, an
+  IP address, or listed in `RAINY_DEV_HOSTS`: browsers never send a loopback
+  name to DNS or resolve an IP address. Production and demo serve any `Host`.
+  Before the first user exists, a production server's `POST /api/auth/setup`
+  is open to the same trick, so the operator guide says to finish setup at
+  once ([Accounts and Roles](../operations/security.md#accounts-and-roles)).
 - `RAINY_MODE=demo` ([Demo mode](../operations/configuration.md#demo-mode))
   fails closed. `/api` refuses every method but `GET` and `HEAD` before
   routing, except the read-only POSTs in `demoReadPosts`

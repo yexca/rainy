@@ -61,6 +61,23 @@ func TestLoadOverrides(t *testing.T) {
 	}
 }
 
+// RAINY_DEV_HOSTS is compared with request Host names, so it holds bare lower-case names.
+func TestLoadDevHosts(t *testing.T) {
+	c, err := LoadFrom(env(map[string]string{"RAINY_DATA_DIR": t.TempDir(), "RAINY_DEV_HOSTS": " Rainy.TEST, ,dev-box.example.com. "}))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if strings.Join(c.DevHosts, "|") != "rainy.test|dev-box.example.com" {
+		t.Fatalf("DevHosts = %q", c.DevHosts)
+	}
+	for _, v := range []string{"http://rainy.test", "rainy.test:7650", "*.example.com", "rainy test", "a..example.com", "[::1]"} {
+		if _, err := LoadFrom(env(map[string]string{"RAINY_DATA_DIR": t.TempDir(), "RAINY_DEV_HOSTS": v})); err == nil ||
+			!strings.Contains(err.Error(), "RAINY_DEV_HOSTS") {
+			t.Errorf("%q: err = %v, want a RAINY_DEV_HOSTS error", v, err)
+		}
+	}
+}
+
 func TestLoadDemoMode(t *testing.T) {
 	c, err := LoadFrom(env(map[string]string{"RAINY_DATA_DIR": t.TempDir(), "RAINY_MODE": "DEMO"}))
 	if err != nil {

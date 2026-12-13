@@ -99,3 +99,14 @@ Changes through v0.4.2 are summarized in [v0.4.2](v0.4.2.md).
   administrator had just removed; the administrator's change now stays.
 
 </details>
+
+<details>
+<summary><strong>Development And Docs</strong></summary>
+
+- `RAINY_MODE=development` answers only requests addressed to `localhost`,
+  a name under `.localhost`, or an IP address, and refuses any other name
+  with `403`. A web page that pointed its own name at a development server
+  (DNS rebinding) could otherwise use it as the automatically signed-in
+  administrator. The new `RAINY_DEV_HOSTS` adds names of your own.
+
+</details>

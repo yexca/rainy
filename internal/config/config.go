@@ -36,6 +36,7 @@ type Config struct {
 	DevCORS      string        // extra allowed origin for /api in development (RAINY_DEV_CORS)
 	Mode         string        // ModeProduction, ModeDevelopment or ModeDemo (RAINY_MODE)
 	DevUser      string        // account development mode signs requests in as (RAINY_DEV_USER)
+	DevHosts     []string      // host names development mode serves besides localhost and IP addresses; lower case, no port (RAINY_DEV_HOSTS)
 	DemoContact  string        // email address or http(s) link demo mode shows for copyright requests (RAINY_DEMO_CONTACT)
 
 	// BackupInterval is the age after which the server snapshots the database again; 0
@@ -50,7 +51,8 @@ const (
 	// ModeProduction requires a session or API key for the native API.
 	ModeProduction = "production"
 	// ModeDevelopment signs native API requests without a valid session in as DevUser. It is
-	// meant for a local preview only and must never run on a reachable server.
+	// meant for a local preview only and must never run on a reachable server. It serves only
+	// requests for localhost, an IP address or one of DevHosts (DNS rebinding).
 	ModeDevelopment = "development"
 	// ModeDemo is a public read-only showcase: every request is the built-in demo account,
 	// no one can sign in, and writes and outbound requests are refused.
@@ -218,6 +220,19 @@ func LoadFrom(lookup func(string) (string, bool)) (*Config, error) {
 	if v, ok := get("RAINY_DEV_USER"); ok {
 		c.DevUser = v
 	}
+	if v, ok := get("RAINY_DEV_HOSTS"); ok {
+		for _, h := range strings.Split(v, ",") {
+			h = strings.TrimSuffix(strings.ToLower(strings.TrimSpace(h)), ".")
+			if h == "" {
+				continue
+			}
+			if !validHostName(h) {
+				errs = append(errs, fmt.Errorf("RAINY_DEV_HOSTS: invalid host name %q (a name such as rainy.example.com, without a scheme, port or wildcard)", h))
+				continue
+			}
+			c.DevHosts = append(c.DevHosts, h)
+		}
+	}
 	if v, ok := get("RAINY_DEMO_CONTACT"); ok {
 		if validContact(v) {
 			c.DemoContact = v
@@ -259,6 +274,25 @@ func validContact(v string) bool {
 	}
 	a, err := mail.ParseAddress(v)
 	return err == nil && a.Name == "" && a.Address == v && len(v) <= 254
+}
+
+// validHostName reports whether h (lower case, no trailing dot) is a DNS host name: dot-separated
+// labels of letters, digits, '-' and '_', each 1 to 63 bytes, at most 253 bytes in all.
+func validHostName(h string) bool {
+	if len(h) > 253 {
+		return false
+	}
+	for _, label := range strings.Split(h, ".") {
+		if label == "" || len(label) > 63 {
+			return false
+		}
+		for _, r := range label {
+			if (r < 'a' || r > 'z') && (r < '0' || r > '9') && r != '-' && r != '_' {
+				return false
+			}
+		}
+	}
+	return true
 }
 
 // LoopbackAddress reports whether the listen address is the local loopback interface.
