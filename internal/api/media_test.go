@@ -187,6 +187,46 @@ func TestNativeDownload(t *testing.T) {
 	nativeErrorCode(t, e.do("GET", "/download/album/"+e.blueSkies, e.adminTok, nil), 403)
 }
 
+// The web app shows download actions from /auth/status mayDownload, so it must say exactly
+// whether a download is served: the role (administrators always have it, whatever their
+// stored canDownload says) while settings.enableDownloads is on.
+func TestNativeAuthStatusMayDownloadMatchesDownload(t *testing.T) {
+	e := newNativeEnv(t)
+	e.admin.CanDownload = false
+	if err := e.app.Store.UpdateUser(t.Context(), e.admin); err != nil {
+		t.Fatal(err)
+	}
+	setDownloads := func(on bool) {
+		s := e.app.Settings(t.Context())
+		s.EnableDownloads = on
+		if err := e.app.Store.SaveSettings(t.Context(), s); err != nil {
+			t.Fatal(err)
+		}
+	}
+	users := []struct {
+		name, tok string
+		role      bool
+	}{{"admin", e.adminTok, true}, {"alice", e.aliceTok, true}, {"bob", e.bobTok, false}}
+	for _, on := range []bool{true, false} {
+		setDownloads(on)
+		for _, u := range users {
+			st := nativeJSON[authStatusResponse](t, e.do("GET", "/auth/status", u.tok, nil), 200)
+			if want := u.role && on; st.MayDownload != want {
+				t.Errorf("downloads %v, %s: mayDownload %v, want %v", on, u.name, st.MayDownload, want)
+			}
+			track := e.do("HEAD", "/download/"+e.id("one"), u.tok, nil).Code == http.StatusOK
+			album := e.do("GET", "/download/album/"+e.blueSkies, u.tok, nil).Code == http.StatusOK
+			if track != st.MayDownload || album != st.MayDownload {
+				t.Errorf("downloads %v, %s: mayDownload %v, track served %v, album served %v",
+					on, u.name, st.MayDownload, track, album)
+			}
+		}
+	}
+	if st := nativeJSON[authStatusResponse](t, e.do("GET", "/auth/status", "", nil), 200); st.MayDownload {
+		t.Error("signed out: mayDownload")
+	}
+}
+
 func TestNativeDownloadUnicodeName(t *testing.T) {
 	e := newNativeEnv(t)
 	tr := e.tr["feature"]

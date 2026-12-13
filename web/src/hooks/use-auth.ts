@@ -53,6 +53,8 @@ export interface AuthState {
   isAdmin: boolean
   /** The server is a read-only demo: no signing in or out, and every change is refused. */
   isDemo: boolean
+  /** The server would serve this user's downloads now; show download actions only then. */
+  mayDownload: boolean
 }
 
 export function useAuth(): AuthState {
@@ -72,6 +74,7 @@ export function useAuth(): AuthState {
     isManager: canManage(user),
     isAdmin: user?.isAdmin ?? false,
     isDemo: status?.demo ?? false,
+    mayDownload: status?.mayDownload ?? false,
   }
 }
 
@@ -92,7 +95,10 @@ function useSetSignedIn() {
       version: old?.version ?? '',
       user,
       demo: old?.demo ?? false,
+      // Signing in answers with the user alone; the status refetched below says this.
+      mayDownload: false,
     }))
+    void queryClient.invalidateQueries({ queryKey: authQueryKey })
   }
 }
 
@@ -128,6 +134,7 @@ export function useLogout() {
         version: old?.version ?? '',
         user: null,
         demo: old?.demo ?? false,
+        mayDownload: false,
       }))
     },
   })

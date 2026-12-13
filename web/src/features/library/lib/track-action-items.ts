@@ -36,7 +36,7 @@ export function useTrackActionGroups(tracks: readonly Track[], context?: TrackAc
   const navigate = useNavigate()
   const { pathname } = useLocation()
   const queryClient = useQueryClient()
-  const { user, isManager } = useAuth()
+  const { mayDownload, isManager } = useAuth()
   const toggleStar = useToggleStar()
 
   if (tracks.length === 0) return []
@@ -147,7 +147,7 @@ export function useTrackActionGroups(tracks: readonly Track[], context?: TrackAc
             },
           ]
         : []),
-      ...(single && user?.canDownload
+      ...(single && mayDownload
         ? [{ key: 'download', label: t('common:actions.download'), icon: Download, href: api.downloadUrl(first.id), download: true }]
         : []),
     ],

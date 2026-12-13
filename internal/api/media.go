@@ -215,13 +215,15 @@ func (a *API) streamTranscoded(w http.ResponseWriter, r *http.Request, t *model.
 
 // ---- download
 
-// checkDownload enforces the user's download permission and the server setting.
+// checkDownload refuses a download that model.User.MayDownload does not allow, the rule
+// /auth/status reports as mayDownload, and says whether the account or the server setting
+// stands in the way.
 func (a *API) checkDownload(r *http.Request) error {
 	u := userFrom(r)
-	if !u.CanDownload && !u.IsAdmin {
+	switch {
+	case !u.HasDownloadRole():
 		return forbidden("downloads are not allowed for your account")
-	}
-	if !a.app.Settings(r.Context()).EnableDownloads {
+	case !u.MayDownload(a.app.Settings(r.Context())):
 		return forbidden("downloads are disabled on this server")
 	}
 	return nil

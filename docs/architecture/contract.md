@@ -262,6 +262,8 @@ type LibraryFolder struct { LibraryID int64; Path string } // json: libraryId,pa
 func (f LibraryFolder) Contains(libraryID int64, dir string) bool // dir is f or lies below it
 func CleanFolderPath(p string) (string, bool)        // "/" separators, no surrounding slashes; false for the root, "", ".", ".." segments, control characters
 func (u *User) CanEdit() bool { return u.IsAdmin || u.CanManage }
+func (u *User) HasDownloadRole() bool { return u.IsAdmin || u.CanDownload }
+func (u *User) MayDownload(s Settings) bool { return u.HasDownloadRole() && s.EnableDownloads } // the download rule of §6, §7.5, /auth/status
 func (u *User) RestrictedLibraries() ([]int64, []LibraryFolder, bool) // granted libraries and folders and true, or false for every library
 func (u *User) ReadableLibraries() []int64         // libraries reached whole or through a folder, sorted
 func (u *User) NormalizeLibraries()                // admins and managers are never restricted; grants are [] unless restricted;
@@ -403,7 +405,8 @@ Slices are never `null` in JSON responses (`[]`).
 `Track` and `EditLogEntry` implement `MarshalJSON` (`genres` is always an array, `details` defaults to `{}`), so
 never embed them in another JSON struct: the promoted method would drop the outer fields. Use a named field
 (`Track model.Track` tagged `json:"track"`). `PlayQueue` has no `MarshalJSON` and may be embedded.
-Helpers: `User.CanEdit()` (admin or manager), `User.RestrictedLibraries()`, `User.NormalizeLibraries()`, `Fill()` on `User`/`Track`/`Album`/`Artist` (derived fields),
+Helpers: `User.CanEdit()` (admin or manager), `User.MayDownload(settings)` (download role while
+`enableDownloads` is on; given `App.Settings`, which keep it off in demo mode), `User.RestrictedLibraries()`, `User.NormalizeLibraries()`, `Fill()` on `User`/`Track`/`Album`/`Artist` (derived fields),
 `PlayQueue.CurrentPos()` (normalized current index, −1 when absent), `SplitGenre(s)` / `GenreJoiner` (`"; "`),
 `FormatDuration(d)`, and `Settings.ScanIntervalDuration()`, `IgnoredArticleList()`, `CoverArtPatterns()`.
 
@@ -1825,8 +1828,8 @@ stored.
 - Permissions: `startScan`, radio station writes, `getUsers` and changes to other users are admin-only (`getUser`
   and `changePassword` work on your own account); admins may pass `username` to `getPlaylists`; only the owner or an
   admin modifies a playlist. `download` needs download permission (admin or `canDownload`) while
-  `settings.enableDownloads` is on, which applies to everyone, administrators included (§7.5); the `downloadRole` of
-  `getUser(s)` reports that same decision for the user.
+  `settings.enableDownloads` is on, which applies to everyone, administrators included (`User.MayDownload`, §7.5);
+  the `downloadRole` of `getUser(s)` reports that same decision for the user.
 - Library access: a user limited to some libraries or folders (§5.4 library scope) sees only them through every
   method: ids of unreadable items and `musicFolderId` values of other libraries answer error 70 (`getCoverArt` answers
   its placeholder). `getUser(s)` `folder` and `getMusicFolders` list the libraries readable at least in part. `createUser`
@@ -1907,7 +1910,7 @@ stored.
 ### 7.1 Auth & me
 | Method | Path | Body | Response |
 |---|---|---|---|
-| GET | `/api/auth/status` (public) | | `{initialized:boolean, user:User|null, version:string, demo:boolean}` (`demo`: RAINY_MODE=demo) |
+| GET | `/api/auth/status` (public) | | `{initialized:boolean, user:User|null, version:string, demo:boolean, mayDownload:boolean}` (`demo`: RAINY_MODE=demo; `mayDownload`: §7.5 downloads are served to this user now, false without a user; the web app shows download actions only then, while `user.canDownload` is the stored role) |
 | GET | `/api/demo` | | `DemoInfo` `{contact, credits}` (`RAINY_DEMO_CONTACT`, `App.DemoCredits`); `404 not_found` unless RAINY_MODE=demo |
 | POST | `/api/auth/setup` (public, only when 0 users) | `{username,password}` | 201 `User` (+cookie) — creates admin; 403 once set up |
 | POST | `/api/auth/login` (public) | `{username,password,code?}` | `User` (+cookie); 401 wrong credentials, 429 locked (§5.5). With two-factor sign-in on: 401 `totp_required` for a correct password without `code`, 401 `totp_invalid` for a wrong or reused code, 429 `rate_limited` while the user's wrong-code budget is spent (§5.5) |
@@ -2018,7 +2021,8 @@ download permission. Paths that cannot be represented safely in M3U cause an err
 Streaming uses `transcode.Decide` with the server's transcode settings; a requested format the file already has is
 still transcoded when `offset > 0` (only a transcode can start at an offset). Without ffmpeg the original file is
 served. Downloads (single files and album zips) need download permission (admin or `canDownload`) while
-`settings.enableDownloads` is on, which applies to everyone, administrators included; otherwise 403.
+`settings.enableDownloads` is on, which applies to everyone, administrators included (`User.MayDownload`, which
+`/auth/status` reports as `mayDownload`); otherwise 403.
 
 ### 7.6 Manage (requires `canManage` or admin)
 | Method | Path | Body / Query | Response |
@@ -2238,7 +2242,7 @@ export interface User {
   createdAt: number; updatedAt: number; lastLoginAt: number; lastSeenAt: number
 }
 export interface LibraryFolder { libraryId: number; path: string }
-export interface AuthStatus { initialized: boolean; user: User | null; version: string; demo: boolean }
+export interface AuthStatus { initialized: boolean; user: User | null; version: string; demo: boolean; mayDownload: boolean }
 export interface DemoLink { name: string; url: string } // license url may be ''
 export interface DemoAlbumCredit { title: string; artist: string; year: number; tracks: number; license: DemoLink; sources: DemoLink[]; note: string }
 export interface DemoImageCredit { subject: string; author: string; license: DemoLink; sources: DemoLink[]; note: string }

@@ -43,7 +43,7 @@ export function useAlbumActionGroups(album: Album): ActionGroups {
   const { t } = useTranslation()
   const navigate = useNavigate()
   const { pathname } = useLocation()
-  const { user, isManager } = useAuth()
+  const { mayDownload, isManager } = useAuth()
   const toggleStar = useToggleStar()
   const withIds = useWithTrackIds()
   const source: CollectionSource = { kind: 'album', id: album.id, name: album.name }
@@ -68,7 +68,7 @@ export function useAlbumActionGroups(album: Album): ActionGroups {
         icon: album.starred ? StarOff : Star,
         onSelect: () => void toggleStar('album', [album], !album.starred),
       },
-      ...(user?.canDownload
+      ...(mayDownload
         ? [
             {
               key: 'download',

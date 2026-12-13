@@ -107,6 +107,12 @@ Changes through v0.4.2 are summarized in [v0.4.2](v0.4.2.md).
   fields. A save that overlapped an administrator's change to your account
   could put back the role, download permission, or libraries the
   administrator had just removed; the administrator's change now stays.
+- The web app offers **Download** in the "…" menus of songs and albums
+  exactly when the server would allow it. While **Allow downloads** is off in
+  **Admin → Settings**, the menus leave it out instead of offering a download
+  that fails, and administrators get it even when their own account's
+  download permission is unchecked. Saving the setting updates the
+  administrator's menus right away; other open tabs follow once reloaded.
 
 </details>
 

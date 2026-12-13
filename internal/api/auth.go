@@ -55,15 +55,23 @@ type authStatusResponse struct {
 	User        *model.User `json:"user"`
 	Version     string      `json:"version"`
 	Demo        bool        `json:"demo"` // RAINY_MODE=demo: read-only, no one signs in
+	// MayDownload: the user may download now (model.User.MayDownload, the rule checkDownload
+	// enforces); false without a user and in demo mode. User.canDownload is only the role.
+	MayDownload bool `json:"mayDownload"`
 }
 
 func (a *API) authStatus(w http.ResponseWriter, r *http.Request) {
-	n, err := a.app.Store.CountUsers(r.Context())
+	ctx := r.Context()
+	n, err := a.app.Store.CountUsers(ctx)
 	if err != nil {
 		writeErr(w, r, err)
 		return
 	}
-	writeJSON(w, http.StatusOK, authStatusResponse{Initialized: n > 0, User: userFrom(r), Version: buildinfo.Version, Demo: a.demo()})
+	u := userFrom(r)
+	writeJSON(w, http.StatusOK, authStatusResponse{
+		Initialized: n > 0, User: u, Version: buildinfo.Version, Demo: a.demo(),
+		MayDownload: u != nil && u.MayDownload(a.app.Settings(ctx)),
+	})
 }
 
 type loginBody struct {

@@ -260,16 +260,11 @@ func (a *API) streamTranscoded(q *request, t *model.Track, abs string, o transco
 	return nil
 }
 
-// mayDownload reports whether u may download, as the native API decides it: the download
-// permission (administrators always have it) while the enableDownloads setting, which
-// applies to everyone, is on. Demo mode never downloads, although its account reads like
-// an administrator.
-func (q *request) mayDownload(u *model.User) bool {
-	if q.api.app.Cfg.Demo() {
-		return false
-	}
-	return (u.IsAdmin || u.CanDownload) && q.appSettings().EnableDownloads
-}
+// mayDownload reports whether u may download, with the native API's rule
+// (model.User.MayDownload): the download permission (administrators always have it) while
+// the enableDownloads setting, which applies to everyone, is on. Demo mode never downloads,
+// although its account reads like an administrator: its settings keep enableDownloads off.
+func (q *request) mayDownload(u *model.User) bool { return u.MayDownload(q.appSettings()) }
 
 // canDownload reports whether the caller may download.
 func (q *request) canDownload() bool { return q.mayDownload(q.user) }

@@ -504,7 +504,7 @@ export const api = {
       bitrate: opts.bitrate || undefined,
       offset: opts.offset ? Math.max(0, Math.round(opts.offset * 1000) / 1000) : undefined,
     }),
-  /** Original file as an attachment (requires `canDownload`). */
+  /** Original file as an attachment (allowed when `AuthStatus.mayDownload`; album zips too). */
   downloadUrl: (trackId: string) => apiUrl(`/download/${seg(trackId)}`),
   /** Whole album as a streamed zip. */
   albumDownloadUrl: (albumId: string) => apiUrl(`/download/album/${seg(albumId)}`),

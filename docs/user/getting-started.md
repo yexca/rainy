@@ -46,8 +46,9 @@ If the library stays empty, see
 
 Tap an album to open it, or the artist name under its cover to open the artist.
 Use the "…" menu on any track to play it next, add it to the queue or a
-playlist, go to its album or artist, add it to favorites, download it, and (for
-managers) edit its tags.
+playlist, go to its album or artist, add it to favorites, download it (when
+[downloads](index.md#roles) are allowed for you), and (for managers) edit its
+tags.
 
 An album's song list shows each file's own quality (such as `FLAC 24/96` or
 `MP3 320 kbps`) and a lyrics column that marks songs with lyrics. Once you have

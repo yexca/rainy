@@ -124,6 +124,12 @@ func TestDemoRefusesEveryWrite(t *testing.T) {
 
 func TestDemoServesTheDemoAccount(t *testing.T) {
 	e := newDemoEnv(t)
+	// Stored settings that allow downloads do not let the demo download, nor show it can.
+	set := e.app.Settings(context.Background())
+	set.EnableDownloads = true
+	if err := e.app.Store.SaveSettings(context.Background(), set); err != nil {
+		t.Fatal(err)
+	}
 
 	w := e.do(http.MethodGet, "/auth/status", "")
 	var status authStatusResponse
@@ -131,7 +137,7 @@ func TestDemoServesTheDemoAccount(t *testing.T) {
 		t.Fatalf("status: %d %s", w.Code, w.Body.String())
 	}
 	if !status.Demo || !status.Initialized || status.User == nil || status.User.Username != auth.DemoUsername ||
-		!status.User.IsAdmin || status.User.CanDownload {
+		!status.User.IsAdmin || status.User.CanDownload || status.MayDownload {
 		t.Fatalf("status = %+v, user %+v", status, status.User)
 	}
 

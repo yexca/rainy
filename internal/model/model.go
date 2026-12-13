@@ -78,6 +78,16 @@ type LibraryFolder struct {
 // CanEdit reports whether the user may modify library files (tags, covers, rename, …).
 func (u *User) CanEdit() bool { return u != nil && (u.IsAdmin || u.CanManage) }
 
+// HasDownloadRole reports whether the user's roles allow downloading: CanDownload, which
+// administrators always have.
+func (u *User) HasDownloadRole() bool { return u != nil && (u.IsAdmin || u.CanDownload) }
+
+// MayDownload reports whether the user may download under settings s: the download role
+// while s.EnableDownloads, which applies to everyone, is on. It is the one download rule
+// of both APIs and of the web app's download actions; pass the settings App.Settings
+// returns, which turn downloads off in demo mode.
+func (u *User) MayDownload(s Settings) bool { return u.HasDownloadRole() && s.EnableDownloads }
+
 // RestrictedLibraries returns the whole libraries and the folders the user may read and
 // true, or nil, nil and false when the user reads every library (administrators, managers
 // and unrestricted users).

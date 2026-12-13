@@ -43,7 +43,9 @@ Three guards protect the routes:
 | Administrator | `/api/admin/*`: users, libraries, scans, server settings, statistics, system information, cache, yt-dlp and its cookies, scrobbling credentials, and music sources; plus creating, editing, and deleting radio stations under `/api/radios` |
 
 Downloads additionally require the user's download permission (administrators
-always have it) and the `enableDownloads` server setting. Only a playlist's
+always have it) and the `enableDownloads` server setting. `GET /api/auth/status`
+reports that decision for the signed-in user as `mayDownload`, and the web app
+shows download actions only while it is true. Only a playlist's
 owner or an administrator can modify it (others get `403`); someone else's
 private playlist answers `404`.
 

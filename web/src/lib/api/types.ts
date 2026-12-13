@@ -16,8 +16,12 @@ export interface User {
 }
 /** A folder of a library granted to a restricted user; `path` is library-relative (never the root). */
 export interface LibraryFolder { libraryId: number; path: string }
-/** `demo`: the server runs RAINY_MODE=demo — every request is the read-only demo account. */
-export interface AuthStatus { initialized: boolean; user: User | null; version: string; demo: boolean }
+/**
+ * `demo`: the server runs RAINY_MODE=demo — every request is the read-only demo account.
+ * `mayDownload`: the server serves this user's downloads now (download role and `settings.enableDownloads`;
+ * false signed out and in demo mode). `user.canDownload` is only the stored role.
+ */
+export interface AuthStatus { initialized: boolean; user: User | null; version: string; demo: boolean; mayDownload: boolean }
 
 /** A named http(s) link in the demo credits. `DemoLicense.url` may be `''`. */
 export interface DemoLink { name: string; url: string }

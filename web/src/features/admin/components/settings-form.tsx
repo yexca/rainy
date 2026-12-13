@@ -94,6 +94,8 @@ export function SettingsForm({ initial }: { initial: Settings }) {
     onSuccess: (saved) => {
       if (SCAN_FIELDS.some((key) => dirtyFields[key])) setRescan(true)
       queryClient.setQueryData(adminKeys.settings, saved)
+      // The auth status says whether this user may download, which follows enableDownloads.
+      if (dirtyFields.enableDownloads) void queryClient.invalidateQueries({ queryKey: queryKeys.auth })
       void queryClient.invalidateQueries({ queryKey: queryKeys.managePlacement })
       void queryClient.invalidateQueries({ queryKey: ['lyrics'] })
       reset(formValues(saved))
