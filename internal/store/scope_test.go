@@ -167,6 +167,60 @@ func TestUserFolderAccess(t *testing.T) {
 	}
 }
 
+// A user's own profile save writes only the name and email, so one based on a read taken
+// before an administrator changed the user's roles and access does not restore them.
+func TestUserProfileKeepsAccess(t *testing.T) {
+	s := newStore(t)
+	a, b := newLibrary(t, s, "/path/to/a"), newLibrary(t, s, "/path/to/b")
+	u := &model.User{Username: "manager-b", PasswordEnc: "synthetic", DisplayName: "B", Email: "b@example.com",
+		CanManage: true, CanDownload: true}
+	if err := s.CreateUser(ctx, u); err != nil {
+		t.Fatal(err)
+	}
+	stale, err := s.GetUser(ctx, u.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	// The administrator demotes B to a listener without downloads, limited to library a and
+	// one folder of b.
+	admin, _ := s.GetUser(ctx, u.ID)
+	admin.CanManage, admin.CanDownload, admin.RestrictLibraries = false, false, true
+	admin.LibraryIDs = []int64{a.ID}
+	admin.LibraryFolders = []model.LibraryFolder{{LibraryID: b.ID, Path: "Artist One"}}
+	if err := s.UpdateUser(ctx, admin); err != nil {
+		t.Fatal(err)
+	}
+
+	name := stale.DisplayName + " (new)"
+	if err := s.SetUserProfile(ctx, stale.ID, &name, nil); err != nil {
+		t.Fatal(err)
+	}
+	got, err := s.GetUser(ctx, u.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got.DisplayName != name || got.Email != "b@example.com" || got.Username != "manager-b" {
+		t.Errorf("profile = %q %q %q", got.DisplayName, got.Email, got.Username)
+	}
+	if got.IsAdmin || got.CanManage || got.CanDownload || !got.RestrictLibraries ||
+		!slices.Equal(got.LibraryIDs, []int64{a.ID}) ||
+		!slices.Equal(got.LibraryFolders, []model.LibraryFolder{{LibraryID: b.ID, Path: "Artist One"}}) {
+		t.Errorf("profile save restored access: %+v", got)
+	}
+
+	empty := ""
+	if err := s.SetUserProfile(ctx, u.ID, nil, &empty); err != nil {
+		t.Fatal(err)
+	}
+	if got, _ = s.GetUser(ctx, u.ID); got.DisplayName != name || got.Email != "" {
+		t.Errorf("clearing the email = %q %q", got.DisplayName, got.Email)
+	}
+	if err := s.SetUserProfile(ctx, "missing", &name, nil); !errors.Is(err, store.ErrNotFound) {
+		t.Errorf("unknown user: %v", err)
+	}
+}
+
 // A folder scope reads the folder and everything below it, never a sibling whose name
 // starts the same or the same folder of another library; it combines with whole libraries.
 func TestLibraryFolderScopeReads(t *testing.T) {

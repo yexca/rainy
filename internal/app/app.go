@@ -70,7 +70,9 @@ type App struct {
 	// snapshot name; an error means nothing may be purged. Tests may replace it.
 	BeforePurge func(ctx context.Context) (string, error)
 	// UsersMu serialises admin user mutations (role changes, deletions) across native /api
-	// and Subsonic /rest so concurrent requests cannot remove the last administrator.
+	// and Subsonic /rest so concurrent requests cannot remove the last administrator. A
+	// user's own profile save takes it too, so it cannot land between an admin's read and
+	// save of that user.
 	UsersMu sync.Mutex
 	// SettingsMu serialises settings updates: each reads every setting, merges a partial
 	// update and stores every field, so two at once would restore each other's old values.

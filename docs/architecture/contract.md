@@ -455,6 +455,7 @@ func (s *Store) DB() *db.DB   // for package-local specialised queries elsewhere
 CreateUser(ctx, u *model.User) error; GetUser(ctx, id) (*model.User, error) // users carry their library access; an unknown granted library or an invalid folder → ErrInvalid
 GetUserByUsername(ctx, username) (*model.User, error); GetUserByAPIKeyHash(ctx, hash) (*model.User, error)
 ListUsers(ctx) ([]model.User, error); UpdateUser(ctx, u *model.User) error; DeleteUser(ctx, id) error // Create/UpdateUser apply NormalizeLibraries
+SetUserProfile(ctx, id string, displayName, email *string) error // a user's own save: writes only these two (nil keeps one), never username, roles or library access
 CountUsers(ctx) (int, error); SetUserPassword(ctx, id, passwordEnc string) error // also removes the app password
 SetUserAPIKeyHash(ctx, id string, hash *string) error; TouchUserLogin(ctx, id) error; TouchUserSeen(ctx, id) error
 EnableUserTwoFactor(ctx, id, secretEnc string, step int64, appPasswordEnc string) (bool, error) // false, changing nothing, when already on
@@ -1867,7 +1868,7 @@ stored.
 | POST | `/api/auth/login` (public) | `{username,password,code?}` | `User` (+cookie); 401 wrong credentials, 429 locked (§5.5). With two-factor sign-in on: 401 `totp_required` for a correct password without `code`, 401 `totp_invalid` for a wrong or reused code, 429 `rate_limited` while the user's wrong-code budget is spent (§5.5) |
 | POST | `/api/auth/logout` (public, so an expired session can clear its cookie) | | 204 |
 | GET | `/api/me` | | `User` |
-| PUT | `/api/me` | `{displayName? (≤ 100), email? (≤ 254, valid address)}` | `User` |
+| PUT | `/api/me` | `{displayName? (≤ 100), email? (≤ 254, valid address)}` | `User`, read after the save. Only the given fields are written (`SetUserProfile`, under `App.UsersMu`), so a save never changes the user's roles or library access, even one an administrator changed meanwhile |
 | PUT | `/api/me/password` | `{currentPassword,newPassword}` | 204 (ends the user's other sessions and revokes the API key and the app password); 403 wrong current password (not 401, so the client stays signed in), 429 after too many wrong passwords |
 | POST | `/api/me/apikey` | | `{apiKey:string}` (shown once) |
 | DELETE | `/api/me/apikey` | | 204 |

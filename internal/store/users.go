@@ -210,6 +210,15 @@ func (s *Store) UpdateUser(ctx context.Context, u *model.User) error {
 	return err
 }
 
+// SetUserProfile saves a user's own display name and email; nil keeps the stored value.
+// It writes no other column, so a profile save cannot undo a concurrent change to the
+// user's username, roles or library access. ErrNotFound when the user is unknown.
+func (s *Store) SetUserProfile(ctx context.Context, id string, displayName, email *string) error {
+	return requireAffected(s.db.W.ExecContext(ctx,
+		`UPDATE users SET display_name = COALESCE(?, display_name), email = COALESCE(?, email), updated_at = ? WHERE id = ?`,
+		displayName, email, util.NowMs(), id))
+}
+
 // DeleteUser removes a user (sessions, annotations, playlists, queue and bookmarks cascade).
 func (s *Store) DeleteUser(ctx context.Context, id string) error {
 	return requireAffected(s.db.W.ExecContext(ctx, `DELETE FROM users WHERE id = ?`, id))

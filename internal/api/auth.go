@@ -192,39 +192,42 @@ func (a *API) meUpdate(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, r, err)
 		return
 	}
-	u, err := a.freshMe(r)
-	if err != nil {
-		writeErr(w, r, err)
-		return
-	}
+	var displayName, email *string
 	if body.DisplayName != nil {
 		name := strings.TrimSpace(*body.DisplayName)
 		if utf8.RuneCountInString(name) > maxDisplayNameLen {
 			writeErr(w, r, badRequest("display name must be at most %d characters", maxDisplayNameLen))
 			return
 		}
-		u.DisplayName = name
+		displayName = &name
 	}
 	if body.Email != nil {
-		email := strings.TrimSpace(*body.Email)
-		if email != "" {
-			if len(email) > maxEmailLen {
+		v := strings.TrimSpace(*body.Email)
+		if v != "" {
+			if len(v) > maxEmailLen {
 				writeErr(w, r, badRequest("email must be at most %d characters", maxEmailLen))
 				return
 			}
-			if addr, err := mail.ParseAddress(email); err != nil || addr.Address != email {
+			if addr, err := mail.ParseAddress(v); err != nil || addr.Address != v {
 				writeErr(w, r, badRequest("invalid email address"))
 				return
 			}
 		}
-		u.Email = email
+		email = &v
 	}
-	ctx := r.Context()
-	if err := a.app.Store.UpdateUser(ctx, u); err != nil {
+	// Only the two profile columns are written: saving the whole user from an earlier read
+	// would restore roles or library access an administrator changed in the meantime. The
+	// lock keeps this save out of an administrator's read and write of the same user, which
+	// would otherwise restore the old name and email.
+	a.app.UsersMu.Lock()
+	err := a.app.Store.SetUserProfile(r.Context(), userFrom(r).ID, displayName, email)
+	a.app.UsersMu.Unlock()
+	if err != nil {
 		writeErr(w, r, err)
 		return
 	}
-	if u, err = a.app.Store.GetUser(ctx, u.ID); err != nil {
+	u, err := a.freshMe(r)
+	if err != nil {
 		writeErr(w, r, err)
 		return
 	}

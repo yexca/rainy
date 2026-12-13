@@ -42,3 +42,13 @@ Changes through v0.4.2 are summarized in [v0.4.2](v0.4.2.md).
   underneath, the same as with menus.
 
 </details>
+
+<details>
+<summary><strong>Users And Access</strong></summary>
+
+- Saving your name or email in **Settings → Account** changes only those
+  fields. A save that overlapped an administrator's change to your account
+  could put back the role, download permission, or libraries the
+  administrator had just removed; the administrator's change now stays.
+
+</details>
