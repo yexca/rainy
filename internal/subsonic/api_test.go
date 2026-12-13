@@ -6,6 +6,7 @@ import (
 	"strconv"
 	"testing"
 
+	"rainy/internal/model"
 	"rainy/internal/store"
 )
 
@@ -41,7 +42,7 @@ func TestErrorCodes(t *testing.T) {
 		{"rating out of range", "setRating", alice, []string{"id", "track1", "rating", "6"}, codeGeneric},
 		{"star unknown", "star", alice, []string{"id", "nope"}, codeNotFound},
 		{"star nothing", "star", alice, nil, codeMissingParam},
-		{"scrobble unknown", "scrobble", alice, []string{"id", "nope"}, codeNotFound},
+		{"now playing unknown", "scrobble", alice, []string{"id", "nope", "submission", "false"}, codeNotFound},
 		{"jukebox", "jukeboxControl", alice, []string{"action", "status"}, codeGeneric},
 		{"delete self", "deleteUser", admin, []string{"username", "admin"}, codeGeneric},
 		{"demote self", "updateUser", admin, []string{"username", "admin", "adminRole", "false"}, codeGeneric},
@@ -271,6 +272,57 @@ func TestAnnotationsAndScrobble(t *testing.T) {
 	env = f.ok("getSong", p, "id", "track1")
 	if jpath(t, env, "song", "playCount") != float64(2) || jpath(t, env, "song", "played") == nil {
 		t.Fatalf("song play fields: %v", env)
+	}
+}
+
+// A scrobble submission records the songs it can and skips the ones it cannot (unknown,
+// deleted, outside the user's libraries), answering ok: an offline client's backlog that
+// names a deleted song is not re-sent with its other plays counted again.
+func TestScrobbleSubmissionSkipsUnknownSongs(t *testing.T) {
+	f := newFixture(t)
+	f.ok("updateUser", f.adminParams(), "username", "alice", "musicFolderId", fmt.Sprint(f.lib1))
+	p := f.aliceParams()
+	track := func(id string) *model.Track {
+		t.Helper()
+		tr, err := f.app.Store.GetTrack(context.Background(), id, f.alice.ID)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return tr
+	}
+	history := func() int {
+		t.Helper()
+		var n int
+		if err := f.app.DB.R.QueryRow(`SELECT COUNT(*) FROM play_history WHERE user_id = ?`, f.alice.ID).Scan(&n); err != nil {
+			t.Fatal(err)
+		}
+		return n
+	}
+
+	// track4 is in the library alice cannot read.
+	f.ok("scrobble", p, "id", "track1", "id", "nope", "id", "track4", "id", "track3")
+	f.ok("scrobble", p, "id", "nope")
+	for id, want := range map[string]int{"track1": 1, "track3": 1, "track4": 0} {
+		if got := track(id).PlayCount; got != want {
+			t.Errorf("%s play count = %d, want %d", id, got, want)
+		}
+	}
+	if n := history(); n != 2 {
+		t.Fatalf("play history has %d plays, want 2", n)
+	}
+
+	// Times pair with ids by position; a blank time means now.
+	f.ok("scrobble", p, "id", "track1", "id", "track2", "time", "", "time", "1690000100000")
+	if tr := track("track2"); tr.PlayCount != 1 || tr.PlayedAt != 1690000100000 {
+		t.Fatalf("track2 play %d at %d", tr.PlayCount, tr.PlayedAt)
+	}
+
+	// A bad time fails the whole batch before anything is recorded.
+	if code := f.failCode("scrobble", p, "id", "track3", "id", "track2", "time", "1690000000000", "time", "soon"); code != codeGeneric {
+		t.Fatalf("bad time: code %d", code)
+	}
+	if n := history(); n != 4 {
+		t.Fatalf("play history has %d plays after a rejected batch, want 4", n)
 	}
 }
 

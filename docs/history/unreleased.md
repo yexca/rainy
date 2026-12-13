@@ -44,6 +44,24 @@ Changes through v0.4.2 are summarized in [v0.4.2](v0.4.2.md).
 </details>
 
 <details>
+<summary><strong>Subsonic Clients</strong></summary>
+
+- A Subsonic app that sends its saved plays in one go no longer gets an error
+  when one of the songs was deleted or is outside your libraries. Rainy
+  records the other plays and skips that song, so the app does not send the
+  batch again and count the same plays twice, on Rainy and on Last.fm or
+  ListenBrainz. Play times also stay with the right songs when an app leaves
+  some of them blank.
+- Seeking in a song a Subsonic app streams without converting, such as an MP3
+  asked for as MP3, starts at the chosen point instead of the beginning.
+  Rainy converts the rest of the song from there when ffmpeg is available.
+- Downloading an album whose songs sit in different folders no longer puts
+  two files with the same name in the zip, which made unzipping overwrite
+  one of the songs.
+
+</details>
+
+<details>
 <summary><strong>Users And Access</strong></summary>
 
 - Saving your name or email in **Settings → Account** changes only those

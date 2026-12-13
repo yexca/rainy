@@ -16,6 +16,7 @@ import (
 
 	"rainy/internal/model"
 	"rainy/internal/transcode"
+	"rainy/internal/util"
 )
 
 func TestStreamRange(t *testing.T) {
@@ -37,8 +38,10 @@ func TestStreamRange(t *testing.T) {
 		t.Fatal("range body mismatch")
 	}
 
-	// Full request, format=raw, and a maxBitRate above the file's bit rate: original file.
-	for _, kv := range [][]string{{"id", "track1"}, {"id", "track1", "format", "raw"}, {"id", "track1", "maxBitRate", "320"}} {
+	// Full request, format=raw, a maxBitRate above the file's bit rate, and (without ffmpeg)
+	// an offset: original file.
+	for _, kv := range [][]string{{"id", "track1"}, {"id", "track1", "format", "raw"}, {"id", "track1", "maxBitRate", "320"},
+		{"id", "track1", "format", "mp3", "timeOffset", "2"}} {
 		rec = f.get("stream", merge(f.aliceParams(), kv...))
 		if rec.Code != http.StatusOK || !bytes.Equal(rec.Body.Bytes(), f.fileData) {
 			t.Fatalf("%v: status %d, %d bytes", kv, rec.Code, rec.Body.Len())
@@ -133,6 +136,60 @@ func TestDownload(t *testing.T) {
 	// Streaming is unaffected.
 	if rec := f.get("stream", merge(p, "id", "track1")); rec.Code != http.StatusOK {
 		t.Fatalf("stream with downloads disabled: %d", rec.Code)
+	}
+}
+
+// Songs of one album kept in different folders get distinct zip entry names, even when a
+// renamed entry would clash with another song's own name or differs only in case.
+func TestDownloadAlbumZipUniqueNames(t *testing.T) {
+	f := newFixture(t)
+	album := util.AlbumID("Example Artist", "Scattered")
+	var tracks []model.Track
+	for i, rel := range []string{"Example Artist/One/a.mp3", "Example Artist/Two/A.mp3", "Example Artist/Three/a (2).mp3"} {
+		abs := filepath.Join(f.music, filepath.FromSlash(rel))
+		if err := os.MkdirAll(filepath.Dir(abs), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(abs, []byte(rel), 0o644); err != nil {
+			t.Fatal(err)
+		}
+		tracks = append(tracks, model.Track{
+			ID: "scattered" + strconv.Itoa(i+1), LibraryID: f.lib1, Path: rel, Size: int64(len(rel)), Mtime: tsCreated,
+			Title: "Song " + strconv.Itoa(i+1), Album: "Scattered", Artist: "Example Artist", AlbumArtist: "Example Artist",
+			AlbumID: album, ArtistID: util.ArtistID("Example Artist"), AlbumArtistID: util.ArtistID("Example Artist"),
+			TrackNumber: i + 1, DiscNumber: 1, Duration: 10, Codec: "mp3", CreatedAt: tsCreated, UpdatedAt: tsUpdated,
+		})
+	}
+	if err := f.app.Store.UpsertTracks(t.Context(), tracks); err != nil {
+		t.Fatal(err)
+	}
+	if err := f.app.Store.RefreshAll(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+
+	rec := f.get("download", merge(f.aliceParams(), "id", album))
+	zr, err := zip.NewReader(bytes.NewReader(rec.Body.Bytes()), int64(rec.Body.Len()))
+	if err != nil {
+		t.Fatalf("zip: %v (%d bytes)", err, rec.Body.Len())
+	}
+	want := map[string]string{
+		"a.mp3":         "Example Artist/One/a.mp3",
+		"A (2).mp3":     "Example Artist/Two/A.mp3",
+		"a (2) (2).mp3": "Example Artist/Three/a (2).mp3",
+	}
+	if len(zr.File) != len(want) {
+		t.Fatalf("zip entries %v", zr.File)
+	}
+	for _, zf := range zr.File {
+		rc, err := zf.Open()
+		if err != nil {
+			t.Fatal(err)
+		}
+		data, _ := io.ReadAll(rc)
+		_ = rc.Close()
+		if src, ok := want[zf.Name]; !ok || string(data) != src {
+			t.Errorf("entry %q holds %q", zf.Name, data)
+		}
 	}
 }
 
@@ -239,6 +296,51 @@ func TestStreamTranscode(t *testing.T) {
 	part := f.get("stream", merge(f.aliceParams(), "id", "track1", "format", "mp3", "maxBitRate", "64", "timeOffset", "2"))
 	if part.Body.Len() == 0 || part.Body.Len() >= full.Body.Len() {
 		t.Fatalf("timeOffset: %d vs %d bytes", part.Body.Len(), full.Body.Len())
+	}
+}
+
+// Only a transcode can start part-way through a song, so timeOffset transcodes a file that
+// stream would otherwise send as it is (clients seek a transcoded stream by asking again
+// with an offset); format=raw still gets the original.
+func TestStreamTimeOffsetTranscodes(t *testing.T) {
+	ffmpeg, err := exec.LookPath("ffmpeg")
+	if err != nil {
+		t.Skip("ffmpeg not available")
+	}
+	f := newFixture(t)
+	f.app.Transcoder = transcode.New(ffmpeg)
+	wav := filepath.Join(t.TempDir(), "tone.wav")
+	if err := os.WriteFile(wav, wavSilence(3), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	var mp3 bytes.Buffer
+	if err := f.app.Transcoder.Stream(t.Context(), &mp3, wav, transcode.Options{Format: transcode.FormatMP3, BitRate: 128}); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(f.music, "The Rainy Days", "Wet Streets", "01 Rain Song.mp3"), mp3.Bytes(), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	f.exec(`UPDATE tracks SET duration = 3, bitrate = 128 WHERE id = 'track1'`)
+	p := f.aliceParams()
+
+	for _, kv := range [][]string{{"format", "mp3"}, {"format", "raw", "timeOffset", "2"}} {
+		rec := f.get("stream", merge(p, append([]string{"id", "track1"}, kv...)...))
+		if rec.Code != http.StatusOK || rec.Header().Get("Accept-Ranges") != "bytes" || !bytes.Equal(rec.Body.Bytes(), mp3.Bytes()) {
+			t.Fatalf("%v must send the file: %d %v", kv, rec.Code, rec.Header())
+		}
+	}
+
+	rec := f.get("stream", merge(p, "id", "track1", "format", "mp3", "timeOffset", "2"))
+	if rec.Code != http.StatusOK || rec.Header().Get("Accept-Ranges") != "none" || rec.Header().Get("Content-Type") != "audio/mpeg" ||
+		rec.Header().Get("X-Content-Duration") != "1.00" || rec.Body.Len() == 0 || rec.Body.Len() >= mp3.Len() {
+		t.Fatalf("offset must transcode: %d %v, %d bytes (file %d)", rec.Code, rec.Header(), rec.Body.Len(), mp3.Len())
+	}
+
+	// No format requested: the configured default format.
+	f.exec(`INSERT INTO settings (key, value) VALUES ('transcodeFormat', '"opus"')`)
+	rec = f.get("stream", merge(p, "id", "track1", "timeOffset", "2"))
+	if rec.Code != http.StatusOK || rec.Header().Get("Content-Type") != "audio/ogg" || !bytes.HasPrefix(rec.Body.Bytes(), []byte("OggS")) {
+		t.Fatalf("offset without format: %d %v", rec.Code, rec.Header())
 	}
 }
 

@@ -67,6 +67,11 @@ func (q *request) defaultTranscode(t *model.Track) string {
 	if !defaultTranscodeSuffixes[strings.ToLower(t.Suffix)] || !q.api.app.Transcoder.Available() {
 		return ""
 	}
+	return q.defaultTranscodeFormat()
+}
+
+// defaultTranscodeFormat is the configured transcode format (mp3 when it is not one).
+func (q *request) defaultTranscodeFormat() string {
 	f := strings.ToLower(q.appSettings().TranscodeFormat)
 	if !transcode.IsFormat(f) {
 		f = transcode.FormatMP3

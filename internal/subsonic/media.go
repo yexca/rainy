@@ -64,7 +64,9 @@ func (a *API) playableTrack(q *request) (*model.Track, string, error) {
 }
 
 // stream serves a song: the original file (Range requests supported) or an ffmpeg
-// transcode (format, maxBitRate, timeOffset in seconds, estimateContentLength).
+// transcode (format, maxBitRate, timeOffset in seconds, estimateContentLength). Only a
+// transcode can start at timeOffset, so an offset transcodes a file that would otherwise
+// be sent as it is, unless the client asks for format=raw.
 func (a *API) stream(q *request) (*Response, error) {
 	t, abs, err := a.playableTrack(q)
 	if err != nil {
@@ -89,6 +91,20 @@ func (a *API) stream(q *request) (*Response, error) {
 		if f := q.defaultTranscode(t); f != "" {
 			format, bitRate, doTranscode = f, transcode.ClampBitRate(f, set.TranscodeBitrate), true
 		}
+	}
+	if !doTranscode && offset > 0 && requested != transcode.FormatRaw {
+		// Clients seek a transcoded stream by asking again with timeOffset; the file is
+		// already playable, so keep the requested format (else the default) and the file's
+		// bit rate (at least the default one, at most maxBitRate).
+		f := requested
+		if !transcode.IsFormat(f) {
+			f = q.defaultTranscodeFormat()
+		}
+		br := max(t.Bitrate, set.TranscodeBitrate)
+		if maxBitRate > 0 {
+			br = min(br, maxBitRate)
+		}
+		format, bitRate, doTranscode = f, transcode.ClampBitRate(f, br), true
 	}
 	if doTranscode && !a.app.Transcoder.Available() {
 		slog.Warn("subsonic: ffmpeg unavailable, streaming original file", "track", t.ID)
@@ -355,7 +371,7 @@ func (a *API) sendZip(q *request, name string, tracks []model.Track, numbered bo
 		maxDisc = max(maxDisc, t.DiscNumber)
 	}
 	zw := zip.NewWriter(q.w)
-	used := map[string]int{}
+	used := zipEntryNames{}
 	for i := range tracks {
 		t := &tracks[i]
 		abs, err := a.trackPath(q, t)
@@ -368,17 +384,12 @@ func (a *API) sendZip(q *request, name string, tracks []model.Track, numbered bo
 		} else if maxDisc > 1 && t.DiscNumber > 0 {
 			entry = fmt.Sprintf("Disc %d/%s", t.DiscNumber, entry)
 		}
-		key := strings.ToLower(entry)
-		if n := used[key]; n > 0 {
-			ext := path.Ext(entry)
-			entry = fmt.Sprintf("%s (%d)%s", strings.TrimSuffix(entry, ext), n+1, ext)
-		}
 		file, err := os.Open(abs)
 		if err != nil {
 			slog.Warn("subsonic: zip entry skipped", "track", t.ID, "err", err)
 			continue
 		}
-		err = addZipFile(zw, file, entry)
+		err = addZipFile(zw, file, used.unique(entry))
 		_ = file.Close()
 		if err != nil {
 			if q.ctx.Err() == nil {
@@ -386,12 +397,25 @@ func (a *API) sendZip(q *request, name string, tracks []model.Track, numbered bo
 			}
 			return nil // headers are sent; abort the stream
 		}
-		used[key]++
 	}
 	if err := zw.Close(); err != nil {
 		slog.Warn("subsonic: finishing zip", "err", err)
 	}
 	return nil
+}
+
+// zipEntryNames hands out unique zip entry names ("a.mp3", "a (2).mp3", …), compared
+// case-insensitively; every name handed out is taken, including renamed ones.
+type zipEntryNames map[string]bool
+
+func (z zipEntryNames) unique(name string) string {
+	candidate := name
+	ext := path.Ext(name)
+	for n := 2; z[strings.ToLower(candidate)]; n++ {
+		candidate = fmt.Sprintf("%s (%d)%s", strings.TrimSuffix(name, ext), n, ext)
+	}
+	z[strings.ToLower(candidate)] = true
+	return candidate
 }
 
 func addZipFile(zw *zip.Writer, f *os.File, name string) error {

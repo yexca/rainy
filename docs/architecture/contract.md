@@ -1813,13 +1813,23 @@ stored.
 - `stream`: `maxBitRate`, `format` (`raw` = original), `timeOffset`, `estimateContentLength`; raw files via
   `http.ServeContent` (Range support). Transcoding via `transcode.Decide`/`Stream`. With ffmpeg available, ape, wma,
   dsf, dff, wv, mpc and tta files are transcoded to the default format unless `format=raw`, and their songs carry
-  `transcodedContentType` / `transcodedSuffix`.
+  `transcodedContentType` / `transcodedSuffix`. Only a transcode starts at `timeOffset`: an offset above 0 transcodes
+  a file that would otherwise be sent as it is, in the requested format (the default format when none or an unknown
+  one is named) at the file's bit rate (at least the default bit rate, at most `maxBitRate`); `format=raw` sends the
+  original from the start. Without ffmpeg every request gets the original file.
 - `download` sends the original file of a song, or an uncompressed zip of an album's or playlist's songs (at most
-  500 songs and 4 GiB; larger answer error 0). `stream` answers error 0 when every transcoding slot stays taken for
+  500 songs and 4 GiB; larger answer error 0). Zip entry names are unique, compared case-insensitively: a clash gets
+  ` (2)`, ` (3)`, … before the extension. `stream` answers error 0 when every transcoding slot stays taken for
   5 s (§5.10).
 - `getPlayQueueByIndex` / `savePlayQueueByIndex` use `play_queues.current_index`, shared with the web player.
 - `scrobble`: `submission=false` → now playing (+ `scrobble.NowPlaying`); `true` → `scrobble.Played` (`store.RecordPlay`
-  plus the Last.fm / ListenBrainz queue, §5.16; `time` param in ms; at most 1000 ids per submission).
+  plus the Last.fm / ListenBrainz queue, §5.16; at most 1000 ids per submission). Each `time` (ms) pairs with the `id`
+  at its position; a blank or missing `time` means now and a future one is clamped to now. Every `time` is checked
+  before anything is recorded, so an invalid one fails the whole submission with error 0. Songs that are unknown,
+  purged or outside the user's libraries are skipped and logged, the others are recorded and the answer is ok, so an
+  offline backlog that names a deleted song is not failed and re-sent with its other plays counted again. A database
+  error stops the submission; the plays recorded before it stay. `submission=false` with an unknown song answers
+  error 70.
   `star`/`unstar` take at most 500 ids; `star`/`unstar` of songs → `scrobble.Loved`. A playlist holds at most
   10000 songs (`store.MaxPlaylistTracks`, shared with `/api`); `createPlaylist` / `updatePlaylist` names are at most
   200 characters and comments 2000.

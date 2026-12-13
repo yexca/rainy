@@ -1,10 +1,14 @@
 package subsonic
 
 import (
+	"errors"
+	"log/slog"
 	"strconv"
+	"strings"
 
 	"rainy/internal/events"
 	"rainy/internal/nowplaying"
+	"rainy/internal/store"
 	"rainy/internal/util"
 )
 
@@ -94,8 +98,47 @@ func (a *API) setRating(q *request) (*Response, error) {
 	return newResponse(), nil
 }
 
-// scrobble registers plays (submission=true, the default; optional time[] in ms per id)
-// or "now playing" notifications (submission=false).
+// scrobblePlay is one play of a scrobble submission.
+type scrobblePlay struct {
+	id string
+	at int64 // unix ms
+}
+
+// scrobblePlays pairs the raw id and time values by position: a blank id is dropped with
+// its time, a blank or absent time means now, and a time in the future becomes now. Every
+// time is checked before anything is recorded, so a bad value fails the whole batch.
+func scrobblePlays(rawIDs, rawTimes []string, now int64) ([]scrobblePlay, error) {
+	plays := make([]scrobblePlay, 0, len(rawIDs))
+	for i, raw := range rawIDs {
+		id := strings.TrimSpace(raw)
+		if id == "" {
+			continue
+		}
+		at := now
+		if i < len(rawTimes) {
+			if v := strings.TrimSpace(rawTimes[i]); v != "" {
+				ms, err := strconv.ParseInt(v, 10, 64)
+				if err != nil || ms <= 0 {
+					return nil, newError(codeGeneric, "Invalid value for parameter time: %q", v)
+				}
+				at = min(ms, now)
+			}
+		}
+		plays = append(plays, scrobblePlay{id: id, at: at})
+	}
+	return plays, nil
+}
+
+// maxSkippedLogged bounds the ids a scrobble log line names.
+const maxSkippedLogged = 5
+
+// scrobble registers plays (submission=true, the default; optional time[] in ms, paired
+// with id[] by position) or "now playing" notifications (submission=false).
+//
+// A submission is safe to retry: songs that are unknown, purged or outside the user's
+// libraries are skipped (and logged) and the others recorded, so an offline client's
+// backlog that names a deleted song is answered ok rather than re-sent with the plays
+// already counted.
 func (a *API) scrobble(q *request) (*Response, error) {
 	ids := q.strs("id")
 	if len(ids) == 0 {
@@ -110,7 +153,6 @@ func (a *API) scrobble(q *request) (*Response, error) {
 	if submission && len(ids) > maxScrobbleIDs {
 		return nil, newError(codeGeneric, "Too many ids to scrobble (maximum %d)", maxScrobbleIDs)
 	}
-	times := q.strs("time")
 	if !submission {
 		id := ids[len(ids)-1]
 		if _, err := a.app.Store.GetTrack(q.ctx, id, ""); err != nil {
@@ -121,18 +163,24 @@ func (a *API) scrobble(q *request) (*Response, error) {
 		a.app.Scrobble.NowPlaying(q.user.ID, id)
 		return newResponse(), nil
 	}
-	for i, id := range ids {
-		at := util.NowMs()
-		if i < len(times) {
-			ms, err := strconv.ParseInt(times[i], 10, 64)
-			if err != nil || ms <= 0 {
-				return nil, newError(codeGeneric, "Invalid value for parameter time: %q", times[i])
-			}
-			at = min(ms, at) // never in the future
+	plays, err := scrobblePlays(q.params["id"], q.params["time"], util.NowMs())
+	if err != nil {
+		return nil, err
+	}
+	var skipped []string
+	for _, p := range plays {
+		err := a.app.Scrobble.Played(q.ctx, q.user.ID, p.id, p.at, q.client)
+		if errors.Is(err, store.ErrNotFound) {
+			skipped = append(skipped, p.id)
+			continue
 		}
-		if err := a.app.Scrobble.Played(q.ctx, q.user.ID, id, at, q.client); err != nil {
-			return nil, notFoundAs(err, "Song")
+		if err != nil {
+			return nil, err
 		}
+	}
+	if len(skipped) > 0 {
+		slog.Info("subsonic: scrobble skipped songs that are unknown or outside the user's libraries",
+			"user", q.user.ID, "skipped", len(skipped), "ids", skipped[:min(len(skipped), maxSkippedLogged)])
 	}
 	return newResponse(), nil
 }
