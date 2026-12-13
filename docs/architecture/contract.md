@@ -566,7 +566,7 @@ TouchAlbums(ctx, ids []string) error     // bump updated_at (cover cache busting
 
 // Albums / artists / genres
 type AlbumQuery struct {
-    UserID, Q, ArtistID /*an album artist of it (track_artists)*/, Genre string; LibraryID int64; FromYear, ToYear int /*swapped when From > To*/
+    UserID, Q, ArtistID /*an album artist of it (track_artists)*/, Genre string; SoleArtist bool /*with ArtistID: its only album artist*/; LibraryID int64; FromYear, ToYear int /*swapped when From > To*/
     Starred bool; Played bool /*play_count > 0*/; Programs string /*ProgramsAll | ProgramsExclude | ProgramsOnly — program shows*/
     CreatedAfter int64 /*created_at >= it, unix ms; 0 = any*/; IDs []string /*only these when non-nil; empty matches nothing*/
     Sort string /*"name","artist","year","recent","random","played","frequent","starred","rating","songCount","duration"*/
@@ -1043,7 +1043,7 @@ does not rewrite a track whose only difference is the album artist or album id t
 After a scan: `RefreshAll` (when anything changed, on a full scan, or on the first scan since start) followed by
 `db.Optimize` (errors logged), album cover paths via `artwork.FindFolderImage` in each
 album's directories (settings.CoverArtFiles; one level up from per-disc folders such as `CD1` or `Disc 2`), disc art
-in the same folders, artist images (`artist.*` in the parent dir of the album dir), publish `scan` events
+in the same folders, artist images (below), publish `scan` events
 (throttled ≤ 2/s) and a final `library` event, `SetLibraryScanned`.
 
 Disc art is an image named `disc`, `disk` or `cd`, optionally followed by a disc number (`disc.jpg`, `cd2.png`,
@@ -1052,6 +1052,21 @@ is; a numberless one belongs to the lowest disc of the tracks in its folder (in 
 album's lowest disc) and counts only when no numbered image claims that disc, one in a folder of the disc's tracks
 before one in the parent. Within a folder names are tried alphabetically; discs the album's tracks do not reach are
 ignored. Like cover paths, the stored art of an album with a folder that cannot be listed is kept.
+
+An artist image is first an image in `<library root>/.artists/` (skipped by the walk like every hidden folder) whose
+name without extension equals one of the artist's track_artists names (any role) after `artistNameKey`
+(`util.NormalizeSearch`, then stripping a leading ignored article; a name of punctuation alone compares lower-cased),
+an exact name before the alphabetically first other match; the libraries the artist has present tracks in are tried,
+most tracks first. A missing `.artists` holds nothing; one that cannot be listed keeps the current image; one that
+resolves outside the root is ignored. Without such an image it is an `artist.*` file in a folder the artist owns. The
+candidate folders of an artist are, for every album it is an album artist of (track_artists), the parent of the album
+folder and then the album folder itself (one level up from per-disc folders; never a library root), the folders of its
+biggest albums first. A folder holds the albums whose album folder is it or below it; its owners are the album artists
+of those albums whose name equals the folder's name after `artistNameKey`, else the one album artist of more than half
+of those albums, else nobody. `image_path` is the first match (or `''`). A full scan recomputes every artist; a rescan
+recomputes every artist of the touched albums and every album artist of the folders around them; an artist with tracks
+in an unavailable library keeps its image. Under a folder-level library scope a `.artists` image is outside the
+readable folders, so artwork falls back to the album cover.
 
 Offline protection: a library whose root is missing, unreadable or empty while the database has tracks for it is
 skipped with `ErrLibraryUnavailable`; unreadable sub-directories are excluded from missing-marking; a directory that
@@ -1095,7 +1110,7 @@ type Service struct{...}
 func New(st *store.Store, cacheDir string) *Service
 func (s *Service) Get(ctx context.Context, coverArtID string, size int) (*Image, error)
     // kinds: "al" (cover_path → embedded of cover_track_id → disc art of its lowest disc), "tr" (embedded → its album),
-    // "ar" (image_path → latest album cover), "pl" (2x2 mosaic of first 4 distinct album covers, or single),
+    // "ar" (image_path → latest album it is the only album artist of), "pl" (2x2 mosaic of first 4 distinct album covers, or single),
     // "dc" (one disc's art, no fallback), "" (try track, album, artist, playlist ids).
     // A "tr" id whose version no longer names the track's picture (store.CoverVersionMatches) is served from
     // TrackIDByCoverVersion, else ErrNotFound: a shared id never serves a different picture under its URL.

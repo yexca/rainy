@@ -314,8 +314,8 @@ func (s *Service) trackSource(ctx context.Context, id, version string) (*source,
 	return album()
 }
 
-// artistSource: the artist image (artist.* next to the album folders), else the cover of
-// the artist's most recent album that has one.
+// artistSource: the artist image (artists.image_path, set by the scanner), else the cover of
+// the most recent album the artist is the only album artist of that has one.
 func (s *Service) artistSource(ctx context.Context, id string) (*source, error) {
 	a, err := s.st.GetArtist(ctx, id, "")
 	if err != nil {
@@ -331,10 +331,12 @@ func (s *Service) artistSource(ctx context.Context, id string) (*source, error) 
 	return albums()
 }
 
-// artistAlbumSource: the cover of the artist's most recent album that has a usable one
-// (an album whose cover turns out to be unusable falls back to the next album).
+// artistAlbumSource: the cover of the most recent album the artist is the only album artist
+// of that has a usable one (an album whose cover turns out to be unusable falls back to the
+// next album). A collaboration's or a group's cover often shows someone else, so it is
+// never used: such an artist gets no picture.
 func (s *Service) artistAlbumSource(ctx context.Context, artistID string) (*source, error) {
-	albums, _, err := s.st.ListAlbums(ctx, store.AlbumQuery{ArtistID: artistID, Sort: "year", Order: "desc", Limit: 20})
+	albums, _, err := s.st.ListAlbums(ctx, store.AlbumQuery{ArtistID: artistID, SoleArtist: true, Sort: "year", Order: "desc", Limit: 20, NoTotal: true})
 	if err != nil {
 		return nil, err
 	}

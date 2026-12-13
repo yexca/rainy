@@ -696,3 +696,61 @@ func TestReplacedPictureKeepsIDsHonest(t *testing.T) {
 		t.Fatalf("updated_at version: %v", c)
 	}
 }
+
+// An artist without an image falls back only to the covers of albums it is the only album
+// artist of: a newer collaboration's cover (often someone else's face) is never used, and
+// an artist with nothing but collaborations gets no picture.
+func TestArtistFallbackSkipsCollaborations(t *testing.T) {
+	src := filepath.Join("..", "..", "testdata", "music", "Synthetic Artist 4", "Synthetic Album 4", "01 Synthetic Track 13.ogg")
+	data, err := os.ReadFile(src)
+	if err != nil {
+		t.Skip("testdata/music missing (run: bash scripts/gen-testdata.sh)")
+	}
+	ctx := context.Background()
+	root := filepath.Join(t.TempDir(), "music")
+	covers := map[string][]byte{}
+	album := func(dir, year string, shade uint8, albumArtists ...string) {
+		t.Helper()
+		if err := os.MkdirAll(filepath.Join(root, dir), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		rel := filepath.Join(root, dir, "01.ogg")
+		if err := os.WriteFile(rel, data, 0o644); err != nil {
+			t.Fatal(err)
+		}
+		if err := tags.Write(rel, map[string][]string{"ARTIST": albumArtists, "ALBUMARTIST": albumArtists, "TITLE": {dir},
+			"ALBUM": {filepath.Base(dir)}, "DATE": {year}, "TRACKNUMBER": {"1"}}); err != nil {
+			t.Fatal(err)
+		}
+		img := image.NewGray(image.Rect(0, 0, 4, 4))
+		for i := range img.Pix {
+			img.Pix[i] = shade
+		}
+		var buf bytes.Buffer
+		if err := png.Encode(&buf, img); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(filepath.Join(root, dir, "cover.png"), buf.Bytes(), 0o644); err != nil {
+			t.Fatal(err)
+		}
+		covers[dir] = buf.Bytes()
+	}
+	album("Lead Singer/Own", "2020", 40, "Lead Singer")
+	album("Lead Singer/Joint", "2024", 200, "Lead Singer", "Guest Singer")
+
+	st := store.New(dbtest.New(t))
+	if err := st.CreateLibrary(ctx, &model.Library{Name: "music", Path: root}); err != nil {
+		t.Fatal(err)
+	}
+	if err := scanner.New(st, events.NewBus(), config.Default()).Run(ctx, scanner.Options{}); err != nil {
+		t.Fatal(err)
+	}
+	art := artwork.New(st, filepath.Join(t.TempDir(), "cache"))
+	img, err := art.Get(ctx, util.CoverArtID("ar", util.ArtistID("Lead Singer"), 1), 0)
+	if err != nil || !bytes.Equal(img.Data, covers["Lead Singer/Own"]) {
+		t.Fatalf("Lead Singer: %v (the solo album's cover expected)", err)
+	}
+	if _, err := art.Get(ctx, util.CoverArtID("ar", util.ArtistID("Guest Singer"), 1), 0); !errors.Is(err, artwork.ErrNotFound) {
+		t.Fatalf("Guest Singer: %v, want no picture", err)
+	}
+}

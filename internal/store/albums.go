@@ -24,16 +24,18 @@ func (s *Store) albumSelectFrom(ctx context.Context, from string) string {
 
 // AlbumQuery filters ListAlbums.
 type AlbumQuery struct {
-	UserID    string
-	Q         string
-	ArtistID  string // albums it is an album artist of (track_artists)
-	Genre     string // albums containing a readable non-missing track of this genre
-	LibraryID int64
-	FromYear  int // if FromYear > ToYear the bounds are swapped (Subsonic byYear)
-	ToYear    int
-	Starred   bool
-	Played    bool   // only albums played by UserID (play_count > 0)
-	Programs  string // ProgramsAll | ProgramsExclude | ProgramsOnly (Album.Program)
+	UserID   string
+	Q        string
+	ArtistID string // albums it is an album artist of (track_artists)
+	// SoleArtist keeps, with ArtistID, only the albums ArtistID is the only album artist of.
+	SoleArtist bool
+	Genre      string // albums containing a readable non-missing track of this genre
+	LibraryID  int64
+	FromYear   int // if FromYear > ToYear the bounds are swapped (Subsonic byYear)
+	ToYear     int
+	Starred    bool
+	Played     bool   // only albums played by UserID (play_count > 0)
+	Programs   string // ProgramsAll | ProgramsExclude | ProgramsOnly (Album.Program)
 	// CreatedAfter keeps albums whose created_at is at or after this unix ms time (0 = any).
 	CreatedAfter int64
 	IDs          []string // only these albums when non-nil (an empty list matches nothing)
@@ -66,6 +68,10 @@ func (q *AlbumQuery) where(ctx context.Context, s *Store) *where {
 	w.tokens("al.search_text", q.Q)
 	if q.ArtistID != "" {
 		w.add("(al.album_artist_id = ? OR al.id IN ("+albumArtistAlbums("?")+"))", q.ArtistID, q.ArtistID)
+		if q.SoleArtist {
+			w.add(`NOT EXISTS (SELECT 1 FROM tracks xt JOIN track_artists xa ON xa.track_id = xt.id AND xa.role = 'album_artist'
+				WHERE xt.album_id = al.id AND xt.missing = 0 AND xa.artist_id != ?)`, q.ArtistID)
+		}
 	}
 	if q.Genre != "" {
 		// Only readable tracks count, so a hidden track's genre never matches its album.

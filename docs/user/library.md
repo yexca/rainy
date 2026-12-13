@@ -10,6 +10,8 @@ Use one folder per album artist and one folder per album:
 
 ```text
 /data
+├── .artists/
+│   └── Example Member.jpg          image of an artist without a folder (optional)
 ├── Example Artist/
 │   ├── artist.jpg                  artist image, one level above album folders
 │   └── 2003 - Example Album/
@@ -119,9 +121,22 @@ articles such as "The" and "La" are ignored when sorting; the list is
   its picture next to the songs spins too; pausing stops them where they are.
   An album whose cover is its disc spins its cover. Album downloads include
   disc art.
-- **Artist images** are `artist.*` files in the folder above the album folder,
-  else in the album folder itself; otherwise the cover of the artist's most
-  recent album is used.
+- **Artist images** come first from the `.artists` folder at the top of a
+  library: an image named after an artist, such as
+  `.artists/Example Member.jpg`, belongs to that artist wherever its songs
+  are, which suits group members and guests without a folder of their own.
+  Names match regardless of case, accents, full-width letters, punctuation,
+  and a leading ignored article such as "The"; write a character a file name
+  cannot hold, such as the `/` in `Day/Night`, as a space or `_`. Changes in
+  `.artists` take effect at the next library scan. Otherwise an artist image
+  is an `artist.*` file in the folder above the album folder, else in the
+  album folder itself. Such an image belongs only to the artist the folder is
+  for: the album artist whose name matches the folder name in the same way,
+  or else the one album artist of most of the albums there. A group's album
+  or a collaboration kept in an artist's folder does not take that artist's
+  picture. An artist without an image shows the cover of its most recent
+  album that has no other album artist; an artist that only has
+  collaborations or appears only as a member or guest shows a placeholder.
 - **Lyrics** come from a `.lrc` file with the same name as the audio file
   (UTF-8, UTF-16, GBK, Big5, or Shift-JIS) and from the embedded `LYRICS` or
   `UNSYNCEDLYRICS` tag. When both exist, **Lyrics priority** in
