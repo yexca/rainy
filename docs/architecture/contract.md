@@ -1061,11 +1061,13 @@ most tracks first. A missing `.artists` holds nothing; one that cannot be listed
 resolves outside the root is ignored. Without such an image it is an `artist.*` file in a folder the artist owns. The
 candidate folders of an artist are, for every album it is an album artist of (track_artists), the parent of the album
 folder and then the album folder itself (one level up from per-disc folders; never a library root), the folders of its
-biggest albums first. A folder holds the albums whose album folder is it or below it; its owners are the album artists
-of those albums whose name equals the folder's name after `artistNameKey`, else the one album artist of more than half
-of those albums, else nobody. `image_path` is the first match (or `''`). A full scan recomputes every artist; a rescan
-recomputes every artist of the touched albums and every album artist of the folders around them; an artist with tracks
-in an unavailable library keeps its image. Under a folder-level library scope a `.artists` image is outside the
+biggest albums first. A folder holds the albums whose album folder is it or directly inside it (an album folder
+deeper down counts for its own parent only); its owners are the album artists of those albums whose name equals the
+folder's name after `artistNameKey`, else the one album artist of more than half of those albums, else nobody.
+`image_path` is the first match (or `''`). A full scan recomputes every artist. A rescan recomputes every artist of the
+touched albums and, of the folders around them (their candidate folders), every artist whose image is in one of them
+and every album artist that owns one holding an `artist.*` other than its image; the other artists there keep their
+image. An artist with tracks in an unavailable library keeps its image. Under a folder-level library scope a `.artists` image is outside the
 readable folders, so artwork falls back to the album cover.
 
 Offline protection: a library whose root is missing, unreadable or empty while the database has tracks for it is

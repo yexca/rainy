@@ -150,8 +150,9 @@ func artistImageDirs(r artistFolderRow) []libDir {
 	return []libDir{{r.LibraryID, dir}}
 }
 
-// folderAlbums is what a folder holds: albums whose album folder is it or one of its
-// sub-folders, with their album artists.
+// folderAlbums is what a folder holds: albums whose album folder is it or directly inside
+// it (artistImageDirs), with their album artists. An album folder deeper down counts for
+// its own parent only.
 type folderAlbums struct {
 	albums       map[string]bool
 	artistAlbums map[string]map[string]bool // artist id → album ids
@@ -368,15 +369,68 @@ func (n namedImages) match(names []string, articles []string) string {
 	return ""
 }
 
+// affectedNeighbours returns the artists outside targets whose image a change in the folders
+// around (loaded whole in f) may change: one whose image is in such a folder, which it may
+// have lost, and an album artist there that owns such a folder holding an artist.* other
+// than its image, which it may have gained. Nothing else of theirs changed: their albums
+// were not touched, so their other folders hold what they held, and an artist.* that
+// changed elsewhere touches the albums below it. The others keep their image, so a folder
+// shared by many artists (a "Soundtracks" shelf) does not recompute all of them.
+func affectedNeighbours(f *artistFolders, around []libDir, targets map[string]bool, cur map[string]string,
+	articles []string, cache *dirCache, unavailable func(int64) bool, abs func(int64, string) string) map[string]bool {
+	out := map[string]bool{}
+	contents := f.folderContents()
+	aroundAbs := map[string]bool{}
+	for _, d := range around {
+		p := abs(d.lib, d.rel)
+		if p == "" || unavailable(d.lib) {
+			continue
+		}
+		p = filepath.Clean(p)
+		aroundAbs[p] = true
+		c := contents[d]
+		if c == nil {
+			continue
+		}
+		owners := folderOwners(d.rel, c, articles)
+		listed, img, known := false, "", true
+		for id := range owners {
+			if targets[id] {
+				continue
+			}
+			if !listed {
+				img, known = cache.find(p, artistImagePatterns)
+				listed = true
+			}
+			if !known || img != "" && img != cur[id] {
+				out[id] = true
+			}
+		}
+	}
+	// Any artist with its image there, album artist there or not (it may just have been
+	// taken off the album that gave it the folder).
+	for id, img := range cur {
+		if img != "" && !targets[id] && aroundAbs[filepath.Dir(img)] {
+			out[id] = true
+		}
+	}
+	return out
+}
+
 // updateArtistImages sets artists.image_path for the artists of the given albums (nil =
-// every artist) and for the other album artists of the folders around those albums, whose
-// ownership may have changed with them. An artist's image is the one named after it in
+// every artist) and for the artists whose image the folders around those albums may change
+// (affectedNeighbours). An artist's image is the one named after it in
 // the .artists folder of a library it has tracks in (namedArtistsDir), else the first
 // artist.* file in its candidate folders that it owns (artistImageDirs, folderOwners),
 // parents before album folders and the folders of its biggest albums first; "" when none.
 // Artists with tracks in an unavailable library keep their image.
 func (s *Scanner) updateArtistImages(ctx context.Context, albumIDs []string, set model.Settings, cache *dirCache,
 	unavailable func(int64) bool, abs func(int64, string) string) error {
+	curImages, err := s.pathColumn(ctx, `SELECT id, image_path AS p FROM artists`)
+	if err != nil {
+		return err
+	}
+	articles := set.IgnoredArticleList()
 	f := newArtistFolders()
 	var targets map[string]bool
 	var libs map[string]*artistLibs
@@ -393,8 +447,9 @@ func (s *Scanner) updateArtistImages(ctx context.Context, albumIDs []string, set
 			targets[id] = true
 		}
 	} else {
-		// Every artist of the albums, the album artists of the folders around them, then
-		// every folder the album artists among them have albums in, each loaded whole.
+		// Every artist of the albums, the artists whose image the folders around them may
+		// change (affectedNeighbours), then every folder the album artists among them have
+		// albums in, each loaded whole.
 		targets = map[string]bool{}
 		for _, chunk := range chunkStrings(albumIDs, 400) {
 			var part []string
@@ -410,10 +465,11 @@ func (s *Scanner) updateArtistImages(ctx context.Context, albumIDs []string, set
 		if err := f.loadIn(ctx, s, "t.album_id", albumIDs); err != nil {
 			return fmt.Errorf("listing artist folders: %w", err)
 		}
-		if err := f.loadUnder(ctx, s, f.candidateDirs(f.artists())); err != nil {
+		around := f.candidateDirs(f.artists())
+		if err := f.loadUnder(ctx, s, around); err != nil {
 			return fmt.Errorf("listing artist folders: %w", err)
 		}
-		for id := range f.artists() {
+		for id := range affectedNeighbours(f, around, targets, curImages, articles, cache, unavailable, abs) {
 			targets[id] = true
 		}
 		ids := keys(targets)
@@ -428,11 +484,6 @@ func (s *Scanner) updateArtistImages(ctx context.Context, albumIDs []string, set
 			return fmt.Errorf("listing artist libraries: %w", err)
 		}
 	}
-	curImages, err := s.pathColumn(ctx, `SELECT id, image_path AS p FROM artists`)
-	if err != nil {
-		return err
-	}
-
 	rows := append([]artistFolderRow(nil), f.rows...)
 	sort.SliceStable(rows, func(i, j int) bool {
 		if rows[i].N != rows[j].N {
@@ -446,7 +497,6 @@ func (s *Scanner) updateArtistImages(ctx context.Context, albumIDs []string, set
 	}
 	contents := f.folderContents()
 	owners := map[libDir]map[string]bool{}
-	articles := set.IgnoredArticleList()
 	folders := map[string]*artistInfo{}
 	for _, r := range rows {
 		if !targets[r.ArtistID] || unavailable(r.LibraryID) {

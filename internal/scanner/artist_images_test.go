@@ -100,6 +100,11 @@ func TestArtistImageOwnership(t *testing.T) {
 	song("Pair/Joint/01.ogg", "Left Artist", "Right Artist")
 	write("Loose/Single/artist.png", image)
 	song("Loose/Single/01.ogg", "Single Artist")
+	write("Split/artist.jpg", image)
+	song("Split/B1/01.ogg", "Lead Artist", "Rival Artist")
+	song("Split/B2/01.ogg", "Lead Artist", "Rival Artist")
+	song("Split/B3/01.ogg", "Lead Artist")
+	song("Split/B4/01.ogg", "Rival Artist")
 
 	check := func(when string, want map[string]string) {
 		t.Helper()
@@ -124,6 +129,8 @@ func TestArtistImageOwnership(t *testing.T) {
 		"Left Artist":   "",
 		"Right Artist":  "",
 		"Single Artist": "Loose/Single/artist.png",
+		"Lead Artist":   "",
+		"Rival Artist":  "",
 	})
 
 	// Other Artist catches up, then overtakes Main Artist on Shelf, one rescanned album at
@@ -138,6 +145,14 @@ func TestArtistImageOwnership(t *testing.T) {
 		t.Fatal(err)
 	}
 	check("overtaken", map[string]string{"Main Artist": "", "Other Artist": "Shelf/artist.jpg"})
+
+	// Lead Artist and Rival Artist tie on Split until Rival Artist's solo album changes
+	// hands: Lead Artist, no artist of that album, gains the folder on that rescan.
+	song("Split/B4/01.ogg", "Newcomer Artist")
+	if err := e.sc.RescanDir(e.ctx, e.lib.ID, "Split/B4"); err != nil {
+		t.Fatal(err)
+	}
+	check("tie broken", map[string]string{"Lead Artist": "Split/artist.jpg", "Rival Artist": "", "Newcomer Artist": ""})
 }
 
 func TestNamedArtistImages(t *testing.T) {
