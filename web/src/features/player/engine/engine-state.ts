@@ -1,0 +1,91 @@
+/**
+ * Small helpers of the audio engine: store lookups, buffered ranges, its audio elements, local saves,
+ * and the Media Session handlers.
+ */
+import type { AuthStatus } from '@/lib/api/types'
+import { authQueryKey, queryClient } from '@/lib/query-client'
+
+import { savePosition, saveQueue } from '../lib/queue-storage'
+import { usePlayback, usePlayer, type PlayerState } from '../store'
+import { useStopTimer } from '../stop-timer'
+import type { PlayableTrack } from '../types'
+import type { MediaSessionHandlers } from './media-session'
+
+export function currentOf(state: PlayerState): PlayableTrack | undefined {
+  return state.index >= 0 ? state.queue[state.index] : undefined
+}
+
+export function currentUserId(): string {
+  return queryClient.getQueryData<AuthStatus>(authQueryKey)?.user?.id ?? ''
+}
+
+export function inRanges(ranges: TimeRanges, t: number): boolean {
+  for (let i = 0; i < ranges.length; i++) {
+    if (ranges.start(i) <= t && t <= ranges.end(i)) return true
+  }
+  return false
+}
+
+export function bufferedEnd(el: HTMLAudioElement): number {
+  const { buffered, currentTime } = el
+  for (let i = 0; i < buffered.length; i++) {
+    if (buffered.start(i) <= currentTime && currentTime <= buffered.end(i)) return buffered.end(i)
+  }
+  return buffered.length > 0 ? buffered.end(buffered.length - 1) : 0
+}
+
+/** A hidden audio element that plays inline and offers AirPlay. */
+export function newAudioElement(): HTMLAudioElement {
+  const el = document.createElement('audio')
+  el.preload = 'auto'
+  el.hidden = true
+  el.setAttribute('playsinline', '')
+  el.setAttribute('webkit-playsinline', '')
+  el.setAttribute('x-webkit-airplay', 'allow')
+  el.crossOrigin = null
+  return el
+}
+
+/** Save the queue in this browser for the signed-in user. */
+export function saveQueueNow(): void {
+  const { queue, index, shuffle, originalQueue } = usePlayer.getState()
+  saveQueue({ queue, index, shuffle, originalQueue }, currentUserId())
+}
+
+/** Save the current entry's position in this browser. */
+export function savePositionNow(): void {
+  const { queue, index } = usePlayer.getState()
+  savePosition(index >= 0 ? queue[index] : undefined, index, usePlayback.getState().currentTime)
+}
+
+/** Lock screen and media key presses count as activity for the auto-stop timer. */
+function touch(): void {
+  useStopTimer.getState().touch()
+}
+
+/** Lock screen and media key controls, acting on the player store. */
+export const mediaSessionHandlers: MediaSessionHandlers = {
+  play: () => usePlayer.getState().play(),
+  pause: () => usePlayer.getState().pause(),
+  stop: () => {
+    usePlayer.getState().pause()
+    usePlayback.getState().seek(0)
+  },
+  previous: () => {
+    touch()
+    usePlayer.getState().prev()
+  },
+  next: () => {
+    touch()
+    usePlayer.getState().next()
+  },
+  seekTo: (time) => {
+    touch()
+    usePlayback.getState().seek(time)
+  },
+  seekBy: (delta) => {
+    touch()
+    const playback = usePlayback.getState()
+    playback.seek(playback.currentTime + delta)
+  },
+}

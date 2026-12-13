@@ -18,41 +18,33 @@
  *   startup restore (paused), keyboard shortcuts.
  */
 import { toast } from 'sonner'
-import { create } from 'zustand'
 
-import { isApiError } from '@/lib/api/client'
-import { api } from '@/lib/api/endpoints'
-import type { AuthStatus, Track } from '@/lib/api/types'
-import { isDemo } from '@/lib/demo'
 import i18n from '@/lib/i18n'
 import { isIOS } from '@/lib/platform'
-import { authQueryKey, queryClient } from '@/lib/query-client'
 
 import { announceStop } from '../components/stop-toast'
 import { canControlVolume, supportsAirPlay } from '../lib/audio-support'
-import { LoudnessLookup } from '../lib/loudness'
 import { RESUME_MIN_SECONDS } from '../lib/program-resume'
-import { loadQueue, savePosition, saveQueue } from '../lib/queue-storage'
-import { restoreQueue } from '../lib/queue-restore'
-import { hasReplayGain, replayGainFactor, sliderToGain } from '../lib/replay-gain'
-import { restoreSegments } from '../lib/segments'
 import { planStream, type StreamPlan } from '../lib/stream'
 import { usePlaybackPrefs, type PlaybackPrefsState } from '../prefs'
 import { entryKey, usePlayback, usePlayer, type PlayerState } from '../store'
 import { useStopTimer } from '../stop-timer'
-import { entryTime, fileTime, type PlayableTrack } from '../types'
+import { fileTime, type PlayableTrack } from '../types'
+import { setAirPlayPicker, useAirPlay, watchAirPlay, type WebKitAudioElement } from './airplay'
+import { bufferedEnd, currentOf, inRanges, mediaSessionHandlers, newAudioElement, savePositionNow, saveQueueNow } from './engine-state'
 import { installKeyboardShortcuts } from './keyboard'
 import {
   setMediaSessionHandlers,
   setMediaSessionMetadata,
   setMediaSessionPlaybackState,
   setMediaSessionPosition,
-  type MediaSessionHandlers,
 } from './media-session'
 import { ProgramResume } from './program-resume'
 import { QueueSync } from './queue-sync'
+import { restorePlayerQueue } from './restore'
 import { Scrobbler } from './scrobbler'
 import { stopsAtTrackEnd } from './stop-timer'
+import { EngineVolume } from './volume'
 
 /** Start buffering the next track this many seconds before the current one ends. */
 const PRELOAD_BEFORE_END = 20
@@ -60,24 +52,10 @@ const PRELOAD_BEFORE_END = 20
 const MAX_FAILURES = 3
 /** Minimum interval between local position saves while playing (ms). */
 const POSITION_SAVE_INTERVAL = 1000
-/** Chunk size when re-fetching a queue by ids. */
-const ID_CHUNK = 200
 /** A segment ends this close to its end (s): `timeupdate` fires only every ~250 ms. */
 const SEGMENT_END_SLACK = 0.05
 /** Within this many seconds of a segment's end a timer ends it precisely. */
 const SEGMENT_TIMER_WINDOW = 1.5
-/** The normalization factor moves to a new value over this long while playing (ms). */
-const GAIN_RAMP_MS = 400
-const GAIN_RAMP_STEP_MS = 20
-
-/**
- * A loudness request the server could not take because another file is being measured (`503`
- * with `Retry-After`, contract §7.5) is asked again after the given delay, kept within 1–60 s.
- */
-function loudnessRetryDelay(error: unknown): number | undefined {
-  if (!isApiError(error) || error.status !== 503 || error.retryAfter === undefined) return undefined
-  return Math.min(60, Math.max(1, error.retryAfter)) * 1000
-}
 
 interface Loaded {
   entry: PlayableTrack
@@ -85,48 +63,6 @@ interface Loaded {
   plan: StreamPlan
   /** A network error already triggered one reload of this entry. */
   retried: boolean
-}
-
-interface WebKitAudioElement extends HTMLAudioElement {
-  webkitShowPlaybackTargetPicker?: () => void
-}
-
-/** AirPlay availability (Safari). */
-export const useAirPlay = create<{ available: boolean }>()(() => ({ available: false }))
-
-let activePicker: (() => void) | null = null
-
-/** Open the AirPlay device picker (Safari only). */
-export function showAirPlayPicker(): void {
-  activePicker?.()
-}
-
-function currentOf(state: PlayerState): PlayableTrack | undefined {
-  return state.index >= 0 ? state.queue[state.index] : undefined
-}
-
-function inRanges(ranges: TimeRanges, t: number): boolean {
-  for (let i = 0; i < ranges.length; i++) {
-    if (ranges.start(i) <= t && t <= ranges.end(i)) return true
-  }
-  return false
-}
-
-function bufferedEnd(el: HTMLAudioElement): number {
-  const { buffered, currentTime } = el
-  for (let i = 0; i < buffered.length; i++) {
-    if (buffered.start(i) <= currentTime && currentTime <= buffered.end(i)) return buffered.end(i)
-  }
-  return buffered.length > 0 ? buffered.end(buffered.length - 1) : 0
-}
-
-/** Lock screen and media key presses count as activity for the auto-stop timer. */
-function touch(): void {
-  useStopTimer.getState().touch()
-}
-
-function currentUserId(): string {
-  return queryClient.getQueryData<AuthStatus>(authQueryKey)?.user?.id ?? ''
 }
 
 export class PlayerEngine {
@@ -145,15 +81,11 @@ export class PlayerEngine {
   private pendingSeek: number | null = null
   /** Ends the current segment entry on time (see checkSegmentEnd). */
   private segmentTimer: ReturnType<typeof setTimeout> | undefined
-  /** Normalization factor in effect, and the timer moving it to a new one. */
-  private normalization = 1
-  private gainRamp: ReturnType<typeof setInterval> | undefined
-  private readonly loudness = new LoudnessLookup(
-    (id, signal) => api.loudness(id, { signal }),
+  private readonly volume = new EngineVolume(
+    () => this.el,
     (id) => {
       if (this.loaded?.entry.id === id) this.applyVolume(true)
     },
-    loudnessRetryDelay,
   )
   private lastPositionSave = 0
   private saveQueued = false
@@ -163,32 +95,6 @@ export class PlayerEngine {
   private readonly programs = new ProgramResume()
   private readonly abort = new AbortController()
   private readonly cleanups: (() => void)[] = []
-
-  private readonly handlers: MediaSessionHandlers = {
-    play: () => usePlayer.getState().play(),
-    pause: () => usePlayer.getState().pause(),
-    stop: () => {
-      usePlayer.getState().pause()
-      usePlayback.getState().seek(0)
-    },
-    previous: () => {
-      touch()
-      usePlayer.getState().prev()
-    },
-    next: () => {
-      touch()
-      usePlayer.getState().next()
-    },
-    seekTo: (time) => {
-      touch()
-      usePlayback.getState().seek(time)
-    },
-    seekBy: (delta) => {
-      touch()
-      const playback = usePlayback.getState()
-      playback.seek(playback.currentTime + delta)
-    },
-  }
 
   constructor() {
     this.els = [this.createElement(), this.createElement()]
@@ -207,7 +113,7 @@ export class PlayerEngine {
   // -------------------------------------------------------------------------------------------
 
   start(): void {
-    activePicker = this.showPlaybackTargetPicker
+    setAirPlayPicker(this.showPlaybackTargetPicker, true)
     for (const el of this.els) document.body.appendChild(el)
 
     // Store truth at startup: nothing plays until the user asks.
@@ -218,14 +124,14 @@ export class PlayerEngine {
       usePlaybackPrefs.subscribe((prefs, prev) => this.onPrefsChange(prefs, prev)),
       // The auto-stop timer's fade-out before it stops playback.
       useStopTimer.subscribe((state, prev) => {
-        if (state.fade !== prev.fade && canControlVolume()) this.setElementVolume()
+        if (state.fade !== prev.fade && canControlVolume()) this.volume.update()
       }),
       usePlayback.getState().registerSeekHandler((time) => this.onSeek(time)),
       installKeyboardShortcuts(),
     )
 
     const onPageHide = () => {
-      this.savePositionNow()
+      savePositionNow()
       this.programs.flush(true)
       void this.sync.flush(true)
     }
@@ -239,7 +145,7 @@ export class PlayerEngine {
       document.removeEventListener('visibilitychange', onVisibility)
     })
 
-    setMediaSessionHandlers(this.handlers)
+    setMediaSessionHandlers(mediaSessionHandlers)
     useAirPlay.setState({ available: supportsAirPlay() })
 
     // Pick up whatever the store already holds (e.g. a remount), then restore.
@@ -255,9 +161,8 @@ export class PlayerEngine {
     if (this.disposed) return
     this.disposed = true
     this.abort.abort()
-    this.loudness.want([])
-    clearInterval(this.gainRamp)
-    this.savePositionNow()
+    this.volume.dispose()
+    savePositionNow()
     this.programs.flush()
     for (const fn of this.cleanups.splice(0)) fn()
     this.sync.dispose()
@@ -272,7 +177,7 @@ export class PlayerEngine {
     setMediaSessionHandlers(null)
     setMediaSessionMetadata(undefined)
     setMediaSessionPlaybackState('none')
-    if (activePicker === this.showPlaybackTargetPicker) activePicker = null
+    setAirPlayPicker(this.showPlaybackTargetPicker, false)
   }
 
   readonly showPlaybackTargetPicker = (): void => {
@@ -285,69 +190,12 @@ export class PlayerEngine {
 
   private async restore(): Promise<void> {
     try {
-      if (usePlayer.getState().queue.length > 0) return
-      const saved = loadQueue()
-      const uid = currentUserId()
-      if (saved.kind === 'full') {
-        if ((uid && saved.userId !== uid) || (saved.userId && saved.userId !== uid)) return this.restoreFromServer()
-        this.applyRestore(saved.snapshot.queue, saved.snapshot.index, saved.position, saved.snapshot)
-        return
-      }
-      if (saved.kind === 'ids') {
-        if ((uid && saved.userId !== uid) || (saved.userId && saved.userId !== uid)) return this.restoreFromServer()
-        const tracks = await this.fetchTracks(saved.ids)
-        const occurrences = await restoreSegments(saved.ids, saved.segments, tracks, this.abort.signal)
-        if (this.disposed || usePlayer.getState().queue.length > 0) return
-        const restored = restoreQueue(saved.ids, tracks, saved.ids[saved.index], saved.index, saved.position, occurrences)
-        this.applyRestore(restored.queue, restored.index, restored.position)
-        return
-      }
-      await this.restoreFromServer()
+      await restorePlayerQueue(this.abort.signal, () => this.disposed)
     } catch {
       // Nothing to restore (offline, endpoint unavailable, …): start empty.
     } finally {
       if (!this.disposed) this.sync.enable()
     }
-  }
-
-  private async restoreFromServer(): Promise<void> {
-    const remote = await api.queue.get({ signal: this.abort.signal })
-    const tracks = remote.tracks ?? []
-    const occurrences = await restoreSegments(remote.trackIds, remote.segments, tracks, this.abort.signal)
-    if (this.disposed || usePlayer.getState().queue.length > 0) return
-    const restored = restoreQueue<PlayableTrack>(remote.trackIds, tracks, remote.currentId, remote.currentIndex, remote.positionMs / 1000, occurrences)
-    // The server keeps the position in the file; a segment entry times from its own start.
-    this.applyRestore(restored.queue, restored.index, entryTime(restored.queue[restored.index], restored.position))
-  }
-
-  private async fetchTracks(ids: string[]): Promise<Track[]> {
-    const byId = new Map<string, Track>()
-    for (let i = 0; i < ids.length; i += ID_CHUNK) {
-      const chunk = ids.slice(i, i + ID_CHUNK)
-      const page = await api.tracks.list({ ids: chunk, limit: chunk.length }, { signal: this.abort.signal })
-      for (const t of page.items) byId.set(t.id, t)
-    }
-    return ids.map((id) => byId.get(id)).filter((t): t is Track => t !== undefined)
-  }
-
-  private applyRestore(
-    queue: PlayableTrack[],
-    index: number,
-    position: number,
-    snapshot?: { shuffle: boolean; originalQueue: PlayableTrack[] | null },
-  ): void {
-    if (queue.length === 0) return
-    usePlayer.getState().restoreQueue({
-      queue,
-      index,
-      shuffle: snapshot?.shuffle ?? false,
-      originalQueue: snapshot?.originalQueue ?? null,
-    })
-    const current = currentOf(usePlayer.getState())
-    if (!current || current.isRadio) return
-    const time = position > 0 && (current.duration <= 0 || position < current.duration - 1) ? position : 0
-    usePlayback.getState().update({ currentTime: time })
-    setMediaSessionPosition(time, current.duration)
   }
 
   // -------------------------------------------------------------------------------------------
@@ -457,7 +305,7 @@ export class PlayerEngine {
   /** Media Session metadata + action set for an entry. */
   private announce(entry: PlayableTrack): void {
     setMediaSessionMetadata(entry)
-    setMediaSessionHandlers(this.handlers, !!entry.isRadio)
+    setMediaSessionHandlers(mediaSessionHandlers, !!entry.isRadio)
   }
 
   private resume(): void {
@@ -485,7 +333,7 @@ export class PlayerEngine {
       this.el.pause()
     }
     usePlayback.getState().update({ buffering: false })
-    this.savePositionNow()
+    savePositionNow()
     this.programs.stopped(usePlayback.getState().currentTime)
     setMediaSessionPlaybackState('paused')
   }
@@ -616,48 +464,13 @@ export class PlayerEngine {
 
   /** Volume and normalization; with `ramp`, a playing element moves to a new factor smoothly. */
   private applyVolume(ramp = false): void {
-    clearInterval(this.gainRamp)
-    const state = usePlayer.getState()
-    const entry = this.loaded?.entry ?? currentOf(state)
-    for (const el of this.els) el.muted = state.muted
-    if (!canControlVolume()) return
-    const measured = entry && this.loudness.get(entry.id)
-    const target = replayGainFactor(entry, usePlaybackPrefs.getState().replayGain, measured)
-    const from = this.normalization
-    if (!ramp || this.el.paused || from === target) {
-      this.normalization = target
-      this.setElementVolume()
-      return
-    }
-    this.setElementVolume()
-    const started = performance.now()
-    this.gainRamp = setInterval(() => {
-      const progress = Math.min(1, (performance.now() - started) / GAIN_RAMP_MS)
-      this.normalization = from + (target - from) * progress
-      this.setElementVolume()
-      if (progress >= 1) clearInterval(this.gainRamp)
-    }, GAIN_RAMP_STEP_MS)
+    this.volume.apply(this.els, this.loaded?.entry ?? currentOf(usePlayer.getState()), ramp)
   }
 
-  private setElementVolume(): void {
-    const gain = sliderToGain(usePlayer.getState().volume) * this.normalization * useStopTimer.getState().fade
-    this.el.volume = Math.min(1, Math.max(0, gain))
-  }
-
-  /**
-   * While playing normalized, learn the loudness of the current and the next untagged file. While
-   * paused nothing new is asked for, and a request for a file that left those two stops.
-   */
+  /** While playing normalized, learn the loudness of the current and the next untagged file. */
   private requestLoudness(): void {
     const state = usePlayer.getState()
-    if (usePlaybackPrefs.getState().replayGain === 'off' || !canControlVolume() || isDemo()) {
-      this.loudness.want([])
-      return
-    }
-    const entries = [currentOf(state), this.nextEntry()].filter((e) => e !== undefined)
-    const ids = entries.filter((e) => !e.isRadio && !hasReplayGain(e)).map((e) => e.id)
-    if (state.isPlaying) this.loudness.want(ids)
-    else this.loudness.keep(ids)
+    this.volume.request([currentOf(state), this.nextEntry()], state.isPlaying)
   }
 
   // -------------------------------------------------------------------------------------------
@@ -703,13 +516,7 @@ export class PlayerEngine {
   // -------------------------------------------------------------------------------------------
 
   private createElement(): HTMLAudioElement {
-    const el = document.createElement('audio')
-    el.preload = 'auto'
-    el.hidden = true
-    el.setAttribute('playsinline', '')
-    el.setAttribute('webkit-playsinline', '')
-    el.setAttribute('x-webkit-airplay', 'allow')
-    el.crossOrigin = null
+    const el = newAudioElement()
 
     const on = <K extends keyof HTMLMediaElementEventMap>(type: K, handler: (event: HTMLMediaElementEventMap[K]) => void) => {
       el.addEventListener(type, handler as EventListener)
@@ -753,10 +560,7 @@ export class PlayerEngine {
       }
       this.onError(el)
     })
-    el.addEventListener('webkitplaybacktargetavailabilitychanged', (event) => {
-      const availability = (event as Event & { availability?: string }).availability
-      useAirPlay.setState({ available: availability === 'available' })
-    })
+    watchAirPlay(el)
     return el
   }
 
@@ -836,7 +640,7 @@ export class PlayerEngine {
     const now = Date.now()
     if (now - this.lastPositionSave >= POSITION_SAVE_INTERVAL) {
       this.lastPositionSave = now
-      this.savePositionNow()
+      savePositionNow()
     }
   }
 
@@ -860,7 +664,7 @@ export class PlayerEngine {
     // Ignore the pause that precedes `ended`, stale events after play() and src changes.
     if (!el.paused || el.ended || el.readyState === HTMLMediaElement.HAVE_NOTHING) return
     setMediaSessionPlaybackState('paused')
-    this.savePositionNow()
+    savePositionNow()
     this.programs.stopped(this.position())
     // Paused from outside (headphones unplugged, OS interruption, AirPlay…): follow it.
     if (usePlayer.getState().isPlaying) usePlayer.getState().pause()
@@ -934,14 +738,7 @@ export class PlayerEngine {
     this.saveQueued = true
     queueMicrotask(() => {
       this.saveQueued = false
-      if (this.disposed) return
-      const { queue, index, shuffle, originalQueue } = usePlayer.getState()
-      saveQueue({ queue, index, shuffle, originalQueue }, currentUserId())
+      if (!this.disposed) saveQueueNow()
     })
-  }
-
-  private savePositionNow(): void {
-    const { queue, index } = usePlayer.getState()
-    savePosition(index >= 0 ? queue[index] : undefined, index, usePlayback.getState().currentTime)
   }
 }

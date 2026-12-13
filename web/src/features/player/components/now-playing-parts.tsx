@@ -10,7 +10,7 @@ import { TrackActionsMenu } from '@/features/library/components/track-actions'
 import { albumPath } from '@/lib/paths'
 import { cn } from '@/lib/utils'
 
-import { showAirPlayPicker, useAirPlay } from '../engine/engine'
+import { showAirPlayPicker, useAirPlay } from '../engine/airplay'
 import { usePlaySource } from '../hooks/use-play-source'
 import { usePlayer } from '../store'
 import type { PlayableTrack, PlayerPanel } from '../types'
