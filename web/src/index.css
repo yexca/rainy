@@ -1035,8 +1035,10 @@
 
 /* A cover page's artwork glow on phones (<CoverGlow/>): from the viewport's top edge down to
    --glow-h below the app header, fading out through a mask. Fixed copies in the backdrop and in
-   `.chrome-sky` share this geometry and the root scroll timeline, so they match pixel for pixel;
-   where scroll-driven animations exist the glow fades out as the page scrolls --glow-h. */
+   `.chrome-sky` share this geometry and the root scroll timeline, so they match pixel for pixel.
+   The glow fades out as the page scrolls --glow-h: on the scroll timeline where scroll-driven
+   animations exist, else by --cover-glow-fade, which `usePhoneCoverGlow` sets on <html> from
+   the scroll position (the animation, where it runs, wins over that opacity). */
 @keyframes cover-glow-out {
   to {
     opacity: 0;
@@ -1047,6 +1049,7 @@
   height: calc(var(--app-header-h) + var(--glow-h));
   -webkit-mask-image: linear-gradient(to bottom, rgb(0 0 0 / 0.9), rgb(0 0 0 / 0.45), transparent);
   mask-image: linear-gradient(to bottom, rgb(0 0 0 / 0.9), rgb(0 0 0 / 0.45), transparent);
+  opacity: var(--cover-glow-fade, 1);
 
   @supports (animation-timeline: scroll()) {
     animation: cover-glow-out linear both;
