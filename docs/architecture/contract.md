@@ -1455,9 +1455,15 @@ Rules:
   The start succeeds when `inited` lists at least one of the five platforms with valid qualities (20 s); an uncaught
   error or unhandled rejection before that fails it. The platforms and qualities, or the error, are saved in the row;
   a failed start is retried after 2 minutes (or on reload); idle scripts stop after 15 minutes.
-- **Limits**: every run of script code stops after 10 s (the runtime is then discarded), a request event must answer
-  within 20 s with an `http(s)` link ≤ 2048 bytes, ≤ 1000 timers, ≤ 8 concurrent `lx.request`s, request bodies ≤ 4 MiB,
-  responses ≤ 10 MiB, request timeout ≤ 60 s. `lx.request` follows needle's behaviour: no redirects, bodies from
+- **Limits**: every run of script code stops after 10 s (the runtime is then discarded at once, its waiting calls fail,
+  and the next use starts a new one, even while a built-in function that ignores the interrupt still runs), a request
+  event must answer within 20 s with an `http(s)` link ≤ 2048 bytes, ≤ 10,000 call stack frames (deeper recursion fails
+  the running start, call or callback with `maximum call stack size exceeded`, which scripts cannot catch; the script
+  keeps running), a
+  regular expression match that needs lookahead or backreferences (goja runs those on regexp2) gives up after 1 s and
+  counts as no match, ≤ 1000 timers, ≤ 8 concurrent `lx.request`s, request bodies ≤ 4 MiB, responses ≤ 10 MiB, request
+  timeout ≤ 60 s. Other built-in functions are not interrupted: `JSON.stringify` and `join` of very deeply nested values
+  run to completion. `lx.request` follows needle's behaviour: no redirects, bodies from
   `body`/`form`/`formData` (objects as query strings, JSON only with a JSON content type), JSON responses parsed. Like
   lx-music's V8 preload, a missing options object throws `TypeError: Cannot read properties of undefined (reading
   'method')` at once and a missing callback only fails when the response arrives (scripts probe both).
@@ -1465,9 +1471,10 @@ Rules:
 - **Network guard** for scripts, script links and audio downloads: `http(s)` only, no user info, and every dialled
   address (after DNS) must be public — loopback, private, link-local, CGNAT, multicast, documentation and reserved
   ranges (also IPv4-mapped and NAT64) are refused. A configured `HTTP(S)_PROXY` is dialled directly, with the target
-  resolved and checked first. Script links and audio downloads follow ≤ 5 redirects, each target checked by the guard
-  before it is requested; a script link redirected to a refused URL is `ErrInvalid` (400) naming the reason, too many
-  redirects `ErrUpstream`.
+  resolved and checked first. A request whose `Host` header names another host or port than its URL (case and default
+  port aside) is refused as `ErrBlocked`, since a proxy fetches the host that header names. Script links and audio
+  downloads follow ≤ 5 redirects, each target checked by the guard before it is requested; a script link redirected to
+  a refused URL is `ErrInvalid` (400) naming the reason, too many redirects `ErrUpstream`.
 - **Downloads** (manage): `Candidates` lists enabled sources by priority (fixed mode: only the chosen one), skipping
   sources known not to provide the platform. `MusicURL` picks the best quality up to the requested one that both the
   song and the source list (else the lowest above it). `Download` reports an HTTP error status as `*LinkError`;

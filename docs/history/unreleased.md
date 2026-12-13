@@ -19,6 +19,21 @@ Changes through v0.4.2 are summarized in [v0.4.2](v0.4.2.md).
 </details>
 
 <details>
+<summary><strong>Library Management</strong></summary>
+
+- Music source scripts for online music are held to tighter limits. Deep
+  recursion in a script fails its download link with an error instead of
+  being able to bring down the whole server. A regular expression stuck
+  backtracking gives up after a second instead of keeping a CPU core busy
+  forever. A script that runs past its 10-second limit is stopped at once,
+  so waiting downloads fail right away and the next one starts the script
+  afresh. A script can no longer send a `Host` header naming a different
+  host than its URL, which could make a configured HTTP proxy fetch an
+  internal address.
+
+</details>
+
+<details>
 <summary><strong>Playback And The Web Player</strong></summary>
 
 - Clicking or tapping outside a panel, such as **Appearance**, the auto-stop

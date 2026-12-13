@@ -14,6 +14,7 @@ import (
 	"time"
 	"unicode/utf8"
 
+	"github.com/dlclark/regexp2/v2"
 	"github.com/dop251/goja"
 )
 
@@ -36,14 +37,34 @@ const (
 	maxAlertLog    = 1024
 	maxURLLength   = 2048
 	logBurst       = 60 // console lines logged per minute
+	// maxCallDepth bounds goja's call stack. Without it, recursion through a native function
+	// that calls back into the script (Array.prototype.forEach) nests on the Go stack, which
+	// grows by hundreds of megabytes within taskTimeout: enough to exhaust a container's
+	// memory or reach Go's stack limit, either of which ends the process (recover cannot
+	// catch it). Each nesting counts towards this limit; at 10,000 frames the native callback
+	// paths need at most about 16 MB of Go stack.
+	maxCallDepth = 10_000
+	// regexTimeout bounds one regular expression match that goja runs on regexp2 (lookahead,
+	// backreferences). That matching is native code that vm.Interrupt cannot stop; goja
+	// reports a match that times out as no match.
+	regexTimeout = time.Second
 )
 
 //go:embed prelude.js
 var preludeSource string
 
-var preludeProgram = goja.MustCompile("prelude.js", preludeSource, true)
+// preludeProgram is compiled after the regexp2 match timeout is set, because regexp2 reads
+// it when it compiles a pattern and goja compiles regular expression literals with the
+// program. The setting is process-wide; goja is the only user of regexp2 in Rainy.
+var preludeProgram = func() *goja.Program {
+	regexp2.DefaultMatchTimeout = regexTimeout
+	return goja.MustCompile("prelude.js", preludeSource, true)
+}()
 
-var errTaskTimeout = errors.New("the source script ran for too long")
+var (
+	errTaskTimeout   = errors.New("the source script ran for too long")
+	errStackOverflow = errors.New("maximum call stack size exceeded")
+)
 
 // UpdateAlert is a script's "new version available" notice (lx.send('updateAlert')).
 type UpdateAlert struct {
@@ -124,9 +145,11 @@ type initResult struct {
 // returns the qualities the script provides per platform.
 func startRuntime(ctx context.Context, cfg runtimeConfig) (*runtime, map[string][]string, error) {
 	rctx, cancel := context.WithCancel(context.Background())
+	vm := goja.New()
+	vm.SetMaxCallStackSize(maxCallDepth)
 	r := &runtime{
 		cfg:       cfg,
-		vm:        goja.New(),
+		vm:        vm,
 		log:       slog.With("source", cfg.info.Name, "sourceId", cfg.id),
 		ctx:       rctx,
 		cancel:    cancel,
@@ -207,9 +230,12 @@ func (r *runtime) post(fn func()) bool {
 	return true
 }
 
-// run executes one task with the time limit. A script that overruns is stopped for good.
-// The watchdog only interrupts the task it was armed for, and the interrupt flag is cleared
-// after every task, so a late watchdog cannot hit the next one.
+// run executes one task with the time limit. A task that overruns stops the runtime for good
+// at once: close fails the pending calls and interrupts the script, and the runtime is never
+// handed out again, even while native code that ignores the interrupt (a regexp2 match, a
+// deep JSON.stringify) keeps the loop goroutine busy until it returns. The watchdog only
+// acts on the task it was armed for, and the interrupt flag is cleared after every task, so
+// a late watchdog cannot hit the next one.
 func (r *runtime) run(task func()) {
 	tok := r.taskSeq.Add(1)
 	r.imu.Lock()
@@ -219,7 +245,7 @@ func (r *runtime) run(task func()) {
 		r.imu.Lock()
 		defer r.imu.Unlock()
 		if r.curTask == tok {
-			r.vm.Interrupt(errTaskTimeout)
+			r.close(fmt.Errorf("%w: %v", ErrScript, errTaskTimeout))
 		}
 	})
 	defer func() {
@@ -363,6 +389,12 @@ func (r *runtime) uncaught(err error) {
 		r.close(fmt.Errorf("%w: %v", ErrScript, cause))
 		return
 	}
+	// goja unwinds a stack overflow completely (scripts cannot catch it), so the runtime
+	// stays usable: like any uncaught error it fails what was running.
+	if errors.As(err, new(*goja.StackOverflowError)) {
+		r.scriptError(errStackOverflow.Error())
+		return
+	}
 	var ex *goja.Exception
 	if errors.As(err, &ex) {
 		r.scriptError(valueMessage(ex.Value()))
@@ -467,6 +499,9 @@ func valueMessage(v goja.Value) (msg string) {
 }
 
 func errorText(err error) string {
+	if errors.As(err, new(*goja.StackOverflowError)) {
+		return errStackOverflow.Error()
+	}
 	var ex *goja.Exception
 	if errors.As(err, &ex) {
 		return truncate(valueMessage(ex.Value()), maxErrorText)

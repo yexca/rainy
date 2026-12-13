@@ -11,9 +11,12 @@ import (
 	"net/netip"
 	"net/url"
 	"strings"
+	"sync"
 	"sync/atomic"
 	"testing"
 	"time"
+
+	"rainy/internal/outbound"
 )
 
 const header = "/**\n * @name Test source\n * @version 1.0.0\n */\n"
@@ -197,6 +200,68 @@ lx.send(lx.EVENT_NAMES.inited, { sources: { wy: { type: 'music', actions: ['musi
 	}
 }
 
+// Recursion through a native function that calls back into the script nests on the Go
+// stack, where an overflow kills the whole process instead of panicking. The call depth
+// limit turns it into a failed call, and the script keeps answering.
+func TestRuntimeCallDepthLimit(t *testing.T) {
+	r, _, err := startTest(t, `
+lx.on('request', ({ info }) => {
+  if (info.musicInfo.mode === 'recurse') { const f = () => [0].forEach(f); f() }
+  return Promise.resolve('https://example.com/ok')
+})
+lx.send('inited', { sources: { kw: { type: 'music', actions: ['musicUrl'], qualitys: ['128k'] } } })
+`)
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, err = r.call(context.Background(), "kw", "128k", map[string]any{"mode": "recurse"})
+	if !errors.Is(err, ErrScript) || !strings.Contains(err.Error(), "maximum call stack size exceeded") {
+		t.Fatalf("err %v, want the call stack limit", err)
+	}
+	if link, err := r.call(context.Background(), "kw", "128k", map[string]any{"mode": "answer"}); err != nil || link != "https://example.com/ok" {
+		t.Fatalf("after the overflow: link %q err %v", link, err)
+	}
+}
+
+// goja runs a regular expression with lookahead on regexp2, whose backtracking ignores the
+// interrupt: without the match timeout this test never ends and holds a CPU core.
+func TestRuntimeRegexMatchTimeout(t *testing.T) {
+	r, _, err := startTest(t, `
+lx.on('request', () => Promise.resolve('https://example.com/?' + /(a|aa)+(?=b)/.test('a'.repeat(50))))
+lx.send('inited', { sources: { kw: { type: 'music', actions: ['musicUrl'], qualitys: ['128k'] } } })
+`)
+	if err != nil {
+		t.Fatal(err)
+	}
+	link, err := r.call(context.Background(), "kw", "128k", nil)
+	if err != nil || link != "https://example.com/?false" {
+		t.Fatalf("link %q err %v, want a timed-out match to count as no match", link, err)
+	}
+}
+
+// A task that overruns stops the runtime at once, even while native code that ignores the
+// interrupt keeps the loop busy: waiting calls fail, and acquire never hands it out again.
+func TestRuntimeTimeoutDiscardsBusyRuntime(t *testing.T) {
+	shortLimits(t)
+	r, _, err := startTest(t, `
+lx.on('request', () => Promise.resolve('https://example.com/ok'))
+lx.send('inited', { sources: { kw: { type: 'music', actions: ['musicUrl'], qualitys: ['128k'] } } })
+`)
+	if err != nil {
+		t.Fatal(err)
+	}
+	release := make(chan struct{})
+	defer close(release)
+	r.post(func() { <-release }) // stands in for native code that never checks the interrupt
+	_, err = r.call(context.Background(), "kw", "128k", nil)
+	if !errors.Is(err, ErrScript) || !strings.Contains(err.Error(), "too long") {
+		t.Fatalf("err %v, want the task time limit", err)
+	}
+	if r.alive() {
+		t.Fatal("a runtime stuck past its time limit is still in use")
+	}
+}
+
 func TestRuntimeRequestsStayPublic(t *testing.T) {
 	shortLimits(t)
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -221,6 +286,53 @@ lx.send('inited', { sources: { kw: { type: 'music', actions: ['musicUrl'], quali
 		if err == nil || !strings.Contains(err.Error(), "not allowed") {
 			t.Errorf("%s: %v", u, err)
 		}
+	}
+}
+
+// Through an HTTP proxy, Go writes the request target from the Host header, so a script's
+// Host header naming another host would make the proxy fetch a host the guard never checked.
+func TestRuntimeHostHeaderThroughProxy(t *testing.T) {
+	var mu sync.Mutex
+	var proxied []string
+	proxy := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		mu.Lock()
+		proxied = append(proxied, r.RequestURI)
+		mu.Unlock()
+		_, _ = w.Write([]byte("proxied"))
+	}))
+	defer proxy.Close()
+	proxyURL, err := url.Parse(proxy.URL)
+	if err != nil {
+		t.Fatal(err)
+	}
+	// Private addresses are allowed so the request may reach the loopback proxy without
+	// resolving example.com; the Host check applies either way.
+	transport := newTransport(true)
+	transport.base.Proxy = http.ProxyURL(proxyURL)
+	r, _, err := startRuntime(context.Background(), runtimeConfig{
+		id: "test", info: ScriptInfo{Name: "t"}, client: outbound.NewClient(outbound.Options{Transport: transport}), script: header + `
+lx.on('request', ({ info }) => new Promise((resolve) => lx.request('http://example.com/x', { headers: { Host: info.musicInfo.host } },
+  (err, resp) => resolve('https://example.com/?' + encodeURIComponent(err ? err.message : resp.body)))))
+lx.send('inited', { sources: { kw: { type: 'music', actions: ['musicUrl'], qualitys: ['128k'] } } })
+`})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer r.close(nil)
+	for _, c := range []struct{ host, want string }{
+		{"metadata.invalid", "not allowed"},
+		{"example.com:8080", "not allowed"},
+		{"EXAMPLE.com:80", "proxied"}, // the same host, spelled differently
+	} {
+		link, err := r.call(context.Background(), "kw", "128k", map[string]any{"host": c.host})
+		if got, _ := url.QueryUnescape(strings.TrimPrefix(link, "https://example.com/?")); err != nil || !strings.Contains(got, c.want) {
+			t.Errorf("Host %s: %q (err %v), want %q", c.host, got, err, c.want)
+		}
+	}
+	mu.Lock()
+	defer mu.Unlock()
+	if len(proxied) != 1 || !strings.EqualFold(proxied[0], "http://example.com:80/x") {
+		t.Fatalf("the proxy was asked for %q, want only example.com", proxied)
 	}
 }
 

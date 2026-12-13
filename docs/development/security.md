@@ -48,7 +48,7 @@ policy: each package below adds its own controls.
 | --- | --- | --- | --- |
 | `internal/metasearch` (online metadata in the tag editor and group members; managers search) | `onlineMetadata` | Fixed API URLs of NetEase Cloud Music, QQ Music, Kugou, Kuwo, the iTunes Search API, and the MusicBrainz artist API | Redirects stay on the same host over HTTPS (at most three); covers are fetched only from the provider image hosts in `coverHosts`; MusicBrainz requests are spaced one second apart, carry an identifying user agent, and are retried at most twice when MusicBrainz answers busy with a `Retry-After` of five seconds or less |
 | `internal/ytdlp` (link downloads; managers submit links, administrators install yt-dlp) | `ytdlpEnabled` | YouTube, bilibili, and SoundCloud through yt-dlp; GitHub for the yt-dlp binary; `b23.tv` and `on.soundcloud.com` share links | See below |
-| `internal/lxmusic` (online music; administrators import source scripts) | `lxSourcesEnabled` | Catalogue search APIs, script links, and whatever source scripts request | Public internet addresses only, checked on the URL, after DNS resolution on every dialled address, and on every redirect (at most five); a configured proxy is exempt from the address check |
+| `internal/lxmusic` (online music; administrators import source scripts) | `lxSourcesEnabled` | Catalogue search APIs, script links, and whatever source scripts request | Public internet addresses only, checked on the URL, after DNS resolution on every dialled address, and on every redirect (at most five); a configured proxy is exempt from the address check; a script's `Host` header must name the URL's host and port, since a proxy fetches the host it names |
 | `internal/scrobble` (Last.fm and ListenBrainz) | `lastfmEnabled`, `listenBrainzEnabled` | The fixed Last.fm and ListenBrainz API URLs | Redirects are never followed |
 
 Every outbound client keeps these rules:
@@ -80,10 +80,18 @@ copy that is deleted with its work directory.
 
 lx-music source scripts are third-party code imported by an administrator.
 They run in a goja interpreter with only the lx-music API (no `require`, file
-system, processes, or `fetch`); every run of script code is interrupted after
-10 s and the interpreter discarded; and request bodies and responses are
-bounded. Memory use is not bounded, which is why only administrators can
-import scripts. No endpoint returns a script, and songs sent back by clients
+system, processes, or `fetch`). Every run of script code is stopped after
+10 s and the interpreter discarded at once. The call stack holds at most
+10,000 frames, so deep recursion through built-in callbacks such as
+`forEach` fails the call instead of overflowing the Go stack, which would end
+the process. A regular expression match that needs lookahead or
+backreferences gives up after 1 s and counts as no match, because that
+matcher ignores the interrupt. Request bodies and responses are bounded.
+Other built-in functions also run to completion once started: `JSON.stringify`
+or `join` of a value nested a hundred thousand levels deep takes seconds to
+minutes, and its goroutine keeps a CPU core busy until it returns even though
+the interpreter is already discarded. Memory use is not bounded, which is why
+only administrators can import scripts. No endpoint returns a script, and songs sent back by clients
 are validated before their ids reach a script.
 
 Scrobbling sends only the plays, "now playing" updates, and loved tracks of

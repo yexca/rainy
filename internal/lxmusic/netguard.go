@@ -128,6 +128,11 @@ func (g *guardedTransport) RoundTrip(req *http.Request) (*http.Response, error) 
 	if err := checkURL(req.URL, g.allowPrivate); err != nil {
 		return nil, err
 	}
+	// Through an HTTP proxy, Go writes the request target from req.Host (a script's Host
+	// header), so the proxy would fetch a host these checks never saw.
+	if req.Host != "" && hostPort(req.Host, req.URL.Scheme) != hostPort(req.URL.Host, req.URL.Scheme) {
+		return nil, fmt.Errorf("%w: the Host header must name the URL's host", ErrBlocked)
+	}
 	if !g.allowPrivate {
 		if p, err := http.ProxyFromEnvironment(req); err == nil && p != nil {
 			if err := resolvePublic(req.Context(), req.URL.Hostname()); err != nil {
@@ -142,6 +147,20 @@ func (g *guardedTransport) RoundTrip(req *http.Request) (*http.Response, error) 
 		}
 	}
 	return g.base.RoundTrip(req)
+}
+
+// hostPort returns a URL host or Host header value as a lower-case host:port, with the
+// scheme's default port when it names none.
+func hostPort(host, scheme string) string {
+	u := url.URL{Host: host}
+	port := u.Port()
+	if port == "" {
+		port = "80"
+		if scheme == "https" {
+			port = "443"
+		}
+	}
+	return net.JoinHostPort(strings.TrimSuffix(strings.ToLower(u.Hostname()), "."), port)
 }
 
 // resolvePublic fails when host resolves to any blocked address.

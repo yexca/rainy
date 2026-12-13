@@ -6,9 +6,10 @@
 // Source scripts are third-party JavaScript. They run inside a goja interpreter (pure Go, no
 // file system, process or module access) that offers only the lx-music script API: lx.request
 // reaches public internet addresses only (loopback, private, link-local and other special
-// ranges are refused after DNS resolution), responses and inputs are bounded, and every call
-// into the script has a time limit after which the interpreter is discarded. Memory use is not
-// bounded, so administrators should import only scripts they trust.
+// ranges are refused after DNS resolution), responses and inputs are bounded, call depth and
+// regular expression matches are limited, and every call into the script has a time limit
+// after which the interpreter is discarded. Memory use is not bounded, so administrators
+// should import only scripts they trust.
 //
 // Everything here contacts third-party services, so the API refuses to use it unless an
 // administrator turned on settings.lxSourcesEnabled.
