@@ -2,7 +2,7 @@
 import assert from 'node:assert/strict'
 import { describe, it } from 'node:test'
 
-import { commitText, insertValues, parseValues, startEdit } from '../src/lib/multi-value.ts'
+import { chipFieldKey, commitText, insertValues, parseValues, startEdit } from '../src/lib/multi-value.ts'
 
 describe('multi-value edits', () => {
   it('splits typed text on semicolons, and on commas when asked', () => {
@@ -38,5 +38,34 @@ describe('multi-value edits', () => {
     assert.deepEqual(startEdit(['Main', 'Guest'], 1, ['New'], null), { values: ['Main', 'New'], text: 'Guest', at: 1 })
     // "New" was an edited first chip: the chip clicked after it moves one place down.
     assert.deepEqual(startEdit(['Main', 'Guest'], 1, ['New'], 0), { values: ['New', 'Main'], text: 'Guest', at: 2 })
+  })
+})
+
+describe('chip field keys', () => {
+  const typed = { text: 'Artist A', hasValues: true }
+
+  it('commits on Enter, and on the extra keys a field asks for', () => {
+    assert.equal(chipFieldKey({ key: 'Enter', keyCode: 13 }, typed), 'commit')
+    assert.equal(chipFieldKey({ key: ',', keyCode: 188 }, { ...typed, commitKeys: [','] }), 'commit')
+    assert.equal(chipFieldKey({ key: ',', keyCode: 188 }, typed), null)
+  })
+
+  it('leaves the Enter that confirms an IME reading to the input method', () => {
+    const reading = { text: 'にほん', hasValues: true }
+    // Chromium and Firefox: the confirming keydown still reports composition.
+    assert.equal(chipFieldKey({ key: 'Enter', isComposing: true, keyCode: 229 }, reading), null)
+    // Safari: `compositionend` came first, so the field no longer composes; only keyCode 229 tells.
+    assert.equal(chipFieldKey({ key: 'Enter', isComposing: false, keyCode: 229 }, { ...reading, composing: false }), null)
+    assert.equal(chipFieldKey({ key: ',', isComposing: false, keyCode: 229 }, { ...reading, commitKeys: [','] }), null)
+    // The field's own composition flag also holds keys back.
+    assert.equal(chipFieldKey({ key: 'Enter', keyCode: 13 }, { ...reading, composing: true }), null)
+  })
+
+  it('takes the last chip back on Backspace in an empty field only', () => {
+    assert.equal(chipFieldKey({ key: 'Backspace', keyCode: 8 }, { text: '', hasValues: true }), 'remove-last')
+    assert.equal(chipFieldKey({ key: 'Backspace', keyCode: 8 }, { text: 'A', hasValues: true }), null)
+    assert.equal(chipFieldKey({ key: 'Backspace', keyCode: 8 }, { text: '', hasValues: false }), null)
+    // Deleting the last kana of a reading belongs to the input method, not to the chips.
+    assert.equal(chipFieldKey({ key: 'Backspace', keyCode: 229 }, { text: '', hasValues: true }), null)
   })
 })

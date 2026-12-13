@@ -2,7 +2,7 @@ import { X } from 'lucide-react'
 import { useId, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 
-import { commitText, parseValues, startEdit } from '@/lib/multi-value'
+import { chipFieldKey, commitText, parseValues, startEdit } from '@/lib/multi-value'
 import { cn } from '@/lib/utils'
 
 export interface MultiValueInputProps {
@@ -137,11 +137,11 @@ export function MultiValueInput({
           commit(text + lines.join(';'))
         }}
         onKeyDown={(e) => {
-          if (e.nativeEvent.isComposing || composing.current) return
-          if (e.key === 'Enter') {
+          const action = chipFieldKey(e.nativeEvent, { text, hasValues: values.length > 0, composing: composing.current })
+          if (action === 'commit') {
             e.preventDefault()
             commit(text)
-          } else if (e.key === 'Backspace' && !text && values.length > 0) {
+          } else if (action === 'remove-last') {
             remove(values.length - 1)
           }
         }}

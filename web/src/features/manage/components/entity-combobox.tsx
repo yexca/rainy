@@ -9,15 +9,9 @@ import { Button } from '@/components/ui/button'
 import { Command, CommandEmpty, CommandGroup, CommandInput, CommandItem, CommandList } from '@/components/ui/command'
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
 import { useImeValue } from '@/hooks/use-ime-value'
-import { api } from '@/lib/api/endpoints'
 import { cn } from '@/lib/utils'
 
-export interface EntityOption {
-  id: string
-  name: string
-  detail?: string
-  coverArt?: string
-}
+import { entityPickerQuery, type EntityOption } from '../queries'
 
 export interface EntityComboboxProps {
   kind: 'album' | 'artist'
@@ -37,19 +31,7 @@ export function EntityCombobox({ kind, value, valueLabel, onChange, placeholder,
   const searchIme = useImeValue(search, setSearch)
   const q = useDeferredValue(search.trim())
 
-  const query = useQuery({
-    queryKey: [kind === 'album' ? 'albums' : 'artists', 'picker', q],
-    enabled: open,
-    staleTime: 60_000,
-    queryFn: async ({ signal }): Promise<EntityOption[]> => {
-      if (kind === 'album') {
-        const page = await api.albums.list({ q: q || undefined, sort: 'name', limit: 30 }, { signal })
-        return page.items.map((a) => ({ id: a.id, name: a.name, detail: a.artist, coverArt: a.coverArt }))
-      }
-      const page = await api.artists.list({ q: q || undefined, sort: 'name', limit: 30, all: true }, { signal })
-      return page.items.map((a) => ({ id: a.id, name: a.name, coverArt: a.coverArt }))
-    },
-  })
+  const query = useQuery({ ...entityPickerQuery(kind, q), enabled: open })
 
   return (
     <Popover open={open} onOpenChange={setOpen}>

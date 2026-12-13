@@ -1,6 +1,6 @@
 /**
  * React Query keys + helpers of the manage area. Every key starts with a library root
- * (`manage` or `tracks`) so `library` server events refresh it.
+ * (`manage`, `tracks`, `albums` or `artists`) so `library` server events refresh it.
  */
 import { queryOptions, type QueryClient } from '@tanstack/react-query'
 
@@ -37,6 +37,36 @@ export const manageKeys = {
   /** How many tracks the libraries hold (the phone Manage list). */
   trackCount: ['tracks', 'total'] as const,
   track: (id: string) => ['tracks', id] as const,
+  /** Album / artist pickers (`albums` / `artists` root). Only `entityPickerQuery` fills them. */
+  picker: (kind: 'album' | 'artist', q: string) => [...(kind === 'album' ? queryKeys.albums : queryKeys.artists), 'picker', q] as const,
+}
+
+/** An album or artist offered by a Manage picker. */
+export interface EntityOption {
+  id: string
+  name: string
+  detail?: string
+  coverArt?: string
+}
+
+/**
+ * The first albums or artists by name that match `q`: the Tracks album and artist filters and the
+ * Groups artist picker. They share this one query, so a picker key always holds `EntityOption[]`
+ * and never a raw `Page` that another picker cached under the same key.
+ */
+export function entityPickerQuery(kind: 'album' | 'artist', q: string) {
+  return queryOptions({
+    queryKey: manageKeys.picker(kind, q),
+    staleTime: 60_000,
+    queryFn: async ({ signal }): Promise<EntityOption[]> => {
+      if (kind === 'album') {
+        const page = await api.albums.list({ q: q || undefined, sort: 'name', limit: 30 }, { signal })
+        return page.items.map((a) => ({ id: a.id, name: a.name, detail: a.artist, coverArt: a.coverArt }))
+      }
+      const page = await api.artists.list({ q: q || undefined, sort: 'name', limit: 30, all: true }, { signal })
+      return page.items.map((a) => ({ id: a.id, name: a.name, coverArt: a.coverArt }))
+    },
+  })
 }
 
 /** Refresh everything derived from the library (after edits, deletes, uploads, …). */

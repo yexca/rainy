@@ -29,7 +29,7 @@ import { queryKeys } from '@/lib/query-keys'
 import { cn } from '@/lib/utils'
 
 import { SplittingRules } from '../components/splitting-rules'
-import { manageKeys } from '../queries'
+import { entityPickerQuery, manageKeys } from '../queries'
 
 /** Maintenance › Groups: every group with a member list, to review and edit them in one place. */
 export default function GroupsPage() {
@@ -247,11 +247,7 @@ function ArtistPicker({ onPick }: { onPick: (artist: { id: string; name: string 
   const [search, setSearch] = useState('')
   const searchIme = useImeValue(search, setSearch)
   const q = useDeferredValue(search.trim())
-  const artists = useQuery({
-    queryKey: ['artists', 'picker', q],
-    staleTime: 60_000,
-    queryFn: ({ signal }) => api.artists.list({ q: q || undefined, sort: 'name', limit: 30, all: true }, { signal }),
-  })
+  const artists = useQuery(entityPickerQuery('artist', q))
 
   return (
     <Command shouldFilter={false} className="rounded-md border">
@@ -272,7 +268,7 @@ function ArtistPicker({ onPick }: { onPick: (artist: { id: string; name: string 
           <CommandEmpty>{t('filters.noResults')}</CommandEmpty>
         )}
         <CommandGroup>
-          {(artists.data?.items ?? []).map((artist) => (
+          {(artists.data ?? []).map((artist) => (
             <CommandItem
               key={artist.id}
               value={artist.id}

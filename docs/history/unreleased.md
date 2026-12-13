@@ -30,6 +30,14 @@ Changes through v0.4.2 are summarized in [v0.4.2](v0.4.2.md).
   afresh. A script can no longer send a `Host` header naming a different
   host than its URL, which could make a configured HTTP proxy fetch an
   internal address.
+- Opening the **Artist** filter in **Manage → Tracks** after **Add group**
+  in **Maintenance → Groups** no longer breaks the page, and the artist list
+  of **Add group** no longer shows "No results" after the filter was used.
+- Pressing Enter to confirm a Japanese, Chinese, or Korean input method's
+  conversion in Safari no longer adds the half-typed word as a value in the
+  tag editor's multi-value fields, a group's members, or **Admin → Settings
+  → Cover image files**. Backspace that clears the last character of a
+  reading no longer removes the last value either.
 - A link inside a library folder that leads outside it, such as a Windows
   directory junction to another drive, no longer lets Rainy reach files
   outside your libraries: on Windows, a tag edit, rename, upload, or delete

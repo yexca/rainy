@@ -5,6 +5,7 @@ import { X } from 'lucide-react'
 import { useState, type KeyboardEvent } from 'react'
 import { useTranslation } from 'react-i18next'
 
+import { chipFieldKey } from '@/lib/multi-value'
 import { cn } from '@/lib/utils'
 
 /** The patterns of `coverArtFiles` (comma-separated, by priority), trimmed and without repeats. */
@@ -44,11 +45,11 @@ export function CoverFilesInput({
     setDraft('')
   }
   const onKeyDown = (event: KeyboardEvent<HTMLInputElement>) => {
-    if (event.nativeEvent.isComposing) return
-    if (event.key === 'Enter' || event.key === ',') {
+    const action = chipFieldKey(event.nativeEvent, { text: draft, hasValues: patterns.length > 0, commitKeys: [','] })
+    if (action === 'commit') {
       event.preventDefault()
       commit()
-    } else if (event.key === 'Backspace' && draft === '' && patterns.length > 0) {
+    } else if (action === 'remove-last') {
       set(patterns.slice(0, -1))
     }
   }

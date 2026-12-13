@@ -2,7 +2,28 @@
  * Value list edits of `MultiValueInput` (`@/components/multi-value-input`): the tag editor's
  * artists and genres and a group's members as chips. The order of the values is kept, since the first artist is the main one.
  */
-// No imports, so node --test (tests/multi-value.test.ts) can load it.
+// Relative `.ts` imports only, so node --test (tests/multi-value.test.ts) can load it.
+import { isImeKeyEvent } from './ime.ts'
+
+/** What a key pressed in a chip field's text box does. */
+export type ChipFieldKey = 'commit' | 'remove-last' | null
+
+/**
+ * The action of a key in a chip field's text box (`MultiValueInput`, the cover file patterns):
+ * Enter and `commitKeys` turn the text into chips, and Backspace in an empty field takes back the
+ * last chip. A key that belongs to an input method does nothing, so confirming a reading never
+ * commits half a word. That includes Safari's confirming Enter, which arrives after
+ * `compositionend` with only keyCode 229 left (see `isImeKeyEvent`).
+ */
+export function chipFieldKey(
+  event: { key: string; isComposing?: boolean; keyCode?: number },
+  field: { text: string; hasValues: boolean; composing?: boolean; commitKeys?: readonly string[] },
+): ChipFieldKey {
+  if (field.composing || isImeKeyEvent(event)) return null
+  if (event.key === 'Enter' || field.commitKeys?.includes(event.key)) return 'commit'
+  if (event.key === 'Backspace' && field.text === '' && field.hasValues) return 'remove-last'
+  return null
+}
 
 /** Typed text as values: `;` (and `；`) separate them; with `splitComma` also `,`, `，` and `、`. */
 export function parseValues(raw: string, splitComma: boolean): string[] {
