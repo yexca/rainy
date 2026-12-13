@@ -1,9 +1,5 @@
-import { useReducedMotion } from 'motion/react'
-import { useEffect, useRef, useState, type CSSProperties } from 'react'
-
-import { CoverArt } from '@/components/cover-art'
-import { coverSrcSet, coverUrlForPixels } from '@/lib/cover'
-import { cn } from '@/lib/utils'
+import { motion } from 'motion/react'
+import type { CSSProperties } from 'react'
 
 import {
   LABEL_RADIUS,
@@ -14,141 +10,134 @@ import {
   TONEARM_LENGTH,
   TONEARM_PIVOT,
   TONEARM_REST,
-  TURNTABLE_HEIGHT,
-  TURNTABLE_WIDTH,
+  TURNTABLE_EASE,
   tonearmAngle,
 } from '../lib/turntable'
 import { usePlayback } from '../store'
-import type { PlayableTrack } from '../types'
 
-/** Degrees a second at full speed: a turn every 3.6 s, half of 33⅓ rpm, calm enough beside lyrics. */
-const SPEED = 100
-/** How quickly the record speeds up once the arm is down, and slows down on pause (time constants, s). */
-const SPIN_UP_S = 0.45
-const SPIN_DOWN_S = 0.6
-/** The record starts once the arm has nearly dropped; the arm lifts once the record has slowed (ms). */
-const SPIN_DELAY_MS = 550
-const LIFT_DELAY_MS = 350
-const ARM_MOVE = 'transform 700ms cubic-bezier(0.32, 0.72, 0, 1)'
+/**
+ * The stage's turntable (docs/architecture/contract.md §9.4), drawn around the record: the stage's
+ * artwork (`stage-artwork.tsx`) is the record itself, so the cover can turn into it. Here are the
+ * platter under the record and the grooves, light and tonearm over it; the record turns by
+ * `hooks/use-record-spin.ts`.
+ */
+
+/** The arm lifts once the record has slowed (s). */
+const LIFT_DELAY_S = 0.35
+const ARM_MOVE_S = 0.7
+/** Where the arm waits off the turntable before it swings in, and leaves to (degrees). */
+const ARM_AWAY = -26
 /** The arm's position is rounded to this many steps a song, so it re-renders only when it moves. */
 const ARM_STEPS = 400
+
+/** Turntable units are placed relative to the record's own square. */
+const RECORD_SIZE = 2 * RECORD_RADIUS
+const ORIGIN = { x: RECORD_CENTER.x - RECORD_RADIUS, y: RECORD_CENTER.y - RECORD_RADIUS }
+const PIVOT = { x: TONEARM_PIVOT.x - ORIGIN.x, y: TONEARM_PIVOT.y - ORIGIN.y }
+const percent = (units: number) => `${(units / RECORD_SIZE) * 100}%`
 
 /** The arm's own drawing: a box around it with the pivot at `ARM_PIVOT`, in turntable units. */
 const ARM_BOX = { width: 16, height: TONEARM_LENGTH + 18 }
 const ARM_PIVOT = { x: 8, y: 14 }
 
-const percentX = (units: number) => `${(units / TURNTABLE_WIDTH) * 100}%`
-const percentY = (units: number) => `${(units / TURNTABLE_HEIGHT) * 100}%`
-
-/** A circle around the record's centre (the box keeps the units square). */
-function around(radius: number): CSSProperties {
-  return {
-    left: percentX(RECORD_CENTER.x - radius),
-    top: percentY(RECORD_CENTER.y - radius),
-    width: percentX(2 * radius),
-    height: percentY(2 * radius),
-  }
-}
-
 const GROOVES_RADIUS = RECORD_RADIUS - 1.2
 /** Grooves stop a little outside the label area, where the stylus ends a song. */
 const GROOVES_FROM = `${((LABEL_RADIUS + 3) / GROOVES_RADIUS) * 100}%`
 
+/** A circle of `radius` turntable units around `centre` (the record's, by default). */
+function circle(radius: number, centre = { x: RECORD_RADIUS, y: RECORD_RADIUS }): CSSProperties {
+  return {
+    left: percent(centre.x - radius),
+    top: percent(centre.y - radius),
+    width: percent(2 * radius),
+    height: percent(2 * radius),
+  }
+}
+
+/** The platter's rim under the record: it grows in once the cover starts turning into the record. */
+export function TurntablePlatter({ reduce }: { reduce: boolean }) {
+  return (
+    <motion.div
+      aria-hidden
+      className="pointer-events-none absolute rounded-full bg-black/35 shadow-[0_28px_60px_-12px_rgba(0,0,0,0.6)] ring-1 ring-white/10"
+      style={circle(RIM_RADIUS)}
+      initial={{ opacity: 0, scale: reduce ? 1 : 0.9 }}
+      animate={{ opacity: 1, scale: 1, transition: { delay: reduce ? 0 : 0.12, duration: reduce ? 0.2 : 0.42, ease: TURNTABLE_EASE } }}
+      exit={{ opacity: 0, scale: reduce ? 1 : 0.92, transition: { delay: reduce ? 0 : 0.06, duration: reduce ? 0.2 : 0.28, ease: TURNTABLE_EASE } }}
+    />
+  )
+}
+
 /**
- * The stage's turntable (docs/architecture/contract.md §9.4): a picture record on the platter,
- * its whole face the song's disc art (its cover, cut round, when the disc has none), and a
- * tonearm. While the song plays the arm drops onto the record and then the record speeds up; on
- * pause it slows to a stop where it is and then the arm lifts. The arm follows the song from the
- * outer groove towards the centre (`tonearmAngle`). Grooves and light lie over the picture and
- * stay still while it turns. Decorative: the controls are elsewhere. Under reduced motion the
- * record stands still and the arm moves at once.
+ * Grooves, light, spindle and tonearm over the record. The arm swings in from off the turntable
+ * to its rest (`onArmIn` once it is there); with `armDown` it drops onto the record while the song
+ * plays and follows it from the outer groove inwards (`tonearmAngle`), and lifts on pause once the
+ * record has slowed. Leaving, it swings away first.
  */
-export function Turntable({
-  track,
-  disc,
+export function TurntableTop({
   playing,
-  className,
+  armDown,
+  onArmIn,
+  reduce,
 }: {
-  track: PlayableTrack
-  /** The song's disc art (`useDiscArt`). */
-  disc: string | undefined
   playing: boolean
-  className?: string
+  armDown: boolean
+  onArmIn: () => void
+  reduce: boolean
 }) {
-  const reduce = useReducedMotion() ?? false
   const progress = usePlayback((s) => (s.duration > 0 ? Math.round((s.currentTime / s.duration) * ARM_STEPS) / ARM_STEPS : 0))
-  const recordRef = useRef<HTMLDivElement>(null)
-  const turn = useRef({ angle: 0, speed: 0 })
-
-  // The record turns by frames rather than a CSS animation, so it can speed up and slow down.
-  useEffect(() => {
-    const record = recordRef.current
-    if (!record || reduce) return
-    const state = turn.current
-    const startAt = performance.now() + (playing ? SPIN_DELAY_MS : 0)
-    let last = performance.now()
-    let frame = 0
-    const step = (now: number) => {
-      const dt = Math.min(0.05, Math.max(0, (now - last) / 1000))
-      last = now
-      const target = playing && now >= startAt ? SPEED : 0
-      state.speed += (target - state.speed) * (1 - Math.exp(-dt / (target > state.speed ? SPIN_UP_S : SPIN_DOWN_S)))
-      state.angle = (state.angle + state.speed * dt) % 360
-      record.style.transform = `rotate(${state.angle}deg)`
-      if (playing || state.speed > 0.5) frame = requestAnimationFrame(step)
-      else state.speed = 0
-    }
-    frame = requestAnimationFrame(step)
-    return () => cancelAnimationFrame(frame)
-  }, [playing, reduce])
-
-  const armAngle = playing ? tonearmAngle(progress) : TONEARM_REST
+  const angle = armDown && playing ? tonearmAngle(progress) : TONEARM_REST
+  const armMove = armDown
+    ? { duration: reduce ? 0 : ARM_MOVE_S, delay: playing || reduce ? 0 : LIFT_DELAY_S, ease: TURNTABLE_EASE }
+    : { duration: reduce ? 0 : 0.38, delay: reduce ? 0 : 0.3, ease: TURNTABLE_EASE }
 
   return (
-    <div aria-hidden className={cn('relative aspect-[112/100] select-none', className)}>
-      {/* Platter rim */}
-      <div className="absolute rounded-full bg-black/35 shadow-[0_28px_60px_-12px_rgba(0,0,0,0.6)] ring-1 ring-white/10" style={around(RIM_RADIUS)} />
-      {/* Record: the picture is its whole face and turns with it */}
-      <div ref={recordRef} className="absolute overflow-hidden rounded-full bg-[#0b0b0b]" style={around(RECORD_RADIUS)}>
-        <RecordFace track={track} disc={disc} />
-      </div>
-      {/* Grooves over the picture (they look the same at any angle, so they stay put), clear of the centre */}
-      <div
-        className="pointer-events-none absolute rounded-full"
+    <>
+      <motion.div
+        aria-hidden
+        className="pointer-events-none absolute inset-0"
+        initial={{ opacity: 0 }}
+        animate={{ opacity: 1, transition: { delay: reduce ? 0 : 0.22, duration: reduce ? 0.2 : 0.3 } }}
+        exit={{ opacity: 0, transition: { duration: 0.2 } }}
+      >
+        {/* Grooves over the picture (they look the same at any angle, so they stay put), clear of the centre */}
+        <div
+          className="absolute rounded-full"
+          style={{
+            ...circle(GROOVES_RADIUS),
+            backgroundImage: 'repeating-radial-gradient(circle, rgb(0 0 0 / 0.14) 0 1px, rgb(255 255 255 / 0.03) 1px 2px, transparent 2px 3px)',
+            maskImage: `radial-gradient(circle closest-side, transparent ${GROOVES_FROM}, #000 calc(${GROOVES_FROM} + 1px))`,
+          }}
+        />
+        <div className="absolute inset-0 rounded-full shadow-[inset_0_0_0_2px_rgba(0,0,0,0.6)] ring-1 ring-black/50" />
+        {/* Light on the record: it stays put while the record turns under it. */}
+        <div
+          className="absolute inset-0 rounded-full"
+          style={{
+            backgroundImage:
+              'conic-gradient(from 20deg, transparent 0%, rgb(255 255 255 / 0.09) 8%, transparent 15%, transparent 50%, rgb(255 255 255 / 0.06) 57%, transparent 64%)',
+          }}
+        />
+        <div className="absolute rounded-full bg-neutral-300 shadow-[0_1px_2px_rgba(0,0,0,0.6)]" style={circle(SPINDLE_RADIUS)} />
+        {/* The tonearm's base */}
+        <div className="absolute rounded-full bg-black/40 ring-1 ring-white/10" style={circle(7, PIVOT)} />
+        <div className="absolute rounded-full bg-[#3f3f46]" style={circle(4.8, PIVOT)} />
+      </motion.div>
+      <motion.div
+        aria-hidden
+        className="pointer-events-none absolute drop-shadow-[0_6px_6px_rgba(0,0,0,0.45)]"
         style={{
-          ...around(GROOVES_RADIUS),
-          backgroundImage: 'repeating-radial-gradient(circle, rgb(0 0 0 / 0.14) 0 1px, rgb(255 255 255 / 0.03) 1px 2px, transparent 2px 3px)',
-          maskImage: `radial-gradient(circle closest-side, transparent ${GROOVES_FROM}, #000 calc(${GROOVES_FROM} + 1px))`,
-        }}
-      />
-      <div className="pointer-events-none absolute rounded-full shadow-[inset_0_0_0_2px_rgba(0,0,0,0.6)] ring-1 ring-black/50" style={around(RECORD_RADIUS)} />
-      {/* Light on the record: it stays put while the record turns under it. */}
-      <div
-        className="pointer-events-none absolute rounded-full"
-        style={{
-          ...around(RECORD_RADIUS),
-          backgroundImage:
-            'conic-gradient(from 20deg, transparent 0%, rgb(255 255 255 / 0.09) 8%, transparent 15%, transparent 50%, rgb(255 255 255 / 0.06) 57%, transparent 64%)',
-        }}
-      />
-      <div className="absolute rounded-full bg-neutral-300 shadow-[0_1px_2px_rgba(0,0,0,0.6)]" style={around(SPINDLE_RADIUS)} />
-
-      {/* Tonearm base, then the arm turning about its pivot */}
-      <svg className="absolute inset-0 size-full overflow-visible" viewBox={`0 0 ${TURNTABLE_WIDTH} ${TURNTABLE_HEIGHT}`}>
-        <circle cx={TONEARM_PIVOT.x} cy={TONEARM_PIVOT.y} r={7} fill="rgb(0 0 0 / 0.4)" stroke="rgb(255 255 255 / 0.1)" strokeWidth={0.4} />
-        <circle cx={TONEARM_PIVOT.x} cy={TONEARM_PIVOT.y} r={4.8} fill="#3f3f46" />
-      </svg>
-      <div
-        className="absolute drop-shadow-[0_6px_6px_rgba(0,0,0,0.45)]"
-        style={{
-          left: percentX(TONEARM_PIVOT.x - ARM_PIVOT.x),
-          top: percentY(TONEARM_PIVOT.y - ARM_PIVOT.y),
-          width: percentX(ARM_BOX.width),
-          height: percentY(ARM_BOX.height),
+          left: percent(PIVOT.x - ARM_PIVOT.x),
+          top: percent(PIVOT.y - ARM_PIVOT.y),
+          width: percent(ARM_BOX.width),
+          height: percent(ARM_BOX.height),
           transformOrigin: `${(ARM_PIVOT.x / ARM_BOX.width) * 100}% ${(ARM_PIVOT.y / ARM_BOX.height) * 100}%`,
-          transform: `rotate(${armAngle}deg)`,
-          transition: reduce ? 'none' : `${ARM_MOVE} ${playing ? 0 : LIFT_DELAY_MS}ms`,
         }}
+        initial={{ rotate: reduce ? angle : ARM_AWAY, opacity: 0 }}
+        animate={{ rotate: angle, opacity: 1 }}
+        transition={{ rotate: armMove, opacity: { duration: reduce ? 0.2 : 0.24, delay: armDown || reduce ? 0 : 0.3 } }}
+        exit={{ rotate: reduce ? angle : ARM_AWAY, opacity: 0, transition: { duration: reduce ? 0.2 : 0.32, ease: TURNTABLE_EASE } }}
+        onAnimationComplete={onArmIn}
       >
         <svg className="size-full overflow-visible" viewBox={`0 0 ${ARM_BOX.width} ${ARM_BOX.height}`}>
           <rect x={4.5} y={1} width={7} height={8} rx={1.6} fill="#52525b" />
@@ -159,26 +148,7 @@ export function Turntable({
           <circle cx={ARM_PIVOT.x} cy={ARM_PIVOT.y} r={3.2} fill="#a1a1aa" />
           <circle cx={ARM_PIVOT.x} cy={ARM_PIVOT.y} r={1.3} fill="#27272a" />
         </svg>
-      </div>
-    </div>
+      </motion.div>
+    </>
   )
-}
-
-/** The disc art, or the cover cut round when the disc has none (or its picture fails to load). */
-function RecordFace({ track, disc }: { track: PlayableTrack; disc: string | undefined }) {
-  const [failed, setFailed] = useState('')
-  if (disc && failed !== disc) {
-    return (
-      <img
-        src={coverUrlForPixels(disc, 512)}
-        srcSet={coverSrcSet(disc, 512)}
-        alt=""
-        decoding="async"
-        draggable={false}
-        onError={() => setFailed(disc)}
-        className="size-full object-cover"
-      />
-    )
-  }
-  return <CoverArt coverArt={track.coverArt} size={512} fluid flat keepPrevious shape="circle" placeholder="cover" alt="" className="size-full" />
 }

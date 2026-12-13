@@ -27,7 +27,7 @@ import { FULL_CLIP_PATH, insetClipPath, rectCentreIn } from '../lib/dock'
 import { LANDSCAPE_PHONE_QUERY } from '../lib/now-playing-lyrics'
 import { useCurrentTrack, usePlayer } from '../store'
 import type { PlayableTrack, PlayerPanel } from '../types'
-import { CurrentLyricLine } from './current-lyric-line'
+import { CurrentLyricLineSlot } from './current-lyric-line'
 import { LiveProgress } from './live-badge'
 import { LyricsView } from './lyrics-view'
 import { NowPlayingBackground, NowPlayingPopups } from './now-playing-background'
@@ -35,11 +35,11 @@ import { AirPlayButton, NowPlayingActions, NowPlayingArtwork, NowPlayingTitle } 
 import { PlaySourceLink } from './play-source-link'
 import { QueueView } from './queue-view'
 import { Scrubber } from './scrubber'
+import { StageArtwork } from './stage-artwork'
 import { StopTimerButton } from './stop-timer-button'
 import { PipLyricsButton } from './pip-lyrics-button'
 import { TranslationToggle } from './translation-toggle'
 import { NextButton, PlayPauseButton, PrevButton, RepeatButton, ShuffleButton } from './transport'
-import { Turntable } from './turntable'
 import { SheetVolume } from './volume-control'
 
 const SHEET_SPRING = { type: 'spring', stiffness: 380, damping: 40, mass: 0.9 } as const
@@ -419,12 +419,11 @@ function StageNowPlaying({ track }: { track: PlayableTrack }) {
   // independent of it, so both can be open.
   const lyricsOpen = panel === 'lyrics'
   const [queueOpen, setQueueOpen] = useState(() => usePlayer.getState().panel === 'queue')
-  // The turntable takes the large cover's place (the record shows the picture, so no cover is on
-  // screen and the artwork flight has nowhere to land); the queue's thumbnail layout wins over it.
-  // Radio has no record to play.
+  // The large cover turns into the record on the turntable (`StageArtwork`); the queue's thumbnail
+  // layout wins over both. Radio has no record to play.
   const turntableOn = usePlayer((s) => s.stageTurntable)
   const setStageTurntable = usePlayer((s) => s.setStageTurntable)
-  const turntable = turntableOn && !track.isRadio && !queueOpen
+  const turntable = turntableOn && !track.isRadio
   // The record shows the disc the song is on.
   const disc = useDiscArt(track)
 
@@ -479,7 +478,7 @@ function StageNowPlaying({ track }: { track: PlayableTrack }) {
         <div
           className={cn(
             'relative mx-auto flex min-h-0 w-full flex-1 px-10 pb-10',
-            lyricsOpen ? 'max-w-6xl gap-14' : cn(turntable ? 'max-w-2xl' : 'max-w-xl', 'justify-center'),
+            lyricsOpen ? 'max-w-6xl gap-14' : 'max-w-xl justify-center',
             queueOpen ? 'items-stretch' : 'items-center',
           )}
         >
@@ -489,7 +488,7 @@ function StageNowPlaying({ track }: { track: PlayableTrack }) {
               transition={STAGE_SPRING}
               className={cn(
                 'relative flex w-full flex-col',
-                lyricsOpen ? 'max-w-[400px] shrink-0' : turntable ? 'max-w-[520px]' : 'max-w-[440px]',
+                lyricsOpen ? 'max-w-[400px] shrink-0' : 'max-w-[440px]',
                 queueOpen && 'min-h-0 pt-4',
               )}
             >
@@ -500,35 +499,18 @@ function StageNowPlaying({ track }: { track: PlayableTrack }) {
                   </motion.div>
                   <NowPlayingTitle track={track} size="sm" className="min-w-0 flex-1" />
                 </div>
-              ) : turntable ? (
-                <>
-                  {/* Units of 112 × 100; below it the title and, without the lyrics column, the line
-                      being sung take about 60px more than the cover's title. */}
-                  <motion.div
-                    initial={reduceMotion ? false : { opacity: 0, scale: 0.94 }}
-                    animate={{ opacity: 1, scale: 1 }}
-                    transition={STAGE_SPRING}
-                    className={cn(
-                      'mx-auto min-w-48',
-                      lyricsOpen ? 'w-[min(100%,calc((100dvh-380px)*1.12))]' : 'w-[min(100%,calc((100dvh-440px)*1.12))]',
-                    )}
-                  >
-                    <Turntable track={track} disc={disc} playing={isPlaying} />
-                  </motion.div>
-                  <NowPlayingTitle track={track} className="mt-6" />
-                  {!lyricsOpen ? <CurrentLyricLine track={track} className="mt-3" /> : null}
-                </>
               ) : (
                 <>
-                  <motion.div
-                    layoutId="stage-artwork"
-                    transition={STAGE_SPRING}
-                    data-player-artwork="stage"
-                    className="mx-auto w-[min(100%,calc(100dvh-380px))] min-w-40"
-                  >
-                    <NowPlayingArtwork track={track} playing={isPlaying} opensSource />
-                  </motion.div>
+                  <StageArtwork
+                    track={track}
+                    disc={disc}
+                    playing={isPlaying}
+                    turntable={turntable}
+                    lyricsOpen={lyricsOpen}
+                    layoutTransition={STAGE_SPRING}
+                  />
                   <NowPlayingTitle track={track} className="mt-7" />
+                  <CurrentLyricLineSlot track={track} shown={turntable && !lyricsOpen} />
                 </>
               )}
               <motion.div layout="position" transition={STAGE_SPRING} className={queueOpen ? 'mt-3' : 'mt-4'}>

@@ -1,5 +1,5 @@
 import { AnimatePresence, motion, useReducedMotion } from 'motion/react'
-import { useMemo } from 'react'
+import { useMemo, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 
 import { groupBilingual, guessLang, type DisplayLine } from '@/lib/lyrics/bilingual'
@@ -7,11 +7,43 @@ import { cn } from '@/lib/utils'
 
 import { useLyrics } from '../hooks/use-lyrics'
 import { barLyricIndex } from '../lib/bar-lyrics'
+import { MORPH_BACK_DELAY_S, MORPH_S, TURNTABLE_EASE } from '../lib/turntable'
 import { usePlaybackPrefs } from '../prefs'
 import { usePlayback, usePlayer } from '../store'
 import type { PlayableTrack } from '../types'
 
 const NO_LINES: DisplayLine[] = []
+
+/** The line's height (`h-14`) and the 12px above it, under the title. */
+export const LYRIC_LINE_SLOT = 68
+
+/**
+ * The stage's place for the current line under the title (docs/architecture/contract.md §9.4).
+ * It opens as the cover turns into the record, which is shorter by as much, so the controls stay
+ * put, and the line fades in once there is room; it closes the same way.
+ */
+export function CurrentLyricLineSlot({ track, shown }: { track: PlayableTrack; shown: boolean }) {
+  const reduce = useReducedMotion() ?? false
+  // Kept until the slot has closed, so the line fades out rather than vanishing.
+  const [mounted, setMounted] = useState(shown)
+  if (shown && !mounted) setMounted(true)
+  return (
+    <motion.div
+      className="relative shrink-0"
+      initial={false}
+      animate={{ height: shown ? LYRIC_LINE_SLOT : 0, opacity: shown ? 1 : 0 }}
+      transition={{
+        height: { duration: reduce ? 0 : MORPH_S, delay: shown || reduce ? 0 : MORPH_BACK_DELAY_S, ease: TURNTABLE_EASE },
+        opacity: shown ? { delay: reduce ? 0 : 0.26, duration: 0.3 } : { duration: 0.18 },
+      }}
+      onAnimationComplete={() => {
+        if (!shown) setMounted(false)
+      }}
+    >
+      {mounted ? <CurrentLyricLine track={track} className="mt-3" /> : null}
+    </motion.div>
+  )
+}
 
 /**
  * The synced lyric line being sung, with its translation when translations show, under the

@@ -20,10 +20,16 @@ interface Flight {
 
 let current: Flight | null = null
 
-/** The cover (`<CoverArt/>`, `data-slot="cover-art"`) in `surface`'s artwork, when it is in view. */
+/**
+ * The picture in `surface`'s artwork, when it is in view: the stage's `data-player-artwork-face`
+ * (the cover, or the record with its disc art), else the cover (`<CoverArt/>`,
+ * `data-slot="cover-art"`).
+ */
 function coverIn(surface: ArtworkSurface): HTMLElement | null {
   const marker = document.querySelector<HTMLElement>(`[data-player-artwork="${surface}"]`)
-  const cover = marker?.matches('[data-slot="cover-art"]') ? marker : marker?.querySelector<HTMLElement>('[data-slot="cover-art"]')
+  const cover = marker?.matches('[data-slot="cover-art"]')
+    ? marker
+    : marker?.querySelector<HTMLElement>('[data-player-artwork-face], [data-slot="cover-art"]')
   const rect = cover?.getBoundingClientRect()
   // A bar hidden below the viewport (auto-hide) has nothing to fly from.
   if (!cover || !rect || rect.width === 0 || rect.bottom <= 0 || rect.top >= window.innerHeight) return null

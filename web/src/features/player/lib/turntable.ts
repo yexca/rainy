@@ -1,7 +1,8 @@
 /**
  * Geometry of the stage's turntable (docs/architecture/contract.md §9.4), in the units of its
- * 112 × 100 box: the record on the left, the tonearm's pivot in the top-right corner. No
- * imports, so `node --test` can run it (web/tests/turntable.test.ts).
+ * 112 × 100 box: the record on the left, the tonearm's pivot in the top-right corner; and the
+ * timing of the cover turning into the record. No imports, so `node --test` can run it
+ * (web/tests/turntable.test.ts).
  */
 
 export const TURNTABLE_WIDTH = 112
@@ -48,3 +49,23 @@ export function tonearmAngle(progress: number): number {
   const p = Number.isFinite(progress) ? Math.min(1, Math.max(0, progress)) : 0
   return angleForRadius(OUTER_GROOVE - (OUTER_GROOVE - INNER_GROOVE) * p)
 }
+
+/** The record's own square, in turntable units: the stage sizes the record and the rest follows. */
+const RECORD_SIZE = 2 * RECORD_RADIUS
+
+/** How far the turntable reaches around the record, as fractions of the record's size. */
+export const TURNTABLE_AROUND = {
+  width: TURNTABLE_WIDTH / RECORD_SIZE,
+  height: TURNTABLE_HEIGHT / RECORD_SIZE,
+  above: (RECORD_CENTER.y - RECORD_RADIUS) / RECORD_SIZE,
+  below: (TURNTABLE_HEIGHT - RECORD_CENTER.y - RECORD_RADIUS) / RECORD_SIZE,
+  /** The record's centre left of the turntable's, so the whole turntable is centred. */
+  shift: (RECORD_CENTER.x - TURNTABLE_WIDTH / 2) / RECORD_SIZE,
+} as const
+
+/** The stage's open / close curve, shared by the cover turning into the record and back. */
+export const TURNTABLE_EASE = [0.32, 0.72, 0, 1] as const
+/** How long the cover takes to become the record, and back (s). */
+export const MORPH_S = 0.5
+/** Going back, the arm swings clear first (s). */
+export const MORPH_BACK_DELAY_S = 0.08
