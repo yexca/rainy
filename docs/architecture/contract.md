@@ -1762,13 +1762,14 @@ stored.
   in `internal/subsonic/testdata` pin the exact shapes.
 - Auth: `u` + (`p` plain or `enc:<hex>`) | (`t`=md5(password+`s`), `s`) | `apiKey` (OpenSubsonic).
   For a user with two-factor sign-in on, `p` and `t` check the app password (§5.5) and the account password answers
-  40; a request signed in with the app password gets error 50 from `createUser`, `updateUser`, `deleteUser` and
-  `changePassword`, whose changes are made in the web app. API keys work as for any user, except that a request
-  signed in with an API key gets error 50 from `changePassword` and from `updateUser` setting the caller's own
-  password, which needs the current one. A new password set through `updateUser` or `changePassword` signs the user
-  out everywhere and revokes their API key and app password.
-  Error codes: 0 generic, 10 missing parameter, 40 wrong credentials, 43 multiple conflicting auth, 44 invalid API key,
-  50 not authorized, 70 not found. Every mechanism is supported, so 41 and 42 are never returned. Failed
+  40. The account methods `createUser`, `updateUser`, `deleteUser` and `changePassword` need password
+  authentication (`u` + `p`): signed in with `t`+`s` or `apiKey`, values clients put in stream URLs, they answer
+  error 42, and signed in with the app password they answer error 50, as their changes are made in the web app.
+  Every other method accepts every mechanism. A new password set through `updateUser` or `changePassword` signs the
+  user out everywhere and revokes their API key and app password.
+  Error codes: 0 generic, 10 missing parameter, 40 wrong credentials, 42 authentication mechanism not supported (the
+  account methods), 43 multiple conflicting auth, 44 invalid API key, 50 not authorized, 70 not found; 41 is never
+  returned. Failed
   authentications are rate limited: 20 failures within 10 minutes per IP or per username lock that key for 5 minutes.
   `getOpenSubsonicExtensions` is public. The client name `c` (default `subsonic`, ≤ 128 bytes) names the player.
   Each method is registered as a read (`rd`) or a write (`wr`, anything that changes state). In demo mode a write

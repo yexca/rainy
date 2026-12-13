@@ -55,7 +55,6 @@ func (a *API) authenticate(q *request) (*model.User, *apiError) {
 			return nil, newError(codeInvalidAPIKey, "Invalid API key")
 		}
 		a.limiter.finish(false, ipKey)
-		q.viaAPIKey = true
 		return u, nil
 	}
 
@@ -103,6 +102,7 @@ func (a *API) authenticate(q *request) (*model.User, *apiError) {
 	if u != nil {
 		if password != "" {
 			ok = a.app.Auth.CheckSubsonicPassword(u, password)
+			q.viaPassword = ok
 		} else if plain, err := a.app.Auth.SubsonicPassword(u); err == nil && plain != "" {
 			ok = checkToken(plain, salt, token)
 		}
@@ -116,11 +116,17 @@ func (a *API) authenticate(q *request) (*model.User, *apiError) {
 	return u, nil
 }
 
-// requireAccountAuth refuses account changes (users and passwords) signed in with an app
-// password: they need the web app, where two-factor sign-in is checked.
+// requireAccountAuth guards account changes (createUser, updateUser, deleteUser,
+// changePassword). They need password authentication (u+p): a token (t+s) or API key is a
+// value clients put in stream URLs, which reach casting devices and proxy logs, and replaying
+// one must not be enough to change a password or grant a role. A user with two-factor
+// sign-in on makes these changes in the web app, where it is checked.
 func requireAccountAuth(q *request) error {
 	if q.viaAppPassword {
 		return newError(codeNotAuthorized, "Account changes need the web app while two-factor sign-in is on")
+	}
+	if !q.viaPassword {
+		return newError(codeAuthNotSupported, "Account changes require username and password authentication (u and p)")
 	}
 	return nil
 }

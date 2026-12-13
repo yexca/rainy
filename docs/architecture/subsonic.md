@@ -24,6 +24,12 @@ Clients authenticate with one of:
   **Settings → Apps** (the **Subsonic apps** card); it is shown once and
   stored as a hash.
 
+Account changes (`createUser`, `updateUser`, `deleteUser`, `changePassword`)
+need `u` + `p`. A token or API key travels in stream URLs, which reach casting
+devices and proxy logs, so replaying one must not change a password or grant a
+role: those methods answer error 42 to it. Every other method accepts all
+three.
+
 With `RAINY_MODE=demo`, `u=demo` signs in with any password or token, other
 users and API keys are refused, and methods that change something answer
 error 50; see [Demo mode](../operations/configuration.md#demo-mode).

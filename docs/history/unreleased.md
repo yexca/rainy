@@ -58,6 +58,13 @@ Changes through v0.4.2 are summarized in [v0.4.2](v0.4.2.md).
 - Downloading an album whose songs sit in different folders no longer puts
   two files with the same name in the zip, which made unzipping overwrite
   one of the songs.
+- Changing a password and creating, editing, or deleting users from a
+  Subsonic app now needs the app to sign in with your password. Apps that
+  sign in only with a token or an API key get an error for these actions:
+  that sign-in travels in the links apps hand to speakers and casting
+  devices, and someone who copied one could otherwise take over the account.
+  Playing, browsing, and everything else work as before, and the web app is
+  unaffected.
 
 </details>
 

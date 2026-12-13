@@ -259,11 +259,6 @@ func (a *API) updateUser(q *request) (*Response, error) {
 		if newPassword, err = passwordParam(q); err != nil {
 			return nil, err
 		}
-		// As in changePassword: an API key must not set its own account's password, which
-		// would skip proving the current one.
-		if q.viaAPIKey && u.ID == q.user.ID {
-			return nil, newError(codeNotAuthorized, "Password changes require username and password authentication")
-		}
 		if err := auth.ValidatePassword(newPassword); err != nil {
 			return nil, err
 		}
@@ -330,15 +325,12 @@ func (a *API) countAdmins(ctx context.Context) (int, error) {
 	return n, nil
 }
 
-// changePassword changes the caller's password, or any user's for admins.
-// Requires username+password/token auth (never an API key) so a stolen session or leaked
-// API key cannot bypass current-password verification.
+// changePassword changes the caller's password, or any user's for admins. Like every
+// account change it needs the current password as the sign-in (requireAccountAuth), so a
+// leaked token or API key cannot replace it.
 func (a *API) changePassword(q *request) (*Response, error) {
 	if err := requireAccountAuth(q); err != nil {
 		return nil, err
-	}
-	if q.viaAPIKey {
-		return nil, newError(codeNotAuthorized, "Password changes require username and password authentication")
 	}
 	name, err := q.requiredStr("username")
 	if err != nil {

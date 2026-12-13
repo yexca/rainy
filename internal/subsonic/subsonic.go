@@ -187,13 +187,15 @@ func (a *API) Routes() http.Handler {
 
 // request is the per-call state passed to handlers.
 type request struct {
-	api       *API
-	w         http.ResponseWriter
-	r         *http.Request
-	ctx       context.Context
-	params    url.Values
-	user      *model.User
-	viaAPIKey bool
+	api    *API
+	w      http.ResponseWriter
+	r      *http.Request
+	ctx    context.Context
+	params url.Values
+	user   *model.User
+	// viaPassword marks a sign-in with u+p (plain or enc:), the only one that may make
+	// account changes (requireAccountAuth).
+	viaPassword bool
 	// viaAppPassword marks a sign-in with the app password of a user with two-factor sign-in
 	// on; account changes are refused then (requireAccountAuth).
 	viaAppPassword bool

@@ -131,6 +131,11 @@ out of every API response, log line, and error message.
 - Passwords are stored encrypted with `secret.key` because Subsonic token
   authentication needs them. Never log or return them, and never weaken the
   AES-GCM encryption or the key's file permissions.
+- A Subsonic token (`t`+`s`) or API key is a bearer value that clients put in
+  stream URLs, which reach casting devices and proxy logs. Subsonic methods
+  that change credentials, roles, or users call `requireAccountAuth`, which
+  accepts only `u` + `p` (error 42 otherwise) and refuses the app password of
+  a user with two-factor sign-in; a new method of that kind calls it too.
 - `RAINY_MODE=development` removes authentication from the native API. It is
   for the loopback-only development stack; never enable it in the production
   Compose file, the image defaults, or any example meant for operators.

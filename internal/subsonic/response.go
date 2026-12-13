@@ -22,12 +22,13 @@ const (
 	codeGeneric          = 0
 	codeMissingParam     = 10
 	codeWrongCredentials = 40
-	// 41 (token auth not supported) and 42 (auth mechanism not supported) are never
-	// returned: every mechanism (password, token, API key) is supported.
-	codeConflictingAuth = 43
-	codeInvalidAPIKey   = 44
-	codeNotAuthorized   = 50
-	codeNotFound        = 70
+	// 41 (token auth not supported) is never returned. 42 (auth mechanism not supported)
+	// answers account changes signed in with a token or API key (requireAccountAuth).
+	codeAuthNotSupported = 42
+	codeConflictingAuth  = 43
+	codeInvalidAPIKey    = 44
+	codeNotAuthorized    = 50
+	codeNotFound         = 70
 )
 
 // apiError is an error carrying a Subsonic error code.
