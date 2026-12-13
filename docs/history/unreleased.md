@@ -68,6 +68,9 @@ Changes through v0.4.2 are summarized in [v0.4.2](v0.4.2.md).
   timer, the **Filters** panel, or a tag editor menu, only closes the panel.
   The click no longer also plays a song, opens a page, or presses whatever is
   underneath, the same as with menus.
+- In full-screen Now Playing with the lyrics open, a song with disc art
+  leaves more room between the artwork and the lyrics, so the disc that
+  turns beside the cover no longer touches them.
 
 </details>
 

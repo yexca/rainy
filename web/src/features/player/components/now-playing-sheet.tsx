@@ -480,10 +480,14 @@ function StageNowPlaying({ track }: { track: PlayableTrack }) {
           </div>
         </header>
 
+        {/* A disc reaches past the cover by 14.4% of its width (58px at 400px): with one, the
+            lyrics keep about the same distance from the disc as they would from the cover, a
+            little less on narrow stages. It counts while the disc is in too, so pausing does not
+            move the columns. */}
         <div
           className={cn(
             'relative mx-auto flex min-h-0 w-full flex-1 px-10 pb-10',
-            lyricsOpen ? 'max-w-6xl gap-14' : 'max-w-xl justify-center',
+            lyricsOpen ? cn('max-w-6xl', disc ? 'gap-[clamp(3.5rem,8vw,7rem)]' : 'gap-14') : 'max-w-xl justify-center',
             queueOpen ? 'items-stretch' : 'items-center',
           )}
         >
