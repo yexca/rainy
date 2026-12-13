@@ -54,7 +54,8 @@ While tracks are selected, the search row turns into the selection bar:
 **Edit tags**, **Rename / organize**, and **Delete**, with **Cover**, **Fix
 encoding**, **Rebuild tags**, and **Rescan** under **More**. **×** or Esc clears
 the selection and brings the search back. With nothing selected, the rescan
-button beside **Columns** rescans the filtered folder, or the library.
+button beside **Columns** rescans the library chosen in **Filters**, or the
+first library when none is chosen; with a folder filter, only that folder.
 
 ## Tag Editor
 
@@ -417,7 +418,8 @@ usual fix, and any other action is under **…**:
   fix its tags. Songs already listed under **Duplicates** are not repeated
   here.
 - **Missing files**: tracks whose files are gone outside Rainy; **Remove**
-  (under **…**, or **Remove all missing** for all of them) deletes their entries, with their plays and favorites, once you are sure.
+  (under **…**, or **Remove all missing** for all of them) deletes their
+  entries, with their plays and favorites, once you are sure.
   **Has listening data** marks a song someone favorited, rated, played,
   bookmarked, or put in a playlist. When the song now lives in another file
   that a rescan did not match, for example after re-encoding it, **Relink**
