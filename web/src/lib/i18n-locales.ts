@@ -6,8 +6,8 @@ export const NAMESPACES = ['common', 'auth', 'library', 'player', 'settings', 'm
 export type Namespace = (typeof NAMESPACES)[number]
 
 export const LANGUAGES = [
-  { code: 'zh', label: '简体中文', htmlLang: 'zh-CN' },
   { code: 'en', label: 'English', htmlLang: 'en' },
+  { code: 'zh', label: '简体中文', htmlLang: 'zh-CN' },
   { code: 'ja', label: '日本語', htmlLang: 'ja' },
 ] as const
 export type Language = (typeof LANGUAGES)[number]['code']
