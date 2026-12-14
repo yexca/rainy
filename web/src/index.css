@@ -363,9 +363,12 @@
 /* Popups opened inside full-screen Now Playing or the floating window (usePopupSurface, which */
 /* also adds .dark): dark glass in the cover gradient those surfaces paint (--surface-top and  */
 /* --surface-bottom), with white text and white fills like the surface itself, whatever the    */
-/* theme or immersive mode. Later than .dark, so these tokens win.                             */
+/* theme or immersive mode. Later than .dark, so these tokens win. `color` is set again here:  */
+/* the page's text colour is resolved on <body>, so text without its own colour class would    */
+/* otherwise inherit the page's (dark in a light theme) instead of these tokens.               */
 /* ------------------------------------------------------------------------------------------ */
 [data-surface="player"] {
+  color: var(--foreground);
   --surface-fill: color-mix(in oklab, var(--surface-bottom) 70%, var(--surface-top));
   --background: var(--surface-fill);
   --foreground: #ffffff;
