@@ -17,7 +17,6 @@ export interface MediaSessionHandlers {
   previous(): void
   next(): void
   seekTo(time: number): void
-  seekBy(delta: number): void
 }
 
 function session(): MediaSession | null {
@@ -32,7 +31,12 @@ function setHandler(ms: MediaSession, action: MediaSessionAction, handler: Media
   }
 }
 
-/** Register (or, with `null`, remove) every action handler. `live` disables seeking. */
+/**
+ * Register (or, with `null`, remove) every action handler. `live` disables seeking.
+ *
+ * No `seekbackward` / `seekforward`: iOS shows them in place of previous / next track on the
+ * lock screen. Its scrubber seeks through `seekto`.
+ */
 export function setMediaSessionHandlers(handlers: MediaSessionHandlers | null, live = false): void {
   const ms = session()
   if (!ms) return
@@ -52,8 +56,6 @@ export function setMediaSessionHandlers(handlers: MediaSessionHandlers | null, l
         }
       : null,
   )
-  setHandler(ms, 'seekbackward', seekable ? (details) => h.seekBy(-(details.seekOffset ?? 10)) : null)
-  setHandler(ms, 'seekforward', seekable ? (details) => h.seekBy(details.seekOffset ?? 10) : null)
 }
 
 export function setMediaSessionMetadata(track: PlayableTrack | undefined): void {

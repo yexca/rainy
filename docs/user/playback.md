@@ -62,7 +62,8 @@ line being sung appears; click it to open the lyrics. The player remembers
 your choice.
 
 Lock screens, headsets, car displays, and media keys control playback through
-the Media Session API.
+the Media Session API. Their buttons play, pause, and change track; drag the
+progress bar there to move within a song.
 
 ### Keyboard Shortcuts (Desktop)
 

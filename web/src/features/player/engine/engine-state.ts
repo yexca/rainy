@@ -83,9 +83,4 @@ export const mediaSessionHandlers: MediaSessionHandlers = {
     touch()
     usePlayback.getState().seek(time)
   },
-  seekBy: (delta) => {
-    touch()
-    const playback = usePlayback.getState()
-    playback.seek(playback.currentTime + delta)
-  },
 }
