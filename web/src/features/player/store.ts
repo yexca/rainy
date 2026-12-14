@@ -75,7 +75,7 @@ export interface PlayerState {
   panel: PlayerPanel
   /** Whether Now Playing opens on the lyrics, per surface (`lib/now-playing-lyrics.ts`). */
   nowPlayingLyrics: NowPlayingLyrics
-  /** The full-screen stage shows the song on a turntable instead of its cover (persisted, default off). */
+  /** Full-screen Now Playing (stage and phone sheet) shows the song on a turntable instead of its cover (persisted, default off). */
   stageTurntable: boolean
   /** Unshuffled order while `shuffle` is on (same entry objects as `queue`), else null. */
   originalQueue: PlayableTrack[] | null

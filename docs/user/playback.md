@@ -51,15 +51,16 @@ a scrubber with elapsed and remaining time, transport controls, a star, and a
 the same cover colors. On iPhone and iPad, an AirPlay button appears when AirPlay devices are
 available.
 
-On a computer or tablet, the turntable button at the top of the full-screen
-player puts the song on a record player in place of the large cover. The
+The turntable button puts the song on a record player in place of the large
+cover: at the top of the full-screen player on a computer or tablet, and in
+the row under the volume on a phone, while the cover shows. The
 whole record shows the song's [disc art](library.md#covers-and-lyrics), or its
 cover when the disc has none. When the song plays, the tonearm drops onto the
 record and the record starts turning; pausing stops the record and lifts the
 arm. The arm moves from the edge of the record toward the center as the song
 goes on, so it also shows how far along the song is. Under the title, the
-line being sung appears; click it to open the lyrics. The player remembers
-your choice.
+line being sung appears when there is room; click it to open the lyrics. The
+player remembers your choice.
 
 Lock screens, headsets, car displays, and media keys control playback through
 the Media Session API. Their buttons play, pause, and change track; drag the

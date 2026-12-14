@@ -23,11 +23,13 @@ import { flyArtwork } from '../hooks/artwork-flight'
 import { useCoverColor } from '../hooks/use-cover-color'
 import { useDiscArt } from '../hooks/use-disc-art'
 import { useHeldWhileExiting } from '../hooks/use-held-while-exiting'
+import { useSheetArea } from '../hooks/use-sheet-area'
 import { FULL_CLIP_PATH, insetClipPath, rectCentreIn } from '../lib/dock'
+import { sheetRecordSize } from '../lib/turntable'
 import { LANDSCAPE_PHONE_QUERY } from '../lib/now-playing-lyrics'
 import { useCurrentTrack, usePlayer } from '../store'
 import type { PlayableTrack, PlayerPanel } from '../types'
-import { CurrentLyricLineSlot } from './current-lyric-line'
+import { CurrentLyricLineSlot, LYRIC_LINE_SLOT } from './current-lyric-line'
 import { LiveProgress } from './live-badge'
 import { LyricsView } from './lyrics-view'
 import { NowPlayingBackground, NowPlayingPopups } from './now-playing-background'
@@ -35,7 +37,7 @@ import { AirPlayButton, NowPlayingActions, NowPlayingArtwork, NowPlayingTitle } 
 import { PlaySourceLink } from './play-source-link'
 import { QueueView } from './queue-view'
 import { Scrubber } from './scrubber'
-import { StageArtwork } from './stage-artwork'
+import { SheetArtwork, StageArtwork } from './stage-artwork'
 import { StopTimerButton } from './stop-timer-button'
 import { PipLyricsButton } from './pip-lyrics-button'
 import { TranslationToggle } from './translation-toggle'
@@ -56,6 +58,8 @@ const DISMISS_OFFSET = 120
 const DISMISS_VELOCITY = 500
 /** Desktop queue / lyrics side panel width (docs/architecture/contract.md §9.4; keep in sync with `w-[360px]`). */
 const SIDE_PANEL_WIDTH = 360
+/** The phone sheet shows the lyric line under the title only while the record keeps this size beside it (px). */
+const SHEET_LINE_MIN_RECORD = 200
 
 /**
  * Now Playing (docs/architecture/contract.md §9.4): full-screen sheet on phones (spring slide-up, drag down to
@@ -164,6 +168,27 @@ function MobileNowPlaying({ track }: { track: PlayableTrack }) {
   const palette = useCoverColor(track.coverArt)
   useModalSurface(ref, palette.top)
   const offscreen = typeof window === 'undefined' ? 1000 : window.innerHeight + 40
+  // The cover turns into the record, centred, on the turntable (`SheetArtwork`); radio has none.
+  const turntable = usePlayer((s) => s.stageTurntable) && !track.isRadio
+  const disc = useDiscArt(track)
+  const [areaEl, setAreaEl] = useState<HTMLDivElement | null>(null)
+  const [slotEl, setSlotEl] = useState<HTMLDivElement | null>(null)
+  const area = useSheetArea(areaEl, slotEl, String(turntable))
+  // Portrait only, and only while the record keeps its size beside the line under the title.
+  const lyricLine =
+    turntable &&
+    !landscape &&
+    sheetRecordSize({ width: area.width, height: area.height - LYRIC_LINE_SLOT, reach: area.reach }) >= SHEET_LINE_MIN_RECORD
+  const artwork = (
+    <SheetArtwork
+      track={track}
+      disc={disc}
+      playing={isPlaying}
+      turntable={turntable}
+      area={area}
+      reserve={lyricLine ? LYRIC_LINE_SLOT : 0}
+    />
+  )
 
   const startDrag = (event: ReactPointerEvent) => {
     if (event.pointerType === 'mouse' && event.button !== 0) return
@@ -184,7 +209,7 @@ function MobileNowPlaying({ track }: { track: PlayableTrack }) {
         <NextButton tone="sheet" />
       </div>
       <SheetVolume className={landscape ? 'mb-1' : 'mb-5'} />
-      <NowPlayingActions track={track} className="-mx-1.5" />
+      <NowPlayingActions track={track} className="-mx-1.5" turntable />
     </div>
   )
 
@@ -235,8 +260,8 @@ function MobileNowPlaying({ track }: { track: PlayableTrack }) {
           <div className="flex min-h-0 flex-1 gap-6 px-6 pb-2">
             <div className="flex min-h-0 w-[44%] shrink-0 flex-col">
               {panel === 'none' ? (
-                <div className="flex min-h-0 flex-1 items-center justify-center [container-type:size]" onPointerDown={startDrag}>
-                  <NowPlayingArtwork track={track} playing={isPlaying} className="w-[min(100cqw,100cqh)]" />
+                <div ref={setAreaEl} className="flex min-h-0 flex-1 items-center justify-center" onPointerDown={startDrag}>
+                  {artwork}
                 </div>
               ) : (
                 <PanelContent panel={panel} track={track} tone="sheet" />
@@ -251,8 +276,8 @@ function MobileNowPlaying({ track }: { track: PlayableTrack }) {
         ) : (
           <>
             {panel === 'none' ? (
-              <div className="flex min-h-0 flex-1 items-center justify-center px-7 py-4 [container-type:size]" onPointerDown={startDrag}>
-                <NowPlayingArtwork track={track} playing={isPlaying} className="w-[min(100cqw,100cqh)]" />
+              <div ref={setAreaEl} className="flex min-h-0 flex-1 items-center justify-center px-7 py-4" onPointerDown={startDrag}>
+                {artwork}
               </div>
             ) : (
               <div className="flex min-h-0 flex-1 flex-col">
@@ -261,7 +286,14 @@ function MobileNowPlaying({ track }: { track: PlayableTrack }) {
               </div>
             )}
             <div className="shrink-0 px-7 pb-2">
-              {panel === 'none' ? <NowPlayingTitle track={track} className="mb-3" onPointerDown={startDrag} /> : null}
+              {panel === 'none' ? (
+                <>
+                  <NowPlayingTitle track={track} className="mb-3" onPointerDown={startDrag} />
+                  <div ref={setSlotEl}>
+                    <CurrentLyricLineSlot track={track} shown={lyricLine} />
+                  </div>
+                </>
+              ) : null}
               {controlsBlock}
             </div>
           </>

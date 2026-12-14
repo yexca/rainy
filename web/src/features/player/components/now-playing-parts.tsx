@@ -1,4 +1,4 @@
-import { Airplay, ListMusic, MessageSquareQuote, Radio } from 'lucide-react'
+import { Airplay, Disc3, ListMusic, MessageSquareQuote, Radio } from 'lucide-react'
 import { animate, motion, useReducedMotionConfig, type AnimationPlaybackControls } from 'motion/react'
 import { useEffect, useLayoutEffect, useRef, useState, type FocusEvent, type MouseEvent, type PointerEventHandler, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
@@ -229,19 +229,26 @@ export function AirPlayButton({ className }: { className?: string }) {
   )
 }
 
-/** Lyrics (+ translation while lyrics show) + picture-in-picture lyrics · AirPlay · auto-stop timer + queue under the transport. */
+/**
+ * Lyrics (+ translation while lyrics show, or with `turntable` the turntable while the artwork
+ * shows) + picture-in-picture lyrics · AirPlay · auto-stop timer + queue under the transport.
+ */
 export function NowPlayingActions({
   track,
   className,
   showAirPlay = true,
+  turntable = false,
 }: {
   track: PlayableTrack
   className?: string
   showAirPlay?: boolean
+  turntable?: boolean
 }) {
   const { t } = useTranslation('player')
   const panel = usePlayer((s) => s.panel)
   const setPanel = usePlayer((s) => s.setPanel)
+  const turntableOn = usePlayer((s) => s.stageTurntable)
+  const setTurntable = usePlayer((s) => s.setStageTurntable)
   const airPlay = useAirPlay((s) => s.available)
   const toggle = (p: PlayerPanel) => setPanel(panel === p ? 'none' : p)
 
@@ -252,6 +259,12 @@ export function NowPlayingActions({
           <MessageSquareQuote className="size-[22px]" strokeWidth={1.9} />
         </ModeToggle>
         {panel === 'lyrics' ? <TranslationToggle track={track} tone="sheet" /> : null}
+        {/* Only where the artwork shows: the lyrics' translation takes its place. Radio has no record. */}
+        {turntable && panel === 'none' && !track.isRadio ? (
+          <ModeToggle tone="sheet" active={turntableOn} onClick={() => setTurntable(!turntableOn)} aria-label={t('turntable')} className="size-11">
+            <Disc3 className="size-[22px]" strokeWidth={1.9} />
+          </ModeToggle>
+        ) : null}
         <PipLyricsButton tone="sheet" />
       </div>
       {showAirPlay && airPlay ? <AirPlayButton /> : null}

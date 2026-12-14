@@ -7,6 +7,7 @@ import {
   RECORD_RADIUS,
   RIM_RADIUS,
   SPINDLE_RADIUS,
+  TONEARM_BASE_RADIUS,
   TONEARM_LENGTH,
   TONEARM_PIVOT,
   TONEARM_REST,
@@ -120,7 +121,7 @@ export function TurntableTop({
         />
         <div className="absolute rounded-full bg-neutral-300 shadow-[0_1px_2px_rgba(0,0,0,0.6)]" style={circle(SPINDLE_RADIUS)} />
         {/* The tonearm's base */}
-        <div className="absolute rounded-full bg-black/40 ring-1 ring-white/10" style={circle(7, PIVOT)} />
+        <div className="absolute rounded-full bg-black/40 ring-1 ring-white/10" style={circle(TONEARM_BASE_RADIUS, PIVOT)} />
         <div className="absolute rounded-full bg-[#3f3f46]" style={circle(4.8, PIVOT)} />
       </motion.div>
       <motion.div

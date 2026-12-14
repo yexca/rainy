@@ -1,15 +1,16 @@
 import { Radio } from 'lucide-react'
 import { AnimatePresence, motion, useMotionValue, useReducedMotion, type Transition } from 'motion/react'
-import { useCallback, useEffect, useLayoutEffect, useRef, useState, type RefObject } from 'react'
+import { useCallback, useEffect, useLayoutEffect, useRef, useState, type Ref, type RefObject } from 'react'
 
 import { CoverArt } from '@/components/cover-art'
 import { coverSrcSet, coverUrlForPixels } from '@/lib/cover'
 import { cn } from '@/lib/utils'
 
-import { registerArtworkAngle } from '../hooks/artwork-flight'
+import { registerArtworkAngle, type ArtworkSurface } from '../hooks/artwork-flight'
+import type { SheetArea } from '../hooks/use-sheet-area'
 import { usePlaySource } from '../hooks/use-play-source'
 import { useRecordSpin } from '../hooks/use-record-spin'
-import { MORPH_BACK_DELAY_S, MORPH_S, TURNTABLE_AROUND, TURNTABLE_EASE } from '../lib/turntable'
+import { MORPH_BACK_DELAY_S, MORPH_S, sheetRecordSize, TURNTABLE_AROUND, TURNTABLE_EASE } from '../lib/turntable'
 import type { PlayableTrack } from '../types'
 import { LYRIC_LINE_SLOT } from './current-lyric-line'
 import { TurntablePlatter, TurntableTop } from './turntable'
@@ -20,18 +21,9 @@ const STAGE_CHROME = 380
 
 /**
  * The stage's large artwork (docs/architecture/contract.md §9.4): the cover, or with `turntable`
- * the record on the turntable, which is the same element, so switching turns one into the
- * other. The cover shrinks, rounds into the record and slides onto the platter as the platter
- * grows in under it, its picture fading to the disc art; then the grooves come in and the arm
- * swings in and, while the song plays, drops. Back, the arm swings away first and the record
- * turns upright as it becomes the cover. The turntable is shorter than the cover by the lyric
- * line that appears under the title without the lyrics column, so the controls stay put.
- *
- * Paused, the cover springs smaller (Apple Music behaviour); the record does not. A double-click
- * goes to the page the song was played from (`hooks/use-play-source.ts`). The artwork flight
- * lands on its picture's box (`data-player-artwork-face`, round on the turntable), which does not
- * turn: the record turns inside it (`data-player-artwork-spin`), and the flight reads its angle
- * from `registerArtworkAngle` rather than from the page, so it never measures a turned square.
+ * the record on the turntable, sized from its column's width and the viewport's height. The whole
+ * turntable is centred in the column. The turntable is shorter than the cover by the lyric line
+ * that appears under the title without the lyrics column, so the controls stay put.
  */
 export function StageArtwork({
   track,
@@ -51,13 +43,113 @@ export function StageArtwork({
   layoutTransition: Transition
 }) {
   const ref = useRef<HTMLDivElement>(null)
-  const reduce = useReducedMotion() ?? false
   const box = useColumnBox(ref, `${turntable}:${lyricsOpen}`)
   const cover = Math.max(160, Math.min(box.width, box.height - STAGE_CHROME))
   const record = Math.max(
     140,
     Math.min(box.width / TURNTABLE_AROUND.width, (lyricsOpen ? cover : cover - LYRIC_LINE_SLOT) / TURNTABLE_AROUND.height),
   )
+  return (
+    <RecordArtwork
+      ref={ref}
+      surface="stage"
+      track={track}
+      disc={disc}
+      playing={playing}
+      turntable={turntable}
+      cover={cover}
+      record={record}
+      shift={TURNTABLE_AROUND.shift}
+      instant={box.instant}
+      layoutId="stage-artwork"
+      layoutTransition={layoutTransition}
+      opensSource
+    />
+  )
+}
+
+/**
+ * The phone sheet's large artwork (docs/architecture/contract.md §9.4): the cover as large as its
+ * area allows, or with `turntable` the record centred in the area, the tonearm reaching into the
+ * area's side padding. `reserve` is the lyric line's slot the record leaves room for.
+ */
+export function SheetArtwork({
+  track,
+  disc,
+  playing,
+  turntable,
+  area,
+  reserve,
+}: {
+  track: PlayableTrack
+  disc: string | undefined
+  playing: boolean
+  turntable: boolean
+  area: SheetArea
+  reserve: number
+}) {
+  const cover = Math.max(0, Math.min(area.width, area.height))
+  const record = sheetRecordSize({ width: area.width, height: area.height - reserve, reach: area.reach })
+  return (
+    <RecordArtwork
+      track={track}
+      disc={disc}
+      playing={playing}
+      turntable={turntable}
+      cover={cover}
+      record={record}
+      shift={0}
+      instant={area.instant}
+    />
+  )
+}
+
+/**
+ * The cover, or with `turntable` the record on the turntable, which is the same element, so
+ * switching turns one into the other. The cover shrinks, rounds into the record and slides onto
+ * the platter as the platter grows in under it, its picture fading to the disc art; then the
+ * grooves come in and the arm swings in and, while the song plays, drops. Back, the arm swings
+ * away first and the record turns upright as it becomes the cover. `shift` moves the record off
+ * the centre (a fraction of its size) so the whole turntable is centred instead.
+ *
+ * Paused, the cover springs smaller (Apple Music behaviour); the record does not. With
+ * `opensSource`, a double-click goes to the page the song was played from
+ * (`hooks/use-play-source.ts`). On a `surface`, the artwork flight lands on its picture's box
+ * (`data-player-artwork-face`, round on the turntable), which does not turn: the record turns
+ * inside it (`data-player-artwork-spin`), and the flight reads its angle from
+ * `registerArtworkAngle` rather than from the page, so it never measures a turned square.
+ */
+function RecordArtwork({
+  ref,
+  surface,
+  track,
+  disc,
+  playing,
+  turntable,
+  cover,
+  record,
+  shift,
+  instant: resized,
+  layoutId,
+  layoutTransition,
+  opensSource = false,
+}: {
+  ref?: Ref<HTMLDivElement>
+  surface?: ArtworkSurface
+  track: PlayableTrack
+  disc: string | undefined
+  playing: boolean
+  turntable: boolean
+  /** The cover's and the record's sizes (px). */
+  cover: number
+  record: number
+  shift: number
+  instant: boolean
+  layoutId?: string
+  layoutTransition?: Transition
+  opensSource?: boolean
+}) {
+  const reduce = useReducedMotion() ?? false
   const size = turntable ? record : cover
 
   // The record turns only once the arm has swung in and dropped.
@@ -74,18 +166,18 @@ export function StageArtwork({
   const rotate = useMotionValue(0)
   useRecordSpin(rotate, turntable, turntable && playing && armDown, reduce)
   // A layout effect, so it is in place for the flight a parent's layout effect starts on open.
-  useLayoutEffect(() => registerArtworkAngle('stage', () => rotate.get()), [rotate])
+  useLayoutEffect(() => (surface ? registerArtworkAngle(surface, () => rotate.get()) : undefined), [surface, rotate])
 
   const source = usePlaySource(track)
-  const onDoubleClick = source?.go
-  const instant = box.instant || reduce
+  const onDoubleClick = opensSource ? source?.go : undefined
+  const instant = resized || reduce
   const morph = { duration: instant ? 0 : MORPH_S, delay: turntable || instant ? 0 : MORPH_BACK_DELAY_S, ease: TURNTABLE_EASE }
 
   return (
     <motion.div
       ref={ref}
-      layoutId="stage-artwork"
-      data-player-artwork="stage"
+      layoutId={layoutId}
+      data-player-artwork={surface}
       className="relative mx-auto shrink-0"
       initial={false}
       animate={{
@@ -93,7 +185,7 @@ export function StageArtwork({
         height: size,
         marginTop: turntable ? record * TURNTABLE_AROUND.above : 0,
         marginBottom: turntable ? record * TURNTABLE_AROUND.below : 0,
-        left: turntable ? record * TURNTABLE_AROUND.shift : 0,
+        left: turntable ? record * shift : 0,
       }}
       transition={{ default: morph, layout: layoutTransition }}
     >

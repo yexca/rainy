@@ -16,6 +16,8 @@ export const LABEL_RADIUS = 16.5
 export const SPINDLE_RADIUS = 1.4
 
 export const TONEARM_PIVOT = { x: 104, y: 12 } as const
+/** The tonearm's base around its pivot. */
+export const TONEARM_BASE_RADIUS = 7
 /** Pivot to stylus. At 0° the arm hangs straight down, clear of the record. */
 export const TONEARM_LENGTH = 72
 /** Where the arm rests while the record stops (degrees, clockwise). */
@@ -62,6 +64,21 @@ export const TURNTABLE_AROUND = {
   /** The record's centre left of the turntable's, so the whole turntable is centred. */
   shift: (RECORD_CENTER.x - TURNTABLE_WIDTH / 2) / RECORD_SIZE,
 } as const
+
+/**
+ * How far the turntable reaches right of the record's centre (the tonearm's base), as a fraction
+ * of the record's size. The phone sheet centres the record, so the arm needs this much room.
+ */
+export const TURNTABLE_REACH = (TONEARM_PIVOT.x + TONEARM_BASE_RADIUS - RECORD_CENTER.x) / RECORD_SIZE
+
+/**
+ * The record's size on the phone sheet, centred in its artwork area: as wide as the area's content
+ * at most, with the tonearm inside `reach` (px right of the area's centre) and the turntable
+ * inside `height` (px).
+ */
+export function sheetRecordSize(area: { width: number; height: number; reach: number }): number {
+  return Math.max(0, Math.min(area.width, area.reach / TURNTABLE_REACH, area.height / TURNTABLE_AROUND.height))
+}
 
 /** The stage's open / close curve, shared by the cover turning into the record and back. */
 export const TURNTABLE_EASE = [0.32, 0.72, 0, 1] as const

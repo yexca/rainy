@@ -6,10 +6,32 @@ import {
   LABEL_RADIUS,
   RECORD_CENTER,
   RECORD_RADIUS,
+  sheetRecordSize,
   stylusAt,
   TONEARM_REST,
   tonearmAngle,
+  TURNTABLE_AROUND,
+  TURNTABLE_REACH,
 } from '../src/features/player/lib/turntable.ts'
+
+describe('sheetRecordSize', () => {
+  it('keeps the centred turntable inside the phone sheet', () => {
+    for (const area of [
+      { width: 319, height: 368, reach: 176 },
+      { width: 319, height: 230, reach: 176 },
+      { width: 357, height: 260, reach: 166 },
+    ]) {
+      const record = sheetRecordSize(area)
+      assert.ok(record <= area.width, `wider than the area: ${record}`)
+      assert.ok(record * TURNTABLE_REACH <= area.reach + 1e-9, `arm past the edge: ${record}`)
+      assert.ok(record * TURNTABLE_AROUND.height <= area.height + 1e-9, `taller than the area: ${record}`)
+    }
+  })
+
+  it('is never negative', () => {
+    assert.equal(sheetRecordSize({ width: 0, height: -68, reach: -12 }), 0)
+  })
+})
 
 const fromCentre = (degrees: number) => {
   const { x, y } = stylusAt(degrees)
