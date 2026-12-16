@@ -481,6 +481,7 @@ export class PlayerEngine {
     this.clearSegmentTimer()
     this.scrobbler.onSeek(time)
     this.programs.stopped(time)
+    this.sync.scheduleSeek()
     const loaded = this.loaded
     const duration = usePlayback.getState().duration
     if (!loaded || loaded.key !== this.currentKey) {

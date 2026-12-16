@@ -106,8 +106,8 @@ keep every key; Esc clears a search field, and a second Esc leaves it.
   instrumental versions stay, and a list of only instrumental versions is
   queued as it is. Turn this off under **Settings → Playback**.
 - The queue is saved on the device immediately and on the server shortly
-  after, so you can reload the page, or continue in a Subsonic app that
-  supports play-queue sync, where you left off.
+  after, including when you seek while paused. Reload the page or continue
+  where you left off in a Subsonic app that supports play-queue sync.
 
 ### Infinite Mode
 
@@ -121,9 +121,10 @@ and songs you rated one star are left out, and songs you played in the last
 day are picked only when little else fits.
 
 Suggested songs are marked with ∞ in the queue. Songs you add with **Add to
-queue** play before them, and turning infinite mode off removes the
-suggestions that haven't played yet. Infinite mode waits while repeat is on,
-and the choice is saved on the device.
+queue** play before them. Turning infinite mode off cancels the current
+request and removes suggestions that haven't played yet. Turning it back on
+requests fresh suggestions when two songs or fewer remain. Infinite mode
+waits while repeat is on, and the choice is saved on the device.
 
 ## Auto-Stop Timer
 

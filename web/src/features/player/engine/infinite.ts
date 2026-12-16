@@ -21,15 +21,22 @@ export class InfiniteRefill {
 
   dispose(): void {
     this.unsubscribe?.()
-    this.inFlight?.abort()
+    this.reset()
+  }
+
+  private reset(): void {
+    const request = this.inFlight
+    this.inFlight = null
+    this.lastKey = ''
+    request?.abort()
   }
 
   private check(state: PlayerState): void {
-    if (!needsRefill(state)) {
-      // Turned off or the queue was replaced: drop a request that no longer applies.
-      if (!state.infinite) this.inFlight?.abort()
+    if (!state.infinite) {
+      this.reset()
       return
     }
+    if (!needsRefill(state)) return
     const key = refillKey(state.queue, state.index)
     if (this.inFlight || key === this.lastKey) return
     this.lastKey = key

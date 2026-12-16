@@ -15,8 +15,13 @@ const PLAYING_INTERVAL_MS = 30_000
 
 export class QueueSync {
   private timer: ReturnType<typeof setTimeout> | undefined
+  private flushing: Promise<void> | undefined
+  // Undefined means no flush is waiting. The value carries the keepalive request.
+  private pendingFlush: boolean | undefined
   private lastSent = ''
+  private lastPositionMs = 0
   private dirty = false
+  private seeked = false
   private enabled = false
   private lastSaveAt = 0
 
@@ -24,7 +29,9 @@ export class QueueSync {
   enable(): void {
     this.enabled = true
     // Remember what the server already has, so an untouched restore isn't sent back.
-    this.lastSent = this.serialize(this.payload())
+    const body = this.payload()
+    this.lastSent = this.serialize(body)
+    this.lastPositionMs = body?.positionMs ?? 0
   }
 
   /** Something changed: save within the debounce window. */
@@ -35,6 +42,13 @@ export class QueueSync {
     this.timer = setTimeout(() => void this.flush(), delay)
   }
 
+  /** Explicit seeks are saved even within the same position bucket. */
+  scheduleSeek(): void {
+    if (!this.enabled) return
+    this.seeked = true
+    this.schedule()
+  }
+
   /** Progress tick while playing: keep the server position reasonably fresh. */
   tick(): void {
     if (!this.enabled || this.timer !== undefined) return
@@ -42,22 +56,47 @@ export class QueueSync {
   }
 
   /** Save now if needed. `keepalive` lets the request outlive the page (pagehide). */
-  async flush(keepalive = false): Promise<void> {
+  flush(keepalive = false): Promise<void> {
     clearTimeout(this.timer)
     this.timer = undefined
+    if (!this.dirty) return this.flushing ?? Promise.resolve()
+    this.pendingFlush = keepalive || (this.pendingFlush ?? false)
+    this.flushing ??= this.flushPending()
+    return this.flushing
+  }
+
+  private async flushPending(): Promise<void> {
+    try {
+      while (this.pendingFlush !== undefined) {
+        const keepalive = this.pendingFlush
+        this.pendingFlush = undefined
+        await this.save(keepalive)
+      }
+    } finally {
+      this.flushing = undefined
+    }
+  }
+
+  private async save(keepalive: boolean): Promise<void> {
+    // Compare with the last acknowledged save after any earlier write finishes.
     if (!this.enabled || !this.dirty || isDemo()) return
     const body = this.payload()
     if (!body) return
     const serialized = this.serialize(body)
+    const seeked = this.seeked
+    this.seeked = false
     this.dirty = false
     this.lastSaveAt = Date.now()
-    if (serialized === this.lastSent) return
+    if (serialized === this.lastSent && (!seeked || body.positionMs === this.lastPositionMs)) return
     try {
       await api.queue.save(body, { keepalive: keepalive && serialized.length < 60_000 })
       this.lastSent = serialized
+      this.lastPositionMs = body.positionMs
     } catch {
-      // Offline / not supported: retry with the next change.
+      // A lost response can leave the server ahead of the last acknowledged save.
+      this.lastSent = ''
       this.dirty = true
+      this.seeked ||= seeked
     }
   }
 
@@ -65,6 +104,7 @@ export class QueueSync {
   dispose(): void {
     clearTimeout(this.timer)
     this.timer = undefined
+    this.pendingFlush = undefined
     this.enabled = false
   }
 

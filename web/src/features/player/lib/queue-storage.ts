@@ -34,6 +34,8 @@ interface StoredIds {
   /** Segment position of each id (0 = the whole track). */
   segments?: number[]
   index: number
+  /** Original queue index used by the separately saved playback position. */
+  positionIndex?: number
 }
 
 type Stored = StoredFull | StoredIds
@@ -107,7 +109,8 @@ export function saveQueue(snapshot: QueueSnapshot, userId: string): void {
     userId,
     ids: kept.map((t) => t.id),
     segments: kept.map((t) => t.segment?.position ?? 0),
-    index: current ? Math.max(0, kept.indexOf(current)) : 0,
+    index: current && !current.isRadio ? index - queue.slice(0, index).filter((t) => t.isRadio).length : 0,
+    positionIndex: index,
   }
   if (!write(QUEUE_KEY, ids)) remove(QUEUE_KEY)
 }
@@ -142,7 +145,8 @@ export function loadQueue(): LoadedQueue {
       Array.isArray(value.segments) && value.segments.length === ids.length && ids.length === value.ids.length
         ? value.segments.map((p) => (Number.isInteger(p) && p > 0 ? p : 0))
         : undefined
-    return { kind: 'ids', userId, ids, segments, index, position: readPosition(ids[index], index) }
+    const positionIndex = typeof value.positionIndex === 'number' ? value.positionIndex : index
+    return { kind: 'ids', userId, ids, segments, index, position: readPosition(ids[index], positionIndex) }
   }
 
   if (value.kind === 'full' && Array.isArray(value.queue)) {

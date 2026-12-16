@@ -489,9 +489,9 @@ export const usePlayer: UseBoundStore<StoreApi<PlayerState>> = create<PlayerStat
 
       toggleInfinite: () => {
         const infinite = !get().infinite
+        set({ infinite, awaitingMore: false })
         // Turning it off drops the suggestions that haven't played yet.
         if (!infinite) get().clearAuto()
-        set({ infinite, awaitingMore: false })
       },
 
       setNowPlayingOpen: (open) => {

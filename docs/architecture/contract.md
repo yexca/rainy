@@ -2718,7 +2718,12 @@ features only through the player store, types and dock and the shell slots liste
   The local and server queues keep each entry's segment position (§7.4; the server position is in the file, `entryTime` maps it back); a restored position whose segment is gone
   drops that entry; segments that cannot be loaded (offline, a server error) fail the restore, so the saved queue is
   kept for the next start.
-  Playback position lives in a separate high-frequency store `usePlayback` (`currentTime, duration, buffered, buffering, seek(t)`; the engine publishes with `update` and registers its seek handler) so lists don't re-render.
+  Playback position lives in a separate high-frequency store `usePlayback` (`currentTime, duration, buffered,
+  buffering, seek(t)`; the engine publishes with `update` and registers its seek handler) so lists don't re-render.
+  The seek handler schedules a debounced server save even while paused. Queue saves run one at a time. A flush
+  requested during a save uses the latest queue and position once the active request finishes. A waiting page-hide
+  flush retains its keepalive flag. With a compact local queue, the saved queue tracks the current occurrence's index
+  after omitting radio entries and uses its original index to find the saved position.
 - `@/features/player/types` — `PlayableTrack`, `EntrySegment`, `segmentEntry(track, segment, fallbackTitle)`, `fileTime(entry, t)`, `RepeatMode`, `PlayerPanel`, `isLive(track)`, and the stream quality,
   transcode format and ReplayGain mode lists and types.
 - Shell slots imported from the player feature: `<PlayerDock/>` (tablet/desktop: bottom bar or floating window; positions itself), `<MiniPlayer/>` (mobile, above tab bar), `<NowPlayingSheet/>`, `<AudioEngine/>` (headless), `<MascotCompanion/>` (tablet/desktop while `mascotCompanion` is on; positions itself above the player chrome).
