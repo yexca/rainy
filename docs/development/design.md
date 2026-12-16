@@ -304,6 +304,9 @@ two-column reading layout inside the centered column.
   (`held` in `components/ui`, `dismissible` on `ResponsiveDialog`).
 - Menus, selects and popovers are modal: a press outside closes them and
   does nothing else, so it never plays, opens or changes what is underneath.
+  A mouse opens a menu as it presses; a touch or pen opens it on the tap
+  (`DropdownMenuTrigger`), so a scroll that starts on a trigger leaves it
+  shut.
 - Skeletons hold their place invisibly for the first 150 ms and then fade in
   and pulse (`animate-skeleton`), so content that arrives quickly never
   flashes a skeleton first and nothing shifts when it does show.

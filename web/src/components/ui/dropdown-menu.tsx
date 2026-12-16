@@ -6,10 +6,37 @@ import { cn } from "@/lib/utils"
 import { CheckIcon, ChevronRightIcon, CircleIcon } from "lucide-react"
 import { DropdownMenu as DropdownMenuPrimitive } from "radix-ui"
 
+/** Flips the menu's open state; lets a touch on the trigger open it on the tap. */
+const DropdownMenuToggleContext = React.createContext<(() => void) | null>(null)
+
 function DropdownMenu({
+  open: openProp,
+  defaultOpen = false,
+  onOpenChange,
   ...props
 }: React.ComponentProps<typeof DropdownMenuPrimitive.Root>) {
-  return <DropdownMenuPrimitive.Root data-slot="dropdown-menu" {...props} />
+  const [uncontrolledOpen, setUncontrolledOpen] = React.useState(defaultOpen)
+  const open = openProp ?? uncontrolledOpen
+  const openRef = React.useRef(open)
+  openRef.current = open
+  const setOpen = React.useCallback(
+    (next: boolean) => {
+      if (openProp === undefined) setUncontrolledOpen(next)
+      onOpenChange?.(next)
+    },
+    [openProp, onOpenChange]
+  )
+  const toggle = React.useCallback(() => setOpen(!openRef.current), [setOpen])
+  return (
+    <DropdownMenuToggleContext.Provider value={toggle}>
+      <DropdownMenuPrimitive.Root
+        data-slot="dropdown-menu"
+        open={open}
+        onOpenChange={setOpen}
+        {...props}
+      />
+    </DropdownMenuToggleContext.Provider>
+  )
 }
 
 function DropdownMenuPortal({
@@ -20,12 +47,32 @@ function DropdownMenuPortal({
   )
 }
 
+/**
+ * Radix opens the menu as the pointer goes down. A mouse keeps that; a touch or pen opens it on
+ * the tap, so a scroll or swipe that starts on the trigger leaves the menu shut.
+ */
 function DropdownMenuTrigger({
+  onPointerDown,
+  onClick,
   ...props
 }: React.ComponentProps<typeof DropdownMenuPrimitive.Trigger>) {
+  const toggle = React.useContext(DropdownMenuToggleContext)
+  const tapped = React.useRef(false)
   return (
     <DropdownMenuPrimitive.Trigger
       data-slot="dropdown-menu-trigger"
+      onPointerDown={(event) => {
+        onPointerDown?.(event)
+        tapped.current = event.pointerType !== "mouse"
+        // Radix skips its own press handler for a prevented event.
+        if (tapped.current) event.preventDefault()
+      }}
+      onClick={(event) => {
+        onClick?.(event)
+        if (!tapped.current) return
+        tapped.current = false
+        if (!event.defaultPrevented && !props.disabled) toggle?.()
+      }}
       {...props}
     />
   )
