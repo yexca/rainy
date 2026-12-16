@@ -17,16 +17,11 @@ function DropdownMenu({
 }: React.ComponentProps<typeof DropdownMenuPrimitive.Root>) {
   const [uncontrolledOpen, setUncontrolledOpen] = React.useState(defaultOpen)
   const open = openProp ?? uncontrolledOpen
-  const openRef = React.useRef(open)
-  openRef.current = open
-  const setOpen = React.useCallback(
-    (next: boolean) => {
-      if (openProp === undefined) setUncontrolledOpen(next)
-      onOpenChange?.(next)
-    },
-    [openProp, onOpenChange]
-  )
-  const toggle = React.useCallback(() => setOpen(!openRef.current), [setOpen])
+  const setOpen = (next: boolean) => {
+    if (openProp === undefined) setUncontrolledOpen(next)
+    onOpenChange?.(next)
+  }
+  const toggle = () => setOpen(!open)
   return (
     <DropdownMenuToggleContext.Provider value={toggle}>
       <DropdownMenuPrimitive.Root
