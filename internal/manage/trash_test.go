@@ -1,12 +1,17 @@
 package manage
 
 import (
+	"context"
 	"errors"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 
+	"rainy/internal/model"
+	"rainy/internal/scanner"
 	"rainy/internal/store"
+	"rainy/internal/tags"
 )
 
 func TestDeleteRestoreRoundTripKeepsID(t *testing.T) {
@@ -121,6 +126,314 @@ func TestDeleteUniqueTrashNamesAndRestoreConflict(t *testing.T) {
 	}
 	if b, _ := os.ReadFile(e.abs(rel)); string(b) != string(orig) {
 		t.Fatal("wrong file restored")
+	}
+}
+
+func TestReplacementAtTrashedTrackPathKeepsSeparateUserData(t *testing.T) {
+	for _, mode := range []string{"new deletion", "legacy targeted scan", "legacy full scan"} {
+		t.Run(mode, func(t *testing.T) {
+			e := newEnvAt(t, t.TempDir(), false)
+			sc := scanner.New(e.st, e.bus, e.cfg)
+			e.svc = newService(e.st, sc, nil, e.bus, e.cfg)
+			const rel = "song.wav"
+			writeSong := func(title string) {
+				t.Helper()
+				if err := os.WriteFile(e.abs(rel), silentWAV(), 0o644); err != nil {
+					t.Fatal(err)
+				}
+				if err := tags.Write(e.abs(rel), map[string][]string{"TITLE": {title}}); err != nil {
+					t.Fatal(err)
+				}
+			}
+			writeSong("Original")
+			if _, err := sc.RescanFiles(e.ctx, e.lib.ID, []string{rel}); err != nil {
+				t.Fatal(err)
+			}
+			original := e.track(rel)
+			if err := e.st.SetStarred(e.ctx, e.user.ID, "track", []string{original.ID}, true); err != nil {
+				t.Fatal(err)
+			}
+			if res, err := e.svc.Delete(e.ctx, e.user, []string{original.ID}); err != nil || len(res.Errors) != 0 {
+				t.Fatalf("delete original: %+v %v", res, err)
+			}
+			entry := e.trashEntryFor(original.ID)
+			if mode != "new deletion" {
+				// Older deletions left the missing track row at its original path.
+				if err := e.st.UpdateTrackPath(e.ctx, original.ID, rel); err != nil {
+					t.Fatal(err)
+				}
+			}
+			writeSong("Replacement")
+			if mode == "legacy full scan" {
+				if err := sc.Run(e.ctx, scanner.Options{Full: true}); err != nil {
+					t.Fatal(err)
+				}
+			} else if _, err := sc.RescanFiles(e.ctx, e.lib.ID, []string{rel}); err != nil {
+				t.Fatal(err)
+			}
+			replacement, err := e.st.GetTrack(e.ctx, e.track(rel).ID, e.user.ID)
+			if err != nil || replacement.ID == original.ID || replacement.Starred || replacement.Title != "Replacement" {
+				t.Fatalf("replacement track: %+v %v", replacement, err)
+			}
+			if res, err := e.svc.Delete(e.ctx, e.user, []string{replacement.ID}); err != nil || len(res.Errors) != 0 {
+				t.Fatalf("delete replacement: %+v %v", res, err)
+			}
+			if n, err := e.svc.PurgeTrash(e.ctx, e.user, []string{e.trashEntryFor(replacement.ID).ID}); err != nil || n != 1 {
+				t.Fatalf("purge replacement: %d %v", n, err)
+			}
+			res, err := e.svc.Restore(e.ctx, e.user, []string{entry.ID})
+			if err != nil || len(res.Errors) != 0 || len(res.Updated) != 1 {
+				t.Fatalf("restore original: %+v %v", res, err)
+			}
+			got := res.Updated[0]
+			if got.ID != original.ID || !got.Starred || got.Missing || got.Title != "Original" {
+				t.Fatalf("restored original: %+v", got)
+			}
+		})
+	}
+}
+
+// interruptedRescan is the real scanner whose next targeted rescan fails once.
+type interruptedRescan struct {
+	*scanner.Scanner
+	fail bool
+}
+
+func (s *interruptedRescan) RescanFiles(ctx context.Context, libraryID int64, paths []string) ([]model.Track, error) {
+	if s.fail {
+		s.fail = false
+		return nil, errors.New("synthetic rescan failure")
+	}
+	return s.Scanner.RescanFiles(ctx, libraryID, paths)
+}
+
+// A restored track stays missing until a scan reads its file, so a quick scan
+// finishes a restore whose targeted rescan did not index it (and its album).
+func TestQuickScanFinishesInterruptedTrashRestore(t *testing.T) {
+	for _, tc := range []struct {
+		name, rel  string
+		failRescan bool
+	}{
+		{"targeted rescan fails", "song.wav", true},
+		{"name starts with a space", " song.wav", false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			e := newEnvAt(t, t.TempDir(), false)
+			sc := &interruptedRescan{Scanner: scanner.New(e.st, e.bus, e.cfg)}
+			e.svc = newService(e.st, sc, nil, e.bus, e.cfg)
+			if err := os.WriteFile(e.abs(tc.rel), silentWAV(), 0o644); err != nil {
+				t.Fatal(err)
+			}
+			if err := tags.Write(e.abs(tc.rel), map[string][]string{
+				"TITLE": {"Synthetic Single"}, "ARTIST": {"Synthetic Artist"}, "ALBUM": {"Synthetic Single Album"},
+			}); err != nil {
+				t.Fatal(err)
+			}
+			if err := sc.Run(e.ctx, scanner.Options{}); err != nil {
+				t.Fatal(err)
+			}
+			original := e.track(tc.rel)
+			if _, err := e.st.GetAlbum(e.ctx, original.AlbumID, ""); err != nil {
+				t.Fatalf("album before delete: %v", err)
+			}
+			if res, err := e.svc.Delete(e.ctx, e.user, []string{original.ID}); err != nil || len(res.Errors) != 0 {
+				t.Fatalf("delete: %+v %v", res, err)
+			}
+			entry := e.trashEntryFor(original.ID)
+
+			sc.fail = tc.failRescan
+			res, err := e.svc.Restore(e.ctx, e.user, []string{entry.ID})
+			if err != nil || len(res.Errors) != 0 || len(res.Updated) != 1 {
+				t.Fatalf("restore: %+v %v", res, err)
+			}
+			if got := res.Updated[0]; got.ID != original.ID || got.Path != tc.rel || got.Missing != tc.failRescan {
+				t.Fatalf("restored track before quick scan: %+v", got)
+			}
+
+			if err := sc.Run(e.ctx, scanner.Options{}); err != nil {
+				t.Fatal(err)
+			}
+			got, err := e.st.GetTrack(e.ctx, original.ID, "")
+			if err != nil || got.Missing || got.Path != tc.rel || got.AlbumID != original.AlbumID {
+				t.Fatalf("track after quick scan: %+v %v", got, err)
+			}
+			if _, err := e.st.GetAlbum(e.ctx, original.AlbumID, ""); err != nil {
+				t.Fatalf("album after quick scan: %v", err)
+			}
+		})
+	}
+}
+
+func TestPurgeTrashKeepsTrackReferencedByAnotherEntry(t *testing.T) {
+	e := newEnvAt(t, t.TempDir(), false)
+	const rel = "song.ogg"
+	track := e.addFile(rel, "original")
+	if err := e.st.SetStarred(e.ctx, e.user.ID, "track", []string{track.ID}, true); err != nil {
+		t.Fatal(err)
+	}
+	if res, err := e.svc.Delete(e.ctx, e.user, []string{track.ID}); err != nil || len(res.Errors) != 0 {
+		t.Fatalf("delete: %+v %v", res, err)
+	}
+	original := e.trashEntryFor(track.ID)
+	if err := os.WriteFile(e.abs(rel), []byte("replacement"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	// Older versions could record two different trashed files under one track ID.
+	duplicate := &model.TrashEntry{LibraryID: e.lib.ID, OriginalPath: rel, TrackID: track.ID}
+	if err := e.svc.moveToTrash(e.ctx, e.lib, duplicate); err != nil {
+		t.Fatal(err)
+	}
+	if n, err := e.svc.PurgeTrash(e.ctx, e.user, []string{duplicate.ID}); n != 1 || err != nil {
+		t.Fatalf("purge duplicate: %d %v", n, err)
+	}
+	res, err := e.svc.Restore(e.ctx, e.user, []string{original.ID})
+	if err != nil || len(res.Errors) != 0 || len(res.Updated) != 1 || res.Updated[0].ID != track.ID || !res.Updated[0].Starred {
+		t.Fatalf("restore original: %+v %v", res, err)
+	}
+}
+
+func TestRestoredTrackKeepsIdentityOnMoveWithSharedTrashID(t *testing.T) {
+	for _, scan := range []string{"full", "targeted"} {
+		t.Run(scan, func(t *testing.T) {
+			e := newEnvAt(t, t.TempDir(), false)
+			sc := scanner.New(e.st, e.bus, e.cfg)
+			e.svc = newService(e.st, sc, nil, e.bus, e.cfg)
+			const originalPath = "song.wav"
+			const movedPath = "moved.wav"
+			writeSong := func(title string) {
+				t.Helper()
+				if err := os.WriteFile(e.abs(originalPath), silentWAV(), 0o644); err != nil {
+					t.Fatal(err)
+				}
+				if err := tags.Write(e.abs(originalPath), map[string][]string{"TITLE": {title}}); err != nil {
+					t.Fatal(err)
+				}
+			}
+			writeSong("Original")
+			if _, err := sc.RescanFiles(e.ctx, e.lib.ID, []string{originalPath}); err != nil {
+				t.Fatal(err)
+			}
+			original := e.track(originalPath)
+			if err := e.st.SetStarred(e.ctx, e.user.ID, "track", []string{original.ID}, true); err != nil {
+				t.Fatal(err)
+			}
+			if res, err := e.svc.Delete(e.ctx, e.user, []string{original.ID}); err != nil || len(res.Errors) != 0 {
+				t.Fatalf("delete original: %+v %v", res, err)
+			}
+			entry := e.trashEntryFor(original.ID)
+			writeSong("Replacement")
+			duplicate := &model.TrashEntry{LibraryID: e.lib.ID, OriginalPath: originalPath, TrackID: original.ID}
+			if err := e.svc.moveToTrash(e.ctx, e.lib, duplicate); err != nil {
+				t.Fatal(err)
+			}
+			if res, err := e.svc.Restore(e.ctx, e.user, []string{entry.ID}); err != nil || len(res.Errors) != 0 {
+				t.Fatalf("restore original: %+v %v", res, err)
+			}
+			if err := os.Rename(e.abs(originalPath), e.abs(movedPath)); err != nil {
+				t.Fatal(err)
+			}
+			// The second entry has no track ID, but the index still assigns its path
+			// to the first song. Trying to restore now must leave both files alone.
+			res, err := e.svc.Restore(e.ctx, e.user, []string{duplicate.ID})
+			if err != nil || len(res.Errors) != 1 || len(res.Updated) != 0 ||
+				!strings.Contains(res.Errors[0].Error, "another track is indexed") {
+				t.Fatalf("restore before scan should report the indexed path conflict: %+v %v", res, err)
+			}
+			pending, err := e.st.GetTrash(e.ctx, duplicate.ID)
+			if err != nil || pending.TrackID != "" {
+				t.Fatalf("unlinked trash entry must remain: %+v %v", pending, err)
+			}
+			trashed := filepath.Join(e.cfg.TrashDir(), filepath.FromSlash(pending.TrashPath))
+			if e.exists(originalPath) || !e.exists(movedPath) || !exists(trashed) {
+				t.Fatal("conflicting restore changed the files' locations")
+			}
+			if scan == "full" {
+				if err := sc.Run(e.ctx, scanner.Options{Full: true}); err != nil {
+					t.Fatal(err)
+				}
+			} else if _, err := sc.RescanFiles(e.ctx, e.lib.ID, []string{originalPath, movedPath}); err != nil {
+				t.Fatal(err)
+			}
+			res, err = e.svc.Restore(e.ctx, e.user, []string{duplicate.ID})
+			if err != nil || len(res.Errors) != 0 || len(res.Updated) != 1 {
+				t.Fatalf("restore replacement: %+v %v", res, err)
+			}
+			if got := res.Updated[0]; got.ID == original.ID || got.Starred || got.Title != "Replacement" {
+				t.Errorf("restored replacement: %+v", got)
+			}
+			moved, err := e.st.GetTrack(e.ctx, original.ID, e.user.ID)
+			if err != nil || moved.Missing || moved.Path != movedPath || !moved.Starred || moved.Title != "Original" {
+				t.Errorf("moved original: %+v %v", moved, err)
+			}
+		})
+	}
+}
+
+func TestRestoreFolderCoverWithoutTrackID(t *testing.T) {
+	e := newEnvAt(t, t.TempDir(), false)
+	const rel = "cover.png"
+	if err := os.WriteFile(e.abs(rel), pngImage(t, 20, 20), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	entry := &model.TrashEntry{LibraryID: e.lib.ID, OriginalPath: rel}
+	if err := e.svc.moveToTrash(e.ctx, e.lib, entry); err != nil {
+		t.Fatal(err)
+	}
+	res, err := e.svc.Restore(e.ctx, e.user, []string{entry.ID})
+	if err != nil || len(res.Errors) != 0 || len(res.Updated) != 0 || !e.exists(rel) {
+		t.Fatalf("restore cover: %+v %v", res, err)
+	}
+	if _, err := e.st.GetTrash(e.ctx, entry.ID); !errors.Is(err, store.ErrNotFound) {
+		t.Fatalf("restored cover entry must be removed: %v", err)
+	}
+}
+
+func TestTrashRestoreChecksAllSidecarDestinations(t *testing.T) {
+	for _, conflict := range []string{"SONG.LRC", "song.cue"} {
+		t.Run(conflict, func(t *testing.T) {
+			e := newEnvAt(t, t.TempDir(), false)
+			track := e.addFile("song.ogg", "audio")
+			files := []string{"song.ogg", "song.lrc", "song.cue"}
+			for _, name := range files[1:] {
+				if err := os.WriteFile(e.abs(name), []byte(name), 0o644); err != nil {
+					t.Fatal(err)
+				}
+			}
+			if res, err := e.svc.Delete(e.ctx, e.user, []string{track.ID}); err != nil || len(res.Errors) != 0 {
+				t.Fatalf("delete: %+v %v", res, err)
+			}
+			entry := e.trashEntryFor(track.ID)
+			if err := os.WriteFile(e.abs(conflict), []byte("occupied"), 0o644); err != nil {
+				t.Fatal(err)
+			}
+			res, err := e.svc.Restore(e.ctx, e.user, []string{entry.ID})
+			if err != nil || len(res.Errors) != 1 || !strings.Contains(res.Errors[0].Error, strings.ToLower(conflict)) {
+				t.Fatalf("expected sidecar conflict: %+v %v", res, err)
+			}
+			if e.exists("song.ogg") || string(mustRead(t, e.abs(conflict))) != "occupied" {
+				t.Fatal("restore moved audio or changed the conflicting sidecar")
+			}
+			if _, err := e.st.GetTrash(e.ctx, entry.ID); err != nil {
+				t.Fatalf("trash entry lost: %v", err)
+			}
+			trashDir := filepath.Dir(filepath.Join(e.cfg.TrashDir(), filepath.FromSlash(entry.TrashPath)))
+			for _, name := range files {
+				if !exists(filepath.Join(trashDir, name)) {
+					t.Fatalf("%s left the trash during a failed restore", name)
+				}
+			}
+			if err := os.Remove(e.abs(conflict)); err != nil {
+				t.Fatal(err)
+			}
+			if res, err := e.svc.Restore(e.ctx, e.user, []string{entry.ID}); err != nil || len(res.Errors) != 0 {
+				t.Fatalf("retry restore: %+v %v", res, err)
+			}
+			for _, name := range files[1:] {
+				if got := string(mustRead(t, e.abs(name))); got != name {
+					t.Errorf("restored %s: %q", name, got)
+				}
+			}
+		})
 	}
 }
 

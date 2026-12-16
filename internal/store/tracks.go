@@ -373,6 +373,9 @@ func (s *Store) UpsertTracks(ctx context.Context, tracks []model.Track) error {
 
 		for i := range tracks {
 			t := &tracks[i]
+			if err := parkTrashedTrackAtPath(ctx, tx, t.LibraryID, t.Path, t.ID); err != nil {
+				return err
+			}
 			if _, err := upsert.ExecContext(ctx, t); err != nil {
 				return fmt.Errorf("upserting track %s (%s): %w", t.ID, t.Path, constraint(err, "track path"))
 			}

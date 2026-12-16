@@ -2,7 +2,9 @@ package store
 
 import (
 	"context"
+	"database/sql"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"time"
 
@@ -316,7 +318,8 @@ func (s *Store) DownloadedTrackIDs(ctx context.Context, sources []string, limit 
 
 const trashCols = `id, library_id, original_path, trash_path, size, title, artist, album, track_id, deleted_by, deleted_at`
 
-// AddTrash records a trashed file (ID and DeletedAt set when empty).
+// AddTrash records a trashed file (ID and DeletedAt set when empty) and reserves
+// the ID of its indexed file without holding its original path.
 func (s *Store) AddTrash(ctx context.Context, e *model.TrashEntry) error {
 	if e.ID == "" {
 		e.ID = util.NewID()
@@ -324,9 +327,19 @@ func (s *Store) AddTrash(ctx context.Context, e *model.TrashEntry) error {
 	if e.DeletedAt == 0 {
 		e.DeletedAt = util.NowMs()
 	}
-	_, err := s.db.W.ExecContext(ctx, `INSERT INTO trash (`+trashCols+`) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-		e.ID, e.LibraryID, e.OriginalPath, e.TrashPath, e.Size, e.Title, e.Artist, e.Album, e.TrackID, e.DeletedBy, e.DeletedAt)
-	return constraint(err, "trash entry")
+	return s.db.Tx(ctx, func(tx *sqlx.Tx) error {
+		if _, err := tx.ExecContext(ctx, `INSERT INTO trash (`+trashCols+`) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+			e.ID, e.LibraryID, e.OriginalPath, e.TrashPath, e.Size, e.Title, e.Artist, e.Album, e.TrackID, e.DeletedBy, e.DeletedAt); err != nil {
+			return constraint(err, "trash entry")
+		}
+		if e.TrackID != "" {
+			_, err := tx.ExecContext(ctx, `UPDATE tracks SET path = `+parkedTrackPath+`, missing = 1, updated_at = ?
+				WHERE id = ? AND library_id = ? AND path = ?`,
+				util.NowMs(), e.TrackID, e.LibraryID, e.OriginalPath)
+			return constraint(err, "reserved track path")
+		}
+		return nil
+	})
 }
 
 // ListTrash returns trash entries, newest first.
@@ -348,6 +361,58 @@ func (s *Store) GetTrash(ctx context.Context, id string) (*model.TrashEntry, err
 // DeleteTrash removes a trash entry row (not the file).
 func (s *Store) DeleteTrash(ctx context.Context, id string) error {
 	return requireAffected(s.db.W.ExecContext(ctx, `DELETE FROM trash WHERE id = ?`, id))
+}
+
+// The hidden, extensionless path is only an index placeholder. The trash entry
+// retains the real original path, and the track retains its ID and metadata.
+const parkedTrackPath = `'.rainy-trash/' || id`
+
+// parkTrashedTrackAtPath frees a path still occupied by a different track from an older trash entry.
+func parkTrashedTrackAtPath(ctx context.Context, tx *sqlx.Tx, libraryID int64, path, keepID string) error {
+	_, err := tx.ExecContext(ctx, `UPDATE tracks SET path = `+parkedTrackPath+`
+		WHERE library_id = ? AND path = ? AND id != ? AND missing = 1 AND `+trashedCond,
+		libraryID, path, keepID)
+	return constraint(err, "reserved track path")
+}
+
+// FinishTrashRestore checks an audio file's original path in the index, moves
+// its missing track back to that path if present, and consumes the trash entry
+// in one transaction. The track stays missing until a scan reads the file, so a
+// failed targeted rescan leaves it for the next quick scan to index with its album.
+// Other entries sharing that ID are indexed independently when restored.
+func (s *Store) FinishTrashRestore(ctx context.Context, e *model.TrashEntry) error {
+	return s.db.Tx(ctx, func(tx *sqlx.Tx) error {
+		var id string
+		if e.TrackID != "" {
+			err := tx.GetContext(ctx, &id, `SELECT id FROM tracks WHERE id = ? AND library_id = ? AND missing = 1`, e.TrackID, e.LibraryID)
+			if err != nil && !errors.Is(err, sql.ErrNoRows) {
+				return err
+			}
+		}
+		if err := parkTrashedTrackAtPath(ctx, tx, e.LibraryID, e.OriginalPath, id); err != nil {
+			return err
+		}
+		var occupied bool
+		if err := tx.GetContext(ctx, &occupied, `SELECT EXISTS(SELECT 1 FROM tracks WHERE library_id = ? AND path = ? AND id != ?)`,
+			e.LibraryID, e.OriginalPath, id); err != nil {
+			return err
+		}
+		if occupied {
+			return fmt.Errorf("%w: another track is indexed at %s", ErrConflict, e.OriginalPath)
+		}
+		if id != "" {
+			if _, err := tx.ExecContext(ctx, `UPDATE tracks SET path = ?, updated_at = ? WHERE id = ?`,
+				e.OriginalPath, util.NowMs(), id); err != nil {
+				return err
+			}
+		}
+		if e.TrackID != "" {
+			if _, err := tx.ExecContext(ctx, `UPDATE trash SET track_id = '' WHERE track_id = ? AND id != ?`, e.TrackID, e.ID); err != nil {
+				return err
+			}
+		}
+		return requireAffected(tx.ExecContext(ctx, `DELETE FROM trash WHERE id = ?`, e.ID))
+	})
 }
 
 // ---- stats

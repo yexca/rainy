@@ -713,6 +713,10 @@ AddEditLog(ctx, *model.EditLogEntry) error; ListEditLog(ctx, trackID string, off
 DownloadedTrackIDs(ctx, sources []string, limit int) (map[string][]string, error) // per details.source of "download" rows: track ids,
                                      // newest first, each once, ≤ limit per source; sources without rows are absent (staging duplicates)
 AddTrash(ctx, *model.TrashEntry) error; ListTrash(ctx) ([]model.TrashEntry, error); GetTrash(ctx, id) (*model.TrashEntry, error); DeleteTrash(ctx, id) error
+    // AddTrash reserves the associated track ID in the same transaction and releases its indexed path.
+FinishTrashRestore(ctx, *model.TrashEntry) error // for audio, checks that the index path is free or belongs to this track
+    // rebinds the missing track to that path if present (it stays missing until a scan reads the file, so a
+    // later quick scan completes an interrupted restore), clears shared IDs from other entries, and removes the entry atomically
 type FormatStat struct { Suffix string; Count int; Size int64 }
 type LibraryStats struct { Tracks, Albums, Artists, Genres, Playlists, Users, MissingTracks int; TotalDuration float64; TotalSize int64; Formats []FormatStat; PlaysLast30Days int }
 Stats(ctx) (*LibraryStats, error)
@@ -1007,7 +1011,8 @@ func (s *Scanner) Run(ctx context.Context, opt Options) error    // sync
 func (s *Scanner) Status() Status
 func (s *Scanner) RescanFiles(ctx context.Context, libraryID int64, relPaths []string) ([]model.Track, error)
     // sync; for each path: re-read (or mark missing / delete if file gone), upsert, refresh affected
-    // albums/artists/genres (old and new ids), update album cover paths; returns current tracks for existing files
+    // albums/artists/genres (old and new ids), update album cover paths; returns current tracks for existing files.
+    // Paths are library-relative; only `\` and outer `/` are normalised (spaces belong to file names)
 func (s *Scanner) RescanDir(ctx context.Context, libraryID int64, relDir string) error // quick scan of one dir subtree
 func (s *Scanner) RemoveLibrary(ctx context.Context, id int64) error // store.RemoveLibrary, reconciliation of its tracks,
     // deletion of empty removed libraries, RefreshAll and covers; the caller holds the library lock
@@ -1035,7 +1040,8 @@ Unseen tracks → `missing=1` (deleted files are marked missing, never purged by
 after the walk: a new file matching a vanished track by size + duration (±1 s) + title reuses that track id (path
 updated); files keeping their name are matched first, and a track that vanished in this scan beats an older missing
 one. A live track moved onto the path of an old *missing* row keeps its own id and the stale row is purged (its
-annotations are lost).
+annotations are lost). A track in the trash reserves its own ID for restoration and is excluded from these matches.
+A replacement file can be indexed at the original path while the trash entry continues to refer to the deleted track.
 
 Cross-library reconciliation runs after `scanAll` (once, after every selected library), `RescanDir`, `RescanFiles` and
 `RemoveLibrary`, so a song keeps its id when its file moves to another library or reappears after its library was
@@ -1237,6 +1243,9 @@ Rules: every file operation goes through `util.SafeJoin` and `util.EnsureWithinR
 (waiting at most 90 s, then `409 conflict`), calls `scanner.RescanFiles` afterwards (old and new paths), writes an
 `edit_log` row, and publishes a `library` event. Read-only mounts fail with `manage.ReadonlyError`, which the API
 answers as `409 readonly` with a helpful message.
+
+Trash restoration checks the original destinations of the file and its sidecars before moving any of them
+([Trash](library-management.md#trash)). Conflicts are reported per entry and leave it available for retry.
 
 Relinking (`RelinkCandidates`, `Relink`) changes no file: under the library lock, `store.AdoptFile` lets a missing,
 untrashed track take over the file of a live one (it keeps its id and user data, merged with the other track's, whose

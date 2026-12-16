@@ -388,12 +388,16 @@ data directory until they are imported or discarded.
 
 ## Trash
 
-**Delete** moves files (with their `.lrc` lyrics and `.cue` sheets) to the trash in the data
-folder; their tracks stay in the database as missing, so a restore brings back
-their favorites, ratings, play counts, and playlist entries. **Maintenance →
-Trash** can restore files to their original place, which fails when another
-file is there, or delete them forever. Emptying the trash is permanent; files
-stay in the trash until you delete them.
+**Delete** moves files with their `.lrc` lyrics and `.cue` sheets to the trash
+in the data folder. A restore brings back the track's favorites, ratings, play
+counts, and playlist entries, even if the original path held another song in
+the meantime. In **Maintenance → Trash**, restore files to their original
+place or delete them permanently. If the audio, lyrics, or cue destination
+is occupied, the entry stays in the trash. Free the reported path and retry.
+If you moved a song outside Rainy and the index still lists it at the restore
+destination, scan the library before retrying.
+If trash entries share a track ID, the first successful restore of the missing
+track keeps its favorites, ratings, play counts, and playlist entries.
 
 ## Doctor
 

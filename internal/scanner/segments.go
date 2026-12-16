@@ -225,7 +225,7 @@ func (ls *libScan) updateSegments(ctx context.Context, sub string, walked *walkR
 	// moved and re-read tracks are already counted.
 	own := map[string]bool{}
 	for _, f := range walked.files {
-		st := states[f.rel]
+		st := states[f.rel].fileState()
 		if st == nil || st.SegmentsSig == segmentsSig(f.cue, st.Duration) {
 			continue
 		}

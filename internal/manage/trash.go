@@ -21,7 +21,7 @@ func (s *Service) trashRoot(libraryID int64) string {
 	return filepath.Join(s.cfg.TrashDir(), strconv.FormatInt(libraryID, 10))
 }
 
-// moveToTrash moves the library file entry.OriginalPath (and its .lrc sidecar) to
+// moveToTrash moves the library file entry.OriginalPath and its sidecars to
 // <trash>/<libraryId>/<original path> (made unique with " (n)"), fills entry.TrashPath /
 // Size and records the trash row. Must be called with the library lock held.
 func (s *Service) moveToTrash(ctx context.Context, lib *model.Library, entry *model.TrashEntry) error {
@@ -106,7 +106,10 @@ func (s *Service) Delete(ctx context.Context, u *model.User, trackIDs []string) 
 	entries := map[string]*model.TrashEntry{}
 	for _, id := range trackIDs {
 		t, err := s.st.GetTrack(ctx, id, "")
-		if err != nil {
+		if err != nil || t.Missing {
+			if err == nil {
+				err = store.ErrNotFound
+			}
 			res.fail(id, "", notFoundTrack(err))
 			continue
 		}
@@ -122,9 +125,6 @@ func (s *Service) Delete(ctx context.Context, u *model.User, trackIDs []string) 
 		if err := s.moveToTrash(ctx, lib, entry); err != nil {
 			res.fail(t.ID, t.Path, fsErr(t.Path, err))
 			continue
-		}
-		if err := s.st.MarkTracksMissing(ctx, []string{t.ID}, true); err != nil {
-			slog.Error("manage: marking deleted track missing", "track", t.ID, "err", err)
 		}
 		deleted = append(deleted, *t)
 		entries[t.ID] = entry
@@ -153,8 +153,8 @@ func (s *Service) ListTrash(ctx context.Context) ([]model.TrashEntry, error) {
 	return s.st.ListTrash(ctx)
 }
 
-// Restore moves trashed files back to their original location and rescans them (the
-// track keeps its id). An existing file at the original path is a conflict.
+// Restore moves trashed files back to their original location and rescans them.
+// An existing file at an audio, sidecar or cover destination is a conflict.
 func (s *Service) Restore(ctx context.Context, u *model.User, ids []string) (*BatchResult, error) {
 	ids = dedupe(ids)
 	if err := checkBatch(len(ids), "ids"); err != nil {
@@ -220,37 +220,80 @@ func (s *Service) restoreOne(ctx context.Context, libs *libraries, e *model.Tras
 	if err != nil {
 		return fmt.Errorf("%w: the library of this file no longer exists", store.ErrConflict)
 	}
-	src, err := util.SafeJoin(s.cfg.TrashDir(), e.TrashPath)
+	troot := s.cfg.TrashDir()
+	src, err := util.SafeJoin(troot, e.TrashPath)
 	if err != nil {
 		return err
 	}
-	if !exists(src) {
+	if _, err := os.Lstat(src); errors.Is(err, fs.ErrNotExist) {
 		return fmt.Errorf("%w: the trashed file is gone", store.ErrNotFound)
-	}
-	dst, err := libPath(lib.Path, e.OriginalPath)
-	if err != nil {
+	} else if err != nil {
 		return err
 	}
-	if newNameIndex().taken(dst) {
-		return fmt.Errorf("%w: a file already exists at %s", store.ErrConflict, e.OriginalPath)
+	type fileMove struct{ src, dst string }
+	var moves []fileMove
+	names := newNameIndex()
+	check := func(from, rel string) error {
+		if !isRegularFile(from) {
+			return util.ErrUnsafePath
+		}
+		if err := util.EnsureWithinRoot(troot, from); err != nil {
+			return err
+		}
+		to, err := libPath(lib.Path, rel)
+		if err != nil {
+			return err
+		}
+		if names.taken(to) {
+			return fmt.Errorf("%w: a file already exists at %s", store.ErrConflict, rel)
+		}
+		moves = append(moves, fileMove{from, to})
+		return nil
 	}
-	if err := os.MkdirAll(filepath.Dir(dst), 0o755); err != nil {
+	if err := check(src, e.OriginalPath); err != nil {
 		return err
 	}
-	if err := moveFile(src, dst); err != nil {
-		return err
-	}
-	for _, ext := range sidecarExts {
-		if side := stem(src) + ext; exists(side) {
-			if err := moveFile(side, stem(dst)+ext); err != nil {
-				slog.Warn("manage: restoring sidecar", "path", side, "err", err)
+	audio := tags.IsAudioFile(e.OriginalPath)
+	if audio {
+		for _, ext := range sidecarExts {
+			from := stem(src) + ext
+			if _, err := os.Lstat(from); errors.Is(err, fs.ErrNotExist) {
+				continue
+			} else if err != nil {
+				return err
+			}
+			if err := check(from, stem(e.OriginalPath)+ext); err != nil {
+				return err
 			}
 		}
 	}
-	if err := s.st.DeleteTrash(ctx, e.ID); err != nil && !errors.Is(err, store.ErrNotFound) {
+	if err := os.MkdirAll(filepath.Dir(moves[0].dst), 0o755); err != nil {
 		return err
 	}
-	removeEmptyDirs(s.cfg.TrashDir(), filepath.Dir(src))
+	rollback := func(moved []fileMove) {
+		for i := len(moved) - 1; i >= 0; i-- {
+			m := moved[i]
+			if err := moveFile(m.dst, m.src); err != nil {
+				slog.Error("manage: rolling back trash restore", "trash", e.ID, "err", err)
+			}
+		}
+	}
+	for i, m := range moves {
+		if err := moveFile(m.src, m.dst); err != nil {
+			rollback(moves[:i])
+			return err
+		}
+	}
+	if audio {
+		err = s.st.FinishTrashRestore(ctx, e)
+	} else {
+		err = s.st.DeleteTrash(ctx, e.ID)
+	}
+	if err != nil {
+		rollback(moves)
+		return err
+	}
+	removeEmptyDirs(troot, filepath.Dir(src))
 	return nil
 }
 
@@ -296,8 +339,12 @@ func (s *Service) PurgeTrash(ctx context.Context, u *model.User, ids []string) (
 		return 0, err
 	}
 	still := make(map[string]model.TrashEntry, len(current))
+	refs := make(map[string]int)
 	for _, e := range current {
 		still[e.ID] = e
+		if e.TrackID != "" {
+			refs[e.TrackID]++
+		}
 	}
 	kept := entries[:0]
 	for _, e := range entries {
@@ -329,7 +376,10 @@ func (s *Service) PurgeTrash(ctx context.Context, u *model.User, ids []string) (
 		}
 		removeEmptyDirs(s.cfg.TrashDir(), filepath.Dir(p))
 		if e.TrackID != "" {
-			trackIDs = append(trackIDs, e.TrackID)
+			refs[e.TrackID]--
+			if refs[e.TrackID] == 0 {
+				trackIDs = append(trackIDs, e.TrackID)
+			}
 		}
 		purged++
 		s.logEdit(ctx, u, "purge", e.TrackID, e.OriginalPath, map[string]any{"trashId": e.ID})

@@ -206,9 +206,22 @@ such as `@eaDir` or `.DS_Store`) are removed, never the library root.
 
 Deleting a track moves the file (with its `.lrc` and `.cue` sidecars) to
 `<data>/trash/<libraryId>/<original path>`, adding ` (n)` when that name is
-taken, records a trash entry, and marks the track missing. Replaced folder covers go to the trash as well.
-Restoring moves the file back and rescans it, so the track returns with the
-same ID, favorites, and playlist entries; purging deletes it permanently.
+taken, records a trash entry, and marks the track missing. The entry keeps the
+original path. A new file at that path is indexed independently of the track
+in the trash. Replaced folder covers go to the trash as well.
+
+Restoring checks all destinations, including any trashed lyrics and cue sheet,
+before moving files. A conflict keeps the entry and its files in the trash.
+The original audio path must be free in the index or belong to the track
+being restored, including when the entry has no track ID. A successful
+restore rescans the file and returns the track with its ID, favorites and
+playlist entries. The track stays missing until a scan reads the restored
+file, so if that rescan fails, the next quick scan indexes it and its album.
+If multiple trash entries share the same ID, the first
+successful restore claims the missing track's identity. The other entries
+stay in the trash and are indexed independently when restored. Permanently
+deleting a missing track's last trash entry also removes its indexed record
+and annotations.
 Because the trash lives in the data directory, deleted music keeps using space
 there until the trash is emptied.
 

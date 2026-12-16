@@ -22,10 +22,9 @@ import (
 // RescanFiles re-reads the given library-relative paths and brings their rows up to date.
 // It is meant to be called after file edits, while the caller still holds LockLibrary
 // (RescanFiles never takes that lock itself). For each path:
-//   - an existing audio file is re-read and upserted (keeping the id of the row at that
-//     path; a file at a path without row takes over the id of a vanished track among the
-//     given paths that matches it by size, duration and title — so renames work whether or
-//     not the caller already ran store.UpdateTrackPath);
+//   - an existing audio file is re-read and upserted (keeping the id at that path if it
+//     is not reserved by the trash, or the id of a vanished track among the given paths
+//     that matches it by size, duration and title);
 //   - a vanished file marks its row missing (rows are never deleted here);
 //   - a ".lrc" / ".LRC" sidecar re-evaluates has_lrc of the audio files next to it with the
 //     same base name; an image re-evaluates the covers of the albums in its directory.
@@ -54,7 +53,8 @@ func (s *Scanner) RescanFiles(ctx context.Context, libraryID int64, relPaths []s
 		}
 	}
 	for _, p := range relPaths {
-		rel := strings.Trim(strings.ReplaceAll(strings.TrimSpace(p), `\`, "/"), "/")
+		// Spaces are kept: a file name may start or end with one, as the walker indexes it.
+		rel := strings.Trim(strings.ReplaceAll(p, `\`, "/"), "/")
 		if rel == "" {
 			continue
 		}
@@ -138,7 +138,7 @@ func (s *Scanner) RescanFiles(ctx context.Context, libraryID int64, relPaths []s
 		present = append(present, &item{
 			f: fileInfo{rel: rel, abs: abs, size: fi.Size(), mtime: fi.ModTime().UnixMilli(),
 				hasLrc: fileExists(base+".lrc") || fileExists(base+".LRC"), cue: cue},
-			state: states[rel],
+			state: states[rel].fileState(),
 		})
 	}
 
