@@ -1858,6 +1858,9 @@ stored.
   `settings.enableDownloads` is on, which applies to everyone, administrators included (`User.MayDownload`, §7.5);
   the `downloadRole` of `getUser(s)` reports that same decision for the user. While `settings.enableDownloads` is off
   that is `false` for everyone, so `updateUser` can grant `canDownload` but ignores `downloadRole=false`.
+  `uploadRole` and `coverArtRole` of `getUser(s)` both report whether the user manages the library (admin or
+  `canManage`). In `createUser` and `updateUser` only `uploadRole` sets `canManage`; `coverArtRole` is ignored, because
+  managers also change files and read every library.
 - Library access: a user limited to some libraries or folders (§5.4 library scope) sees only them through every
   method: ids of unreadable items and `musicFolderId` values of other libraries answer error 70 (`getCoverArt` answers
   its placeholder). `getUser(s)` `folder` and `getMusicFolders` list the libraries readable at least in part. `createUser`

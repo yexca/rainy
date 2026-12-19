@@ -158,7 +158,9 @@ func passwordParam(q *request) (string, error) {
 }
 
 // applyRoles sets the Rainy permission flags from Subsonic role parameters that are
-// present (uploadRole or coverArtRole → canManage).
+// present (uploadRole → canManage). coverArtRole is ignored: Rainy has no cover-only
+// permission, and managing also covers files and reads every library, far more than a client
+// asks for with it.
 func applyRoles(q *request, u *model.User) error {
 	if v, err := q.optBool("adminRole"); err != nil {
 		return err
@@ -170,16 +172,10 @@ func applyRoles(q *request, u *model.User) error {
 	} else if v != nil {
 		u.CanDownload = *v
 	}
-	upload, err := q.optBool("uploadRole")
-	if err != nil {
+	if v, err := q.optBool("uploadRole"); err != nil {
 		return err
-	}
-	cover, err := q.optBool("coverArtRole")
-	if err != nil {
-		return err
-	}
-	if upload != nil || cover != nil {
-		u.CanManage = (upload != nil && *upload) || (cover != nil && *cover)
+	} else if v != nil {
+		u.CanManage = *v
 	}
 	return nil
 }

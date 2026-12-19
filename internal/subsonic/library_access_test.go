@@ -26,6 +26,37 @@ func folderIDsOf(t *testing.T, v any) []int64 {
 	return out
 }
 
+// Managers read every library, so only uploadRole may make one: coverArtRole must not lift the
+// library limit sent with it, nor change who already manages.
+func TestCoverArtRoleDoesNotGrantManaging(t *testing.T) {
+	f := newFixture(t)
+	admin, lib1 := f.adminParams(), fmt.Sprint(f.lib1)
+	check := func(step string, manages bool, folders ...int64) {
+		t.Helper()
+		u := jpath(t, f.ok("getUser", admin, "username", "dave"), "user").(map[string]any)
+		if u["uploadRole"] != manages || u["coverArtRole"] != manages {
+			t.Errorf("%s: uploadRole %v coverArtRole %v, want %v", step, u["uploadRole"], u["coverArtRole"], manages)
+		}
+		if got := folderIDsOf(t, u["folder"]); !slices.Equal(got, folders) {
+			t.Errorf("%s: folders %v, want %v", step, got, folders)
+		}
+	}
+	f.ok("createUser", admin, "username", "dave", "password", "davepass", "coverArtRole", "true", "musicFolderId", lib1)
+	check("createUser coverArtRole", false, f.lib1)
+	if code := f.failCode("getSong", creds("dave", "davepass"), "id", "track4"); code != codeNotFound {
+		t.Errorf("song of the other library: code %d, want %d", code, codeNotFound)
+	}
+	f.ok("updateUser", admin, "username", "dave", "coverArtRole", "true")
+	check("updateUser coverArtRole", false, f.lib1)
+	f.ok("updateUser", admin, "username", "dave", "uploadRole", "true")
+	check("updateUser uploadRole", true, f.lib1, f.lib2)
+	f.ok("updateUser", admin, "username", "dave", "coverArtRole", "false")
+	check("updateUser without uploadRole", true, f.lib1, f.lib2)
+	// A client sending the reported roles back with uploading switched off, and a library limit.
+	f.ok("updateUser", admin, "username", "dave", "uploadRole", "false", "coverArtRole", "true", "musicFolderId", lib1)
+	check("updateUser uploadRole off", false, f.lib1)
+}
+
 // musicFolderId on updateUser limits a user to those libraries; Subsonic clients of that
 // user then see nothing of the other libraries.
 func TestLibraryAccessSubsonic(t *testing.T) {
