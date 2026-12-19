@@ -1867,7 +1867,8 @@ stored.
   `transcodeOffset`.
 - `search3` with `query=""` (or `""` quoted) returns everything, paged — required by Symfonium & co.
 - `getAlbumList2` types: random, newest, highest, frequent, recent, alphabeticalByName,
-  alphabeticalByArtist, starred, byYear (fromYear>toYear → descending), byGenre.
+  alphabeticalByArtist, starred, byYear (fromYear>toYear → the same range, descending; 0 works as either
+  bound), byGenre.
 - Program episodes and shows (§5.4 program folders) are left out of `getRandomSongs`, every `getAlbumList(2)` type,
   `getSimilarSongs(2)` and `getTopSongs`; search, starred items, folder browsing, playlists, bookmarks and lookups by
   id include them.

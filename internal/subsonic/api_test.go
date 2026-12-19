@@ -100,6 +100,10 @@ func TestAlbumListTypes(t *testing.T) {
 	check("highest", ids(f.ok("getAlbumList2", p, "type", "highest")), albumSkies)
 	check("byYear asc", ids(f.ok("getAlbumList2", p, "type", "byYear", "fromYear", "2018", "toYear", "2021")), albumSkies, albumWet)
 	check("byYear desc", ids(f.ok("getAlbumList2", p, "type", "byYear", "fromYear", "2030", "toYear", "2000")), albumFar, albumWet, albumSkies)
+	// 0 is a bound like any other year: clients ask for "everything, newest first" with it.
+	check("byYear desc to 0", ids(f.ok("getAlbumList2", p, "type", "byYear", "fromYear", "2020", "toYear", "0")), albumWet, albumSkies)
+	check("byYear desc all", ids(f.ok("getAlbumList2", p, "type", "byYear", "fromYear", "9999", "toYear", "0")), albumFar, albumWet, albumSkies)
+	check("byYear asc from 0", ids(f.ok("getAlbumList2", p, "type", "byYear", "fromYear", "0", "toYear", "2020")), albumSkies, albumWet)
 	check("byGenre", ids(f.ok("getAlbumList2", p, "type", "byGenre", "genre", "Indie")), albumSkies, albumWet)
 	check("musicFolderId", ids(f.ok("getAlbumList2", p, "type", "alphabeticalByName", "musicFolderId", strconv.FormatInt(f.lib2, 10))), albumFar)
 	check("size/offset", ids(f.ok("getAlbumList2", p, "type", "alphabeticalByName", "size", "1", "offset", "1")), albumSkies)

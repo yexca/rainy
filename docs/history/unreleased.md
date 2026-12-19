@@ -10,3 +10,11 @@ Changes through v0.4.4 are summarized in [v0.4.4](v0.4.4.md).
   their button no longer opens them.
 
 </details>
+
+<details>
+<summary><strong>Subsonic Clients</strong></summary>
+
+- Album lists by year return the right albums, newest first, when a client
+  uses 0 as the last year.
+
+</details>

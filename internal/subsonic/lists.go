@@ -58,10 +58,12 @@ func (q *request) albumListQuery() (store.AlbumQuery, error) {
 		if !q.has("toYear") {
 			return aq, errMissing("toYear")
 		}
-		aq.Sort, aq.FromYear, aq.ToYear = "year", from, to
+		// A higher fromYear lists the same range newest first. The bounds are put in order
+		// here because the store reads a year of 0 as "no bound", not as the lower one.
 		if from > to {
-			aq.Order = "desc"
+			from, to, aq.Order = to, from, "desc"
 		}
+		aq.Sort, aq.FromYear, aq.ToYear = "year", from, to
 	case "byGenre":
 		g, err := q.requiredStr("genre")
 		if err != nil {
