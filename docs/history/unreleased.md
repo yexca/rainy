@@ -16,5 +16,7 @@ Changes through v0.4.4 are summarized in [v0.4.4](v0.4.4.md).
 
 - Album lists by year return the right albums, newest first, when a client
   uses 0 as the last year.
+- Editing a user in a Subsonic client while downloads are turned off for the
+  server no longer removes that user's own download permission.
 
 </details>

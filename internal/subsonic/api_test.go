@@ -513,6 +513,45 @@ func TestStarTypedIDsValidated(t *testing.T) {
 	}
 }
 
+// getUser reports downloadRole=false for everyone while the server setting turns downloads
+// off; a client that sends the roles back with another change must not revoke the permission.
+func TestUpdateUserKeepsDownloadPermissionWhileDownloadsAreOff(t *testing.T) {
+	f := newFixture(t)
+	admin := f.adminParams()
+	canDownload := func(name string) bool {
+		t.Helper()
+		u, err := f.app.Store.GetUserByUsername(context.Background(), name)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return u.CanDownload
+	}
+	f.exec(`INSERT INTO settings (key, value) VALUES ('enableDownloads', 'false')`)
+	reported := fmt.Sprint(jpath(t, f.ok("getUser", admin, "username", "alice"), "user", "downloadRole"))
+	if reported != "false" {
+		t.Fatalf("downloadRole with downloads off: %s", reported)
+	}
+	f.ok("updateUser", admin, "username", "alice", "email", "alice@example.com", "downloadRole", reported)
+	if !canDownload("alice") {
+		t.Error("sending the reported downloadRole back revoked the permission")
+	}
+	// A new user has no reported role, so an explicit false counts; it can be granted later.
+	f.ok("createUser", admin, "username", "dave", "password", "davepass", "downloadRole", "false")
+	if canDownload("dave") {
+		t.Error("createUser ignored downloadRole=false")
+	}
+	f.ok("updateUser", admin, "username", "dave", "downloadRole", "true")
+	if !canDownload("dave") {
+		t.Error("updateUser did not grant the permission")
+	}
+	// With downloads on, getUser reports the stored role and false revokes it.
+	f.exec(`UPDATE settings SET value = 'true' WHERE key = 'enableDownloads'`)
+	f.ok("updateUser", admin, "username", "alice", "downloadRole", "false")
+	if canDownload("alice") {
+		t.Error("downloadRole=false did not revoke the permission")
+	}
+}
+
 // A rejected password must not leave the other updateUser changes applied.
 func TestUpdateUserAtomicValidation(t *testing.T) {
 	f := newFixture(t)

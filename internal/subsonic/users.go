@@ -231,12 +231,17 @@ func (a *API) updateUser(q *request) (*Response, error) {
 	if err != nil {
 		return nil, notFoundAs(err, "User")
 	}
-	wasAdmin := u.IsAdmin
+	wasAdmin, couldDownload := u.IsAdmin, u.CanDownload
 	if q.has("email") {
 		u.Email = q.str("email")
 	}
 	if err := applyRoles(q, u); err != nil {
 		return nil, err
+	}
+	// While the server setting turns downloads off, getUser reports downloadRole=false for
+	// everyone, so a client sending the roles back must not take the stored permission away.
+	if couldDownload && !q.appSettings().EnableDownloads {
+		u.CanDownload = true
 	}
 	if err := a.applyFolders(q, u); err != nil {
 		return nil, err
