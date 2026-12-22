@@ -18,6 +18,8 @@ Changes through v0.4.4 are summarized in [v0.4.4](v0.4.4.md).
   is where she stands, so every button stays in reach in narrower windows.
 - Full-screen Now Playing fills the whole window on systems that show
   scrollbars, without a strip along the right edge.
+- In the light Apple style, tab bars, segmented controls, and icon tiles stand
+  out from the page, and secondary text is slightly darker.
 
 </details>
 

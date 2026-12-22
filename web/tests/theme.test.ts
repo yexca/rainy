@@ -277,6 +277,18 @@ describe('accents', () => {
     }
   })
 
+  it('keeps the muted fill (tab and segmented control tracks) visible on the page', () => {
+    const rules = cssRules(readFileSync(new URL('../src/index.css', import.meta.url), 'utf8'))
+    for (const style of STYLES) {
+      for (const dark of [false, true]) {
+        const tokens = rules.get(styleSelector(style, dark))
+        assert.ok(tokens, `${style} ${dark ? 'dark' : 'light'} rule`)
+        const ratio = contrast(tokens['--muted'], tokens['--background'])
+        assert.ok(ratio >= 1.07, `${style} ${dark ? 'dark' : 'light'} --muted on --background: ${ratio.toFixed(3)}`)
+      }
+    }
+  })
+
   it('has accent rules, normal and high-contrast, only for the hues a style offers', () => {
     const css = readFileSync(new URL('../src/index.css', import.meta.url), 'utf8')
     for (const rules of [cssRules(css), cssRules(css, 'prefers-contrast: more')]) {

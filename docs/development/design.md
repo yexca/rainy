@@ -70,7 +70,9 @@ explains the rules every UI change must keep.
   between derived at the brand's neutral hue), `openai` the Apps SDK gray
   scale and its translucent borders (white page, grey sidebar; `#212121` page
   in dark), `apple` the HIG system grays (a grouped `systemGray6` page with
-  white cards; the accessible gray for secondary text), and `google-md`
+  white cards; muted fills one step darker than the page, so tab and segmented
+  control tracks show on it; the dark `systemGray2` for secondary text), and
+  `google-md`
   Material 3 surface, container, and outline roles of the Google Blue seed.
   Where a source gives no value (Apple's label colours and dark page), the
   style keeps its own. Text keeps 7:1 on page, card, and menu, and secondary

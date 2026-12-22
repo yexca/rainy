@@ -212,8 +212,11 @@
   --app-font-heading: var(--app-font);
 
   /* HIG system grays (June 2025 values): a grouped page in systemGray6 with white cards,
-     systemGray5 fills, systemGray4 borders, systemGray3 input outlines, and the accessible
-     systemGray for secondary text. HIG gives the label colours no values; the text is near-black. */
+     systemGray5 fills, systemGray4 borders, and systemGray3 input outlines. The muted fill (tab and
+     segmented control tracks) is what UIKit's quaternarySystemFill gives on the page: systemGray6
+     would vanish on it. Secondary text is the dark systemGray2, since the accessible systemGray
+     (#6c6c70) falls below 4.5:1 on that fill. HIG gives the label colours no values; the text is
+     near-black. */
   --background: #f2f2f7;
   --foreground: hsl(240 4% 11%);
   --card: #ffffff;
@@ -222,8 +225,8 @@
   --popover-foreground: hsl(240 4% 11%);
   --secondary: #e5e5ea;
   --secondary-foreground: hsl(240 4% 11%);
-  --muted: #f2f2f7;
-  --muted-foreground: #6c6c70;
+  --muted: #e8e8ed;
+  --muted-foreground: #636366;
   --accent: #e5e5ea;
   --accent-foreground: hsl(240 4% 11%);
   --border: #d1d1d6;
