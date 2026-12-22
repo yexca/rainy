@@ -313,6 +313,7 @@ func (s *Scanner) RemoveLibrary(ctx context.Context, id int64) error {
 		slog.Warn("scanner: reconciling the songs of a removed library", "library", id, "err", err)
 	}
 	if _, err := s.st.DeleteEmptyRemovedLibraries(ctx); err != nil {
+		s.st.MarkAggregatesStale()
 		return fmt.Errorf("deleting empty removed libraries: %w", err)
 	}
 	if err := s.st.RefreshAll(ctx); err != nil {

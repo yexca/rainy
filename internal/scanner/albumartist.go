@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"path"
+	"slices"
 	"sort"
 	"strings"
 
@@ -373,7 +374,8 @@ func (s *Scanner) inferAlbums(ctx context.Context, libraryID int64, res *scanRes
 	for _, c := range changes {
 		if r, ok := stored[c.TrackID]; ok {
 			res.touch(r.AlbumID, r.AlbumArtistID)
-			for _, a := range r.AlbumArtists {
+			// Its own artists too: they carry the version (updated_at) of their newest track.
+			for _, a := range append(slices.Clone(r.AlbumArtists), r.Artists...) {
 				res.touch("", a.ID)
 			}
 		}

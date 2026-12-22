@@ -182,8 +182,30 @@ func trackArtistIDs(ctx context.Context, q sqlx.QueryerContext, ids []string) ([
 
 // artistHasTrack returns a condition over the artists alias ar that holds when a present
 // track readable by ctx (alias t) is linked to the artist in role ("" = either role) and
-// matches cond.
-func artistHasTrack(ctx context.Context, role, cond string) string {
-	return `EXISTS (SELECT 1 FROM track_artists ta JOIN ` + TracksFrom(ctx) + ` t ON t.id = ta.track_id
-		WHERE ta.artist_id = ar.id` + roleCondOf("ta.", role) + ` AND t.missing = 0 AND ` + cond + `)`
+// matches cond ("" = any; without bind parameters, as it may appear twice). narrow only
+// picks how it is evaluated: true collects the artists of the matching tracks once, which
+// costs time for each of those tracks; false looks for one matching track per artist, first
+// among those it is the first artist of (tracks.artist_id or album_artist_id, always the id
+// of the first link), which takes fewer index lookups than going through track_artists. The
+// index is named because, without statistics (a database not analyzed yet), SQLite may walk
+// the whole library for every artist instead.
+func artistHasTrack(ctx context.Context, narrow bool, role, cond string) string {
+	match := ` AND t.missing = 0`
+	if c := trackSetCond(ctx, "t."); c != "" {
+		match += ` AND ` + c
+	}
+	if cond != "" {
+		match += ` AND ` + cond
+	}
+	if narrow {
+		return `ar.id IN (SELECT ta.artist_id FROM tracks t CROSS JOIN track_artists ta ON ta.track_id = t.id
+			WHERE 1` + roleCondOf("ta.", role) + match + `)`
+	}
+	first, index := "artist_id", "idx_tracks_artist"
+	if role == RoleAlbumArtist {
+		first, index = "album_artist_id", "idx_tracks_album_artist"
+	}
+	return `(EXISTS (SELECT 1 FROM tracks t INDEXED BY ` + index + ` WHERE t.` + first + ` = ar.id` + match + `)
+		OR EXISTS (SELECT 1 FROM track_artists ta CROSS JOIN tracks t ON t.id = ta.track_id
+			WHERE ta.artist_id = ar.id` + roleCondOf("ta.", role) + match + `))`
 }

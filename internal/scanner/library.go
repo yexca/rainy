@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"io/fs"
 	"log/slog"
+	"maps"
 	"math"
 	"path"
 	"path/filepath"
@@ -117,6 +118,12 @@ func (r *scanResult) touch(albumID string, artistIDs ...string) {
 			r.artists[id] = true
 		}
 	}
+}
+
+// merge adds the albums and artists another result touched.
+func (r *scanResult) merge(o *scanResult) {
+	maps.Copy(r.albums, o.albums)
+	maps.Copy(r.artists, o.artists)
 }
 
 func (r *scanResult) touchState(st *trackState) {
@@ -242,6 +249,10 @@ func (ls *libScan) scan(ctx context.Context, sub string) (*scanResult, error) {
 		s.update(true, func(st *Status) { st.Phase = PhaseReading })
 	}
 
+	// From here on rows change, and an error drops the record of which albums and artists did.
+	complete := false
+	defer s.staleUnless(&complete)
+
 	// 3. Read tags (worker pool) and write (single writer, batches of batchSize).
 	used := map[string]bool{} // candidate ids reused by moves
 	if err := ls.readAndWrite(ctx, jobs, candidates, used); err != nil {
@@ -283,6 +294,7 @@ func (ls *libScan) scan(ctx context.Context, sub string) (*scanResult, error) {
 	if err := s.inferAlbums(ctx, ls.lib.ID, res, sub == ""); err != nil {
 		return nil, err
 	}
+	complete = true
 	return res, nil
 }
 
@@ -614,6 +626,7 @@ func upsertResilient(ctx context.Context, st *store.Store, libraryID int64, batc
 			if gerr == nil && ownerID != t.ID {
 				t.ID = ownerID
 				err = st.UpsertTracks(ctx, []model.Track{t})
+				st.MarkAggregatesStale() // the scan does not know the album and artists the owner had
 			}
 		}
 		if err != nil {

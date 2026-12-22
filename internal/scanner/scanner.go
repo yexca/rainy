@@ -67,6 +67,12 @@ const (
 	publishInterval = 500 * time.Millisecond
 	// maxFailures bounds Status.Failures; Status.Errors keeps counting past it.
 	maxFailures = 50
+	// A scan that touched more than 1/targetedShare of the albums and artists refreshes all of
+	// them: loading every track once in table order is then no slower than looking each one up
+	// and holds the writer no longer (docs/architecture/contract.md §5.8). Up to targetedMin the
+	// lookups are short whatever the size of the library.
+	targetedShare = 3
+	targetedMin   = 200
 )
 
 // Reasons reported in Failure.Reason.
@@ -142,7 +148,6 @@ type Scanner struct {
 	lastPublish time.Time
 	cancelRun   context.CancelFunc // cancels the running scan
 	closed      bool
-	refreshed   bool // RefreshAll ran at least once since start
 	done        chan struct{}
 }
 
@@ -328,6 +333,9 @@ func (s *Scanner) scanAll(ctx context.Context, opt Options) (indexChanged bool, 
 	cache := newDirCache()
 	var errs []error
 	changed := false
+	touched := newScanResult() // albums and artists of the changed tracks of every library
+	refreshed := false
+	defer s.staleUnless(&refreshed)
 	var scanned []int64
 	var added, vanished []string
 	failed := map[int64]bool{}
@@ -351,6 +359,7 @@ func (s *Scanner) scanAll(ctx context.Context, opt Options) (indexChanged bool, 
 			continue
 		}
 		changed = changed || res.changed()
+		touched.merge(res)
 		indexChanged = indexChanged || res.coverHashes > 0
 		scanned = append(scanned, lib.ID)
 		added = append(added, res.addedIDs...)
@@ -365,28 +374,31 @@ func (s *Scanner) scanAll(ctx context.Context, opt Options) (indexChanged bool, 
 		if ctx.Err() != nil {
 			return indexChanged, ctx.Err()
 		}
+		s.st.MarkAggregatesStale() // it may have stored part of its changes
 		errs = append(errs, fmt.Errorf("reconciling moved files: %w", err))
 	}
+	rec.apply(&touched)
 	if rec.moved() > 0 {
 		changed = true
 		s.update(true, rec.count)
 	}
-	s.mu.Lock()
-	needRefresh := changed || opt.Full || !s.refreshed
-	s.mu.Unlock()
+	all := opt.Full || s.st.AggregatesStale(ctx)
+	needRefresh := changed || all
 	indexChanged = indexChanged || needRefresh
 	if needRefresh {
-		if err := s.st.RefreshAll(ctx); err != nil {
+		refresh := s.st.RefreshAll
+		if !all && s.fewTouched(ctx, &touched) {
+			refresh = func(ctx context.Context) error { return s.refreshAggregates(ctx, &touched) }
+		}
+		if err := refresh(ctx); err != nil {
 			return indexChanged, errors.Join(append(errs, fmt.Errorf("refreshing aggregates: %w", err))...)
 		}
-		s.mu.Lock()
-		s.refreshed = true
-		s.mu.Unlock()
 		// Keep the planner statistics in step with the library (stale ones only cost speed).
 		if err := s.st.DB().Optimize(ctx); err != nil && ctx.Err() == nil {
 			slog.Warn("optimizing database after scan", "err", err)
 		}
 	}
+	refreshed = true
 	if err := ctx.Err(); err != nil {
 		return indexChanged, err
 	}
@@ -402,6 +414,22 @@ func (s *Scanner) scanAll(ctx context.Context, opt Options) (indexChanged bool, 
 		}
 	}
 	return indexChanged, errors.Join(errs...)
+}
+
+// fewTouched reports whether refreshing only the albums and artists in res is cheaper than
+// refreshing all of them.
+func (s *Scanner) fewTouched(ctx context.Context, res *scanResult) bool {
+	n := len(res.albums) + len(res.artists)
+	if n <= targetedMin {
+		return true
+	}
+	var stored int
+	if err := s.st.DB().R.GetContext(ctx, &stored,
+		`SELECT (SELECT COUNT(*) FROM albums) + (SELECT COUNT(*) FROM artists)`); err != nil {
+		slog.Warn("scanner: counting albums and artists", "err", err)
+		return false
+	}
+	return n*targetedShare <= stored
 }
 
 // Schedule runs periodic quick scans (interval from settings.ScanInterval, re-read every

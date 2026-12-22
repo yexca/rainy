@@ -40,8 +40,9 @@ var (
 
 // Store is the repository. It is safe for concurrent use.
 type Store struct {
-	db       *db.DB
-	programs programCache
+	db         *db.DB
+	programs   programCache
+	aggregates aggregateState
 }
 
 // New creates a Store on an opened, migrated database.

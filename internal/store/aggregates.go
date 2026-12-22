@@ -4,6 +4,8 @@ import (
 	"context"
 	"fmt"
 	"math"
+	"slices"
+	"sync"
 
 	"github.com/jmoiron/sqlx"
 
@@ -50,8 +52,52 @@ func (s *Store) ignoredArticles(ctx context.Context) []string {
 	return set.IgnoredArticleList()
 }
 
+// aggregateState records whether the stored aggregates follow from the tracks, so that
+// refreshing only the albums and artists a change touched keeps them right. Its zero value
+// says no: what an earlier process left behind is unknown.
+type aggregateState struct {
+	mu       sync.Mutex
+	settled  bool     // a RefreshAll succeeded and nothing marked them stale since
+	marks    int      // MarkAggregatesStale calls
+	articles []string // the ignored articles that RefreshAll used
+}
+
+// MarkAggregatesStale records that tracks may have changed without the refresh of their
+// albums and artists, until the next RefreshAll. A failed refresh does it by itself.
+func (s *Store) MarkAggregatesStale() {
+	s.aggregates.mu.Lock()
+	defer s.aggregates.mu.Unlock()
+	s.aggregates.settled = false
+	s.aggregates.marks++
+}
+
+// AggregatesStale reports whether only RefreshAll brings the aggregates up to date: none
+// succeeded since start, MarkAggregatesStale was called after the last one began, or the
+// ignored articles, which every sort name depends on, changed since.
+func (s *Store) AggregatesStale(ctx context.Context) bool {
+	articles := s.ignoredArticles(ctx)
+	s.aggregates.mu.Lock()
+	defer s.aggregates.mu.Unlock()
+	return !s.aggregates.settled || !slices.Equal(s.aggregates.articles, articles)
+}
+
 // RefreshAll recomputes every album, artist and genre.
-func (s *Store) RefreshAll(ctx context.Context) error {
+func (s *Store) RefreshAll(ctx context.Context) (err error) {
+	s.aggregates.mu.Lock()
+	marks := s.aggregates.marks
+	s.aggregates.mu.Unlock()
+	articles := s.ignoredArticles(ctx)
+	defer func() {
+		if err != nil {
+			s.MarkAggregatesStale()
+			return
+		}
+		s.aggregates.mu.Lock()
+		defer s.aggregates.mu.Unlock()
+		if s.aggregates.marks == marks { // else a write this run may not have seen went wrong
+			s.aggregates.settled, s.aggregates.articles = true, articles
+		}
+	}()
 	if err := s.RelinkArtistAliases(ctx); err != nil {
 		return err
 	}
@@ -218,12 +264,18 @@ const albumUpsertSQL = `INSERT INTO albums (` + albumStoredCols + `)
 // common, counts, duration, size, created_at = min(tracks.created_at), cover_track_id =
 // first track with an embedded picture ordered by disc/track. updated_at = max(previous, tracks.updated_at), raised to
 // now when anything changed. cover_path is preserved. Albums without tracks are deleted.
-func (s *Store) RefreshAlbums(ctx context.Context, ids []string) error {
+// A failure marks the aggregates stale (MarkAggregatesStale).
+func (s *Store) RefreshAlbums(ctx context.Context, ids []string) (err error) {
 	all := ids == nil
 	ids = dedupe(ids)
 	if !all && len(ids) == 0 {
 		return nil
 	}
+	defer func() {
+		if err != nil {
+			s.MarkAggregatesStale()
+		}
+	}()
 	articles := s.ignoredArticles(ctx)
 	now := util.NowMs()
 
@@ -361,6 +413,10 @@ const artistTrackRowSQL = `SELECT ta.artist_id, ta.role, ta.name, t.id, t.album_
 	CASE ta.role WHEN 'artist' THEN t.mbz_artist_id ELSE t.mbz_album_artist_id END AS mbz
 	FROM track_artists ta JOIN tracks t ON t.id = ta.track_id WHERE t.missing = 0`
 
+// artistOrder is the order links were written in, so that a tie between two spellings of a
+// name goes the same way whether one artist or all are refreshed.
+const artistOrder = ` ORDER BY ta.rowid`
+
 type artistAgg struct {
 	names, sorts, mbz tally
 	albums            map[string]bool
@@ -404,12 +460,18 @@ const artistUpsertSQL = `INSERT INTO artists (` + artistStoredCols + `)
 // deleted. The id of an alias also refreshes the artist it is merged into; an artist with
 // aliases (artist_aliases) is named after its shown name, sorted by it (by a sort tag only
 // when it is also the most common spelling), and found by every one of its names.
-func (s *Store) RefreshArtists(ctx context.Context, ids []string) error {
+// A failure marks the aggregates stale (MarkAggregatesStale).
+func (s *Store) RefreshArtists(ctx context.Context, ids []string) (err error) {
 	all := ids == nil
 	ids = dedupe(ids)
 	if !all && len(ids) == 0 {
 		return nil
 	}
+	defer func() {
+		if err != nil {
+			s.MarkAggregatesStale()
+		}
+	}()
 	articles := s.ignoredArticles(ctx)
 	now := util.NowMs()
 
@@ -470,7 +532,7 @@ func (s *Store) RefreshArtists(ctx context.Context, ids []string) error {
 
 		targets := ids
 		if all {
-			if err := collect(artistTrackRowSQL); err != nil {
+			if err := collect(artistTrackRowSQL + artistOrder); err != nil {
 				return fmt.Errorf("loading artist tracks: %w", err)
 			}
 			if err := loadExisting(`SELECT ` + artistStoredCols + ` FROM artists`); err != nil {
@@ -490,7 +552,7 @@ func (s *Store) RefreshArtists(ctx context.Context, ids []string) error {
 		} else {
 			for _, chunk := range chunks(ids) {
 				ph, args := placeholders(len(chunk)), anys(chunk)
-				if err := collect(artistTrackRowSQL+` AND ta.artist_id IN (`+ph+`)`, args...); err != nil {
+				if err := collect(artistTrackRowSQL+` AND ta.artist_id IN (`+ph+`)`+artistOrder, args...); err != nil {
 					return fmt.Errorf("loading artist tracks: %w", err)
 				}
 				if err := loadExisting(`SELECT `+artistStoredCols+` FROM artists WHERE id IN (`+ph+`)`, args...); err != nil {

@@ -124,7 +124,8 @@ pragmas.
 
 The scanner walks each library with a worker pool that reads tags in parallel
 and a single writer that upserts tracks in batches. After a scan it refreshes
-album, artist, and genre aggregates, resolves folder covers, and publishes
+album, artist, and genre aggregates (after a quick scan with few changes, only
+those of the changed tracks), resolves folder covers, and publishes
 `scan` and `library` events; the reason of the `library` event says whether the
 scan changed the index. `Schedule` runs periodic quick scans using the
 interval stored in settings.

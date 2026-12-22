@@ -137,7 +137,18 @@ func trackCond(ctx context.Context, prefix string) string {
 	if !restricted {
 		return ""
 	}
-	return scopeCond(prefix, sc.libraries, sc.folders)
+	return scopeCond(prefix, sc.libraries, sc.folders, folderSetTerm)
+}
+
+// trackSetCond is trackCond for queries that test or walk many tracks: the directories below
+// a long folder list are looked up once per query (folderDirsTerm) instead of matching every
+// track against the whole list.
+func trackSetCond(ctx context.Context, prefix string) string {
+	sc, restricted := ctx.Value(libraryScopeKey{}).(libraryScope)
+	if !restricted {
+		return ""
+	}
+	return scopeCond(prefix, sc.libraries, sc.folders, folderDirsTerm)
 }
 
 // folderTerm returns the condition that the tracks columns <prefix>library_id and
@@ -155,12 +166,7 @@ func folderTerm(prefix string, id int64, path string) string {
 func folderSetTerm(prefix string, id int64, paths []string) string {
 	raw, err := json.Marshal(paths)
 	if err != nil {
-		// []string marshalling cannot fail; fall back to OR terms if it ever did.
-		terms := make([]string, len(paths))
-		for i, p := range paths {
-			terms[i] = folderTerm(prefix, id, p)
-		}
-		return orTree(terms)
+		return folderTerms(prefix, id, paths)
 	}
 	lib, dir := prefix+"library_id", prefix+"dir"
 	return "(" + lib + " = " + strconv.FormatInt(id, 10) +
@@ -168,9 +174,36 @@ func folderSetTerm(prefix string, id int64, paths []string) string {
 		" WHERE " + dir + " = _f.value OR (" + dir + " >= _f.value || '/' AND " + dir + " < _f.value || '0')))"
 }
 
+// folderDirsTerm matches the same tracks as folderSetTerm through the set of paths and the
+// directories below them. The set does not depend on the track, so SQLite builds it once,
+// with one (library_id, dir) index seek per path, and then only looks directories up in it.
+func folderDirsTerm(prefix string, id int64, paths []string) string {
+	raw, err := json.Marshal(paths)
+	if err != nil {
+		return folderTerms(prefix, id, paths)
+	}
+	lib := strconv.FormatInt(id, 10)
+	list := "json_each(" + sqlString(string(raw)) + ") _f"
+	return "(" + prefix + "library_id = " + lib + " AND " + prefix + "dir IN (SELECT _f.value FROM " + list +
+		" UNION ALL SELECT _d.dir FROM " + list + " CROSS JOIN tracks _d INDEXED BY idx_tracks_dir" +
+		" WHERE _d.library_id = " + lib + " AND _d.dir >= _f.value || '/' AND _d.dir < _f.value || '0'))"
+}
+
+// folderTerms matches any of paths with one folderTerm each: the fallback should encoding
+// a path list as JSON ever fail, which it cannot for strings.
+func folderTerms(prefix string, id int64, paths []string) string {
+	terms := make([]string, len(paths))
+	for i, p := range paths {
+		terms[i] = folderTerm(prefix, id, p)
+	}
+	return orTree(terms)
+}
+
 // scopeCond joins whole-library and per-folder conditions for <prefix>library_id and
-// <prefix>dir ("0" for none). Folders of libraries already granted in full are omitted.
-func scopeCond(prefix string, libraries []int64, folders []model.LibraryFolder) string {
+// <prefix>dir ("0" for none). Folders of libraries already granted in full are omitted;
+// more than folderListThreshold folders of one library are matched by manyFolders
+// (folderSetTerm or folderDirsTerm).
+func scopeCond(prefix string, libraries []int64, folders []model.LibraryFolder, manyFolders func(string, int64, []string) string) string {
 	var parts []string
 	if len(libraries) > 0 {
 		parts = append(parts, inList(prefix+"library_id", libraries))
@@ -192,7 +225,7 @@ func scopeCond(prefix string, libraries []int64, folders []model.LibraryFolder) 
 		slices.Sort(ps)
 		ps = slices.Compact(ps)
 		if len(ps) > folderListThreshold {
-			parts = append(parts, folderSetTerm(prefix, lid, ps))
+			parts = append(parts, manyFolders(prefix, lid, ps))
 			continue
 		}
 		for _, p := range ps {
@@ -213,7 +246,7 @@ func programsCond(prefix string, p Programs) string {
 	for i, f := range p.Folders {
 		folders[i] = model.LibraryFolder{LibraryID: f.LibraryID, Path: f.Path}
 	}
-	return scopeCond(prefix, p.Libraries, folders)
+	return scopeCond(prefix, p.Libraries, folders, folderSetTerm)
 }
 
 // orTree joins non-empty parts with OR, nesting the halves so the expression is only
@@ -264,20 +297,31 @@ func AlbumsFrom(ctx context.Context) string {
 
 // ArtistsFrom returns the artists table as seen by ctx: artists with a readable live track,
 // with album_count and song_count computed from the readable present tracks (the same
-// definitions RefreshArtists stores).
+// definitions RefreshArtists stores). Visibility is tested artist by artist, which suits
+// lookups by id; lists use artistsCounted with the conditions of ArtistQuery.where.
 func ArtistsFrom(ctx context.Context) string {
-	c := trackCond(ctx, "st.")
+	if _, restricted := LibraryScope(ctx); !restricted {
+		return "artists"
+	}
+	return "(SELECT ar.* FROM " + artistsCounted(ctx) + " ar WHERE " + artistHasTrack(ctx, false, "", "") + ")"
+}
+
+// artistsCounted returns every artist, readable or not, with album_count and song_count as
+// ctx sees them: a query over it must restrict the artists itself (ArtistQuery.where). The
+// counts are subqueries of the row, so they cost nothing where the query does not use them.
+// The CROSS JOINs keep SQLite walking the artist's own links, whatever the scope looks like.
+func artistsCounted(ctx context.Context) string {
+	c := trackSetCond(ctx, "st.")
 	if c == "" {
 		return "artists"
 	}
 	return `(SELECT a.id, a.name, a.sort_name, a.index_key,
-			(SELECT COUNT(DISTINCT st.album_id) FROM track_artists sa JOIN tracks st ON st.id = sa.track_id
+			(SELECT COUNT(DISTINCT st.album_id) FROM track_artists sa CROSS JOIN tracks st ON st.id = sa.track_id
 				WHERE sa.artist_id = a.id AND sa.role = 'album_artist' AND st.missing = 0 AND ` + c + `) AS album_count,
-			(SELECT COUNT(DISTINCT st.id) FROM track_artists sa JOIN tracks st ON st.id = sa.track_id
+			(SELECT COUNT(DISTINCT st.id) FROM track_artists sa CROSS JOIN tracks st ON st.id = sa.track_id
 				WHERE sa.artist_id = a.id AND st.missing = 0 AND ` + c + `) AS song_count,
 			a.mbz_artist_id, a.image_path, a.search_text, a.created_at, a.updated_at
-		FROM artists a
-		WHERE a.id IN (SELECT sa.artist_id FROM track_artists sa JOIN tracks st ON st.id = sa.track_id WHERE st.missing = 0 AND ` + c + `))`
+		FROM artists a)`
 }
 
 // libraryVisible returns a condition that holds for rows of libraries ctx reads at least in

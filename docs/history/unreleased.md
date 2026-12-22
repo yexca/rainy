@@ -25,6 +25,11 @@ Changes through v0.4.4 are summarized in [v0.4.4](v0.4.4.md).
   anew.
 - A library change refreshes only the open lists it can affect, and a scan that
   finds nothing new leaves album, artist, and song lists alone.
+- In a large library, a quick scan that finds a few changed songs no longer
+  holds up favorites, ratings, and play counts while it updates albums and
+  artists.
+- The artist list, its letter index, and artist search open much faster for
+  users limited to some libraries or folders.
 
 </details>
 

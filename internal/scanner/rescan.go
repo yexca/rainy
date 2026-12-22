@@ -91,6 +91,8 @@ func (s *Scanner) RescanFiles(ctx context.Context, libraryID int64, relPaths []s
 
 	s.dbMu.Lock()
 	defer s.dbMu.Unlock()
+	refreshed := false
+	defer s.staleUnless(&refreshed)
 
 	states, err := s.statesForPaths(ctx, lib.ID, audio)
 	if err != nil {
@@ -259,6 +261,7 @@ func (s *Scanner) RescanFiles(ctx context.Context, libraryID int64, relPaths []s
 	if err := s.refreshTouched(ctx, &res, set, newDirCache()); err != nil {
 		return nil, err
 	}
+	refreshed = true
 
 	var ids []string
 	for _, it := range present {
@@ -282,25 +285,42 @@ func (s *Scanner) RescanFiles(ctx context.Context, libraryID int64, relPaths []s
 	return tracks, nil
 }
 
-// refreshTouched refreshes the aggregates and covers of the albums/artists in res.
-func (s *Scanner) refreshTouched(ctx context.Context, res *scanResult, set model.Settings, cache *dirCache) error {
-	albums := keys(res.albums)
-	artists := keys(res.artists)
-	if len(albums) == 0 && len(artists) == 0 {
-		return nil
+// staleUnless is deferred around changes to track rows: when the function returns without
+// having set done (an error, a cancelled scan), the albums and artists of the changed rows
+// were not refreshed, so the next scan refreshes all of them (store.AggregatesStale).
+func (s *Scanner) staleUnless(done *bool) {
+	if !*done {
+		s.st.MarkAggregatesStale()
 	}
-	if err := s.st.RefreshAlbums(ctx, albums); err != nil {
+}
+
+// refreshAggregates refreshes the albums and artists in res, and the genres. The tracks
+// already link to the artists that aliases resolve to (every write resolves them), so unlike
+// RefreshAll it relinks nothing.
+func (s *Scanner) refreshAggregates(ctx context.Context, res *scanResult) error {
+	if err := s.st.RefreshAlbums(ctx, keys(res.albums)); err != nil {
 		return fmt.Errorf("refreshing albums: %w", err)
 	}
-	if err := s.st.RefreshArtists(ctx, artists); err != nil {
+	if err := s.st.RefreshArtists(ctx, keys(res.artists)); err != nil {
 		return fmt.Errorf("refreshing artists: %w", err)
 	}
 	if err := s.st.RefreshGenres(ctx); err != nil {
 		return fmt.Errorf("refreshing genres: %w", err)
 	}
+	return nil
+}
+
+// refreshTouched refreshes the aggregates and covers of the albums/artists in res.
+func (s *Scanner) refreshTouched(ctx context.Context, res *scanResult, set model.Settings, cache *dirCache) error {
+	if len(res.albums) == 0 && len(res.artists) == 0 {
+		return nil
+	}
+	if err := s.refreshAggregates(ctx, res); err != nil {
+		return err
+	}
 	// Covers of the (still existing) touched albums; artist images for their album artists
 	// and for touched artists without albums in the set.
-	if _, err := s.updateCovers(ctx, albums, set, cache, nil); err != nil {
+	if _, err := s.updateCovers(ctx, keys(res.albums), set, cache, nil); err != nil {
 		return fmt.Errorf("updating covers: %w", err)
 	}
 	return nil
@@ -330,6 +350,8 @@ func (s *Scanner) RescanDir(ctx context.Context, libraryID int64, relDir string)
 	if err != nil {
 		return err
 	}
+	refreshed := false
+	defer s.staleUnless(&refreshed)
 	rec, err := s.reconcile(ctx, res.addedIDs, res.vanishedIDs)
 	if err != nil {
 		return fmt.Errorf("reconciling moved files: %w", err)
@@ -352,6 +374,7 @@ func (s *Scanner) RescanDir(ctx context.Context, libraryID int64, relDir string)
 	if err := s.refreshTouched(ctx, res, set, cache); err != nil {
 		return err
 	}
+	refreshed = true
 	if res.changed() && s.bus != nil {
 		s.bus.Publish(events.Library("rescan"))
 	}

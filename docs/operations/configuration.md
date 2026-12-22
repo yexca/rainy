@@ -113,7 +113,7 @@ are stored in the `settings` table.
 | Genre separators | `;/,` | Characters that split one genre tag into several genres (at most 16) |
 | Artist separators | `/ 、 ; ； & feat. ft.` | Under **Splitting rules** on **Maintenance → Groups**. Space-separated texts that split one ARTIST or ALBUMARTIST value into several artists (at most 64 characters). A text with a letter or digit matches only as a whole word. Empty: only tags with several values split. Applies from the next full scan |
 | Names kept whole | empty | Under **Splitting rules** on **Maintenance → Groups**. Artist names, one per line, that artist separators never split, such as a group named `Example & Band` (at most 4000 characters). A name matches case-insensitively where it fills a whole part of the value. Applies from the next full scan |
-| Ignored articles | `The El La Los Las Le Les` | Leading words ignored when sorting and indexing artist and album names |
+| Ignored articles | `The El La Los Las Le Les` | Leading words ignored when sorting and indexing artist and album names. Applies from the next scan |
 | Cover image files | `cover.*,folder.*,front.*,album.*,albumart*.*` | Folder image name patterns, in priority order; at least one, file names only |
 | Lyrics priority | `lrc` | Which lyrics play when a track has both a sidecar `.lrc` file and embedded lyrics (`lrc` or `embedded`) |
 | Transcoding format | `mp3` | Default target when a client limits the bitrate (`mp3`, `opus`, or `aac`) |

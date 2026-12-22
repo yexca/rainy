@@ -577,6 +577,10 @@ RefreshArtists(ctx, ids []string) error  // nil = all; from the track_artists li
                                          // tag only when that is the most common spelling) and search_text of all its names
 RefreshGenres(ctx) error                 // delete orphan genres
 RefreshAll(ctx) error                    // RelinkArtistAliases, then albums, artists and genres
+AggregatesStale(ctx) bool                // only RefreshAll brings the aggregates up to date: none succeeded since start, they
+                                         // were marked stale after the last one began, or settings.ignoredArticles changed since
+MarkAggregatesStale()                    // tracks changed without the refresh of their albums and artists; a failed
+                                         // RefreshAlbums, RefreshArtists or RefreshAll does it by itself
 SetAlbumCoverPath(ctx, albumID, coverPath string) error // bumps updated_at when changed
 SetAlbumDiscArt(ctx, albumID string, art map[int]string) error // replaces album_discs (disc → path); bumps updated_at
                                          // of the album and its album artist when changed
@@ -1099,13 +1103,21 @@ Every pass covers all tracks with a MusicBrainz album id, and the folder groups 
 library scan, or of the album folders of changed, moved and vanished tracks on `RescanDir` / `RescanFiles`. A full scan
 does not rewrite a track whose only difference is the album artist or album id the grouping gave it.
 
-After a scan: `RefreshAll` (when anything changed, on a full scan, or on the first scan since start) followed by
-`db.Optimize` (errors logged), album cover paths via `artwork.FindFolderImage` in each
+After a scan, the aggregates are refreshed when anything changed, on a full scan, or when `AggregatesStale` holds
+(§5.4), followed by `db.Optimize` (errors logged). A quick scan refreshes only the albums and artists it touched
+(`RefreshAlbums`, `RefreshArtists`, `RefreshGenres`): the old and new ids of every added, updated, moved, vanished,
+regrouped or reconciled track, over all scanned libraries. `RefreshAll` runs instead on a full scan, when
+`AggregatesStale` holds, and when the scan touched more than 200 albums and artists that are also more than a third of
+all stored ones, where it is the cheaper way. A scan or rescan that stops after it stored rows (an error, a
+cancellation) marks the aggregates stale: the same scan runs `RefreshAll` when it goes on with other libraries, else
+the next one does, even when it finds no change.
+
+Every scan then resolves for all albums the cover paths via `artwork.FindFolderImage` in each
 album's directories (settings.CoverArtFiles; one level up from per-disc folders such as `CD1` or `Disc 2`), disc art
-in the same folders, artist images (below), publish `scan` events
-(throttled ≤ 2/s), `SetLibraryScanned` and a final `library` event, which a cancelled scan leaves out. Its reason is
+in the same folders and artist images (below), since images change without audio changes, and calls `SetLibraryScanned`.
+It publishes `scan` events (throttled ≤ 2/s) and a final `library` event, which a cancelled scan leaves out. Its reason is
 `scan_unchanged` when the scan left the index as it was: no track added, updated, removed or moved (sidecar lyrics,
-segments and album grouping count as updates), no picture hash stored, `RefreshAll` not run, and no album cover, disc
+segments and album grouping count as updates), no picture hash stored, no aggregates refreshed, and no album cover, disc
 art or artist image path changed. Otherwise, and whenever the scan returned an error, it is `scan`. The event is sent
 in both cases because lyrics files and folder listings are read from disk on request and libraries show their last scan
 time.
