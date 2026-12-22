@@ -13,7 +13,7 @@ export interface FormFieldProps {
 /** Label + control + inline validation message. */
 export function FormField({ id, label, error, children }: FormFieldProps) {
   return (
-    <div className="grid gap-2">
+    <div className="grid content-start gap-2">
       <Label htmlFor={id} className="text-[13px] font-medium text-foreground/80">
         {label}
       </Label>

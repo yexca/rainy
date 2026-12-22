@@ -24,7 +24,8 @@ const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/
 
 function Field({ id, label, error, hint, children }: { id: string; label: string; error?: string; hint?: string; children: ReactNode }) {
   return (
-    <div className="grid gap-1.5">
+    // Rows pack to the top: beside a taller field (a hint, an error) they would stretch and push the input down.
+    <div className="grid content-start gap-1.5">
       <label htmlFor={id} className="text-[13px] font-medium text-foreground/80">
         {label}
       </label>

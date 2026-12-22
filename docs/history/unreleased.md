@@ -20,6 +20,7 @@ Changes through v0.4.4 are summarized in [v0.4.4](v0.4.4.md).
   scrollbars, without a strip along the right edge.
 - In the light Apple style, tab bars, segmented controls, and icon tiles stand
   out from the page, and secondary text is slightly darker.
+- The new password and its confirmation line up in Settings.
 
 </details>
 
