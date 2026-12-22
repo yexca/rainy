@@ -343,7 +343,9 @@ rain-blue tile.
   shows a short line; the × hides her. While she shows, the end of every page
   and the sticky action bars keep her height clear, so the last rows scroll
   out from under her, and only her outline takes clicks: the empty corners
-  beside her head pass them to the page. She never appears on phones, where
+  beside her head pass them to the page. Where the page comes to rest with a
+  control mostly under her, she ducks behind the player and comes back when
+  the spot is clear; keyboard focus brings her up. She never appears on phones, where
   the tab bar and mini player already fill the bottom edge.
 - **Off switches.** Settings › Mascot turns the illustrations and the
   companion off separately; with illustrations off, empty and error states fall

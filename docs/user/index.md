@@ -50,7 +50,8 @@ page.
 
 Rainy's mascot appears on empty, error, and sign-in pages and keeps you company
 in the bottom-right corner on tablets and desktops; the end of each page
-leaves room for her, so she never covers the last rows. The **Mascot** section of
+leaves room for her, so she never covers the last rows, and she ducks behind
+the player while a button is where she stands. The **Mascot** section of
 **Settings → Appearance** turns the **Illustrations** and the **Corner
 companion** off separately.
 

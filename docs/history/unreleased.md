@@ -14,6 +14,8 @@ Changes through v0.4.4 are summarized in [v0.4.4](v0.4.4.md).
 - The web app downloads less before it first shows, most noticeably on the
   sign-in page: Chinese, Japanese and the tag editor load only when they are
   used, and still work offline.
+- The mascot in the corner ducks behind the player while a button of the page
+  is where she stands, so every button stays in reach in narrower windows.
 
 </details>
 
