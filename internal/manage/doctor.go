@@ -32,13 +32,28 @@ const (
 // IssueTypes lists every issue type (summary order).
 var IssueTypes = []string{IssueMissingTags, IssueNoCover, IssueDuplicates, IssueAlbumDupes, IssueMissingFiles, IssueEncoding}
 
-// Issue is one finding of the library doctor.
+// What the tracks of an album_duplicates issue share (Issue.Shared).
+const (
+	SharedTitle  = "title"
+	SharedNumber = "number"
+	SharedEither = "either"
+)
+
+// Issue is one finding of the library doctor. Message says it in English; Fields, Encoding and
+// Shared carry the same facts as codes, for clients that word it in the user's language.
 type Issue struct {
 	Key     string        `json:"key"`
 	Type    string        `json:"type"`
 	Message string        `json:"message"`
 	Tracks  []model.Track `json:"tracks"`
 	Album   *model.Album  `json:"album,omitempty"`
+	// Fields lists the tag keys concerned: the missing ones (missing_tags) or the garbled ones
+	// (encoding).
+	Fields []string `json:"fields,omitempty"`
+	// Encoding is the character set garbled tags were written in (encoding).
+	Encoding string `json:"encoding,omitempty"`
+	// Shared says what the tracks have in common (album_duplicates).
+	Shared string `json:"shared,omitempty"`
 	// HasUserData marks a missing file whose track someone starred, rated, played, bookmarked or
 	// put in a playlist (store.TracksWithUserData); it never says who.
 	HasUserData bool `json:"hasUserData,omitempty"`
@@ -90,7 +105,10 @@ func (s *Service) Issues(ctx context.Context, userID, typ string, offset, limit 
 	}
 	switch typ {
 	case IssueMissingTags:
-		return s.trackIssues(ctx, userID, typ, missingTagsWhere, rep, &rep.missingTags, offset, limit, missingTagsMessage)
+		return s.trackIssues(ctx, userID, typ, missingTagsWhere, rep, &rep.missingTags, offset, limit, func(is *Issue, t *model.Track) {
+			is.Fields = missingTags(t)
+			is.Message = missingTagsMessage(is.Fields)
+		})
 	case IssueMissingFiles:
 		return s.missingFileIssues(ctx, userID, rep, offset, limit)
 	case IssueNoCover:
@@ -104,8 +122,9 @@ func (s *Service) Issues(ctx context.Context, userID, typ string, offset, limit 
 	}
 }
 
-// trackIssues pages a list of track ids that matched where, keeping those that still do.
-func (s *Service) trackIssues(ctx context.Context, userID, typ, where string, rep *doctorReport, list *[]string, offset, limit int, msg func(*model.Track) string) ([]Issue, int, error) {
+// trackIssues pages a list of track ids that matched where, keeping those that still do;
+// describe fills in what each issue says about its track.
+func (s *Service) trackIssues(ctx context.Context, userID, typ, where string, rep *doctorReport, list *[]string, offset, limit int, describe func(*Issue, *model.Track)) ([]Issue, int, error) {
 	from := store.TracksFrom(ctx) + " tracks"
 	ids, total, err := prunePage(rep, list, offset, limit, func(batch []string) ([][]string, error) {
 		still, err := s.selectIDs(ctx, from, where, "", batch)
@@ -121,29 +140,43 @@ func (s *Service) trackIssues(ctx context.Context, userID, typ, where string, re
 	out := make([]Issue, 0, len(tracks))
 	for i := range tracks {
 		t := &tracks[i]
-		out = append(out, Issue{Key: typ + ":" + t.ID, Type: typ, Message: msg(t), Tracks: []model.Track{*t}})
+		is := Issue{Key: typ + ":" + t.ID, Type: typ, Tracks: []model.Track{*t}}
+		describe(&is, t)
+		out = append(out, is)
 	}
 	return out, total, nil
 }
 
-func missingTagsMessage(t *model.Track) string {
+// missingTags lists the tag keys t has no value of its own for.
+func missingTags(t *model.Track) []string {
 	var miss []string
 	if t.Title == stem(t.Filename) {
-		miss = append(miss, "title")
+		miss = append(miss, "TITLE")
 	}
 	if t.Artist == unknownArtist {
-		miss = append(miss, "artist")
+		miss = append(miss, "ARTIST")
 	}
 	if t.Album == unknownAlbum {
-		miss = append(miss, "album")
+		miss = append(miss, "ALBUM")
 	}
 	if t.TrackNumber == 0 {
-		miss = append(miss, "track number")
+		miss = append(miss, "TRACKNUMBER")
 	}
-	if len(miss) == 0 {
+	return miss
+}
+
+func missingTagsMessage(keys []string) string {
+	if len(keys) == 0 {
 		return "Incomplete tags"
 	}
-	return "Missing " + strings.Join(miss, ", ")
+	names := make([]string, len(keys))
+	for i, k := range keys {
+		names[i] = strings.ToLower(k)
+		if k == "TRACKNUMBER" {
+			names[i] = "track number"
+		}
+	}
+	return "Missing " + strings.Join(names, ", ")
 }
 
 func (s *Service) noCoverIssues(ctx context.Context, userID string, rep *doctorReport, offset, limit int) ([]Issue, int, error) {
@@ -492,8 +525,9 @@ func (s *Service) albumDuplicateIssues(ctx context.Context, userID string, rep *
 		if err != nil {
 			al = nil // the card falls back to the message
 		}
+		shared := sharedByAlbumDuplicates(tracks)
 		out = append(out, Issue{Key: IssueAlbumDupes + ":" + g.ids[0], Type: IssueAlbumDupes,
-			Message: albumDuplicateMessage(tracks), Tracks: tracks, Album: al})
+			Message: albumDuplicateMessage(shared, tracks), Shared: shared, Tracks: tracks, Album: al})
 	}
 	return out, total, nil
 }
@@ -512,21 +546,31 @@ func trackOrder(a, b dupRow) bool {
 	return a.ID < b.ID
 }
 
-// albumDuplicateMessage says what the tracks of an album group share.
-func albumDuplicateMessage(tracks []model.Track) string {
+// sharedByAlbumDuplicates tells what every track of an album group shares.
+func sharedByAlbumDuplicates(tracks []model.Track) string {
 	sameTitle, sameNumber := true, true
 	title := util.NormalizeSearch(tracks[0].Title)
 	for _, t := range tracks[1:] {
 		sameTitle = sameTitle && util.NormalizeSearch(t.Title) == title
 		sameNumber = sameNumber && t.DiscNumber == tracks[0].DiscNumber && t.TrackNumber == tracks[0].TrackNumber
 	}
-	n := len(tracks)
 	switch {
 	case sameTitle:
-		return fmt.Sprintf("%d copies of \"%s\" on this album", n, tracks[0].Title)
-	case sameNumber && tracks[0].DiscNumber > 0:
-		return fmt.Sprintf("%d tracks numbered disc %d, track %d", n, tracks[0].DiscNumber, tracks[0].TrackNumber)
+		return SharedTitle
 	case sameNumber:
+		return SharedNumber
+	}
+	return SharedEither
+}
+
+func albumDuplicateMessage(shared string, tracks []model.Track) string {
+	n := len(tracks)
+	switch {
+	case shared == SharedTitle:
+		return fmt.Sprintf("%d copies of \"%s\" on this album", n, tracks[0].Title)
+	case shared == SharedNumber && tracks[0].DiscNumber > 0:
+		return fmt.Sprintf("%d tracks numbered disc %d, track %d", n, tracks[0].DiscNumber, tracks[0].TrackNumber)
+	case shared == SharedNumber:
 		return fmt.Sprintf("%d tracks numbered track %d", n, tracks[0].TrackNumber)
 	}
 	return fmt.Sprintf("%d tracks share a title or a track number", n)
@@ -851,8 +895,10 @@ func (s *Service) encodingIssuePage(ctx context.Context, userID string, rep *doc
 			keys = append(keys, k)
 		}
 		sort.Strings(keys)
-		msg := fmt.Sprintf("%s text shown as mojibake in %s", strings.ToUpper(f.Encoding), strings.Join(keys, ", "))
-		out = append(out, Issue{Key: IssueEncoding + ":" + t.ID, Type: IssueEncoding, Message: msg, Tracks: []model.Track{t}})
+		encoding := strings.ToUpper(f.Encoding)
+		msg := fmt.Sprintf("%s text shown as mojibake in %s", encoding, strings.Join(keys, ", "))
+		out = append(out, Issue{Key: IssueEncoding + ":" + t.ID, Type: IssueEncoding, Message: msg,
+			Fields: keys, Encoding: encoding, Tracks: []model.Track{t}})
 	}
 	return out, total, nil
 }
@@ -1007,8 +1053,8 @@ func (s *Service) EditLog(ctx context.Context, trackID string, offset, limit int
 
 // missingFileIssues lists missing files, flagging those whose track carries user data.
 func (s *Service) missingFileIssues(ctx context.Context, userID string, rep *doctorReport, offset, limit int) ([]Issue, int, error) {
-	issues, total, err := s.trackIssues(ctx, userID, IssueMissingFiles, missingFilesWhere, rep, &rep.missingFiles, offset, limit, func(t *model.Track) string {
-		return "The file is missing: " + t.Path
+	issues, total, err := s.trackIssues(ctx, userID, IssueMissingFiles, missingFilesWhere, rep, &rep.missingFiles, offset, limit, func(is *Issue, t *model.Track) {
+		is.Message = "The file is missing: " + t.Path
 	})
 	if err != nil {
 		return nil, 0, err

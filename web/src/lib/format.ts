@@ -30,6 +30,11 @@ export function formatDurationLong(seconds: number): string {
   return i18n.t('common:duration.seconds', { seconds: total })
 }
 
+/** `a, b, and c` in the interface language. */
+export function formatList(items: readonly string[]): string {
+  return new Intl.ListFormat(currentLocale(), { type: 'conjunction' }).format(items)
+}
+
 /** Locale-formatted number (`12,345`). */
 export function formatNumber(n: number): string {
   return new Intl.NumberFormat(currentLocale()).format(Number.isFinite(n) ? n : 0)

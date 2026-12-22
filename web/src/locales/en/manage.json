@@ -735,6 +735,23 @@
     "coverShown_other": "Set cover for {{count}} tracks",
     "editShown_one": "Edit {{count}} track",
     "editShown_other": "Edit {{count}} tracks",
+    "message": {
+      "missing_tags": "Missing: {{fields}}",
+      "incomplete": "Incomplete tags",
+      "encoding": "{{encoding}} text shown as mojibake: {{fields}}",
+      "no_cover": "No cover art for {{album}}",
+      "missing_files": "The file is missing: {{path}}",
+      "duplicates_one": "{{count}} copy of “{{title}}” by {{artist}}",
+      "duplicates_other": "{{count}} copies of “{{title}}” by {{artist}}",
+      "sharedTitle_one": "{{count}} copy of “{{title}}” on this album",
+      "sharedTitle_other": "{{count}} copies of “{{title}}” on this album",
+      "sharedDiscTrack_one": "{{count}} track numbered disc {{disc}}, track {{track}}",
+      "sharedDiscTrack_other": "{{count}} tracks numbered disc {{disc}}, track {{track}}",
+      "sharedTrack_one": "{{count}} track numbered {{track}}",
+      "sharedTrack_other": "{{count}} tracks numbered {{track}}",
+      "sharedEither_one": "{{count}} track shares a title or a track number",
+      "sharedEither_other": "{{count}} tracks share a title or a track number"
+    },
     "types": {
       "missing_tags": {
         "title": "Missing tags",

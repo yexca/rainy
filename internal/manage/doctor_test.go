@@ -48,7 +48,7 @@ func TestIssues(t *testing.T) {
 	}
 	items, total, err := e.svc.Issues(e.ctx, e.user.ID, IssueMissingTags, 0, 10)
 	if err != nil || total != 1 || len(items) != 1 || items[0].Tracks[0].Path != "Unsorted/untagged demo.mp3" ||
-		!strings.Contains(items[0].Message, "artist") {
+		!strings.Contains(items[0].Message, "artist") || !slices.Contains(items[0].Fields, "ARTIST") {
 		t.Fatalf("missing tags %+v %d %v", items, total, err)
 	}
 
@@ -269,11 +269,11 @@ func TestAlbumDuplicates(t *testing.T) {
 	}
 	// Tracks of a group are in disc, track, then path order.
 	if got := paths(items[0]); !slices.Equal(got, []string{"Merged/A copy/01 Song.flac", "Merged/A/01 Song.flac"}) ||
-		items[0].Message != `2 copies of "synthetic  SONG" on this album` || items[0].Album == nil || items[0].Album.ID != "merged-A" {
+		items[0].Message != `2 copies of "synthetic  SONG" on this album` || items[0].Shared != SharedTitle || items[0].Album == nil || items[0].Album.ID != "merged-A" {
 		t.Fatalf("title group %v %q %+v", got, items[0].Message, items[0].Album)
 	}
 	if got := paths(items[1]); !slices.Equal(got, []string{"Merged/A copy/02 Second.flac", "Merged/A/02 Two.flac"}) ||
-		items[1].Message != "2 tracks numbered disc 1, track 2" {
+		items[1].Message != "2 tracks numbered disc 1, track 2" || items[1].Shared != SharedNumber {
 		t.Fatalf("number group %v %q", got, items[1].Message)
 	}
 	if next, total, err := e.svc.Issues(e.ctx, e.user.ID, IssueAlbumDupes, 1, 10); err != nil || total != 2 || len(next) != 1 || next[0].Key != items[1].Key {
@@ -292,7 +292,8 @@ func TestEncodingFromDBFields(t *testing.T) {
 		t.Fatal(err)
 	}
 	items, total, err := e.svc.Issues(e.ctx, e.user.ID, IssueEncoding, 0, 10)
-	if err != nil || total != 1 || items[0].Tracks[0].ID != tr.ID || !strings.Contains(items[0].Message, "TITLE") {
+	if err != nil || total != 1 || items[0].Tracks[0].ID != tr.ID || !strings.Contains(items[0].Message, "TITLE") ||
+		!slices.Equal(items[0].Fields, []string{"TITLE"}) || items[0].Encoding == "" {
 		t.Fatalf("encoding issues %+v %d %v", items, total, err)
 	}
 }

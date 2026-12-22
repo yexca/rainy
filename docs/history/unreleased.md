@@ -30,6 +30,8 @@ Changes through v0.4.4 are summarized in [v0.4.4](v0.4.4.md).
   artists.
 - The artist list, its letter index, and artist search open much faster for
   users limited to some libraries or folders.
+- **Maintenance → Doctor** describes each problem in the interface language
+  instead of English.
 
 </details>
 

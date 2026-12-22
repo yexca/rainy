@@ -186,8 +186,16 @@ export interface FolderTextPreview { name: string; path: string; size: number; m
 export type IssueType = 'missing_tags' | 'no_cover' | 'duplicates' | 'album_duplicates' | 'missing_files' | 'encoding'
 /** The library doctor's last check in the caller's library scope (`checkedAt` unix ms; both `null` before the first check). */
 export interface IssueReport { checkedAt: number | null; counts: Record<IssueType, number> | null; running: boolean }
-/** `hasUserData` (missing files): someone starred, rated, played, bookmarked or listed the missing track; never who. */
-export interface Issue { key: string; type: IssueType; message: string; tracks: Track[]; album?: Album; hasUserData?: boolean }
+/**
+ * `message` is English; the interface words an issue from its codes (`features/manage/lib/issues.ts`).
+ * `hasUserData` (missing files): someone starred, rated, played, bookmarked or listed the missing track; never who.
+ */
+export interface Issue {
+  key: string; type: IssueType; message: string; tracks: Track[]; album?: Album; hasUserData?: boolean
+  fields?: string[]                          // tag keys: the missing ones (missing_tags) or the garbled ones (encoding)
+  encoding?: string                          // character set of the garbled tags (encoding)
+  shared?: 'title' | 'number' | 'either'     // what the tracks have in common (album_duplicates)
+}
 /** A live track whose file a missing track can take over (`sameAlbum`: on its album, else by its artist). */
 export interface RelinkCandidate { track: Track; libraryName: string; sameAlbum: boolean }
 export interface EncodingFix { trackId: string; path: string; encoding: string; changes: Record<string, { old: string[]; new: string[] }> }

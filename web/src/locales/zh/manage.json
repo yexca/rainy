@@ -734,6 +734,23 @@
     "coverShown_other": "为 {{count}} 首歌曲设置封面",
     "editShown_one": "编辑 {{count}} 首歌曲",
     "editShown_other": "编辑 {{count}} 首歌曲",
+    "message": {
+      "missing_tags": "缺少：{{fields}}",
+      "incomplete": "标签不完整",
+      "encoding": "{{encoding}} 文字显示为乱码：{{fields}}",
+      "no_cover": "《{{album}}》没有封面",
+      "missing_files": "文件丢失：{{path}}",
+      "duplicates_one": "{{artist}} 的“{{title}}”有 {{count}} 份",
+      "duplicates_other": "{{artist}} 的“{{title}}”有 {{count}} 份",
+      "sharedTitle_one": "这张专辑里有 {{count}} 份“{{title}}”",
+      "sharedTitle_other": "这张专辑里有 {{count}} 份“{{title}}”",
+      "sharedDiscTrack_one": "{{count}} 首歌曲的编号都是第 {{disc}} 碟第 {{track}} 首",
+      "sharedDiscTrack_other": "{{count}} 首歌曲的编号都是第 {{disc}} 碟第 {{track}} 首",
+      "sharedTrack_one": "{{count}} 首歌曲的音轨号都是 {{track}}",
+      "sharedTrack_other": "{{count}} 首歌曲的音轨号都是 {{track}}",
+      "sharedEither_one": "{{count}} 首歌曲的标题或音轨号相同",
+      "sharedEither_other": "{{count}} 首歌曲的标题或音轨号相同"
+    },
     "types": {
       "missing_tags": {
         "title": "标签缺失",

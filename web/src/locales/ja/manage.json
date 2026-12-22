@@ -735,6 +735,23 @@
     "coverShown_other": "{{count}} トラックのカバーを設定",
     "editShown_one": "{{count}} トラックを編集",
     "editShown_other": "{{count}} トラックを編集",
+    "message": {
+      "missing_tags": "不足: {{fields}}",
+      "incomplete": "タグが不完全です",
+      "encoding": "{{encoding}} の文字が文字化けしています: {{fields}}",
+      "no_cover": "「{{album}}」のカバーがありません",
+      "missing_files": "ファイルが見つかりません: {{path}}",
+      "duplicates_one": "{{artist}} の「{{title}}」が {{count}} 件",
+      "duplicates_other": "{{artist}} の「{{title}}」が {{count}} 件",
+      "sharedTitle_one": "このアルバムに「{{title}}」が {{count}} 件",
+      "sharedTitle_other": "このアルバムに「{{title}}」が {{count}} 件",
+      "sharedDiscTrack_one": "ディスク {{disc}}・トラック {{track}} が {{count}} 件",
+      "sharedDiscTrack_other": "ディスク {{disc}}・トラック {{track}} が {{count}} 件",
+      "sharedTrack_one": "トラック {{track}} が {{count}} 件",
+      "sharedTrack_other": "トラック {{track}} が {{count}} 件",
+      "sharedEither_one": "{{count}} トラックのタイトルまたはトラック番号が同じです",
+      "sharedEither_other": "{{count}} トラックのタイトルまたはトラック番号が同じです"
+    },
     "types": {
       "missing_tags": {
         "title": "タグ不足",

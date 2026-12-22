@@ -38,13 +38,14 @@ import { useSectionHeader } from '@/layouts/use-section-header'
 import { api } from '@/lib/api/endpoints'
 import type { Issue, IssueReport, IssueType, Track } from '@/lib/api/types'
 import { toastError } from '@/lib/batch'
-import { formatBytes, formatDuration, formatNumber, formatRelative } from '@/lib/format'
+import { formatBytes, formatDuration, formatList, formatNumber, formatRelative } from '@/lib/format'
 import { albumPath } from '@/lib/paths'
 import { cn } from '@/lib/utils'
 import { useUI } from '@/stores/ui'
 
 import { BatchDialogs, type BatchDialogState } from '../components/batch-dialogs'
 import { RelinkDialog } from '../components/relink-dialog'
+import { issueMessage } from '../lib/issues'
 import { invalidateLibrary, manageKeys } from '../queries'
 
 const ISSUE_TYPES: readonly IssueType[] = ['missing_tags', 'no_cover', 'duplicates', 'album_duplicates', 'missing_files', 'encoding']
@@ -400,6 +401,11 @@ interface IssueCardProps {
 function IssueCard({ issue, icon: Icon, onEdit, onDialog, onPurge, onRelink, purging }: IssueCardProps) {
   const { t } = useTranslation('manage')
   const ids = issue.tracks.map((tr) => tr.id)
+  const { key, values, fields } = issueMessage(issue)
+  const message = t(`doctor.message.${key}`, {
+    ...values,
+    ...(fields ? { fields: formatList(fields.map((f) => ('id' in f ? t(`fields.${f.id}`) : f.key))) } : {}),
+  })
   const edit = { icon: Tags, label: t('actions.editTags'), run: () => onEdit(ids) }
   // One labelled fix per card; whatever else applies goes under More.
   const primary: CardAction =
@@ -433,10 +439,10 @@ function IssueCard({ issue, icon: Icon, onEdit, onDialog, onPurge, onRelink, pur
                 {issue.album.name}
               </Link>
             ) : (
-              issue.message
+              message
             )}
           </p>
-          <p className="text-xs text-muted-foreground">{issue.album ? issue.message : t('common:count.tracks', { count: issue.tracks.length })}</p>
+          <p className="text-xs text-muted-foreground">{issue.album ? message : t('common:count.tracks', { count: issue.tracks.length })}</p>
           {issue.hasUserData ? (
             <Badge variant="secondary" className="mt-1.5">
               {t('doctor.hasUserData')}

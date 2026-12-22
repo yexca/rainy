@@ -1288,7 +1288,9 @@ The encoding check reads raw tags only of files whose size or mtime changed sinc
 The doctor's missing-file issues carry `hasUserData` (`store.TracksWithUserData`). Its `duplicates` issues group live
 tracks with the same normalized artist and title within 2 s of each other; its `album_duplicates` issues group the
 live tracks of one album that share a normalized title within 2 s or a disc and track number (> 0), whatever their
-artists, carry that album, and leave out a set that one `duplicates` group already holds.
+artists, carry that album, and leave out a set that one `duplicates` group already holds. An issue's `message` is
+English; `fields`, `encoding` and `shared` (§8) carry what it says as codes, from which the web app words every issue in
+the user's language (`features/manage/lib/issues.ts`).
 
 ### 5.12 app & server
 ```go
@@ -2431,7 +2433,11 @@ export interface FolderListing { libraryId: number; dir: string; parent: string 
 export interface FolderTextPreview { name: string; path: string; size: number; mtime: number; content: string; truncated: boolean }
 export type IssueType = 'missing_tags' | 'no_cover' | 'duplicates' | 'album_duplicates' | 'missing_files' | 'encoding'
 export interface IssueReport { checkedAt: number | null; counts: Record<IssueType, number> | null; running: boolean }
-export interface Issue { key: string; type: IssueType; message: string; tracks: Track[]; album?: Album; hasUserData?: boolean } // hasUserData: missing files whose track someone used
+export interface Issue { key: string; type: IssueType; message: string /*English; clients word it from the codes below*/; tracks: Track[]; album?: Album
+  hasUserData?: boolean                      // missing files whose track someone used
+  fields?: string[]                          // tag keys: the missing ones (missing_tags: TITLE, ARTIST, ALBUM, TRACKNUMBER) or the garbled ones (encoding)
+  encoding?: string                          // character set of the garbled tags (encoding)
+  shared?: 'title' | 'number' | 'either' }   // what every track of the group has in common; either: a title or a number, not the same for all (album_duplicates)
 export interface RelinkCandidate { track: Track; libraryName: string; sameAlbum: boolean }
 export interface EncodingFix { trackId: string; path: string; encoding: string; changes: Record<string, { old: string[]; new: string[] }> }
 export interface EditLogEntry { id: number; userId: string; username: string; action: string; trackId: string; path: string; details: unknown; createdAt: number }
