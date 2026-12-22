@@ -61,7 +61,8 @@ private playlist answers `404`.
   means the music files are not writable by the server.
 - Lists accept `offset`, `limit` (default 50, maximum 1000 unless the contract
   gives an endpoint a lower cap), `sort`, and `order`, and return
-  `{"items":[...],"total":N}`.
+  `{"items":[...],"total":N}`. A list with `sort=random` is paged with a
+  `seed`, which gives every page from the same order.
 - `/api/artists/index` returns the A–Z letters of the artist list sorted by
   name, with the list's filters and library scope, so the web app draws the
   letter rail and jumps to a letter's offset without loading every page.

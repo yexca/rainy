@@ -37,7 +37,7 @@ export class StopTimerEngine {
   private readonly cleanups: (() => void)[] = []
   /** When the playback position last arrived (epoch ms), to run the song's clock in between. */
   private positionAt = Date.now()
-  /** When playback last started or stopped (epoch ms): a pause is not played time. */
+  /** When playback last started, stopped or ran dry (epoch ms): a pause or a wait for data is not played time. */
   private playingSince = Date.now()
 
   start(): void {
@@ -68,6 +68,7 @@ export class StopTimerEngine {
       // moves the song's end (a seek, another song), so the next wake-up is set again.
       usePlayback.subscribe((state, prev) => {
         if (state.currentTime !== prev.currentTime) this.positionAt = Date.now()
+        if (state.buffering !== prev.buffering) this.playingSince = Date.now()
         if (!this.check()) this.schedule()
       }),
     )
@@ -107,11 +108,11 @@ export class StopTimerEngine {
     const deadline = nextDeadline(timer)
     if (deadline !== null) lefts.push((deadline - now) / 1000)
     if (timer.sleep?.kind === 'track') {
-      const { currentTime, duration } = usePlayback.getState()
+      const { currentTime, duration, buffering } = usePlayback.getState()
       const song = songSecondsLeft({
         currentTime,
         duration,
-        playing: usePlayer.getState().isPlaying,
+        playing: usePlayer.getState().isPlaying && !buffering,
         positionAt: this.positionAt,
         playingSince: this.playingSince,
         now,

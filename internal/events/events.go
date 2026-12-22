@@ -22,6 +22,16 @@ type LibraryData struct {
 	Reason string `json:"reason"`
 }
 
+// Reasons of the "library" event a library scan ends with. Clients map the reasons they know
+// to the data to load again and load everything for the others
+// (docs/architecture/contract.md §5.6).
+const (
+	ReasonScan = "scan"
+	// ReasonScanUnchanged: the scan left the index as it was. Only what is read from disk on
+	// request (lyrics files, folder listings) and the library's scan time may differ.
+	ReasonScanUnchanged = "scan_unchanged"
+)
+
 // Library returns a "library" event with the given reason (e.g. "scan", "tags", "upload").
 func Library(reason string) Event { return Event{Type: TypeLibrary, Data: LibraryData{Reason: reason}} }
 

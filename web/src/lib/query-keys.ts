@@ -51,7 +51,7 @@ export const queryKeys = {
 
 /**
  * First key segments of queries derived from the music library; invalidated on `library`
- * server events (see `useServerEvents`). `random` is deliberately excluded so shuffled lists
+ * server events (see `libraryEventAffects`). `random` is deliberately excluded so shuffled lists
  * don't reshuffle under the user.
  */
 export const LIBRARY_QUERY_ROOTS: ReadonlySet<string> = new Set([
@@ -73,3 +73,44 @@ export const LIBRARY_QUERY_ROOTS: ReadonlySet<string> = new Set([
   'manage',
   'admin',
 ])
+
+/** Data the server reads from disk on request, or that shows the scan itself (last scan times). */
+const DISK_ROOTS: ReadonlySet<string> = new Set(['lyrics', 'manage', 'admin'])
+/** What belongs to one track and depends only on its file or the user, not on how it is filed. */
+const PER_TRACK_ROOTS: ReadonlySet<string> = new Set(['lyrics', 'segments', 'bookmarks'])
+/** Library data without any track in it. */
+const TRACKLESS_ROOTS: ReadonlySet<string> = new Set(['home', 'genres', 'programs', 'bookmarks'])
+
+/** `['albums' | 'artists', 'list' | 'index' | 'picker', …]`: albums and artists without their tracks. */
+function isTracklessList(key: readonly unknown[]): boolean {
+  return (key[0] === 'albums' || key[0] === 'artists') && (key[1] === 'list' || key[1] === 'index' || key[1] === 'picker')
+}
+
+/**
+ * Whether a `library` server event with this reason (the `reason` of `events.Library` in Go) can
+ * change the query `key`. Only reasons with a clearly smaller effect are listed. The others
+ * (`scan`, `tags`, `rename`, `delete`, `upload`, …) can regroup albums and artists, and a reason
+ * this version does not know, or no reason (after a reconnect), means that anything may have changed.
+ */
+export function libraryEventAffects(reason: string | undefined, key: readonly unknown[]): boolean {
+  const root = String(key[0])
+  if (!LIBRARY_QUERY_ROOTS.has(root)) return false
+  switch (reason) {
+    // The scan left the index as it was.
+    case 'scan_unchanged':
+      return DISK_ROOTS.has(root)
+    // One track: its lyrics or segments, and the flags and counts shown with it.
+    case 'lyrics':
+    case 'segments':
+      return !TRACKLESS_ROOTS.has(root) && !isTracklessList(key)
+    // Pictures, and which folders are programs.
+    case 'cover':
+    case 'programs':
+      return !PER_TRACK_ROOTS.has(root) && root !== 'genres'
+    // Group members, and names merged into one artist (which can also merge albums).
+    case 'artists':
+      return !PER_TRACK_ROOTS.has(root)
+    default:
+      return true
+  }
+}

@@ -1,13 +1,12 @@
-import { X } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 
-import { Button } from '@/components/ui/button'
 import type { TrackTags } from '@/lib/api/types'
 import { formatBitrate, formatDuration, formatSampleRate } from '@/lib/format'
 
 import { FIELD_BY_ID, splitMulti } from '../lib/tag-fields'
 import { summarizeField, type Edits } from '../lib/tag-state'
 import { CoverControl } from './cover-control'
+import { HeaderFrame } from './header-frame'
 import type { PendingCover } from './types'
 
 export interface EditorHeaderProps {
@@ -61,29 +60,26 @@ export function EditorHeader({ items, edits, trackCount, cover, onCoverChange, o
   }
 
   return (
-    <header className="flex items-start gap-4 px-4 pt-4 pb-4 sm:px-5 sm:pt-5">
-      <div className="relative shrink-0">
-        {items.length > 0 ? (
-          <CoverControl items={items} pending={cover} onPendingChange={onCoverChange} onFindOnline={onFindOnline} disabled={coverDisabled} />
-        ) : (
-          <div className="size-20 rounded-lg bg-muted sm:size-22" />
-        )}
-        {trackCount > 1 ? (
-          <span className="tnum pointer-events-none absolute -right-2 -bottom-2 min-w-6 rounded-full bg-primary px-1.5 text-center text-xs leading-6 font-semibold text-primary-foreground ring-3 ring-background">
-            {trackCount > 999 ? '999+' : trackCount}
-          </span>
-        ) : null}
-      </div>
-      <div className="grid min-w-0 flex-1 gap-1 self-center">
-        <h2 id="tag-editor-title" className="text-[17px] leading-snug font-semibold tracking-tight [overflow-wrap:anywhere] sm:text-lg">
-          {title}
-        </h2>
-        {subtitle ? <p className="text-[13px] text-muted-foreground [overflow-wrap:anywhere]">{subtitle}</p> : null}
-        {items.length > 0 ? <p className="tnum text-xs text-muted-foreground/80">{formatSummary(items)}</p> : null}
-      </div>
-      <Button variant="ghost" size="icon" onClick={onClose} aria-label={t('common:actions.close')} className="-mt-1 -mr-2 max-sm:size-11">
-        <X className="size-5" />
-      </Button>
-    </header>
+    <HeaderFrame
+      title={title}
+      onClose={onClose}
+      cover={
+        <>
+          {items.length > 0 ? (
+            <CoverControl items={items} pending={cover} onPendingChange={onCoverChange} onFindOnline={onFindOnline} disabled={coverDisabled} />
+          ) : (
+            <div className="size-20 rounded-lg bg-muted sm:size-22" />
+          )}
+          {trackCount > 1 ? (
+            <span className="tnum pointer-events-none absolute -right-2 -bottom-2 min-w-6 rounded-full bg-primary px-1.5 text-center text-xs leading-6 font-semibold text-primary-foreground ring-3 ring-background">
+              {trackCount > 999 ? '999+' : trackCount}
+            </span>
+          ) : null}
+        </>
+      }
+    >
+      {subtitle ? <p className="text-[13px] text-muted-foreground [overflow-wrap:anywhere]">{subtitle}</p> : null}
+      {items.length > 0 ? <p className="tnum text-xs text-muted-foreground/80">{formatSummary(items)}</p> : null}
+    </HeaderFrame>
   )
 }

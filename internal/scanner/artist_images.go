@@ -423,12 +423,13 @@ func affectedNeighbours(f *artistFolders, around []libDir, targets map[string]bo
 // the .artists folder of a library it has tracks in (namedArtistsDir), else the first
 // artist.* file in its candidate folders that it owns (artistImageDirs, folderOwners),
 // parents before album folders and the folders of its biggest albums first; "" when none.
-// Artists with tracks in an unavailable library keep their image.
+// Artists with tracks in an unavailable library keep their image. It reports whether any
+// image changed.
 func (s *Scanner) updateArtistImages(ctx context.Context, albumIDs []string, set model.Settings, cache *dirCache,
-	unavailable func(int64) bool, abs func(int64, string) string) error {
+	unavailable func(int64) bool, abs func(int64, string) string) (changed bool, err error) {
 	curImages, err := s.pathColumn(ctx, `SELECT id, image_path AS p FROM artists`)
 	if err != nil {
-		return err
+		return changed, err
 	}
 	articles := set.IgnoredArticleList()
 	f := newArtistFolders()
@@ -436,11 +437,11 @@ func (s *Scanner) updateArtistImages(ctx context.Context, albumIDs []string, set
 	var libs map[string]*artistLibs
 	if albumIDs == nil {
 		if err := f.load(ctx, s, ""); err != nil {
-			return fmt.Errorf("listing artist folders: %w", err)
+			return changed, fmt.Errorf("listing artist folders: %w", err)
 		}
 		var err error
 		if libs, err = s.loadArtistLibs(ctx, nil); err != nil {
-			return fmt.Errorf("listing artist libraries: %w", err)
+			return changed, fmt.Errorf("listing artist libraries: %w", err)
 		}
 		targets = map[string]bool{}
 		for id := range libs {
@@ -456,32 +457,32 @@ func (s *Scanner) updateArtistImages(ctx context.Context, albumIDs []string, set
 			if err := s.st.DB().R.SelectContext(ctx, &part, `SELECT DISTINCT ta.artist_id
 				FROM tracks t JOIN track_artists ta ON ta.track_id = t.id
 				WHERE t.missing = 0 AND t.album_id IN (`+placeholders(len(chunk))+`)`, anyStrings(chunk)...); err != nil {
-				return fmt.Errorf("listing album artists: %w", err)
+				return changed, fmt.Errorf("listing album artists: %w", err)
 			}
 			for _, id := range part {
 				targets[id] = true
 			}
 		}
 		if err := f.loadIn(ctx, s, "t.album_id", albumIDs); err != nil {
-			return fmt.Errorf("listing artist folders: %w", err)
+			return changed, fmt.Errorf("listing artist folders: %w", err)
 		}
 		around := f.candidateDirs(f.artists())
 		if err := f.loadUnder(ctx, s, around); err != nil {
-			return fmt.Errorf("listing artist folders: %w", err)
+			return changed, fmt.Errorf("listing artist folders: %w", err)
 		}
 		for id := range affectedNeighbours(f, around, targets, curImages, articles, cache, unavailable, abs) {
 			targets[id] = true
 		}
 		ids := keys(targets)
 		if err := f.loadIn(ctx, s, "ta.artist_id", ids); err != nil {
-			return fmt.Errorf("listing artist folders: %w", err)
+			return changed, fmt.Errorf("listing artist folders: %w", err)
 		}
 		if err := f.loadUnder(ctx, s, f.candidateDirs(targets)); err != nil {
-			return fmt.Errorf("listing artist folders: %w", err)
+			return changed, fmt.Errorf("listing artist folders: %w", err)
 		}
 		var err error
 		if libs, err = s.loadArtistLibs(ctx, ids); err != nil {
-			return fmt.Errorf("listing artist libraries: %w", err)
+			return changed, fmt.Errorf("listing artist libraries: %w", err)
 		}
 	}
 	rows := append([]artistFolderRow(nil), f.rows...)
@@ -538,7 +539,7 @@ func (s *Scanner) updateArtistImages(ctx context.Context, albumIDs []string, set
 	var errs []error
 	for _, id := range keys(targets) {
 		if err := ctx.Err(); err != nil {
-			return err
+			return changed, err
 		}
 		cur, ok := curImages[id]
 		l := libs[id]
@@ -564,9 +565,10 @@ func (s *Scanner) updateArtistImages(ctx context.Context, albumIDs []string, set
 		if !known || cur == img {
 			continue
 		}
+		changed = true
 		if err := s.st.SetArtistImagePath(ctx, id, img); err != nil && !errors.Is(err, store.ErrNotFound) {
 			errs = append(errs, err)
 		}
 	}
-	return errors.Join(errs...)
+	return changed, errors.Join(errs...)
 }

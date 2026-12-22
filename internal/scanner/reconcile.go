@@ -319,7 +319,7 @@ func (s *Scanner) RemoveLibrary(ctx context.Context, id int64) error {
 		return fmt.Errorf("refreshing aggregates: %w", err)
 	}
 	if len(rec.albums) > 0 {
-		if err := s.updateCovers(ctx, rec.albums, s.settings(ctx), newDirCache(), nil); err != nil {
+		if _, err := s.updateCovers(ctx, rec.albums, s.settings(ctx), newDirCache(), nil); err != nil {
 			return fmt.Errorf("updating covers: %w", err)
 		}
 	}

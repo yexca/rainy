@@ -256,7 +256,7 @@ func (s *Scanner) run(ctx context.Context, opt Options) (err error) {
 
 	unlock, err := s.lockLibraryCtx(ctx)
 	if err != nil {
-		s.finish(err)
+		s.finish(false, err)
 		return err
 	}
 	defer unlock()
@@ -264,8 +264,8 @@ func (s *Scanner) run(ctx context.Context, opt Options) (err error) {
 	defer s.dbMu.Unlock()
 
 	start := time.Now()
-	err = s.scanAll(ctx, opt)
-	s.finish(err)
+	changed, err := s.scanAll(ctx, opt)
+	s.finish(changed, err)
 	st := s.Status()
 	attrs := []any{"full", opt.Full, "files", st.FilesSeen, "added", st.Added, "updated", st.Updated,
 		"removed", st.Removed, "moved", st.Moved, "errors", st.Errors, "elapsed", time.Since(start).Round(time.Millisecond)}
@@ -280,8 +280,11 @@ func (s *Scanner) run(ctx context.Context, opt Options) (err error) {
 	return err
 }
 
-// finish records the final status and publishes the "scan" and "library" events.
-func (s *Scanner) finish(err error) {
+// finish records the final status and publishes the "scan" and "library" events. A scan that
+// left the index alone still publishes a "library" event, with a reason of its own: clients
+// also show what the server reads from disk on request, which no scan tracks (the text of an
+// .lrc file, the other files of a folder), and the library's scan time.
+func (s *Scanner) finish(changed bool, err error) {
 	s.update(true, func(st *Status) {
 		st.Scanning = false
 		st.FinishedAt = util.NowMs()
@@ -292,15 +295,22 @@ func (s *Scanner) finish(err error) {
 		}
 	})
 	if s.bus != nil && !errors.Is(err, context.Canceled) {
-		s.bus.Publish(events.Library("scan"))
+		reason := events.ReasonScanUnchanged
+		if changed || err != nil { // a failed scan may have stored part of its changes
+			reason = events.ReasonScan
+		}
+		s.bus.Publish(events.Library(reason))
 	}
 }
 
-// scanAll scans the selected libraries, refreshes aggregates and covers.
-func (s *Scanner) scanAll(ctx context.Context, opt Options) error {
+// scanAll scans the selected libraries, refreshes aggregates and covers. It reports whether
+// it may have changed anything in the index besides the libraries' scan times: tracks and
+// what hangs on them (counted by scanResult), picture hashes, aggregates, or the paths of
+// covers, disc art and artist images.
+func (s *Scanner) scanAll(ctx context.Context, opt Options) (indexChanged bool, err error) {
 	libs, err := s.st.ListLibraries(ctx)
 	if err != nil {
-		return fmt.Errorf("listing libraries: %w", err)
+		return indexChanged, fmt.Errorf("listing libraries: %w", err)
 	}
 	if opt.LibraryID != 0 {
 		var sel []model.Library
@@ -310,7 +320,7 @@ func (s *Scanner) scanAll(ctx context.Context, opt Options) error {
 			}
 		}
 		if len(sel) == 0 {
-			return fmt.Errorf("library %d: %w", opt.LibraryID, store.ErrNotFound)
+			return indexChanged, fmt.Errorf("library %d: %w", opt.LibraryID, store.ErrNotFound)
 		}
 		libs = sel
 	}
@@ -323,13 +333,13 @@ func (s *Scanner) scanAll(ctx context.Context, opt Options) error {
 	failed := map[int64]bool{}
 	for _, lib := range libs {
 		if err := ctx.Err(); err != nil {
-			return err
+			return indexChanged, err
 		}
 		ls := &libScan{s: s, lib: lib, full: opt.Full, set: set, cache: cache, progress: true}
 		res, err := ls.scan(ctx, "")
 		if err != nil {
 			if ctx.Err() != nil {
-				return ctx.Err()
+				return indexChanged, ctx.Err()
 			}
 			slog.Error("scanning library", "library", lib.Name, "path", lib.Path, "err", err)
 			s.update(true, func(st *Status) {
@@ -341,6 +351,7 @@ func (s *Scanner) scanAll(ctx context.Context, opt Options) error {
 			continue
 		}
 		changed = changed || res.changed()
+		indexChanged = indexChanged || res.coverHashes > 0
 		scanned = append(scanned, lib.ID)
 		added = append(added, res.addedIDs...)
 		vanished = append(vanished, res.vanishedIDs...)
@@ -352,7 +363,7 @@ func (s *Scanner) scanAll(ctx context.Context, opt Options) error {
 	rec, err := s.reconcile(ctx, added, vanished)
 	if err != nil {
 		if ctx.Err() != nil {
-			return ctx.Err()
+			return indexChanged, ctx.Err()
 		}
 		errs = append(errs, fmt.Errorf("reconciling moved files: %w", err))
 	}
@@ -363,9 +374,10 @@ func (s *Scanner) scanAll(ctx context.Context, opt Options) error {
 	s.mu.Lock()
 	needRefresh := changed || opt.Full || !s.refreshed
 	s.mu.Unlock()
+	indexChanged = indexChanged || needRefresh
 	if needRefresh {
 		if err := s.st.RefreshAll(ctx); err != nil {
-			return errors.Join(append(errs, fmt.Errorf("refreshing aggregates: %w", err))...)
+			return indexChanged, errors.Join(append(errs, fmt.Errorf("refreshing aggregates: %w", err))...)
 		}
 		s.mu.Lock()
 		s.refreshed = true
@@ -376,9 +388,11 @@ func (s *Scanner) scanAll(ctx context.Context, opt Options) error {
 		}
 	}
 	if err := ctx.Err(); err != nil {
-		return err
+		return indexChanged, err
 	}
-	if err := s.updateCovers(ctx, nil, set, cache, failed); err != nil {
+	covers, err := s.updateCovers(ctx, nil, set, cache, failed)
+	indexChanged = indexChanged || covers
+	if err != nil {
 		errs = append(errs, fmt.Errorf("updating covers: %w", err))
 	}
 	now := util.NowMs()
@@ -387,7 +401,7 @@ func (s *Scanner) scanAll(ctx context.Context, opt Options) error {
 			errs = append(errs, err)
 		}
 	}
-	return errors.Join(errs...)
+	return indexChanged, errors.Join(errs...)
 }
 
 // Schedule runs periodic quick scans (interval from settings.ScanInterval, re-read every

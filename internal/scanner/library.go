@@ -92,6 +92,7 @@ type scanResult struct {
 	albums, artists                        map[string]bool // old and new ids of changed tracks
 	dirs                                   map[string]bool // old and new folders of changed tracks
 	addedIDs, vanishedIDs                  []string        // new rows, and rows marked missing (reconcile)
+	coverHashes                            int             // rows that only got a picture hash (not counted as updated)
 }
 
 func newScanResult() scanResult {
@@ -410,6 +411,7 @@ func (ls *libScan) readAndWrite(ctx context.Context, jobs []readJob, candidates 
 	if err := s.st.SetCoverHashes(ctx, hashes); err != nil {
 		return err
 	}
+	ls.res.coverHashes += len(hashes)
 
 	// Moved-file detection: a new file matching a vanished track by size, duration (±1 s)
 	// and title takes over that track's id (and with it annotations, playlists, created_at).

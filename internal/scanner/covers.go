@@ -65,14 +65,14 @@ func (s *Scanner) albumDirs(ctx context.Context, albumIDs []string) ([]albumDirR
 // parent of per-disc folders), the album's disc art (findDiscArt, same folders) and
 // artists.image_path (updateArtistImages) for the given albums (nil = all) and their album
 // artists. Libraries in skipLibs (whose scan failed) and libraries whose root is
-// unavailable are left untouched.
-func (s *Scanner) updateCovers(ctx context.Context, albumIDs []string, set model.Settings, cache *dirCache, skipLibs map[int64]bool) error {
+// unavailable are left untouched. It reports whether any of them changed.
+func (s *Scanner) updateCovers(ctx context.Context, albumIDs []string, set model.Settings, cache *dirCache, skipLibs map[int64]bool) (changed bool, err error) {
 	if albumIDs != nil && len(albumIDs) == 0 {
-		return nil
+		return false, nil
 	}
 	libs, err := s.st.ListLibraries(ctx)
 	if err != nil {
-		return err
+		return false, err
 	}
 	// Libraries whose root is unavailable (share offline) are left alone: their albums keep
 	// their current cover paths instead of being cleared.
@@ -99,16 +99,16 @@ func (s *Scanner) updateCovers(ctx context.Context, albumIDs []string, set model
 	patterns := set.CoverArtPatterns()
 	curCovers, err := s.pathColumn(ctx, `SELECT id, cover_path AS p FROM albums`)
 	if err != nil {
-		return err
+		return false, err
 	}
 	curDiscs, err := s.st.ListDiscArt(ctx)
 	if err != nil {
-		return err
+		return false, err
 	}
 
 	rows, err := s.albumDirs(ctx, albumIDs)
 	if err != nil {
-		return fmt.Errorf("listing album folders: %w", err)
+		return false, fmt.Errorf("listing album folders: %w", err)
 	}
 	type albumInfo struct {
 		cands []string // absolute directories in priority order
@@ -160,7 +160,7 @@ func (s *Scanner) updateCovers(ctx context.Context, albumIDs []string, set model
 	var errs []error
 	for _, id := range order {
 		if err := ctx.Err(); err != nil {
-			return err
+			return changed, err
 		}
 		a := albums[id]
 		cur, exists := curCovers[id]
@@ -168,21 +168,24 @@ func (s *Scanner) updateCovers(ctx context.Context, albumIDs []string, set model
 			continue
 		}
 		if cover, known := findFirst(cache, a.cands, patterns); known && cur != cover {
+			changed = true
 			if err := s.st.SetAlbumCoverPath(ctx, id, cover); err != nil && !errors.Is(err, store.ErrNotFound) {
 				errs = append(errs, err)
 			}
 		}
 		if art, known := findDiscArt(cache, a.discs, a.loDisc, a.hiDisc); known && !maps.Equal(curDiscs[id], art) {
+			changed = true
 			if err := s.st.SetAlbumDiscArt(ctx, id, art); err != nil && !errors.Is(err, store.ErrNotFound) {
 				errs = append(errs, err)
 			}
 		}
 	}
 
-	if err := s.updateArtistImages(ctx, albumIDs, set, cache, unavailable, abs); err != nil {
+	images, err := s.updateArtistImages(ctx, albumIDs, set, cache, unavailable, abs)
+	if err != nil {
 		errs = append(errs, err)
 	}
-	return errors.Join(errs...)
+	return changed || images, errors.Join(errs...)
 }
 
 // findFirst returns the first image matching patterns in dirs (in priority order). known

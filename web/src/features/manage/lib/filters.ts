@@ -17,9 +17,10 @@ export interface ManageFilters {
 
 export const DEFAULT_SORT: TrackSort = 'path'
 
+/** Every track sort but `random`: the table loads its pages on their own, in any order. */
 const SORTS: ReadonlySet<string> = new Set<TrackSort>([
   'title', 'artist', 'album', 'albumArtist', 'year', 'duration', 'recent', 'updated', 'played', 'frequent',
-  'rating', 'starred', 'random', 'path', 'track', 'size', 'bitrate', 'suffix',
+  'rating', 'starred', 'path', 'track', 'size', 'bitrate', 'suffix',
 ])
 
 export function readFilters(sp: URLSearchParams): ManageFilters {

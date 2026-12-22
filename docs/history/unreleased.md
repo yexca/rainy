@@ -8,6 +8,23 @@ Changes through v0.4.4 are summarized in [v0.4.4](v0.4.4.md).
 - On phones and tablets, menus such as the album's Album and Timeline order,
   list sorting and the account menu open on a tap, so a scroll that starts on
   their button no longer opens them.
+- When the server can't be reached, the web player stays on the current song
+  and continues where it stopped once the connection is back, instead of
+  skipping songs and stopping.
+- The web app downloads less before it first shows, most noticeably on the
+  sign-in page: Chinese, Japanese and the tag editor load only when they are
+  used, and still work offline.
+
+</details>
+
+<details>
+<summary><strong>Library And Browsing</strong></summary>
+
+- Albums sorted by Random show every album once. The order stays while you
+  scroll, go back, or the library changes; choosing Random again shuffles
+  anew.
+- A library change refreshes only the open lists it can affect, and a scan that
+  finds nothing new leaves album, artist, and song lists alone.
 
 </details>
 

@@ -121,7 +121,9 @@
   "errors": {
     "playback": "Can't play “{{title}}”",
     "skipping": "Skipping to the next song.",
-    "stopped": "Playback stopped after several songs failed to play. Check your connection or the server."
+    "stopped": "Playback stopped after several songs failed to play.",
+    "unreachable": "Can't reach the Rainy server",
+    "reconnecting": "Playback continues when the connection is back."
   },
   "pwa": {
     "updateTitle": "A new version of Rainy is available",

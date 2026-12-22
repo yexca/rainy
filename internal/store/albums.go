@@ -43,6 +43,7 @@ type AlbumQuery struct {
 	IDs          []string // only these albums when non-nil (an empty list matches nothing)
 	Sort         string   // name, artist, year, recent, random, played, frequent, starred, rating, songCount, duration
 	Order        string
+	Seed         uint32 // with Sort "random": the same non-zero seed gives the same order; 0 = a new one per query
 	Offset       int
 	Limit        int  // 0 = unlimited
 	NoTotal      bool // skip counting the matches; ListAlbums then returns -1 as the total
@@ -130,7 +131,7 @@ func (s *Store) ListAlbums(ctx context.Context, q AlbumQuery) ([]model.Album, in
 	if !ok {
 		spec = albumSorts["name"]
 	}
-	order := orderBy(spec, q.Order, "al.id")
+	order := orderBy(spec, q.Order, "al.id", q.Seed)
 	query := s.albumSelect(ctx) + join + w.sql() + order + limitClause(q.Offset, q.Limit)
 	if q.Limit > 0 {
 		// artist_links and program only for the page's albums
@@ -205,6 +206,7 @@ type ArtistQuery struct {
 	ExcludePrograms  bool   // only artists with a present track outside program folders (of their albums, with AlbumArtistsOnly)
 	Sort             string // name, albumCount, songCount, played, frequent, random, recent
 	Order            string
+	Seed             uint32 // as AlbumQuery.Seed
 	Offset           int
 	Limit            int // 0 = unlimited
 }
@@ -267,7 +269,7 @@ func (s *Store) ListArtists(ctx context.Context, q ArtistQuery) ([]model.Artist,
 		spec = artistSorts["name"]
 	}
 	var artists []model.Artist
-	query := artistSelect(ctx) + join + w.sql() + orderBy(spec, q.Order, "ar.id") + limitClause(q.Offset, q.Limit)
+	query := artistSelect(ctx) + join + w.sql() + orderBy(spec, q.Order, "ar.id", q.Seed) + limitClause(q.Offset, q.Limit)
 	if err := s.db.R.SelectContext(ctx, &artists, query, args...); err != nil {
 		return nil, 0, fmt.Errorf("listing artists: %w", err)
 	}

@@ -1,9 +1,7 @@
-import { zodResolver } from '@hookform/resolvers/zod'
 import { CircleAlert, WifiOff } from 'lucide-react'
 import { useState } from 'react'
 import { useForm } from 'react-hook-form'
 import { useTranslation } from 'react-i18next'
-import { z } from 'zod'
 
 import { AuthCard } from '@/components/auth-card'
 import { FormField } from '@/components/form-field'
@@ -17,15 +15,7 @@ import { isApiError } from '@/lib/api/client'
 import { isTouch } from '@/lib/platform'
 
 import { authErrorMessage } from '../auth-errors'
-
-// Messages are i18n keys in the `auth` namespace.
-const loginSchema = z.object({
-  username: z.string().trim().min(1, 'validation.usernameRequired'),
-  password: z.string().min(1, 'validation.passwordRequired'),
-  // The two-factor code, asked for only after the server answers `totp_required`.
-  code: z.string(),
-})
-type LoginValues = z.infer<typeof loginSchema>
+import { checkLogin, checkResolver, type LoginValues } from '../validation'
 
 export default function LoginPage() {
   const { t } = useTranslation('auth')
@@ -38,7 +28,7 @@ export default function LoginPage() {
     setFocus,
     formState: { errors },
   } = useForm<LoginValues>({
-    resolver: zodResolver(loginSchema),
+    resolver: checkResolver(checkLogin),
     defaultValues: { username: '', password: '', code: '' },
   })
 

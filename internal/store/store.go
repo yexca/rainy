@@ -187,8 +187,8 @@ func limitClause(offset, limit int) string {
 // over this condition computes them for the page's rows only. from holds the filters and
 // joins the sort and the conditions need, with the same aliases as the outer query; the
 // outer query sorts the page again by the same keys, which the id tiebreak makes a total
-// order, so the result is that of the plain query (RANDOM() shuffles the randomly picked
-// page anew).
+// order, so the result is that of the plain query (without a seed, RANDOM() shuffles the
+// randomly picked page anew).
 func pageOf(idCol, from, order string, offset, limit int) string {
 	return " WHERE " + idCol + " IN (SELECT " + idCol + " FROM " + from + order + limitClause(offset, limit) + ")" + order
 }
@@ -203,10 +203,14 @@ type sortSpec struct {
 }
 
 // orderBy renders "ORDER BY ..." for spec with order "asc"|"desc"|"" (natural) and a
-// stable tiebreak column.
-func orderBy(spec sortSpec, order, tiebreak string) string {
+// stable tiebreak column, the row's id. The random sort draws a new order for every query
+// when seed is 0; any other seed always gives the same order, so its pages fit together.
+func orderBy(spec sortSpec, order, tiebreak string, seed uint32) string {
 	if spec.expr == "RANDOM()" {
-		return " ORDER BY RANDOM()"
+		if seed == 0 {
+			return " ORDER BY RANDOM()"
+		}
+		return fmt.Sprintf(" ORDER BY %s(%s, %d), %s", db.ShuffleFunc, tiebreak, seed, tiebreak)
 	}
 	desc := spec.desc
 	switch strings.ToLower(order) {

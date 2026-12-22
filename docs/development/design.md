@@ -440,7 +440,9 @@ The player is Rainy's signature surface. Changes must keep this behavior:
   track, and M mutes. Ctrl/⌘+K opens Search & quick actions.
 - **Continuity.** The next track preloads shortly before the end; Media Session
   exposes artwork and transport controls; plays are scrobbled after half the
-  track or 4 minutes; playback errors show a toast and skip ahead.
+  track or 4 minutes. A song that cannot be played shows a toast and is
+  skipped; while the server is unreachable, the song and its position stay and
+  playback goes on when the connection is back.
 
 ## PWA
 

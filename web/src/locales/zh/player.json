@@ -118,7 +118,9 @@
   "errors": {
     "playback": "无法播放“{{title}}”",
     "skipping": "将跳到下一首。",
-    "stopped": "连续多首歌曲播放失败，已停止播放。请检查网络连接或服务器。"
+    "stopped": "连续多首歌曲播放失败，已停止播放。",
+    "unreachable": "无法连接到 Rainy 服务器",
+    "reconnecting": "连接恢复后会继续播放。"
   },
   "pwa": {
     "updateTitle": "Rainy 有新版本可用",

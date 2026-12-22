@@ -1,8 +1,6 @@
-import { zodResolver } from '@hookform/resolvers/zod'
 import { CircleAlert, ShieldCheck, WifiOff } from 'lucide-react'
 import { useForm } from 'react-hook-form'
 import { useTranslation } from 'react-i18next'
-import { z } from 'zod'
 
 import { AuthCard } from '@/components/auth-card'
 import { FormField } from '@/components/form-field'
@@ -16,28 +14,7 @@ import { isApiError } from '@/lib/api/client'
 import { isTouch } from '@/lib/platform'
 
 import { authErrorMessage } from '../auth-errors'
-
-const PASSWORD_MIN = 4
-const USERNAME_MAX = 64
-
-// Messages are i18n keys in the `auth` namespace (interpolated with {min, max}).
-const setupSchema = z
-  .object({
-    setupCode: z.string().trim().min(1, 'validation.setupCodeRequired'),
-    username: z
-      .string()
-      .trim()
-      .min(1, 'validation.usernameRequired')
-      .max(USERNAME_MAX, 'validation.usernameTooLong')
-      .regex(/^\S+$/, 'validation.usernameInvalid'),
-    password: z.string().min(PASSWORD_MIN, 'validation.passwordMin'),
-    confirm: z.string(),
-  })
-  .refine((values) => values.password === values.confirm, {
-    path: ['confirm'],
-    error: 'validation.passwordMismatch',
-  })
-type SetupValues = z.infer<typeof setupSchema>
+import { checkResolver, checkSetup, PASSWORD_MIN, USERNAME_MAX, type SetupValues } from '../validation'
 
 /** First run: create the administrator account. */
 export default function SetupPage() {
@@ -49,7 +26,7 @@ export default function SetupPage() {
     handleSubmit,
     formState: { errors },
   } = useForm<SetupValues>({
-    resolver: zodResolver(setupSchema),
+    resolver: checkResolver(checkSetup),
     defaultValues: { setupCode: '', username: '', password: '', confirm: '' },
   })
 

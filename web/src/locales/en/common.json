@@ -150,7 +150,8 @@
     "orange": "Orange"
   },
   "language": {
-    "label": "Language"
+    "label": "Language",
+    "loadFailed": "Couldn't load {{language}}"
   },
   "state": {
     "loading": "Loading…",
@@ -175,7 +176,9 @@
     "unknown": "An unexpected error occurred.",
     "serverUnreachableTitle": "Server unreachable",
     "renderTitle": "This page crashed",
-    "renderDescription": "An unexpected error occurred while showing this page."
+    "renderDescription": "An unexpected error occurred while showing this page.",
+    "chunkTitle": "Couldn't load this part of Rainy",
+    "chunkDescription": "Check your connection and try again. If Rainy was just updated, reload the page."
   },
   "notFound": {
     "title": "Page not found",

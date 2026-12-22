@@ -13,13 +13,11 @@
  * - A segment entry (`PlayableTrack.segment`) plays `start`–`end` of its file: published times
  *   are relative to `start`, and reaching `end` ends the entry. The next song of the same file
  *   seeks the loaded element instead of reloading it.
- * - Also: Media Session, scrobbling, ReplayGain (tags, else measured loudness), error handling (toast + skip, stop after 3
- *   consecutive failures), queue persistence (localStorage + debounced `/api/queue`) and the
- *   startup restore (paused), keyboard shortcuts.
+ * - An entry that fails to play is skipped, but an unreachable server is waited for with the entry
+ *   unloaded and its position kept (`recovery.ts`).
+ * - Also: Media Session, scrobbling, ReplayGain (tags, else measured loudness), queue persistence
+ *   (localStorage + debounced `/api/queue`) and the startup restore (paused), keyboard shortcuts.
  */
-import { toast } from 'sonner'
-
-import i18n from '@/lib/i18n'
 import { isIOS } from '@/lib/platform'
 
 import { announceStop } from '../components/stop-toast'
@@ -41,6 +39,7 @@ import {
 } from './media-session'
 import { ProgramResume } from './program-resume'
 import { QueueSync } from './queue-sync'
+import { PlaybackRecovery } from './recovery'
 import { restorePlayerQueue } from './restore'
 import { Scrobbler } from './scrobbler'
 import { stopsAtTrackEnd } from './stop-timer'
@@ -48,8 +47,6 @@ import { EngineVolume } from './volume'
 
 /** Start buffering the next track this many seconds before the current one ends. */
 const PRELOAD_BEFORE_END = 20
-/** Stop skipping after this many consecutive failures. */
-const MAX_FAILURES = 3
 /** Minimum interval between local position saves while playing (ms). */
 const POSITION_SAVE_INTERVAL = 1000
 /** A segment ends this close to its end (s): `timeupdate` fires only every ~250 ms. */
@@ -61,8 +58,6 @@ interface Loaded {
   entry: PlayableTrack
   key: string
   plan: StreamPlan
-  /** A network error already triggered one reload of this entry. */
-  retried: boolean
 }
 
 export class PlayerEngine {
@@ -70,13 +65,15 @@ export class PlayerEngine {
   private primary = 0
   private loaded: Loaded | null = null
   private preloaded: { key: string; plan: StreamPlan } | null = null
+  /** The entry whose preload failed: it is not preloaded again, only loaded when its turn comes. */
+  private preloadFailed: string | null = null
   /** Element we swapped away from (fallback if the new one may not autoplay). */
   private swappedFrom: HTMLAudioElement | null = null
   private readonly dual = !isIOS
   private currentKey: string | null = null
   /** Where the current program episode was started before its bookmark was read (seconds). */
   private programStart: { key: string; at: number } | null = null
-  private failures = 0
+  private readonly recovery = new PlaybackRecovery(() => this.playFromPosition())
   /** Element-relative position to apply once metadata is available. */
   private pendingSeek: number | null = null
   /** Ends the current segment entry on time (see checkSegmentEnd). */
@@ -161,6 +158,8 @@ export class PlayerEngine {
     if (this.disposed) return
     this.disposed = true
     this.abort.abort()
+    this.recovery.cancel()
+    this.recovery.dismissNotice()
     this.volume.dispose()
     savePositionNow()
     this.programs.flush()
@@ -245,6 +244,8 @@ export class PlayerEngine {
   }
 
   private onEntryChange(current: PlayableTrack | undefined, playing: boolean): void {
+    this.recovery.cancel()
+    if (!playing) this.recovery.dismissNotice()
     this.pendingSeek = null
     this.scrobbler.reset(current)
     const resumeAt = this.programs.enter(current)
@@ -289,9 +290,13 @@ export class PlayerEngine {
     const current = currentOf(usePlayer.getState())
     if (this.disposed || !current || key !== this.currentKey) return
     const playback = usePlayback.getState()
-    if (this.loaded?.key === key) {
-      const started = this.programStart?.key === key ? this.programStart.at : 0
-      if (at > 0 && Math.abs(at - started) >= 1 && playback.currentTime < started + RESUME_MIN_SECONDS) playback.seek(at)
+    const started = this.programStart?.key === key ? this.programStart.at : 0
+    const move = at > 0 && Math.abs(at - started) >= 1 && playback.currentTime < started + RESUME_MIN_SECONDS
+    if (this.recovery.active) {
+      // The recovery loads the episode at this position once the server is back.
+      if (move) playback.update({ currentTime: at })
+    } else if (this.loaded?.key === key) {
+      if (move) playback.seek(at)
     } else if (usePlayer.getState().isPlaying) {
       const start = at > 0 ? at : playback.currentTime
       playback.update({ currentTime: start })
@@ -309,9 +314,7 @@ export class PlayerEngine {
   }
 
   private resume(): void {
-    const state = usePlayer.getState()
-    const current = currentOf(state)
-    if (!current) return
+    if (!currentOf(usePlayer.getState())) return
     const loaded = this.loaded
     // Live streams restart at the live edge; everything else continues where it was.
     if (loaded && loaded.key === this.currentKey && !loaded.plan.live) {
@@ -319,11 +322,33 @@ export class PlayerEngine {
       this.playElement()
       return
     }
-    this.load(current, current.isRadio ? 0 : usePlayback.getState().currentTime, true)
+    this.playFromPosition()
+  }
+
+  /** Load and play the current entry at the position kept for it (radio: at the live edge). */
+  private playFromPosition(): void {
+    const current = currentOf(usePlayer.getState())
+    if (!current) return
+    const at = current.isRadio ? 0 : usePlayback.getState().currentTime
+    const key = entryKey(current)
+    const unread = this.programs.unread
+    if (unread) this.programStart = { key, at }
+    this.load(current, at, true)
+    // The episode's bookmark could not be read: ask again before playing on saves over it.
+    if (unread) void this.programs.enter(current).then((resumeAt) => this.resumeProgram(key, resumeAt))
   }
 
   private suspend(): void {
     const loaded = this.loaded
+    this.recovery.dismissNotice()
+    if (this.recovery.cancel()) {
+      // Nothing is loaded; the next play starts at the position kept.
+      usePlayback.getState().update({ buffering: false })
+      savePositionNow()
+      this.programs.flush()
+      setMediaSessionPlaybackState('paused')
+      return
+    }
     if (!loaded) return
     if (loaded.plan.live) {
       // Don't keep downloading a radio stream while paused.
@@ -348,13 +373,16 @@ export class PlayerEngine {
     const plan = planStream(entry, usePlaybackPrefs.getState(), fileStart)
     const key = entryKey(entry)
     if (!plan.url) {
-      this.loaded = { entry, key, plan, retried: false }
-      this.fail()
+      this.unload(this.el)
+      this.loaded = null
+      usePlayback.getState().update({ buffering: false })
+      this.recovery.fail()
       return
     }
 
     const pre = this.preloaded
     this.preloaded = null
+    this.preloadFailed = null
     this.swappedFrom = null
     this.pendingSeek = null
     const current = this.el
@@ -382,7 +410,7 @@ export class PlayerEngine {
       if (!plan.transcoded && !plan.live && fileStart > 0.5) this.pendingSeek = fileStart
     }
 
-    this.loaded = { entry, key, plan, retried: false }
+    this.loaded = { entry, key, plan }
     this.applyVolume()
     this.publishTimes()
     usePlayback.getState().update({ buffering: autoplay })
@@ -415,7 +443,7 @@ export class PlayerEngine {
         usePlayback.getState().update({ buffering: false })
         return
       }
-      this.fail()
+      this.recover()
     })
   }
 
@@ -452,7 +480,7 @@ export class PlayerEngine {
     // A segment starts mid-file: it seeks when its turn comes (load).
     if (!next || next.isRadio || next.segment) return
     const key = entryKey(next)
-    if (key === loaded.key) return
+    if (key === loaded.key || key === this.preloadFailed) return
     const plan = planStream(next, prefs, 0)
     if (!plan.url || (this.preloaded?.key === key && this.preloaded.plan.url === plan.url)) return
     const spare = this.spare
@@ -556,7 +584,8 @@ export class PlayerEngine {
       if (this.disposed) return
       if (el !== this.el) {
         // Preloading failed: load normally when the time comes.
-        if (el === this.spare) this.preloaded = null
+        this.preloadFailed = this.preloaded?.key ?? null
+        this.preloaded = null
         return
       }
       this.onError(el)
@@ -629,6 +658,8 @@ export class PlayerEngine {
   }
 
   private onTimeUpdate(): void {
+    // A new source starts at 0 until its position can be applied: that is not where we are.
+    if (this.pendingSeek !== null) return
     if (this.checkSegmentEnd()) return
     const time = this.position()
     const playing = !this.el.paused
@@ -651,7 +682,7 @@ export class PlayerEngine {
       this.el.pause()
       return
     }
-    this.failures = 0
+    this.recovery.played()
     this.swappedFrom = null
     const time = this.position()
     usePlayback.getState().update({ buffering: false })
@@ -689,45 +720,24 @@ export class PlayerEngine {
   }
 
   private onError(el: HTMLAudioElement): void {
-    const loaded = this.loaded
-    if (!loaded || !el.hasAttribute('src')) return
+    if (!this.loaded || !el.hasAttribute('src')) return
     const code = el.error?.code
-    if (code === MediaError.MEDIA_ERR_ABORTED) return
-    // A network hiccup mid-track: retry once from where we were.
-    if (code === MediaError.MEDIA_ERR_NETWORK && !loaded.retried && !loaded.plan.live) {
-      const time = usePlayback.getState().currentTime
-      if (time > 0) {
-        const playing = usePlayer.getState().isPlaying
-        this.load(loaded.entry, time, playing)
-        if (this.loaded) this.loaded.retried = true
-        return
-      }
-    }
-    this.fail()
+    if (code !== MediaError.MEDIA_ERR_ABORTED) this.recover(code === MediaError.MEDIA_ERR_DECODE)
   }
 
-  /** The current entry can't be played: toast, then skip (or stop after repeated failures). */
-  private fail(): void {
-    const entry = this.loaded?.entry ?? currentOf(usePlayer.getState())
+  /** The loaded entry failed: unload it, keeping its position, and find out why (recovery.ts). */
+  private recover(undecodable = false): void {
+    const loaded = this.loaded
+    if (!loaded) return
     this.unload(this.el)
     this.loaded = null
-    usePlayback.getState().update({ buffering: false })
-    this.failures += 1
-    const player = usePlayer.getState()
-    if (this.failures >= MAX_FAILURES) {
-      this.failures = 0
-      player.pause()
-      toast.error(i18n.t('player:errors.stopped'), { id: 'player-error', description: undefined })
-      return
-    }
-    const hasNext = player.index < player.queue.length - 1 || (player.repeat === 'all' && player.queue.length > 1)
-    const skip = player.isPlaying && hasNext
-    toast.error(i18n.t('player:errors.playback', { title: entry?.title ?? '' }), {
-      id: 'player-error',
-      description: skip ? i18n.t('player:errors.skipping') : undefined,
-    })
-    if (skip) player.next()
-    else player.pause()
+    this.pendingSeek = null
+    const { isPlaying } = usePlayer.getState()
+    usePlayback.getState().update({ buffering: isPlaying })
+    savePositionNow()
+    // While paused nothing is lost: the next play loads the entry again.
+    if (!isPlaying) return
+    this.recovery.start({ key: loaded.key, time: usePlayback.getState().currentTime, undecodable, live: loaded.plan.live })
   }
 
   // -------------------------------------------------------------------------------------------

@@ -125,7 +125,8 @@ pragmas.
 The scanner walks each library with a worker pool that reads tags in parallel
 and a single writer that upserts tracks in batches. After a scan it refreshes
 album, artist, and genre aggregates, resolves folder covers, and publishes
-`scan` and `library` events. `Schedule` runs periodic quick scans using the
+`scan` and `library` events; the reason of the `library` event says whether the
+scan changed the index. `Schedule` runs periodic quick scans using the
 interval stored in settings.
 
 A library lock serializes scans and file mutations. Management operations hold

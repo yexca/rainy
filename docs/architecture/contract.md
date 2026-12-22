@@ -227,6 +227,7 @@ type DB struct {
     R *sqlx.DB // reader pool: max(4, 2*NumCPU) connections, query_only
     W *sqlx.DB // writer: MaxOpenConns(1), transactions BEGIN IMMEDIATE
 }
+const ShuffleFunc = "rainy_shuffle"   // SQL function (id text, seed integer) → pseudo-random integer: a repeatable shuffle (§5.4)
 func Open(path string) (*DB, error) // parent dir must exist; pragmas: journal_mode=WAL, busy_timeout=10000, foreign_keys=ON, synchronous=NORMAL, cache_size=-20000
 func (d *DB) Migrate(ctx context.Context) error
 func (d *DB) Versions(ctx context.Context) ([]string, error) // applied migrations
@@ -505,11 +506,14 @@ type TrackQuery struct {
     FromYear, ToYear int /*swapped when From > To*/; Starred bool; Played bool /*play_count > 0*/
     Missing string /*"" exclude missing | "include" | "only"*/
     Programs string /*ProgramsAll "" | ProgramsExclude | ProgramsOnly — program episodes, see below*/
-    Sort string; Order string /*"asc"|"desc"|"" natural*/; Offset, Limit int /*Limit 0 = unlimited*/
+    Sort string; Order string /*"asc"|"desc"|"" natural*/; Seed uint32 /*for "random", see below*/; Offset, Limit int /*Limit 0 = unlimited*/
 }
 // Sort values: "title","artist","album" (album,disc,track),"albumArtist","year","duration","recent"(created_at),
 // "updated","played"(played_at),"frequent"(play_count),"rating","starred"(starred_at),"random","path",
 // "track"(disc,track — album order),"size","bitrate","suffix". Unknown → "title". Always add a stable tiebreak (id).
+// "random" of tracks, albums and artists: with Seed 0 every query draws a new order (ORDER BY RANDOM()), so its pages are
+// unrelated picks. Any other Seed orders by db.ShuffleFunc(id, Seed), a hash of the two registered as a SQL function:
+// always the same order, whatever the page, so rows added or removed do not move the others.
 ListTracks(ctx, TrackQuery) ([]model.Track, int /*total ignoring offset/limit*/, error)
 CountTracks(ctx) (int, error) // present readable tracks that are not program episodes (the ListTracks total with Programs: ProgramsExclude)
 GetTrack(ctx, id, userID string) (*model.Track, error)                 // includes Lyrics, includes missing
@@ -587,7 +591,7 @@ type AlbumQuery struct {
     Starred bool; Played bool /*play_count > 0*/; Programs string /*ProgramsAll | ProgramsExclude | ProgramsOnly — program shows*/
     CreatedAfter int64 /*created_at >= it, unix ms; 0 = any*/; IDs []string /*only these when non-nil; empty matches nothing*/
     Sort string /*"name","artist","year","recent","random","played","frequent","starred","rating","songCount","duration"*/
-    Order string; Offset, Limit int; NoTotal bool /*skip the count; ListAlbums returns total -1*/
+    Order string; Seed uint32 /*as TrackQuery*/; Offset, Limit int; NoTotal bool /*skip the count; ListAlbums returns total -1*/
 }
 // Played + sort "played" / "frequent" = "recently / most played". Sort "year" orders by year, then release_date in the
 // same direction with undated albums last within their year, then sort name; "artist" uses year, release_date, sort name.
@@ -602,7 +606,7 @@ GroupAlbums(ctx, artistID, userID string) ([]model.Album, error) // albums of th
 type ArtistQuery struct {
     UserID, Q string; LibraryID int64; AlbumArtistsOnly bool /*album_count>0*/; Starred bool
     ExcludePrograms bool /*only artists with a readable present track outside program folders (of their own albums with AlbumArtistsOnly)*/
-    Sort string /*"name","albumCount","songCount","played","frequent","random","recent","starred","rating"*/; Order string; Offset, Limit int
+    Sort string /*"name","albumCount","songCount","played","frequent","random","recent","starred","rating"*/; Order string; Seed uint32 /*as TrackQuery*/; Offset, Limit int
 }
 // Sort "name" orders by index letter ("#" before "A".."Z", index_key) and then sort name, both in Order, so each
 // letter is one contiguous run (a Han name sorts under its pinyin initial).
@@ -909,6 +913,9 @@ type Event struct { Type string `json:"type"`; Data any `json:"data"` }
 const TypeScan, TypeLibrary, TypeNowPlaying = "scan", "library", "nowPlaying"
 // data: scan → scanner.Status, library → LibraryData{Reason string `json:"reason"`}, nowPlaying → []nowplaying.Entry
 func Library(reason string) Event
+const ReasonScan, ReasonScanUnchanged = "scan", "scan_unchanged" // how a library scan ends (§5.8)
+// The other reasons: "rescan" (a folder), "tags", "tag_rebuild", "encoding", "lyrics", "segments", "cover", "rename",
+// "delete", "restore", "purge", "upload", "download", "relink", "libraries", "programs", "artists" (members, aliases)
 const SubscriberBuffer = 32
 type Bus struct{...}; func NewBus() *Bus
 func (b *Bus) Publish(e Event); func (b *Bus) Subscribe() (<-chan Event, func()) // slow subscribers drop events
@@ -1096,7 +1103,12 @@ After a scan: `RefreshAll` (when anything changed, on a full scan, or on the fir
 `db.Optimize` (errors logged), album cover paths via `artwork.FindFolderImage` in each
 album's directories (settings.CoverArtFiles; one level up from per-disc folders such as `CD1` or `Disc 2`), disc art
 in the same folders, artist images (below), publish `scan` events
-(throttled ≤ 2/s) and a final `library` event, `SetLibraryScanned`.
+(throttled ≤ 2/s), `SetLibraryScanned` and a final `library` event, which a cancelled scan leaves out. Its reason is
+`scan_unchanged` when the scan left the index as it was: no track added, updated, removed or moved (sidecar lyrics,
+segments and album grouping count as updates), no picture hash stored, `RefreshAll` not run, and no album cover, disc
+art or artist image path changed. Otherwise, and whenever the scan returned an error, it is `scan`. The event is sent
+in both cases because lyrics files and folder listings are read from disk on request and libraries show their last scan
+time.
 
 Disc art is an image named `disc`, `disk` or `cd`, optionally followed by a disc number (`disc.jpg`, `cd2.png`,
 `Disc 1.webp`, `disk-03.jpeg`; case-insensitive, jpg/jpeg/png/webp). A numbered image names its disc wherever it
@@ -1934,7 +1946,9 @@ stored.
   carry host paths or raw filesystem errors: those become fixed messages and are logged in full.
 - JSON bodies: at most 1 MiB unless an endpoint says otherwise; an empty body counts as `{}`.
 - Lists: `?offset=0&limit=50&sort=<field>&order=asc|desc` → `{"items":[...],"total":N}` (`Page<T>`).
-  limit default 50, max 1000.
+  limit default 50, max 1000. With `sort=random` (albums, artists, tracks), `seed=<integer from 1 to 4294967295>` fixes
+  the order, so the pages of one seed hold every item once; without it each request draws its own order, whose pages
+  overlap. Any other `seed` is `400 bad_request`.
 - Booleans in query strings: `1|true|yes|on`.
 - Creating endpoints answer `201` (setup, playlists, radio stations, admin users, libraries, sources); work started
   in the background answers `202`.
@@ -1962,12 +1976,12 @@ stored.
 | Method | Path | Query | Response |
 |---|---|---|---|
 | GET | `/api/home` | `reshuffle` | `Home` |
-| GET | `/api/albums` | `q, sort, order, offset, limit, artistId, genre, fromYear, toYear, starred, libraryId, programs(include|only)` | `Page<Album>` |
+| GET | `/api/albums` | `q, sort, seed, order, offset, limit, artistId, genre, fromYear, toYear, starred, libraryId, programs(include|only)` | `Page<Album>` |
 | GET | `/api/albums/{id}` | | `AlbumDetail` (`Album & {tracks: Track[], discs: number[], discArt: DiscArt[], coverIsDisc: boolean}`): `discArt` by disc number (`{disc, coverArt}`, a `dc-` cover-art id), `coverIsDisc` when the album has no folder image or embedded picture, so its cover is its lowest disc's art |
-| GET | `/api/artists` | `q, sort, order, offset, limit, all (include non-album artists), starred, libraryId, programs(include)` | `Page<Artist>` |
+| GET | `/api/artists` | `q, sort, seed, order, offset, limit, all (include non-album artists), starred, libraryId, programs(include)` | `Page<Artist>` |
 | GET | `/api/artists/index` | `q, order, all, starred, libraryId, programs(include)` (as `/api/artists`) | `ArtistLetter[]`: the letters of `/api/artists?sort=name` with the same filters, in list order, each with its count and the offset of its first artist (`ArtistIndex`) |
 | GET | `/api/artists/{id}` | | `ArtistDetail` (`Artist & {albums: Album[], appearsOn: Album[], programs: Album[], topTracks: Track[]}`; albums, appears-on and top tracks leave program shows and episodes out, `programs` lists the artist's shows, most recent first, then the shows it appears in; `albumCount` and `songCount` count music only, `ArtistMusicCounts`; `members: ArtistMember[]` lists a group's members in the manager's order and `memberOf: ArtistMember[]` the groups the artist is a member of, by name, `ArtistMembers`; `names: ArtistAliases | null` the artist's names when other names are merged into it (an alias id answers with that artist); `groupAlbums: Album[]` the albums of those groups that are in neither `albums` nor `appearsOn`, newest first, `GroupAlbums`) |
-| GET | `/api/tracks` | `q, sort, order, offset, limit, albumId, artistId, genre, starred, fromYear, toYear, libraryId, dir, dirPrefix, missing(include|only), ids(comma), programs(include|only)` | `Page<Track>` |
+| GET | `/api/tracks` | `q, sort, seed, order, offset, limit, albumId, artistId, genre, starred, fromYear, toYear, libraryId, dir, dirPrefix, missing(include|only), ids(comma), programs(include|only)` | `Page<Track>` |
 | GET | `/api/tracks/{id}` | | `Track` |
 | GET | `/api/tracks/{id}/segments` | | `TrackSegment[]` (the songs inside a readable track's file, from its `.cue` sheet; `[]` without one) |
 | GET | `/api/genres` | | `Genre[]` |
@@ -2585,7 +2599,7 @@ web/src/
 ├── features/manage/           library manager, tag editor, rename, upload, links, online music, doctor, trash, history
 ├── features/admin/            users, libraries & scan, server settings (general, yt-dlp, sources, scrobbling, system)
 ├── features/demo/             demo welcome notice (/welcome), About this demo (/demo), music credits
-└── locales/{en,zh,ja}/{common,auth,library,player,settings,manage,admin,demo}.json
+└── locales/{en,zh,ja}/{common,auth,library,player,settings,manage,admin,demo}.json, collected per language by locales/{en,zh,ja}.ts
 ```
 
 ### 9.1 Routes
@@ -2597,7 +2611,7 @@ web/src/
 | `/` | Home | library |
 | `/search` | Search | library |
 | `/library` | Mobile library hub (list of sections; below 768px Radio is left out while it has a tab, see §9.3 Layout) | library |
-| `/albums`, `/albums/:id` | Albums grid (`?sort`, `?order`, `?starred=1`, `?genre`, filter text `?q`), album detail (a `program` album redirects to `/radio/programs/:id`) | library |
+| `/albums`, `/albums/:id` | Albums grid (`?sort`, `?seed` with `?sort=random`, `?order`, `?starred=1`, `?genre`, filter text `?q`), album detail (a `program` album redirects to `/radio/programs/:id`) | library |
 | `/artists`, `/artists/:id` | Artists (`?sort`, `?order`, `?all=1`, filter text `?q`; letter sections and the A–Z rail only when sorted by name without filter text), artist detail | library |
 | `/songs` | Songs, virtualized (`?sort`, `?order`, `?starred=1`, `?genre`, filter text `?q`); Play queues the list in its order and Shuffle shuffles it, up to the queue limit, except that Shuffle with no filter, only the favorites or only a genre plays the library or that collection | library |
 | `/genres`, `/genres/:name` | Redirects to `/albums` and `/albums?genre=<name>` (`GenreRedirect`) | library |
@@ -2645,7 +2659,7 @@ features only through the player store, types and dock and the shell slots liste
 - `@/lib/cover` — `coverUrl(coverArt: string, size: number): string` snaps size to 64/128/256/512/1024 (device-pixel aware), returns `''` for empty ids.
 - `@/lib/format` — `formatDuration(sec)`, `formatDurationLong(sec)`, `formatBytes(n)`, `formatDate(ms)`, `formatRelative(ms)`, `formatBitrate`.
 - `@/stores/ui` — `useUI` zustand store: `tagEditor: {open: boolean, trackIds: string[]}`, `openTagEditor(ids)`, `closeTagEditor()`, `addToPlaylist: {open, trackIds}`, `openAddToPlaylist(ids)`, `closeAddToPlaylist()`, `segments: {open, track: Track | null}`, `openSegments(track)`, `closeSegments()`; `headerTitle: {title: string, shown: boolean, back?: {to?: string, fallback?: string}} | null`, `setHeaderTitle(v)` (the title a page without a top bar of its own hands to the app header, and on phones its back button's target, see §9.3); `miniPlayerHidden`/`setMiniPlayerHidden(b)` (phones: a page bar covers the tab bar, so the shell hides the mini player; the manager's selection bar sets it while mounted); persisted as `rainy.ui`: `sidebarOpen`/`setSidebarOpen(b)`, `mascotArt`/`setMascotArt(b)` (mascot illustrations, default on), `mascotCompanion`/`setMascotCompanion(b)` (corner companion, default on), `radioTab`/`setRadioTab(b)` (whether Radio last had something to show, for `useRadioAvailable` before its lists load, default off).
-  The shell mounts `<TagEditorHost/>` (from `@/features/manage/tag-editor-host`) and `<AddToPlaylistHost/>` (from `@/features/library/components/add-to-playlist-host`), which also mounts `<SegmentsHost/>`: the songs of one track's file, with Play songs (all in order) and Add to queue; and `<ActionSheetHost/>`: the one phone action sheet that every "…" menu (`ActionMenu`) opens through `useActionSheet` (`features/library/lib/action-sheet.ts`), so a sheet stays open when the row that opened it unmounts.
+  The shell mounts `<TagEditorHost/>` (from `@/features/manage/tag-editor-host`; the editor is a chunk of its own, loaded when the sheet first opens, with a spinner and then, if it cannot be loaded, Try again and Reload in the sheet) and `<AddToPlaylistHost/>` (from `@/features/library/components/add-to-playlist-host`), which also mounts `<SegmentsHost/>`: the songs of one track's file, with Play songs (all in order) and Add to queue; and `<ActionSheetHost/>`: the one phone action sheet that every "…" menu (`ActionMenu`) opens through `useActionSheet` (`features/library/lib/action-sheet.ts`), so a sheet stays open when the row that opened it unmounts.
 - `@/features/player/store` — `usePlayer` zustand store (persisted as `rainy.player`: `volume`, `muted`, `repeat`, `infinite`, `nowPlayingLyrics`, `stageTurntable`):
   ```ts
   type RepeatMode = 'off' | 'all' | 'one'
@@ -2740,7 +2754,11 @@ features only through the player store, types and dock and the shell slots liste
 - `@/features/player/dock` — `usePlayerDock` zustand store (persisted as `rainy.player-dock`): `mode: 'window' | 'bar'` (unknown values, including the retired `compact`, fall back to `bar`), `barAutoHide: boolean` (the bar is unpinned), `barLyrics: boolean` (§9.4 *Lyrics in the bar*), `setMode(mode)`, `setBarAutoHide(b)`, `setBarLyrics(b)`. `<PlayerDock/>` mirrors it to `<html data-player-dock="bar|collapsed|window|idle">`, which `index.css` maps to `--player-reserve` (full-width bottom space: sidebar, side panel; none for the floating bar), `--player-clearance` (`.page-pad`, sticky footers) and `--player-toast-bottom/right`.
 - `@/lib/query-keys` — `queryKeys` and `LIBRARY_QUERY_ROOTS`: every query showing library data starts with one of these
   roots so `library` server events refresh it; `random` (`['random', …]`, e.g. the home song picks) is deliberately not a
-  root so shuffled lists don't reshuffle under the user. Inside the library feature, `lib/star.ts` (`useToggleStar`,
+  root so shuffled lists don't reshuffle under the user. `libraryEventAffects(reason, key)` (unit-tested) picks the queries
+  a `library` event refreshes: `scan_unchanged` → the `lyrics`, `manage` and `admin` roots; `lyrics`, `segments` → all but
+  `home`, `genres`, `programs`, `bookmarks` and the album and artist lists; `cover`, `programs` → all but `genres`,
+  `lyrics`, `segments`, `bookmarks`; `artists` → all but `lyrics`, `segments`, `bookmarks`; any other or unknown reason,
+  and a reconnected event stream → every root. Inside the library feature, `lib/star.ts` (`useToggleStar`,
   `patchStarred`) patches starred state into cached queries; the player has its own `hooks/use-toggle-star.ts`.
 - `@/lib/admin-queries` — `adminKeys` and the admin `queryOptions` (`librariesQuery`, `settingsQuery`, …) plus
   `DEFAULT_RENAME_PATTERN`; `@/hooks/use-libraries` — `useLibraries()` (the active libraries: administrators'
@@ -2813,7 +2831,7 @@ features only through the player store, types and dock and the shell slots liste
   entry loads paused (repeat-one rewinds paused; at the end of the queue it stops as usual, without waiting for infinite
   mode). Over the last `FADE_SECONDS` (10) before a stop while playing, `fade` falls from 1 to 0 (`fadeFactor`, in 100 ms
   steps; the wake-up is set again on every `usePlayback` update; for the end of the song from the playback position, run
-  on between updates but not across a pause, `songSecondsLeft`) and the engine multiplies the element
+  on between updates but not across a pause or a wait for data, `songSecondsLeft`) and the engine multiplies the element
   volume by it (not where `canControlVolume()` is false); it is 1 again once playback is paused, and activity that restarts
   the idle count restores it. When something was playing, a toast (`components/stop-toast.tsx`, `announceStop`:
   `player:timer.stoppedSleep` / `stoppedIdle`) stays until it is closed or playback starts again; its ghost `Undo2` icon
@@ -2843,14 +2861,27 @@ features only through the player store, types and dock and the shell slots liste
   fade; the swap with the song only fades. The line is hidden from screen readers; the song always stays in the document.
 - **Player layouts** (≥ 768px, layout menu = the `PictureInPicture2` button in the window and the top of the bar's options menu, with three radio options top to bottom: full screen — opens Now Playing over the current layout, disabled while idle —, floating window, bottom bar; the last two are persisted in `usePlayerDock`): *bottom bar* (default; see *Desktop player bar*; a centred handle tab above it holds a chevron and a pin, shown on hover / focus while pinned and always while unpinned or on devices without hover; *unpinned* = auto-hide, NetEase style: the bar slides below the viewport leaving the handle; hovering the handle / bottom edge or keyboard focus peeks it until the pointer or focus leaves, and a press outside hides it; the chevron hides the bar right away — unpinning a pinned bar — or shows a hidden one; the pin switches between pinned and auto-hide, and a bar that was just unpinned stays up until the pointer or focus leaves); *floating window* (bottom-right 400×min(640px, viewport − 3rem), artwork backdrop like Now Playing: play source and queue position, grabber → bottom bar, layout menu, full screen; artwork that scales down while paused — double-click → the page the song was played from, see *Play source* —, title/star/…, scrubber, shuffle/prev/play/next/repeat, volume, lyrics/translation/AirPlay/auto-stop timer/queue — lyrics and queue replace the artwork inside the window; not modal). The floating window renders nothing while idle and hides under full-screen Now Playing, which is available from every layout and returns to it on close. Transitions: switching between bar and window plays both sides at once (one `AnimatePresence` in `<PlayerDock/>`) — the bar slot sinks below the viewport while the window grows out of its bottom-right corner (scale 0.9 → 1), and the window shrinks back into the corner while the bar rises a beat later. The full-screen stage grows out of the docked player and collapses back into it: a `clip-path` inset from the bar's pill or the window (`[data-player-surface]`, measured when each animation starts against the box of a `fixed inset-0` probe — the viewport less the reserved scrollbar gutter, which `clientWidth` stops subtracting once scrolling is locked —, `insetClipPath` capping the radius at half the shorter side) to the whole window, fading out at the end of the close, while the stage's content (not its backdrop) zooms uniformly from 0.92 around the docked player's centre (`rectCentreIn`) and back; a window mounted under a closing stage starts in place. Meanwhile the cover flies between the dock's artwork and the stage's (`hooks/artwork-flight.ts`, `flyArtwork`, started in a layout effect on open and when the stage starts leaving): a copy of the larger loaded picture (the stage's `data-player-artwork-face`, else the `<CoverArt/>` with `data-slot="cover-art"`, inside `[data-player-artwork="bar" | "window" | "stage"]`) in a `z-60` layer above everything, following both ends' live rects each frame with the stage's duration and curve, its corner radius and shadow growing with its size, and a copy of the record turning from the record's angle to the other end's the shorter way, while both real covers are hidden; it lands where the zooming content puts the stage's cover, a new flight replaces one in progress, and it is skipped when either cover is off screen (a hidden auto-hide bar). A leaving stage or window keeps the layout it had (`useHeldWhileExiting`: the stage's lyrics column / queue card, the window's artwork), so the panel that opening or closing hands over does not re-lay it out. Without a docked surface (idle window) the stage slides 40px and fades; reduced motion only fades, with no zoom or flight. Phones keep the mini pill + sheet.
 - **Play source** (`lib/play-source.ts` `playSource`, unit-tested; `hooks/use-play-source.ts` `usePlaySource`): the page the current entry was played from — its `from` when it is an in-app path, named by `fromName` (Home is named `nav.home` and `/search?q=` `player:source.search` with the query, in the current language), else its album's page (`albumPath`) named by the album; nothing for radio without `from` or a song without an album. `from` is not checked when shown: a deleted or no longer visible album, artist or playlist (the server answers 404 for both) shows its page's not-found state, and once that page's query (`queryKeys.album` / `artist` / `playlist`, `pageItem`) holds a 404 the source falls back to the song's album, or to nothing when that is gone too. Going there closes full-screen Now Playing and navigates unless that page is open. `PlaySourceLink` (`components/play-source-link.tsx`, labelled `player:source.label`; absent while the source has no name): in the floating window header the name alone before the queue position (11px, truncated; the header grid is `minmax(0,1fr) auto minmax(0,1fr)` so the grabber stays centred); on the phone sheet under the grabber (landscape: above the title) and centred in the stage header, "Playing from" (`player:source.playingFrom`, 10px caps) over the name (13px semibold), at least 44px tall. Double-clicking the artwork in the floating window or on the stage (large or beside the title; `NowPlayingArtwork opensSource`) does the same; a second click's mouse-down is cancelled so the title is not selected. The bar's artwork (a click opens full screen) and the phone sheet (drag to close) have no double-click.
-- Audio engine: single `HTMLAudioElement`, `preload="auto"`, next track preloaded ~20 s before the end with a second element; the next entry's cover (`CoverPrefetch`, `engine/cover-prefetch.ts`, `nextCoverArt` in `lib/cover-prefetch.ts`, unit-tested, started by `<AudioEngine/>`) is fetched and decoded 1 s after each track change unless it is the cover on screen: the player bar size and the Now Playing palette always, the 512px artwork and the 128px backdrop while full-screen Now Playing or the desktop window is shown, independent of the preload setting; Media Session (metadata with artwork 96–512, play/pause/prev/next/seekto/seekbackward/seekforward, `setPositionState`); scrobble "now playing" on start and submission after 50 % or 4 min (not for segment entries, §9.2); queue persisted to localStorage immediately and to `/api/queue` debounced (10 s) so the Subsonic clients can resume it; restore on load (paused). Streaming quality setting (original / 320 / 192 / 128 kbps + format) → stream URL params. ReplayGain option (track/album/off) applied via volume scaling (not on iOS), from the tags or, for a track without a gain tag, the measured loudness (`GET /api/loudness/{id}`): while playing, `LoudnessLookup` (`lib/loudness.ts`, unit-tested) asks for the current track and then the next, one at a time (never when the option is off, on iOS, in demo mode, or for radio; while paused it starts nothing and stops a request for a track that is neither); a `503` with `Retry-After` (another file is being measured) waits that long (1–60 s) and asks again for the track leading by then, while another failure is not repeated until a different track leads; a factor that changes mid-track moves over 400 ms. Keyboard (`engine/keyboard.ts`, decisions in `lib/shortcut-keys.ts`, unit-tested): space, ←/→ seek 5s, shift+←/→ prev/next, m mute, Esc blurs the focused element unless a dialog, menu or select's options are open (Ctrl/⌘+K, Spotlight search & quick actions, belongs to the app shell; Settings › Playback lists them all). None act while typing in a text field or with Ctrl/Alt/⌘ held; space and ←/→ also yield to an open modal dialog, menu or select's options (`MODAL_SELECTOR`; a click on a select leaves its option with pointer focus). Each focused element records its focus origin: a pointer press, or a navigation key (Tab, arrows, Home/End, Page Up/Down); focus restored by Escape or Enter closing a surface keeps the origin of the press that opened it, and focus that returns with the window keeps its origin. A control with keyboard focus keeps its keys: buttons, links and checkboxes/switches keep space, sliders, tabs, radios, options, selects and menu items keep space and ←/→ (a plain button never keeps the arrows); a component that handles a key and calls `preventDefault` keeps it too. A control with pointer focus gives space and ←/→ to the player in the capture phase, before it sees them, and loses focus. Segment entries play only their part of the file (§9.2). Errors → toast and skip.
+- Audio engine: single `HTMLAudioElement`, `preload="auto"`, next track preloaded ~20 s before the end with a second element; the next entry's cover (`CoverPrefetch`, `engine/cover-prefetch.ts`, `nextCoverArt` in `lib/cover-prefetch.ts`, unit-tested, started by `<AudioEngine/>`) is fetched and decoded 1 s after each track change unless it is the cover on screen: the player bar size and the Now Playing palette always, the 512px artwork and the 128px backdrop while full-screen Now Playing or the desktop window is shown, independent of the preload setting; Media Session (metadata with artwork 96–512, play/pause/prev/next/seekto/seekbackward/seekforward, `setPositionState`); scrobble "now playing" on start and submission after 50 % or 4 min (not for segment entries, §9.2); queue persisted to localStorage immediately and to `/api/queue` debounced (10 s) so the Subsonic clients can resume it; restore on load (paused). Streaming quality setting (original / 320 / 192 / 128 kbps + format) → stream URL params. ReplayGain option (track/album/off) applied via volume scaling (not on iOS), from the tags or, for a track without a gain tag, the measured loudness (`GET /api/loudness/{id}`): while playing, `LoudnessLookup` (`lib/loudness.ts`, unit-tested) asks for the current track and then the next, one at a time (never when the option is off, on iOS, in demo mode, or for radio; while paused it starts nothing and stops a request for a track that is neither); a `503` with `Retry-After` (another file is being measured) waits that long (1–60 s) and asks again for the track leading by then, while another failure is not repeated until a different track leads; a factor that changes mid-track moves over 400 ms. Keyboard (`engine/keyboard.ts`, decisions in `lib/shortcut-keys.ts`, unit-tested): space, ←/→ seek 5s, shift+←/→ prev/next, m mute, Esc blurs the focused element unless a dialog, menu or select's options are open (Ctrl/⌘+K, Spotlight search & quick actions, belongs to the app shell; Settings › Playback lists them all). None act while typing in a text field or with Ctrl/Alt/⌘ held; space and ←/→ also yield to an open modal dialog, menu or select's options (`MODAL_SELECTOR`; a click on a select leaves its option with pointer focus). Each focused element records its focus origin: a pointer press, or a navigation key (Tab, arrows, Home/End, Page Up/Down); focus restored by Escape or Enter closing a surface keeps the origin of the press that opened it, and focus that returns with the window keeps its origin. A control with keyboard focus keeps its keys: buttons, links and checkboxes/switches keep space, sliders, tabs, radios, options, selects and menu items keep space and ←/→ (a plain button never keeps the arrows); a component that handles a key and calls `preventDefault` keeps it too. A control with pointer focus gives space and ←/→ to the player in the capture phase, before it sees them, and loses focus. Segment entries play only their part of the file (§9.2). A failed preload is not repeated: that entry loads when its turn comes.
+- **Playback failures** (`PlaybackRecovery`, `engine/recovery.ts`; decisions in `lib/connection-loss.ts`, unit-tested): a media
+  error does not tell a bad file from a lost connection, so when the current entry fails while playing, the engine unloads
+  it, keeps its position, and asks `GET /api/me` (8 s timeout). No answer, a 5xx, or a reply that is not the user means the
+  server is unreachable: the entry stays current with `isPlaying` and `buffering` on, the toast `player:errors.unreachable`
+  stays up, and the question is repeated after 1 s, doubling to 15 s, less up to half at random, or at once on `online` and
+  when the page becomes visible; there is never more than one question on its way. When the server answers, the entry loads
+  at the position then shown (a seek counts; radio at the live edge, a transcoded stream with a new `offset`). A pause, the
+  auto-stop timer, another entry, and `dispose()` cancel the recovery and its late answers. Refused autoplay leaves the
+  entry paused. A 401 goes the usual way to the sign-in page. When the server answers at once, the entry is loaded again
+  where it stopped, for a connection that was only interrupted; it is skipped with a toast when it fails again within 10 s
+  of that position, and right away for `MEDIA_ERR_DECODE` and for radio. Three skips without playback in between pause.
+  An entry that fails while paused is unloaded and loads again on the next play.
 - **Program resume** (`engine/program-resume.ts`, pure helpers in `lib/program-resume.ts`, unit-tested): for an entry
   with `program` the engine starts the stream inside the user's gesture, like a song (iOS needs `play()` there): at the
   position this tab last saved or read for it, else from a cached `bookmarksQuery` list such as the album page's
   (`startHint`), else at 0. It also reads the bookmark (`GET /api/bookmarks`, at most 4 s, after any save of that episode
   still in flight has landed) and resumes at it when it lies more than 5 s in and more than 30 s before the end
   (`resumeAt`): when it differs from where the stream started, the position moves there while it is still within 5 s of
-  that start. While paused, the bookmark only sets the position shown. While the episode plays the position is
+  that start. While paused, the bookmark only sets the position shown. When it could not be read and nothing
+  has played yet, the next load reads it again. While the episode plays the position is
   saved with `PUT /api/bookmarks/{id}` every 15 s, on pause, on seek, when the entry changes and on `pagehide`
   (keepalive); within the first 5 s or the last 30 s, and at the end, the bookmark is deleted instead. Unchanged saves
   are skipped, and a successful one refreshes the `bookmarks` and `programs` queries (and, when it deleted the bookmark,
@@ -2936,6 +2967,12 @@ features only through the player store, types and dock and the shell slots liste
   "Get cookies.txt LOCALLY" extension and a paste / file field (no spell check or autofill); the text is cleared on close.
 
 ### 9.5a Listening UI
+- **Albums in random order** (`/albums?sort=random`): the order comes from a seed in the URL (`lib/shuffle-seed.ts`,
+  unit-tested) that every page request carries, so scrolling reaches each album once, and a refetch, filter text, Back or
+  a reload keeps the order. The page puts a new seed in a URL without a valid one (the Discover shelf's link), and
+  choosing Random in the sort menu always draws one. `albumsInfiniteQuery` and `tracksInfiniteQuery` stay idle for a
+  random sort without a seed. Songs, artists and the Manage table do not offer random order; `?sort=random` gives their
+  default sort.
 - **Listening** `/listening` (`features/library/pages/listening-page.tsx`; pure helpers in `features/library/lib/listening.ts`,
   unit-tested): a period control (`components/listening-range-picker.tsx`, labels from `lib/range-label.ts`) whose button
   opens a popover (bottom sheet on phones) with chips for last 7 / 30 / 90 days, last 12 months and all time, then a year
@@ -3020,6 +3057,7 @@ features only through the player store, types and dock and the shell slots liste
 - i18next with namespaces = files in `locales/<lng>/<ns>.json`; languages `zh` (简体中文), `en`, and `ja` (日本語); detection: saved choice → `navigator.language` (`zh*` → zh, `ja*` → ja) → en.
 - `en` is the base locale and `fallbackLng`: a new string is written in `en` first and added to `zh` and `ja` in the same change. The backend stores and returns codes or English text, never localized display strings; the web app translates them.
 - Namespaces: `common` (navigation, shared actions, errors, mascot lines), `auth`, `library`, `player`, `settings`, `manage`, `admin`, `demo`; a feature keeps its strings in its own namespace and shares only through `common`. `defaultNS` and `fallbackNS` are `common`; the saved choice is `localStorage` `rainy.lang`, and `setLanguage()` switches and persists it.
+- Loading: `en` is in the main bundle; `zh` and `ja` are one chunk each (`locales/<lng>.ts`), loaded only when used. `main.tsx` renders after `i18nReady` (`@/lib/i18n`), so the first paint and every `i18n.t` call outside React have the detected language; when its chunk cannot be loaded the app starts in English and keeps the saved choice. `setLanguage()` loads the strings before it switches and saves (the latest pick wins); when they cannot be loaded the current language stays and a toast offers to reload.
 
 ## 10. Build, run, test
 

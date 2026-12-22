@@ -445,3 +445,40 @@ func TestNativeOrderByIDs(t *testing.T) {
 		t.Fatal(got)
 	}
 }
+
+// ?seed fixes the order of a random list, so its pages fit together; anything but a positive
+// 32-bit integer is refused before it reaches the store.
+func TestNativeRandomSeed(t *testing.T) {
+	e := newNativeEnv(t)
+	for _, path := range []string{"/albums", "/artists", "/tracks"} {
+		type item struct{ ID string }
+		type page struct {
+			Items []item
+			Total int
+		}
+		read := func() (ids []string) {
+			for {
+				p := nativeJSON[page](t, e.do("GET", fmt.Sprintf("%s?sort=random&seed=4294967295&limit=1&offset=%d", path, len(ids)), e.aliceTok, nil), 200)
+				for _, it := range p.Items {
+					ids = append(ids, it.ID)
+				}
+				if len(p.Items) == 0 || len(ids) >= p.Total {
+					return ids
+				}
+			}
+		}
+		first := read()
+		if len(first) < 2 || len(slices.Compact(slices.Sorted(slices.Values(first)))) != len(first) {
+			t.Errorf("%s: seeded pages %v", path, first)
+		}
+		if again := read(); !slices.Equal(again, first) {
+			t.Errorf("%s: the same seed gave %v, then %v", path, first, again)
+		}
+		for _, bad := range []string{"0", "-1", "1.5", "4294967296", "abc", "1)--"} {
+			target := path + "?sort=random&seed=" + url.QueryEscape(bad)
+			if code := nativeErrorCode(t, e.do("GET", target, e.aliceTok, nil), 400); code != CodeBadRequest {
+				t.Errorf("%s: %q", target, code)
+			}
+		}
+	}
+}

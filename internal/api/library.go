@@ -1,8 +1,10 @@
 package api
 
 import (
+	"math"
 	"net/http"
 	"slices"
+	"strconv"
 	"strings"
 
 	"github.com/go-chi/chi/v5"
@@ -50,6 +52,11 @@ func yearRange(r *http.Request) (from, to int) {
 
 func (a *API) libAlbums(w http.ResponseWriter, r *http.Request) {
 	offset, limit, sort, order := pageParams(r, defaultPageLimit, maxPageLimit)
+	seed, err := randomSeed(r)
+	if err != nil {
+		writeErr(w, r, err)
+		return
+	}
 	from, to := yearRange(r)
 	q := r.URL.Query()
 	albums, total, err := a.app.Store.ListAlbums(r.Context(), store.AlbumQuery{
@@ -64,6 +71,7 @@ func (a *API) libAlbums(w http.ResponseWriter, r *http.Request) {
 		Programs:  browsePrograms(r, queryBool(r, "starred"), sort),
 		Sort:      sort,
 		Order:     order,
+		Seed:      seed,
 		Offset:    offset,
 		Limit:     limit,
 	})
@@ -140,8 +148,9 @@ func discNumbers(tracks []model.Track) []int {
 
 // artistQuery reads the filters, sort and page of an artist list request; /artists/index
 // reads the same filters, so its letters match the list.
-func artistQuery(r *http.Request) store.ArtistQuery {
+func artistQuery(r *http.Request) (store.ArtistQuery, error) {
 	offset, limit, sort, order := pageParams(r, defaultPageLimit, maxPageLimit)
+	seed, err := randomSeed(r)
 	return store.ArtistQuery{
 		UserID:           userFrom(r).ID,
 		Q:                strings.TrimSpace(r.URL.Query().Get("q")),
@@ -151,13 +160,19 @@ func artistQuery(r *http.Request) store.ArtistQuery {
 		ExcludePrograms:  browsePrograms(r, queryBool(r, "starred"), sort) == store.ProgramsExclude,
 		Sort:             sort,
 		Order:            order,
+		Seed:             seed,
 		Offset:           offset,
 		Limit:            limit,
-	}
+	}, err
 }
 
 func (a *API) libArtists(w http.ResponseWriter, r *http.Request) {
-	artists, total, err := a.app.Store.ListArtists(r.Context(), artistQuery(r))
+	q, err := artistQuery(r)
+	if err != nil {
+		writeErr(w, r, err)
+		return
+	}
+	artists, total, err := a.app.Store.ListArtists(r.Context(), q)
 	if err != nil {
 		writeErr(w, r, err)
 		return
@@ -168,7 +183,11 @@ func (a *API) libArtists(w http.ResponseWriter, r *http.Request) {
 // libArtistIndex returns the letters of the artist list sorted by name, with the same
 // filters as /artists: the A–Z rail of the web artists page.
 func (a *API) libArtistIndex(w http.ResponseWriter, r *http.Request) {
-	q := artistQuery(r)
+	q, err := artistQuery(r)
+	if err != nil {
+		writeErr(w, r, err)
+		return
+	}
 	q.Sort = "name"
 	letters, err := a.app.Store.ArtistIndex(r.Context(), q)
 	if err != nil {
@@ -295,6 +314,11 @@ func (a *API) artistTopTracks(r *http.Request, artistID string, n int) ([]model.
 func (a *API) libTracks(w http.ResponseWriter, r *http.Request) {
 	u := userFrom(r)
 	offset, limit, sort, order := pageParams(r, defaultPageLimit, maxPageLimit)
+	seed, err := randomSeed(r)
+	if err != nil {
+		writeErr(w, r, err)
+		return
+	}
 	from, to := yearRange(r)
 	q := r.URL.Query()
 	tq := store.TrackQuery{
@@ -311,6 +335,7 @@ func (a *API) libTracks(w http.ResponseWriter, r *http.Request) {
 		Starred:   queryBool(r, "starred"),
 		Sort:      sort,
 		Order:     order,
+		Seed:      seed,
 		Offset:    offset,
 		Limit:     limit,
 	}
@@ -476,4 +501,18 @@ func (a *API) libRecentTracks(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	writeJSON(w, http.StatusOK, nonNil(tracks))
+}
+
+// randomSeed reads ?seed, which fixes the order of a list with sort=random: an integer from
+// 1 to 4294967295, 0 when absent (a new order for every request).
+func randomSeed(r *http.Request) (uint32, error) {
+	v := strings.TrimSpace(r.URL.Query().Get("seed"))
+	if v == "" {
+		return 0, nil
+	}
+	seed, err := strconv.ParseUint(v, 10, 32)
+	if err != nil || seed == 0 {
+		return 0, badRequest("seed must be an integer from 1 to %d", uint32(math.MaxUint32))
+	}
+	return uint32(seed), nil
 }

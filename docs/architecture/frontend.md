@@ -26,7 +26,7 @@ The precise layout, routes, and cross-feature contracts are in
 | `src/features/manage/` | The track table and tag editor, upload, link and online downloads, folders, doctor, trash, and history |
 | `src/features/admin/` | Users, libraries, and server settings (general, yt-dlp, sources, scrobbling, system) |
 | `src/features/demo/` | The demo welcome notice, About this demo, and the music credits |
-| `src/locales/{en,zh,ja}/` | Translations, one namespace file per feature plus `common` |
+| `src/locales/{en,zh,ja}/` | Translations, one namespace file per feature plus `common`; `src/locales/<lng>.ts` collects a language |
 
 Every page module lives at `src/features/<area>/pages/<name>-page.tsx` and is
 lazy-loaded by `src/router.tsx`. Manage routes require a manager or
@@ -39,7 +39,9 @@ first account exists).
 - Server state uses TanStack Query. A `401` from any non-auth call invalidates
   the auth query, which sends the router to the sign-in page.
 - Server-sent events from `/api/events` keep scan progress and library views
-  current without polling.
+  current without polling. A `library` event refreshes the queries its reason
+  can affect, and all of them when the reason is unknown or the connection was
+  lost ([contract §9.2](contract.md#92-cross-feature-contracts)).
 - The player keeps its queue and transport in a Zustand store. Playback
   position lives in a separate high-frequency store so lists do not re-render
   on every time update.
@@ -79,11 +81,23 @@ the UI. Media Session exposes metadata and transport controls to lock screens,
 headsets, and car displays. The streaming quality setting chooses between
 original files and transcoded streams.
 
+When an entry fails to play, the engine first asks the server whether it is
+there. A file that cannot be played is skipped; while the server is
+unreachable, the entry and its position stay and playback goes on there once
+the server answers. The rules are under *Playback failures* in
+[contract §9.4](contract.md#94-ios-style-player).
+
 `vite-plugin-pwa` generates the service worker and manifest from
 `web/pwa.config.ts`. The service worker precaches the built app shell and
 caches covers for offline browsing; streams, downloads, and the event stream
 bypass it entirely. A new version waits for the listener to accept an update
-prompt instead of reloading during playback. The behavior contract for the
+prompt instead of reloading during playback. Pages, the tag editor, and the
+languages other than English are separate chunks loaded when they are first
+used. The precache holds all of them, so they work offline and keep matching
+the running version until the listener accepts the update. Without a service
+worker (plain HTTP), a page left open across a server update can ask for a
+chunk that is gone; the page, the tag editor, and the language switch then
+report it and offer to reload. The behavior contract for the
 player is in [Design](../development/design.md#ios-style-player).
 
 ## Internationalization
@@ -91,6 +105,12 @@ player is in [Design](../development/design.md#ios-style-player).
 Every user-visible string goes through i18next with `en`, `zh`, and `ja`
 translations. The language follows the saved choice, then the browser
 language, then English. Adding a string means adding it to every locale.
+
+English is part of the main bundle, as the fallback. Every other language is
+one chunk, loaded before the first render or before a switch takes effect, so
+the interface never shows raw keys or a flash of English. If the chunk cannot
+be loaded, the app starts in English, and a switch leaves the current language
+in place with an error message.
 
 ## Development Server
 

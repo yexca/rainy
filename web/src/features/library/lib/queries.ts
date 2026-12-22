@@ -40,6 +40,11 @@ export const ARTIST_PAGE_SIZE = 200
 
 type Paged = Omit<AlbumListParams | ArtistListParams | TrackListParams, 'offset' | 'limit'>
 
+/** A list in random order needs a seed: pages requested without one are unrelated picks. */
+function hasOneOrder(params: { sort?: string; seed?: number }): boolean {
+  return params.sort !== 'random' || params.seed !== undefined
+}
+
 /** Next offset for an offset/limit paged endpoint, or `undefined` when everything is loaded. */
 export function nextOffset<T>(lastPage: Page<T>, allPages: Page<T>[]): number | undefined {
   const loaded = allPages.reduce((n, p) => n + p.items.length, 0)
@@ -187,8 +192,8 @@ export const albumsInfiniteQuery = (params: Omit<AlbumListParams, 'offset' | 'li
       api.albums.list({ ...params, offset: pageParam, limit: ALBUM_PAGE_SIZE }, { signal }),
     initialPageParam: 0,
     getNextPageParam: nextOffset,
-    // Random order must not reshuffle when refetched in the background.
-    staleTime: params.sort === 'random' ? Number.POSITIVE_INFINITY : 30_000,
+    enabled: hasOneOrder(params),
+    staleTime: 30_000,
     placeholderData: (previous, previousQuery) => (onlyTextChanged(previousQuery?.queryKey, params) ? previous : undefined),
   })
 
@@ -226,7 +231,8 @@ export const tracksInfiniteQuery = (params: Omit<TrackListParams, 'offset' | 'li
       api.tracks.list({ ...params, offset: pageParam, limit: TRACK_PAGE_SIZE }, { signal }),
     initialPageParam: 0,
     getNextPageParam: nextOffset,
-    staleTime: params.sort === 'random' ? Number.POSITIVE_INFINITY : 30_000,
+    enabled: hasOneOrder(params),
+    staleTime: 30_000,
     placeholderData: (previous, previousQuery) => (onlyTextChanged(previousQuery?.queryKey, params) ? previous : undefined),
   })
 

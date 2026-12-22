@@ -113,11 +113,17 @@ export interface PageParams {
   limit?: number
 }
 
+/**
+ * With `sort: 'random'`, an integer from 1 to 4294967295 that fixes the order, so the pages of
+ * a list fit together. Without it every request draws its own order.
+ */
+export interface SeedParam { seed?: number }
+
 export type AlbumSort =
   | 'name' | 'artist' | 'year' | 'recent' | 'random' | 'played' | 'frequent' | 'starred' | 'rating'
   | 'songCount' | 'duration'
 
-export interface AlbumListParams extends PageParams {
+export interface AlbumListParams extends PageParams, SeedParam {
   q?: string
   sort?: AlbumSort
   order?: SortOrder
@@ -136,7 +142,7 @@ export type ProgramsFilter = 'include' | 'only'
 
 export type ArtistSort = 'name' | 'albumCount' | 'songCount' | 'played' | 'frequent' | 'random' | 'recent'
 
-export interface ArtistListParams extends PageParams {
+export interface ArtistListParams extends PageParams, SeedParam {
   q?: string
   sort?: ArtistSort
   order?: SortOrder
@@ -144,13 +150,13 @@ export interface ArtistListParams extends PageParams {
   all?: boolean
   starred?: boolean
 }
-export type ArtistIndexParams = Omit<ArtistListParams, 'sort' | 'offset' | 'limit'>
+export type ArtistIndexParams = Omit<ArtistListParams, 'sort' | 'seed' | 'offset' | 'limit'>
 
 export type TrackSort =
   | 'title' | 'artist' | 'album' | 'albumArtist' | 'year' | 'duration' | 'recent' | 'updated' | 'played'
   | 'frequent' | 'rating' | 'starred' | 'random' | 'path' | 'track' | 'size' | 'bitrate' | 'suffix'
 
-export interface TrackListParams extends PageParams {
+export interface TrackListParams extends PageParams, SeedParam {
   q?: string
   sort?: TrackSort
   order?: SortOrder

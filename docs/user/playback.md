@@ -66,6 +66,16 @@ Lock screens, headsets, car displays, and media keys control playback through
 the Media Session API. Their buttons play, pause, and change track; drag the
 progress bar there to move within a song.
 
+### When a Song Can't Play
+
+- **The connection is lost** or the server is down: Rainy stays on the song,
+  says that it can't reach the server, and continues where the song stopped
+  once the connection is back. Pause to stay stopped, or pick another song.
+  Some browsers, mainly on iPhone and iPad, may not let the music start again
+  on its own; the song then waits, paused, for you to press play.
+- **The file is missing, damaged, or not supported:** Rainy says so and skips
+  to the next song. After three songs in a row that can't play, playback stops.
+
 ### Keyboard Shortcuts (Desktop)
 
 | Key | Action |

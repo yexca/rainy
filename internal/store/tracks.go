@@ -100,6 +100,7 @@ type TrackQuery struct {
 	Programs  string // ProgramsAll | ProgramsExclude | ProgramsOnly (Track.Program)
 	Sort      string // see trackSorts; unknown → "title"
 	Order     string // "asc" | "desc" | "" (natural for the sort)
+	Seed      uint32 // as AlbumQuery.Seed
 	Offset    int
 	Limit     int // 0 = unlimited
 }
@@ -198,7 +199,7 @@ func (s *Store) ListTracks(ctx context.Context, q TrackQuery) ([]model.Track, in
 	if !ok {
 		spec = trackSorts["title"]
 	}
-	order := orderBy(spec, q.Order, "t.id")
+	order := orderBy(spec, q.Order, "t.id", q.Seed)
 	query := s.trackSelect(ctx, TracksFrom(ctx)+" t", false) + w.sql() + order + limitClause(q.Offset, q.Limit)
 	if q.Limit > 0 {
 		// artist_links and program only for the page's tracks

@@ -42,6 +42,8 @@ export class ProgramResume {
   private entry: PlayableTrack | undefined
   /** The entry's bookmark was read (or could not be): saving may replace it. */
   private ready = false
+  /** The entry's bookmark could not be read. */
+  private lookupFailed = false
   private seq = 0
   /**
    * Last position seen while playing, paused or seeking; null until then, so an entry restored
@@ -68,6 +70,11 @@ export class ProgramResume {
     return ms === undefined ? undefined : resumeAt(ms, entry.duration)
   }
 
+  /** The entry's bookmark could not be read and nothing was played yet: `enter` it again to retry. */
+  get unread(): boolean {
+    return this.lookupFailed && this.time === null
+  }
+
   /**
    * A new entry became current: keeps where the previous episode stopped, then reads the new
    * one's bookmark once any save of it still on its way has landed. Resolves to the position to
@@ -80,6 +87,7 @@ export class ProgramResume {
     const seq = ++this.seq
     this.entry = isEpisode(entry) ? entry : undefined
     this.ready = false
+    this.lookupFailed = false
     this.time = null
     this.last = null
     this.lastSaveAt = Date.now()
@@ -99,6 +107,7 @@ export class ProgramResume {
       this.last = saved ? { kind: 'save', positionMs: saved.positionMs } : { kind: 'clear' }
       return resumeAt(saved?.positionMs, target.duration)
     } catch {
+      if (seq === this.seq) this.lookupFailed = true
       return 0
     } finally {
       clearTimeout(timer)

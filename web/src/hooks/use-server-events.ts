@@ -3,8 +3,8 @@
  * whole app, reconnecting with exponential backoff.
  *
  * - `useServerEvents()` — mount once (the app shell does). Opens the connection while mounted
- *   and invalidates library queries on `library` events (and after reconnecting, since events
- *   may have been missed).
+ *   and invalidates the library queries a `library` event can affect, going by its reason, and
+ *   all of them after reconnecting, since events may have been missed.
  * - `useServerEvent(type, handler)` — subscribe anywhere, e.g. live scan progress:
  *     useServerEvent('scan', (status) => setScan(status as ScanStatus))
  */
@@ -13,7 +13,7 @@ import { useEffect, useRef } from 'react'
 
 import { api } from '@/lib/api/endpoints'
 import type { ServerEvent } from '@/lib/api/types'
-import { LIBRARY_QUERY_ROOTS } from '@/lib/query-keys'
+import { libraryEventAffects } from '@/lib/query-keys'
 
 export type ServerEventType = ServerEvent['type']
 export type ServerEventHandler = (data: unknown) => void
@@ -126,22 +126,27 @@ function subscribe(type: ServerEventType, handler: ServerEventHandler): () => vo
   }
 }
 
+/** The reason of a `library` event, `undefined` when its data has none. */
+function eventReason(data: unknown): string | undefined {
+  const reason = (data as { reason?: unknown } | null)?.reason
+  return typeof reason === 'string' ? reason : undefined
+}
+
 /** Keep the shared connection open while mounted and refresh library data on changes. */
 export function useServerEvents(): void {
   const queryClient = useQueryClient()
 
   useEffect(() => {
-    const invalidateLibrary = () => {
-      void queryClient.invalidateQueries({
-        predicate: (query) => LIBRARY_QUERY_ROOTS.has(String(query.queryKey[0])),
-      })
+    const invalidateLibrary = (reason?: string) => {
+      void queryClient.invalidateQueries({ predicate: (query) => libraryEventAffects(reason, query.queryKey) })
     }
-    const unsubscribe = subscribe('library', invalidateLibrary)
-    reconnectListeners.add(invalidateLibrary)
+    const onReconnect = () => invalidateLibrary()
+    const unsubscribe = subscribe('library', (data) => invalidateLibrary(eventReason(data)))
+    reconnectListeners.add(onReconnect)
     const disconnect = connect()
     return () => {
       unsubscribe()
-      reconnectListeners.delete(invalidateLibrary)
+      reconnectListeners.delete(onReconnect)
       disconnect()
     }
   }, [queryClient])

@@ -300,7 +300,7 @@ func (s *Scanner) refreshTouched(ctx context.Context, res *scanResult, set model
 	}
 	// Covers of the (still existing) touched albums; artist images for their album artists
 	// and for touched artists without albums in the set.
-	if err := s.updateCovers(ctx, albums, set, cache, nil); err != nil {
+	if _, err := s.updateCovers(ctx, albums, set, cache, nil); err != nil {
 		return fmt.Errorf("updating covers: %w", err)
 	}
 	return nil

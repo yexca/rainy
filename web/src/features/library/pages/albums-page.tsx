@@ -1,6 +1,6 @@
 import { useInfiniteQuery, useQuery } from '@tanstack/react-query'
 import { Disc3, Star } from 'lucide-react'
-import { useCallback, useMemo } from 'react'
+import { useCallback, useEffect, useMemo } from 'react'
 import { useTranslation } from 'react-i18next'
 import { useSearchParams } from 'react-router'
 
@@ -20,6 +20,7 @@ import { CardGrid, VirtualCardGrid } from '../components/card-grid'
 import { ChoiceFilter, FilterChip, ListFilter, ListToolbar, SortMenu, type SortOption } from '../components/list-toolbar'
 import { ALBUM_CAPTION_HEIGHT } from '../lib/layout'
 import { albumsInfiniteQuery, genresQuery, useFlattenedPages } from '../lib/queries'
+import { newShuffleSeed, parseShuffleSeed } from '../lib/shuffle-seed'
 
 const SORTS: readonly AlbumSort[] = ['recent', 'name', 'artist', 'year', 'played', 'frequent', 'starred', 'random']
 
@@ -65,6 +66,14 @@ export default function AlbumsPage() {
     [setParams],
   )
 
+  // Random order comes from a seed in the URL. A visit without one (the Discover shelf's link)
+  // gets a new order, and so does choosing Random in the menu, also when it is chosen already.
+  const seed = sort === 'random' ? parseShuffleSeed(params.get('seed')) : undefined
+  const needsSeed = sort === 'random' && seed === undefined
+  useEffect(() => {
+    if (needsSeed) update({ seed: String(newShuffleSeed()) })
+  }, [needsSeed, update])
+
   const sortOptions = useMemo<SortOption<AlbumSort>[]>(
     () => SORTS.map((value) => ({ value, label: t(`sort.album.${value}`) })),
     [t],
@@ -76,7 +85,7 @@ export default function AlbumsPage() {
   const setText = useCallback((value: string) => update({ q: value || null }), [update])
 
   const query = useInfiniteQuery(
-    albumsInfiniteQuery({ sort, order, starred: starred || undefined, genre: genre ?? undefined, q: text || undefined }),
+    albumsInfiniteQuery({ sort, order, seed, starred: starred || undefined, genre: genre ?? undefined, q: text || undefined }),
   )
   // While a new filter text loads, the previous results stay on screen (dimmed).
   const stale = query.isPlaceholderData
@@ -99,7 +108,9 @@ export default function AlbumsPage() {
         <SortMenu
           options={sortOptions}
           value={sort}
-          onChange={(value) => update({ sort: value, order: null })}
+          onChange={(value) =>
+            update({ sort: value, order: null, seed: value === 'random' ? String(newShuffleSeed()) : null })
+          }
           order={sort === 'random' ? undefined : order}
           onOrderChange={(value) => update({ order: value })}
         />
