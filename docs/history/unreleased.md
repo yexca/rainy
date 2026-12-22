@@ -16,6 +16,8 @@ Changes through v0.4.4 are summarized in [v0.4.4](v0.4.4.md).
   used, and still work offline.
 - The mascot in the corner ducks behind the player while a button of the page
   is where she stands, so every button stays in reach in narrower windows.
+- Full-screen Now Playing fills the whole window on systems that show
+  scrollbars, without a strip along the right edge.
 
 </details>
 

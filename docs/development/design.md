@@ -291,7 +291,9 @@ two-column reading layout inside the centered column.
   (base styles in `index.css`). The page always reserves its scrollbar's
   width (`scrollbar-gutter: stable`), so content and fixed chrome keep the
   same right edge on short and long pages and while a dialog or menu locks
-  scrolling. Touch devices keep the system's overlay scrollbars and reserve
+  scrolling. Full-screen Now Playing fills the window over it: the reserve goes
+  only while the stage covers everything, so nothing is seen moving. Touch
+  devices keep the system's overlay scrollbars and reserve
   nothing. Hide a scroller's bar with `scrollbar-none` (horizontal shelves,
   tabs, breadcrumbs, lyrics); do not restyle one bar on its own.
 - Motion uses `motion/react` springs and honours the user's reduced-motion

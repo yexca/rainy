@@ -22,6 +22,7 @@ import { usePlayerDock } from '../dock'
 import { flyArtwork } from '../hooks/artwork-flight'
 import { useCoverColor } from '../hooks/use-cover-color'
 import { useDiscArt } from '../hooks/use-disc-art'
+import { useGutterCover, windowBox } from '../hooks/use-gutter-cover'
 import { useHeldWhileExiting } from '../hooks/use-held-while-exiting'
 import { useSheetArea } from '../hooks/use-sheet-area'
 import { FULL_CLIP_PATH, insetClipPath, rectCentreIn } from '../lib/dock'
@@ -342,20 +343,6 @@ function PanelContent({ panel, track, tone }: { panel: PlayerPanel; track: Playa
 // ---------------------------------------------------------------------------------------------
 
 /**
- * The box a `fixed inset-0` layer such as the stage gets: the viewport less a classic scrollbar's
- * reserved gutter (`scrollbar-gutter: stable` on <html>). `clientWidth` stops subtracting that
- * gutter once the stage locks page scrolling, so a probe measures it the same before and after.
- */
-function fixedLayerBox(): DOMRect {
-  const probe = document.createElement('div')
-  probe.style.cssText = 'position:fixed;inset:0;visibility:hidden;pointer-events:none'
-  document.body.append(probe)
-  const box = probe.getBoundingClientRect()
-  probe.remove()
-  return box
-}
-
-/**
  * Where the stage grows from and collapses into: the docked player of the current layout (the
  * floating window or the bar's pill), as a `clip-path` on the stage and its centre as a fraction
  * of the stage. `null` when it is not on the page (an idle window): the stage slides and fades.
@@ -365,7 +352,7 @@ function dockSurface(): { clip: string; origin: { x: number; y: number } } | nul
   const surface = document.querySelector<HTMLElement>(`[data-player-surface="${mode}"]`)
   const rect = surface?.getBoundingClientRect()
   if (!surface || !rect || rect.width === 0 || rect.height === 0) return null
-  const box = fixedLayerBox()
+  const box = windowBox()
   const radius = Number.parseFloat(getComputedStyle(surface).borderTopLeftRadius) || 0
   return { clip: insetClipPath(rect, box, radius), origin: rectCentreIn(rect, box) }
 }
@@ -442,6 +429,8 @@ function StageNowPlaying({ track }: { track: PlayableTrack }) {
   // layout, so it does not jump to the centred artwork while it collapses.
   const panel = useHeldWhileExiting(usePlayer((s) => s.panel))
   const reduceMotion = useReducedMotion() ?? false
+  // Before the flight, which measures the artwork in the stage's box.
+  const coverGutter = useGutterCover()
   useArtworkFlight(reduceMotion)
   const setPanel = usePlayer((s) => s.setPanel)
   const isPlaying = usePlayer((s) => s.isPlaying)
@@ -466,12 +455,15 @@ function StageNowPlaying({ track }: { track: PlayableTrack }) {
       aria-modal="true"
       aria-label={t('nowPlaying')}
       tabIndex={-1}
-      className="ui-chrome fixed inset-0 z-50 flex flex-col overflow-hidden text-white outline-none"
+      className="ui-chrome fixed inset-0 right-[calc(-1*var(--stage-gutter,0px))] z-50 flex flex-col overflow-hidden text-white outline-none"
       data-slot="now-playing-stage"
       variants={stageVariants(reduceMotion)}
       initial="docked"
       animate="open"
       exit="docked"
+      onAnimationComplete={(variant) => {
+        if (variant === 'open') coverGutter()
+      }}
     >
       <NowPlayingBackground coverArt={track.coverArt} playing={isPlaying} />
 
