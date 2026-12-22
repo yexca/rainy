@@ -209,7 +209,7 @@ func (f *artistScopeFixture) want(c context.Context, q store.ArtistQuery) []mode
 		a := f.artists[id]
 		a.SongCount, a.AlbumCount = len(g.songs), len(g.albums)
 		if q.LibraryID > 0 && !g.inLibrary || q.AlbumArtistsOnly && a.AlbumCount == 0 || q.Starred && !a.Starred ||
-			q.ExcludePrograms && !(g.music && (!q.AlbumArtistsOnly || g.ownsMusic)) ||
+			q.ExcludePrograms && (!g.music || q.AlbumArtistsOnly && !g.ownsMusic) ||
 			!strings.Contains(a.SearchText, q.Q) {
 			continue
 		}
