@@ -7,6 +7,7 @@ import (
 	"net/mail"
 	"strings"
 	"sync"
+	"time"
 	"unicode/utf8"
 
 	"github.com/go-chi/chi/v5"
@@ -28,6 +29,14 @@ const CodeSetupCodeInvalid = "setup_code_invalid"
 // setupMu serialises first-run setup so two concurrent requests cannot both create an
 // administrator.
 var setupMu sync.Mutex
+
+// passwordChangeLimiter limits wrong attempts per user on the endpoints that check the
+// signed-in user's own password: 5 within 15 minutes lock them for 15 minutes.
+var passwordChangeLimiter = newPasswordChangeLimiter(time.Now)
+
+func newPasswordChangeLimiter(now func() time.Time) *auth.Limiter {
+	return auth.NewLimiter(5, 15*time.Minute, 15*time.Minute, now)
+}
 
 // routesAuth registers the auth & me endpoints (docs/architecture/contract.md §7.1): public
 // /auth/status, /auth/setup, /auth/login and /auth/logout; authenticated /me/*.
@@ -290,17 +299,17 @@ func (a *API) meChangePassword(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	// A stolen session must not be usable to brute-force the current password.
-	if !passwordChangeLimiter.acquire(u.ID) {
+	if !passwordChangeLimiter.Acquire(u.ID) {
 		writeErr(w, r, newError(http.StatusTooManyRequests, CodeRateLimited, "too many wrong passwords; try again later"))
 		return
 	}
 	if !a.app.Auth.CheckPassword(u, body.CurrentPassword) {
-		passwordChangeLimiter.finish(u.ID, true)
+		passwordChangeLimiter.Finish(true, u.ID)
 		writeErr(w, r, forbidden("the current password is incorrect"))
 		return
 	}
-	passwordChangeLimiter.finish(u.ID, false)
-	passwordChangeLimiter.reset(u.ID)
+	passwordChangeLimiter.Finish(false, u.ID)
+	passwordChangeLimiter.Reset(u.ID)
 	ctx := r.Context()
 	if err := a.app.Auth.ChangePassword(ctx, u.ID, body.NewPassword); err != nil {
 		writeErr(w, r, err)

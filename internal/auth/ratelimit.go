@@ -9,10 +9,11 @@ import (
 // distinct usernames or spoofed IPs cannot exhaust server memory.
 const maxLimiterEntries = 10000
 
-// limiter is an in-memory failure counter: after max failures within window a key is
-// locked for lockout. Concurrent in-flight attempts count against max so a parallel
-// burst cannot bypass the threshold.
-type limiter struct {
+// Limiter is an in-memory counter of failed credential checks: after max failures within
+// window a key is locked for lockout. Concurrent in-flight attempts count against max so a
+// parallel burst cannot bypass the threshold. Web sign-in, the setup code, password changes
+// and Subsonic authentication each have their own Limiter with their own limits.
+type Limiter struct {
 	mu        sync.Mutex
 	now       func() time.Time
 	max       int
@@ -29,14 +30,15 @@ type limitEntry struct {
 	lockedUntil time.Time
 }
 
-func newLimiter(max int, window, lockout time.Duration, now func() time.Time) *limiter {
-	return &limiter{max: max, window: window, lockout: lockout, now: now, entries: map[string]*limitEntry{}}
+// NewLimiter creates a Limiter that reads the time from now.
+func NewLimiter(max int, window, lockout time.Duration, now func() time.Time) *Limiter {
+	return &Limiter{max: max, window: window, lockout: lockout, now: now, entries: map[string]*limitEntry{}}
 }
 
-// acquire checks whether any of keys is locked out or already has max failures+inflight.
-// When allowed, it increments inflight on each non-empty key; the caller must release via
-// finish(failed, resetKeys, keys...).
-func (l *limiter) acquire(keys ...string) bool {
+// Acquire reports whether none of keys is locked out or already has max failures and
+// in-flight attempts. When allowed, it takes a slot on each non-empty key; the caller must
+// release them with Finish and the same keys on every path.
+func (l *Limiter) Acquire(keys ...string) bool {
 	l.mu.Lock()
 	defer l.mu.Unlock()
 	now := l.now()
@@ -72,9 +74,9 @@ func (l *limiter) acquire(keys ...string) bool {
 	return true
 }
 
-// finish releases an inflight slot acquired via acquire. When failed is true, each key
+// Finish releases the slots taken by Acquire. When failed is true, each key
 // records a failure (locking it once failures >= max).
-func (l *limiter) finish(failed bool, keys ...string) {
+func (l *Limiter) Finish(failed bool, keys ...string) {
 	l.mu.Lock()
 	defer l.mu.Unlock()
 	now := l.now()
@@ -111,8 +113,8 @@ func (l *limiter) finish(failed bool, keys ...string) {
 	}
 }
 
-// reset forgets key (keeping any active inflight count intact).
-func (l *limiter) reset(key string) {
+// Reset forgets key (keeping any active inflight count intact).
+func (l *Limiter) Reset(key string) {
 	l.mu.Lock()
 	defer l.mu.Unlock()
 	if e := l.entries[key]; e != nil {
@@ -125,7 +127,7 @@ func (l *limiter) reset(key string) {
 }
 
 // ensureCapacity keeps len(l.entries) bounded (caller holds mu).
-func (l *limiter) ensureCapacity(now time.Time) {
+func (l *Limiter) ensureCapacity(now time.Time) {
 	if len(l.entries) < maxLimiterEntries {
 		return
 	}
@@ -153,14 +155,14 @@ func (l *limiter) ensureCapacity(now time.Time) {
 }
 
 // sweep drops stale entries at most once per window (caller holds mu).
-func (l *limiter) sweep(now time.Time) {
+func (l *Limiter) sweep(now time.Time) {
 	if now.Sub(l.lastSweep) < l.window {
 		return
 	}
 	l.sweepAll(now)
 }
 
-func (l *limiter) sweepAll(now time.Time) {
+func (l *Limiter) sweepAll(now time.Time) {
 	l.lastSweep = now
 	for k, e := range l.entries {
 		if e.inflight == 0 && !now.Before(e.lockedUntil) && now.Sub(e.windowStart) > l.window {

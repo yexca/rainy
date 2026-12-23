@@ -32,7 +32,7 @@ const maxFormBytes = 4 << 20
 type API struct {
 	app       *app.App
 	endpoints map[string]endpoint
-	limiter   *limiter
+	limiter   *auth.Limiter
 
 	seenMu sync.Mutex
 	seen   map[string]time.Time // user id → last TouchUserSeen
@@ -50,7 +50,7 @@ type endpoint struct {
 
 // New creates the Subsonic API.
 func New(a *app.App) *API {
-	api := &API{app: a, limiter: newLimiter(), seen: map[string]time.Time{}}
+	api := &API{app: a, limiter: auth.NewLimiter(limitMaxFailures, limitWindow, limitLockout, time.Now), seen: map[string]time.Time{}}
 	api.endpoints = api.routes()
 	return api
 }

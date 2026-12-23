@@ -860,6 +860,13 @@ func (s *Service) SetupCode() string                    // the open code ("" whe
 func (s *Service) CheckSetupCode(code, ip string) error // case, spaces and dashes ignored, constant-time; ErrRateLimited, ErrSetupCodeInvalid
                                                         // (also when none is open); a right code stays valid until EndSetup
 func (s *Service) EndSetup()                            // after the first administrator exists (via App.EndSetup): no code works afterwards
+// Failed-credential limiter (ratelimit.go), the one implementation behind every limit below, the password-change limit of
+// api (§7.1) and the Subsonic limit (§6); each has its own instance
+type Limiter struct{...}; func NewLimiter(max int, window, lockout time.Duration, now func() time.Time) *Limiter
+func (l *Limiter) Acquire(keys ...string) bool          // false while a key is locked or its failures + in-flight attempts reach max;
+                                                        // "" keys are ignored; true takes a slot that every path releases with Finish
+func (l *Limiter) Finish(failed bool, keys ...string)   // releases the slot; the max-th failure within window locks the key for lockout
+func (l *Limiter) Reset(key string)                     // forgets the key's failures and lock, never its in-flight attempts
 func (s *Service) Logout(ctx, token string) error
 func (s *Service) SessionUser(ctx, token string) (*model.User, error)         // sliding expiry (touch at most once per minute)
 func (s *Service) GenerateAPIKey(ctx, userID string) (string, error)          // returns plain key once, stores hash

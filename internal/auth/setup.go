@@ -43,7 +43,7 @@ type setupState struct {
 	mu      sync.Mutex
 	code    string   // as printed; "" when there is no open setup
 	hash    [32]byte // sha256 of the normalized code
-	limiter *limiter
+	limiter *Limiter
 }
 
 // BeginSetup creates a new setup code, replacing any earlier one, and returns it for the
@@ -82,7 +82,7 @@ func (s *Service) SetupCode() string {
 // EndSetup, so a setup that fails for another reason can be retried.
 func (s *Service) CheckSetupCode(code, ip string) error {
 	key := "ip:" + ip
-	if !s.setup.limiter.acquire(key) {
+	if !s.setup.limiter.Acquire(key) {
 		return ErrRateLimited
 	}
 	if len(code) > maxSetupCodeInput {
@@ -93,7 +93,7 @@ func (s *Service) CheckSetupCode(code, ip string) error {
 	open := s.setup.code != ""
 	ok := subtle.ConstantTimeCompare(given[:], s.setup.hash[:]) == 1 && open
 	s.setup.mu.Unlock()
-	s.setup.limiter.finish(!ok, key)
+	s.setup.limiter.Finish(!ok, key)
 	if !ok {
 		return ErrSetupCodeInvalid
 	}

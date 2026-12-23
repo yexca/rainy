@@ -3,10 +3,15 @@ package subsonic
 import (
 	"context"
 	"encoding/hex"
+	"fmt"
 	"net/http"
+	"net/http/httptest"
 	"net/url"
 	"strings"
 	"testing"
+	"time"
+
+	"rainy/internal/auth"
 )
 
 func TestAuthentication(t *testing.T) {
@@ -94,6 +99,60 @@ func TestAuthRateLimit(t *testing.T) {
 	// Locked out: even the right password fails now.
 	if code := f.failCode("ping", creds("bob", "bobpass")); code != codeWrongCredentials {
 		t.Fatalf("expected lockout, got %d", code)
+	}
+}
+
+// Clients authenticate every request, so each outcome must give its attempt back: successes
+// and server errors are never limited, and a lock ends on time.
+func TestAuthLimitEnds(t *testing.T) {
+	f := newFixture(t)
+	key, err := f.app.Auth.GenerateAPIKey(context.Background(), f.alice.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	canceled, cancel := context.WithCancel(context.Background())
+	cancel()
+	apiKey := func(k string) url.Values { return url.Values{"apiKey": {k}, "v": {"1.16.1"}, "c": {"test"}} }
+
+	for _, tt := range []struct {
+		name   string
+		ctx    context.Context
+		params url.Values
+		code   int // of every attempt; -1 = success
+		locks  bool
+	}{
+		{"password", context.Background(), creds("bob", "bobpass"), -1, false},
+		{"API key", context.Background(), apiKey(key), -1, false},
+		{"user lookup error", canceled, creds("bob", "bobpass"), codeGeneric, false},
+		{"API key lookup error", canceled, apiKey(key), codeGeneric, false},
+		{"wrong password", context.Background(), creds("bob", "wrong"), codeWrongCredentials, true},
+		{"oversized username", context.Background(), creds(strings.Repeat("a", 200), "wrong"), codeWrongCredentials, true},
+		{"wrong API key", context.Background(), apiKey("bogus"), codeInvalidAPIKey, true},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			f.t = t
+			now := time.Unix(1_800_000_000, 0)
+			f.api.limiter = auth.NewLimiter(limitMaxFailures, limitWindow, limitLockout, func() time.Time { return now })
+			for i := range limitMaxFailures {
+				req := httptest.NewRequestWithContext(tt.ctx, http.MethodGet, "/ping?"+merge(tt.params, "f", "json").Encode(), nil)
+				rec := httptest.NewRecorder()
+				f.handler.ServeHTTP(rec, req)
+				want := `"status":"ok"`
+				if tt.code >= 0 {
+					want = fmt.Sprintf(`"code":%d,`, tt.code)
+				}
+				if !strings.Contains(rec.Body.String(), want) {
+					t.Fatalf("attempt %d: want %s in %s", i+1, want, rec.Body)
+				}
+			}
+			if tt.locks {
+				if code := f.failCode("ping", f.aliceParams()); code != codeWrongCredentials {
+					t.Fatalf("the address is not locked: %d", code)
+				}
+				now = now.Add(limitLockout)
+			}
+			f.ok("ping", f.aliceParams())
+		})
 	}
 }
 

@@ -53,7 +53,7 @@ type Service struct {
 	st      *store.Store
 	crypto  *Crypto
 	ttl     time.Duration
-	limiter *limiter
+	limiter *Limiter
 	// codes is the per-user budget of wrong two-factor codes (codeguard.go).
 	codes *codeGuard
 	now   func() time.Time
@@ -72,9 +72,9 @@ func NewService(st *store.Store, c *Crypto, sessionTTL time.Duration) *Service {
 		sessionTTL = 720 * time.Hour
 	}
 	s := &Service{st: st, crypto: c, ttl: sessionTTL, now: time.Now, enroll: enrollments{open: map[string]*enrollment{}}}
-	s.limiter = newLimiter(maxFailures, failureWindow, lockoutPeriod, func() time.Time { return s.now() })
+	s.limiter = NewLimiter(maxFailures, failureWindow, lockoutPeriod, func() time.Time { return s.now() })
 	s.codes = newCodeGuard(func() time.Time { return s.now() })
-	s.setup.limiter = newLimiter(setupMaxFailures, setupWindow, setupLockout, func() time.Time { return s.now() })
+	s.setup.limiter = NewLimiter(setupMaxFailures, setupWindow, setupLockout, func() time.Time { return s.now() })
 	s.dummyEnc, _ = c.Encrypt("rainy-dummy-password")
 	return s
 }
@@ -183,17 +183,17 @@ func (s *Service) LoginWithCode(ctx context.Context, username, password, code, u
 	if len(username) <= 128 {
 		userKey = "user:" + strings.ToLower(username)
 	}
-	if !s.limiter.acquire(ipKey, userKey) {
+	if !s.limiter.Acquire(ipKey, userKey) {
 		return "", nil, ErrRateLimited
 	}
 	if userKey == "" {
 		s.CheckPassword(&model.User{PasswordEnc: s.dummyEnc}, password)
-		s.limiter.finish(true, ipKey)
+		s.limiter.Finish(true, ipKey)
 		return "", nil, ErrInvalidCredentials
 	}
 	u, err := s.st.GetUserByUsername(ctx, username)
 	if err != nil && !errors.Is(err, store.ErrNotFound) {
-		s.limiter.finish(false, ipKey, userKey)
+		s.limiter.Finish(false, ipKey, userKey)
 		return "", nil, err
 	}
 	if u == nil {
@@ -201,27 +201,27 @@ func (s *Service) LoginWithCode(ctx context.Context, username, password, code, u
 		s.CheckPassword(&model.User{PasswordEnc: s.dummyEnc}, password)
 	}
 	if u == nil || !s.CheckPassword(u, password) {
-		s.limiter.finish(true, ipKey, userKey)
+		s.limiter.Finish(true, ipKey, userKey)
 		return "", nil, ErrInvalidCredentials
 	}
 	if u.TOTPSecretEnc != "" {
 		if strings.TrimSpace(code) == "" {
 			// Not a failure: the web app asks for the code and signs in again.
-			s.limiter.finish(false, ipKey, userKey)
+			s.limiter.Finish(false, ipKey, userKey)
 			return "", nil, ErrTOTPRequired
 		}
 		// Only reached with the correct password, so nobody without it can spend the
 		// user's code budget.
 		if err := s.checkCode(ctx, u, code); err != nil {
 			failed := errors.Is(err, ErrTOTPInvalid)
-			s.limiter.finish(failed, ipKey, userKey)
+			s.limiter.Finish(failed, ipKey, userKey)
 			return "", nil, err
 		}
 	}
-	s.limiter.finish(false, ipKey, userKey)
+	s.limiter.Finish(false, ipKey, userKey)
 	// Reset only the user key, never ipKey: an attacker with a low-privilege account must
 	// not be able to clear their IP's failed-login count between password-spraying attempts.
-	s.limiter.reset(userKey)
+	s.limiter.Reset(userKey)
 
 	token, err := s.CreateSession(ctx, u.ID, userAgent, ip)
 	if err != nil {

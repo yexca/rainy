@@ -209,6 +209,51 @@ func TestLoginRateLimit(t *testing.T) {
 	}
 }
 
+// Every way a sign-in can end gives its attempt back: an attempt that is not a failure never
+// limits the address, and a lock ends on time.
+func TestLoginLimitEnds(t *testing.T) {
+	canceled, cancel := context.WithCancel(ctx)
+	cancel()
+	for _, tt := range []struct {
+		name               string
+		ctx                context.Context
+		username, password string
+		want               error
+		locks              bool
+	}{
+		{"signed in", ctx, "bob", "secret2", nil, false},
+		{"two-factor code missing", ctx, "alice", "secret1", ErrTOTPRequired, false},
+		{"user lookup error", canceled, "bob", "secret2", context.Canceled, false},
+		{"wrong password", ctx, "alice", "wrong", ErrInvalidCredentials, true},
+		{"oversized username", ctx, strings.Repeat("a", 200), "wrong", ErrInvalidCredentials, true},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			s, clk, _, _ := newTwoFactorUser(t)
+			if err := s.CreateUser(ctx, &model.User{Username: "bob"}, "secret2"); err != nil {
+				t.Fatal(err)
+			}
+			login := func(ctx context.Context, username, password string) error {
+				_, _, err := s.Login(ctx, username, password, "", "198.51.100.1")
+				return err
+			}
+			for i := range maxFailures {
+				if err := login(tt.ctx, tt.username, tt.password); !errors.Is(err, tt.want) {
+					t.Fatalf("attempt %d: %v, want %v", i+1, err, tt.want)
+				}
+			}
+			if tt.locks {
+				if err := login(ctx, "bob", "secret2"); !errors.Is(err, ErrRateLimited) {
+					t.Fatalf("the address is not locked: %v", err)
+				}
+				clk.add(lockoutPeriod)
+			}
+			if err := login(ctx, "bob", "secret2"); err != nil {
+				t.Fatalf("a valid sign-in was refused: %v", err)
+			}
+		})
+	}
+}
+
 func TestSessionExpiryAndSlidingTouch(t *testing.T) {
 	s, st, clk := newService(t)
 	u := &model.User{Username: "alice"}

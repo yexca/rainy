@@ -93,18 +93,18 @@ func (a *API) meEnableTOTP(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, r, err)
 		return
 	}
-	if !passwordChangeLimiter.acquire(u.ID) {
+	if !passwordChangeLimiter.Acquire(u.ID) {
 		writeErr(w, r, newError(http.StatusTooManyRequests, CodeRateLimited, "too many wrong attempts; try again later"))
 		return
 	}
 	appPassword, err := a.app.Auth.EnableTwoFactor(r.Context(), u, body.Password, body.Code)
 	failed := errors.Is(err, auth.ErrInvalidCredentials) || errors.Is(err, auth.ErrTOTPInvalid)
-	passwordChangeLimiter.finish(u.ID, failed)
+	passwordChangeLimiter.Finish(failed, u.ID)
 	if err != nil {
 		writeTOTPErr(w, r, err)
 		return
 	}
-	passwordChangeLimiter.reset(u.ID)
+	passwordChangeLimiter.Reset(u.ID)
 	a.endOtherSessions(r, u.ID)
 	writeJSON(w, http.StatusOK, appPasswordResponse{AppPassword: appPassword})
 }
@@ -121,18 +121,18 @@ func (a *API) meDisableTOTP(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, r, err)
 		return
 	}
-	if !passwordChangeLimiter.acquire(u.ID) {
+	if !passwordChangeLimiter.Acquire(u.ID) {
 		writeErr(w, r, newError(http.StatusTooManyRequests, CodeRateLimited, "too many wrong attempts; try again later"))
 		return
 	}
 	err = a.app.Auth.DisableTwoFactor(r.Context(), u, body.Password, body.Code)
 	failed := errors.Is(err, auth.ErrInvalidCredentials) || errors.Is(err, auth.ErrTOTPInvalid)
-	passwordChangeLimiter.finish(u.ID, failed)
+	passwordChangeLimiter.Finish(failed, u.ID)
 	if err != nil {
 		writeTOTPErr(w, r, err)
 		return
 	}
-	passwordChangeLimiter.reset(u.ID)
+	passwordChangeLimiter.Reset(u.ID)
 	a.meGet(w, r)
 }
 
