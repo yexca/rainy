@@ -10,6 +10,7 @@ target that covers the change. Run `make` or `make help` for common commands.
 | Change React features and shared UI | [Frontend guidelines](frontend-guidelines.md) |
 | Review layout, themes, and playback | [Design](design.md) |
 | Choose and run tests | [Testing](testing.md) |
+| Review a change or hand one over | [Code review](review.md) |
 | Understand Actions job selection | [CI and release automation](ci.md) |
 | Change persistence | [Migrations](migrations.md) |
 | Change a trust boundary | [Secure development](security.md) |

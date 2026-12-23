@@ -54,6 +54,7 @@ Developers should read:
 - [Backend](architecture/backend.md) and [Frontend](architecture/frontend.md)
 - [Design system](development/design.md)
 - [Testing](development/testing.md)
+- [Code review](development/review.md)
 - [Backend guidelines](development/backend-guidelines.md) and
   [Frontend guidelines](development/frontend-guidelines.md)
 - [CI and release automation](development/ci.md)

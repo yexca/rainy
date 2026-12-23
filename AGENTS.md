@@ -91,6 +91,8 @@ The Makefile is the CI contract; run the smallest sufficient target.
 - Before handoff, run proportional validation and `make sensitive-check`,
   remove generated artifacts, and review a final `git status --short` and
   diff. Do not claim a test result that was not run.
+- End the handoff of a change with the
+  [review summary](docs/development/review.md#review-summary).
 
 ## Documentation
 
