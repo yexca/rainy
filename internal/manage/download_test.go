@@ -239,11 +239,14 @@ func TestDownloadCancelAndDisable(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	for i := 0; i < 200 && len(e.svc.DownloadJobs()) > 0 && e.svc.DownloadJobs()[0].Status != JobRunning; i++ {
-		time.Sleep(10 * time.Millisecond)
+	// The job is marked running before the first progress report, so wait for the report.
+	running := e.svc.DownloadJobs()[0]
+	for i := 0; i < 400 && running.active() && running.Progress == 0; i++ {
+		time.Sleep(20 * time.Millisecond)
+		running = e.svc.DownloadJobs()[0]
 	}
-	if j := e.svc.DownloadJobs()[0]; j.Status != JobRunning || j.Progress != 0.5 || j.Title != "Synthetic" {
-		t.Fatalf("running job %+v", j)
+	if running.Status != JobRunning || running.Progress != 0.5 || running.Title != "Synthetic" {
+		t.Fatalf("running job %+v", running)
 	}
 	if err := e.svc.RemoveDownload(job.ID); err != nil {
 		t.Fatal(err)
