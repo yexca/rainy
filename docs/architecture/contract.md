@@ -1676,7 +1676,8 @@ func (s *Service) Picks(ctx, userID string) (*SongPicks, error)
 Rules:
 - **Scoring** (all but **Picks**' `Rediscover` and `TryNew`, which score their own): source weight + 0.35 starred +
   0.15 × (rating − 3) when rated + 0.08 × min(ln(1 + plays), 3) + a random part in [0, 0.4); −1 when played within
-  the recent window (mix and picks: 1 day; daily: 3 days; weekly: 7 days), −0.25 within 7 days. Songs rated one star
+  the recent window (mix and picks: 1 day; daily: 3 days; weekly: 7 days), −0.25 within 7 days; daily only, less for a
+  song recent daily mixes offered (see **Daily**). Songs rated one star
   and excluded ids are never picked. Picking takes the best scores with at most two songs per artist (weekly: three;
   track artist, else album artist), lifting the cap only when the library cannot fill the request, then moves songs so
   one artist doesn't play twice in a row when another can go between.
@@ -1690,6 +1691,10 @@ Rules:
   quotas: artists similar to the user's top artists of 30 days (all time without plays then) — 9; favorites (starred or
   ≥ 2 plays) not played for 30 days — 8; never played tracks of the top genres of 90 days — 7; the top artists' tracks
   and starred tracks — 6; then the best of everything (including a random fill) up to 30. The sources are interleaved.
+  A song the user's daily mix of one of the four local days before offered, played or not, scores 0.8, 0.6, 0.4 or 0.2
+  less, from the day before to four days before (its latest day counts). That is a penalty like the one for a recent play
+  and adds to it: quotas, the artist cap and the size stay, so a small library or source repeats songs, those offered
+  longest ago first. The mix a day's new one replaces does not count.
   `Service.KeepMixesInMemory` (demo mode, called by `app.New`) keeps daily and weekly mixes in memory with the same rules
   instead of `daily_mixes` and `weekly_mixes`; they are made again after a restart.
 - **Weekly**: the local week of `loc`, Monday to Sunday, keyed by its Monday's date; made and stored on the first request

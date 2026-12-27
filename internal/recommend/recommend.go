@@ -139,7 +139,8 @@ type DailyMix struct {
 // sources: artists similar to the user's top artists of
 // the last 30 days, favorites not played for 30 days ("rediscover"), never played songs of
 // the user's top genres of the last 90 days, and the top artists and starred songs
-// themselves; random songs fill the rest (a new user gets random songs).
+// themselves; random songs fill the rest (a new user gets random songs). Songs the user's
+// mixes of the last days offered are pushed back, played or not (dailyPlan.offered).
 func (s *Service) Daily(ctx context.Context, userID string, loc *time.Location) (*DailyMix, error) {
 	if loc == nil {
 		loc = time.UTC
@@ -186,7 +187,7 @@ func (s *Service) kept(ctx context.Context, rows mixRows, userID, period string,
 	m, err := rows.get(ctx, userID, period)
 	if errors.Is(err, store.ErrNotFound) {
 		var ids []string
-		if ids, err = s.makeStored(ctx, userID, now, plan); err != nil {
+		if ids, err = s.makeStored(ctx, rows, userID, period, now, plan); err != nil {
 			return storedMix{}, nil, err
 		}
 		m, err = rows.save(ctx, userID, storedMix{period: period, ids: ids, createdAt: now.UnixMilli()}, now.Add(-keep).UnixMilli())
@@ -199,7 +200,7 @@ func (s *Service) kept(ctx context.Context, rows mixRows, userID, period string,
 		return storedMix{}, nil, err
 	}
 	if broken(m.ids, tracks) {
-		ids, err := s.makeStored(ctx, userID, now, plan)
+		ids, err := s.makeStored(ctx, rows, userID, period, now, plan)
 		if err != nil {
 			return storedMix{}, nil, err
 		}
@@ -236,11 +237,13 @@ const (
 )
 
 // mixPlan shapes a stored mix: its size, how many songs each source contributes (in the
-// order they are interleaved), the per-artist cap, and how recent a play pushes a song back.
+// order they are interleaved), the per-artist cap, how recent a play pushes a song back, and
+// how much the songs of the user's daily mixes of the days before lose, yesterday's first.
 type mixPlan struct {
 	size          int
 	perArtist     int
 	recentPenalty time.Duration
+	offered       []float64
 	quota         []quota
 }
 
@@ -250,16 +253,20 @@ type quota struct {
 }
 
 var (
-	// A daily mix should not repeat yesterday.
-	dailyPlan = mixPlan{size: DailySize, perArtist: 2, recentPenalty: 3 * day,
+	// A daily mix should not repeat yesterday, nor what the mixes of the last four days offered.
+	// Yesterday's penalty outweighs the random part twice and puts a song of the best source
+	// behind a random one, but stays below the penalty of a recent play: when a small library
+	// has to repeat songs, those not heard come first.
+	dailyPlan = mixPlan{size: DailySize, perArtist: 2, recentPenalty: 3 * day, offered: []float64{0.8, 0.6, 0.4, 0.2},
 		quota: []quota{{srcSimilar, 9}, {srcRediscover, 8}, {srcDiscover, 7}, {srcFamiliar, 6}}}
 	// A weekly mix is for finding songs: never played ones lead, last week's plays stay out.
 	weeklyPlan = mixPlan{size: WeeklySize, perArtist: 3, recentPenalty: 7 * day,
 		quota: []quota{{srcDiscover, 16}, {srcSimilar, 14}, {srcRediscover, 12}, {srcFamiliar, 8}}}
 )
 
-// makeStored picks the songs of a daily or weekly mix.
-func (s *Service) makeStored(ctx context.Context, userID string, now time.Time, plan mixPlan) ([]string, error) {
+// makeStored picks the songs of a daily or weekly mix of period; rows holds the user's
+// earlier ones.
+func (s *Service) makeStored(ctx context.Context, rows mixRows, userID, period string, now time.Time, plan mixPlan) ([]string, error) {
 	top, err := s.topIDs(ctx, userID, store.TopArtists, now.Add(-30*day), 8)
 	if err != nil {
 		return nil, err
@@ -278,8 +285,14 @@ func (s *Service) makeStored(ctx context.Context, userID string, now time.Time, 
 		return nil, err
 	}
 
+	offered, err := offeredBefore(ctx, rows, userID, period, plan.offered)
+	if err != nil {
+		return nil, err
+	}
+
 	p := newPicker(s, now, nil)
 	p.recentPenalty = plan.recentPenalty
+	p.offered = offered
 	sample := func(n int) int { return n * plan.size / DailySize } // sample sizes grow with the mix
 	sources := []source{
 		{src: srcSimilar, weight: 0.9, q: store.CandidateQuery{ArtistIDs: similar, Limit: sample(150)}, narrow: true},
@@ -303,6 +316,36 @@ func (s *Service) makeStored(ctx context.Context, userID string, now time.Time, 
 	picked := interleave(groups)
 	picked = append(picked, p.pick(plan.size-len(picked), plan.perArtist)...)
 	return p.spread(picked), nil
+}
+
+// offeredBefore returns the penalty of each song the user's mixes of the days before date (a
+// daily mix's period) offered: penalties[0] for the day before, and so on. A song offered on
+// several days gets the penalty of the latest. The mix of date itself, which is there when it
+// is made again, does not count.
+func offeredBefore(ctx context.Context, rows mixRows, userID, date string, penalties []float64) (map[string]float64, error) {
+	if len(penalties) == 0 {
+		return nil, nil
+	}
+	d, err := time.Parse(time.DateOnly, date)
+	if err != nil {
+		return nil, err
+	}
+	out := map[string]float64{}
+	for i, penalty := range penalties {
+		m, err := rows.get(ctx, userID, d.AddDate(0, 0, -1-i).Format(time.DateOnly))
+		if errors.Is(err, store.ErrNotFound) {
+			continue
+		}
+		if err != nil {
+			return nil, err
+		}
+		for _, id := range m.ids {
+			if _, ok := out[id]; !ok {
+				out[id] = penalty
+			}
+		}
+	}
+	return out, nil
 }
 
 // SongPicks are the song shelves of the home page, PicksSize songs each at most. A song is
@@ -421,7 +464,8 @@ type picker struct {
 	s             *Service
 	now           time.Time
 	exclude       map[string]bool
-	recentPenalty time.Duration // songs played this recently are pushed back
+	recentPenalty time.Duration      // songs played this recently are pushed back
+	offered       map[string]float64 // by track id: how much score a song recently offered loses
 	// scorer scores a candidate: score unless set.
 	scorer    func(c store.Candidate, weight float64) float64
 	cands     map[string]*scored
@@ -506,7 +550,7 @@ func (p *picker) rediscoverScore(c store.Candidate, _ float64) float64 {
 }
 
 // score: the source weight, the user's signals (star, rating, play count) and a random part
-// for variety, minus a penalty for songs played recently.
+// for variety, minus penalties for songs played or offered recently.
 func (p *picker) score(c store.Candidate, weight float64) float64 {
 	sc := weight
 	if c.Starred {
@@ -525,7 +569,7 @@ func (p *picker) score(c store.Candidate, weight float64) float64 {
 			sc -= 0.25
 		}
 	}
-	return sc + p.s.rand()*0.4
+	return sc - p.offered[c.ID] + p.s.rand()*0.4
 }
 
 // ranked returns the untaken candidates of src ("" = any source), best first.

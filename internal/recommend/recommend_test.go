@@ -3,6 +3,8 @@ package recommend
 import (
 	"context"
 	"fmt"
+	"maps"
+	"math/rand/v2"
 	"slices"
 	"testing"
 	"time"
@@ -251,6 +253,160 @@ func TestDailyMix(t *testing.T) {
 	next, err := e.svc.Daily(ctx, e.u.ID, tokyo)
 	if err != nil || next.Date != "2026-10-02" || next.CreatedAt == first.CreatedAt {
 		t.Fatalf("next day's mix %+v %v", next, err)
+	}
+}
+
+// sized is the test library with n songs per artist.
+func sized(n int) map[string]struct {
+	genre string
+	songs int
+} {
+	out := maps.Clone(library)
+	for name, a := range out {
+		a.songs = n
+		out[name] = a
+	}
+	return out
+}
+
+// daily returns the ids of today's mix, which must hold n songs.
+func (e *env) daily(n int) []string {
+	e.t.Helper()
+	mix, err := e.svc.Daily(ctx, e.u.ID, time.UTC)
+	if err != nil {
+		e.t.Fatal(err)
+	}
+	if len(mix.Tracks) != n {
+		e.t.Fatalf("mix of %s has %d songs, want %d", mix.Date, len(mix.Tracks), n)
+	}
+	return trackIDs(mix.Tracks)
+}
+
+// shared counts the ids that are in both lists.
+func shared(a, b []string) int {
+	n := 0
+	for _, id := range a {
+		if slices.Contains(b, id) {
+			n++
+		}
+	}
+	return n
+}
+
+// A new daily mix takes songs the mixes of the last days did not offer first, then those
+// offered longest ago, whatever the random part says; mixes kept in memory count the same. A
+// mix made again during its day is not held back by the one it replaces, only by the days before.
+func TestDailyMixAvoidsOffered(t *testing.T) {
+	for _, tc := range []struct {
+		name   string
+		memory bool
+	}{{"stored", false}, {"in memory", true}} {
+		t.Run(tc.name, func(t *testing.T) {
+			e := newEnv(t, sized(16)) // 96 songs: three mixes and six songs more
+			if tc.memory {
+				e.svc.KeepMixesInMemory()
+			}
+			e.svc.rand = rand.Float64
+			first := e.daily(DailySize)
+			e.now = e.now.Add(24 * time.Hour)
+			second := e.daily(DailySize)
+			if n := shared(second, first); n != 0 {
+				t.Fatalf("%d songs of yesterday's mix are back", n)
+			}
+
+			// Most of today's mix is gone; the user likes the songs left of it.
+			gone, left := second[:DailySize/2+1], second[DailySize/2+1:]
+			if err := e.st.MarkTracksMissing(ctx, gone, true); err != nil {
+				t.Fatal(err)
+			}
+			for _, id := range left {
+				if err := e.st.SetRating(ctx, e.u.ID, "track", id, 5); err != nil {
+					t.Fatal(err)
+				}
+			}
+			e.svc.rand = func() float64 { return 0 }
+			e.now = e.now.Add(time.Hour)
+			again := e.daily(DailySize)
+			if n := shared(again, left); n != len(left) {
+				t.Fatalf("%d of the %d liked songs of the replaced mix are in the new one", n, len(left))
+			}
+			if n := shared(again, first); n != 0 {
+				t.Fatalf("%d songs of yesterday's mix are in the mix made again", n)
+			}
+			if err := e.st.MarkTracksMissing(ctx, gone, false); err != nil {
+				t.Fatal(err)
+			}
+			for _, id := range left {
+				if err := e.st.SetRating(ctx, e.u.ID, "track", id, 0); err != nil {
+					t.Fatal(err)
+				}
+			}
+
+			// 36 songs were not offered yet; the day after, those run out.
+			e.now = e.now.Add(24 * time.Hour)
+			third := e.daily(DailySize)
+			if n := shared(third, slices.Concat(first, again)); n != 0 {
+				t.Fatalf("%d songs of the last two mixes are back while others are left", n)
+			}
+			e.now = e.now.Add(24 * time.Hour)
+			fourth := e.daily(DailySize)
+			if n := shared(fourth, slices.Concat(again, third)); n != 0 {
+				t.Fatalf("%d songs of the last two mixes are back before older ones", n)
+			}
+		})
+	}
+}
+
+// Songs offered before are pushed back, not left out: a small library fills its mix every day
+// with the same artist cap, and a small source keeps its share of it.
+func TestDailyMixRepeatsWhenNeeded(t *testing.T) {
+	small := newEnv(t, sized(6)) // 36 songs, 6 more than a mix
+	first := small.daily(DailySize)
+	small.now = small.now.Add(24 * time.Hour)
+	if n := shared(small.daily(DailySize), first); n != DailySize-6 {
+		t.Fatalf("%d songs repeated, want %d: the six others and the rest again", n, DailySize-6)
+	}
+	tiny := newEnv(t, sized(2))
+	for range 3 {
+		tiny.daily(12) // the whole library
+		tiny.now = tiny.now.Add(24 * time.Hour)
+	}
+
+	many := map[string]struct {
+		genre string
+		songs int
+	}{}
+	for i := range 20 {
+		many[fmt.Sprintf("Artist %02d", i)] = struct {
+			genre string
+			songs int
+		}{"Rock", 3}
+	}
+	e := newEnv(t, many) // 60 songs
+	var favorites []string
+	for i := range 4 {
+		for n := 1; n <= 2; n++ {
+			title := fmt.Sprintf("Artist %02d %d", i, n)
+			e.play(title, 40*24*time.Hour)
+			e.play(title, 41*24*time.Hour)
+			favorites = append(favorites, e.ids[title])
+		}
+	}
+	for range 3 {
+		ids := e.daily(DailySize)
+		if n := shared(favorites, ids); n != len(favorites) {
+			t.Fatalf("%d of the %d favorites to rediscover, which fill just their share of the mix", n, len(favorites))
+		}
+		tracks, err := e.st.GetTracks(ctx, ids, e.u.ID)
+		if err != nil {
+			t.Fatal(err)
+		}
+		for artist, n := range artistsOf(tracks) {
+			if n > 2 {
+				t.Fatalf("%d songs by %s", n, artist)
+			}
+		}
+		e.now = e.now.Add(24 * time.Hour)
 	}
 }
 

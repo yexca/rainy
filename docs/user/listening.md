@@ -70,7 +70,9 @@ the library, picked for you once a day. It mixes:
 
 Songs you rated one star are left out, songs you played in the last three days
 are picked only when little else fits, and no artist appears more than twice
-when the library allows it. A new
+when the library allows it. Songs from your Daily Mixes of the last four days
+wait their turn too, whether you played them or not, the most recent ones
+longest; in a small library they come back sooner. A new
 user without plays gets songs from the whole library. The mix stays the same
 all day on every device and changes at midnight in your time zone; tap the card
 to see the songs, or the play button to start it.
