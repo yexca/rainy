@@ -66,8 +66,9 @@ credentials automatically.
   records a play. Both are forwarded to the user's linked Last.fm or
   ListenBrainz accounts, and stars are mirrored to Last.fm loved tracks, as
   for the web app.
-- **Similar and top songs** are computed locally from the library; Rainy makes
-  no external lookups.
+- **Similar artists, similar songs, and top songs** are computed locally from
+  the library; Rainy makes no external lookups. Artists are similar when they
+  share genres, and a rare genre counts more than a common one.
 - **Program episodes** (tracks of a program library, or in a folder a manager
   marked as a program folder) are left out of `getRandomSongs`, every
   `getAlbumList` and `getAlbumList2` type, `getSimilarSongs(2)`, and

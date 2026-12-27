@@ -47,6 +47,80 @@ func TestSimilarArtistIDs(t *testing.T) {
 	}
 }
 
+// A shared genre counts by how rare it is among the artists the user can see, and an artist
+// with many songs is not more similar for it. A library with nothing but a common genre still
+// gives similar artists, in the same order every time.
+func TestSimilarArtistIDsWeighsGenres(t *testing.T) {
+	s := newStore(t)
+	lib, other := newLibrary(t, s, t.TempDir()), newLibrary(t, s, t.TempDir())
+	songs := func(artist, genre string, n int) []trk {
+		out := make([]trk, n)
+		for i := range out {
+			out[i] = trk{path: fmt.Sprintf("%s/%s %d.flac", artist, genre, i), title: fmt.Sprintf("%s %s %d", artist, genre, i),
+				artist: artist, album: artist, genre: genre}
+		}
+		return out
+	}
+	var xs []trk
+	xs = append(xs, songs("Seed", "Pop", 3)...)
+	xs = append(xs, songs("Seed", "Shoegaze", 1)...)
+	xs = append(xs, songs("Prolific", "Pop", 40)...)
+	xs = append(xs, songs("Kindred", "Shoegaze", 1)...)
+	xs = append(xs, songs("Dabbler", "Shoegaze", 1)...)
+	xs = append(xs, songs("Dabbler", "Metal", 30)...)
+	for i := range 12 {
+		xs = append(xs, songs(fmt.Sprintf("Pop Act %d", i), "Pop", 1+i%3)...)
+	}
+	upsert(t, s, lib.ID, xs...)
+	// In the other library Shoegaze is what everybody plays and Pop is rare.
+	xs = nil
+	for i := range 80 {
+		xs = append(xs, songs(fmt.Sprintf("Gazer %d", i), "Shoegaze", 1)...)
+	}
+	upsert(t, s, other.ID, xs...)
+
+	similar := func(ctx context.Context, artist string) []string {
+		t.Helper()
+		got, err := s.SimilarArtistIDs(ctx, []string{util.ArtistID(artist)}, 100)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return got
+	}
+	at := func(ids []string, artist string) int { return slices.Index(ids, util.ArtistID(artist)) }
+
+	scoped := store.WithLibraryScope(ctx, []int64{lib.ID})
+	got := similar(scoped, "Seed")
+	if len(got) != 15 || at(got, "Kindred") != 0 {
+		t.Fatalf("similar to Seed: %d artists, Kindred (the rare genre) at %d, want 15 and first", len(got), at(got, "Kindred"))
+	}
+	if d := at(got, "Dabbler"); d < 1 {
+		t.Fatalf("Dabbler (one song of 31 in the rare genre) at %d, want behind Kindred", d)
+	}
+	if !slices.Equal(got, similar(scoped, "Seed")) {
+		t.Fatal("the order changes between calls")
+	}
+	// Of the artists with Pop only, the one with the most songs is no better than the others.
+	ahead := 0
+	for i := range 12 {
+		act := fmt.Sprintf("Pop Act %d", i)
+		order := similar(scoped, act)
+		if len(order) != 13 || at(order, "Seed") != 12 {
+			t.Fatalf("similar to %s: %d artists, Seed at %d, want 13 and last (a quarter of its songs aren't Pop)", act, len(order), at(order, "Seed"))
+		}
+		if at(order, "Prolific") == 0 {
+			ahead++
+		}
+	}
+	if ahead > 6 {
+		t.Fatalf("the artist with the most songs leads for %d of 12 artists", ahead)
+	}
+	// How common a genre is depends on what the user sees.
+	if got := similar(ctx, "Seed"); at(got, "Kindred") == 0 || at(got, "Prolific") > at(got, "Kindred") {
+		t.Fatalf("with both libraries Prolific is at %d and Kindred at %d, want Pop ahead of Shoegaze", at(got, "Prolific"), at(got, "Kindred"))
+	}
+}
+
 // Candidates carry the user's own signals and honour the filters; missing tracks never show.
 func TestRecommendCandidates(t *testing.T) {
 	s := newStore(t)
@@ -207,6 +281,7 @@ func TestSimilarArtistIDsSkipsMissingAndHidden(t *testing.T) {
 	}
 	want := []string{util.ArtistID("Delta"), util.ArtistID("Gamma")}
 	slices.Sort(want)
+	slices.Sort(got)
 	if !slices.Equal(got, want) {
 		t.Fatalf("similar to Alpha %v, want Delta and Gamma (Beta's songs are missing)", got)
 	}

@@ -6,22 +6,31 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"hash/fnv"
 	"math"
 	"math/rand/v2"
 	"slices"
 	"strconv"
 	"strings"
+
+	"rainy/internal/db"
 )
 
 // Recommendation queries (docs/architecture/contract.md §5.18). They return candidate tracks
 // with the user's own signals; package recommend scores and picks them. Only tracks in the
 // context's library scope are considered.
 
-// SimilarArtistIDs returns the album artists (track_artists) sharing the most genres with the given artists'
-// tracks (most shared genres first, then most matching tracks), never one of the given
-// artists. Missing tracks are ignored.
+// SimilarArtistIDs returns the album artists whose songs are most like the given artists' by
+// genre, best first, never one of the given artists. Every shared genre counts by how rare it
+// is, ln(all album artists / those with a song of it) + 0.1, and by how much of either side's
+// songs have it, √(share of the given artist's songs × share of the other's), summed over the
+// given artists. So one rare genre outweighs one that everybody has, which still gives a
+// result when there is nothing else, and having many songs is no advantage. Artists as similar
+// as each other (a library tagged "Pop" throughout) come in an order that depends on the
+// given artists only. Missing tracks are ignored, and everything is counted in the library
+// scope.
 func (s *Store) SimilarArtistIDs(ctx context.Context, artistIDs []string, limit int) ([]string, error) {
-	artistIDs = dedupe(artistIDs)
+	artistIDs = slices.DeleteFunc(dedupe(artistIDs), func(id string) bool { return id == "" })
 	if limit <= 0 || len(artistIDs) == 0 {
 		return nil, nil
 	}
@@ -29,37 +38,63 @@ func (s *Store) SimilarArtistIDs(ctx context.Context, artistIDs []string, limit 
 		artistIDs = artistIDs[:maxVars/2]
 	}
 	ph := placeholders(len(artistIDs))
-	args := make([]any, 0, 2*len(artistIDs)+1)
-	for range 2 {
-		args = append(args, anys(artistIDs)...)
+	hidden := "missing = 1"
+	if c := trackSetCond(ctx, ""); c != "" {
+		hidden += " OR NOT (" + c + ")"
 	}
 	// The CROSS JOINs fix the join order: from the shared genres to their tracks and on to
 	// those tracks' album artists. Left to itself the planner may scan every track_artists
-	// row instead. Without a scope only the missing flag needs the track row, and missing
-	// tracks are few: leaving them out by id spares reading the row of every track.
-	present, presentCond := `CROSS JOIN `+TracksFrom(ctx)+` t ON t.id = tg.track_id AND t.missing = 0`, ""
-	if trackCond(ctx, "") == "" {
-		present, presentCond = "", ` AND tg.track_id NOT IN (SELECT id FROM tracks WHERE missing = 1)`
-	}
+	// row instead. The tracks to leave out are listed once and looked up by id, which spares
+	// reading the row of every track with a common genre.
+	args := append(anys(artistIDs), anys(artistIDs)...)
 	var ids []string
 	err := s.db.R.SelectContext(ctx, &ids, `
-		WITH g AS (
-			SELECT DISTINCT tg.genre_id FROM track_genres tg JOIN `+TracksFrom(ctx)+` t ON t.id = tg.track_id
-			WHERE t.missing = 0 AND `+LinkedToArtists("t.", "", len(artistIDs))+`
+		WITH hidden AS MATERIALIZED (
+			SELECT id FROM tracks WHERE `+hidden+`
+		), own AS MATERIALIZED (
+			SELECT DISTINCT artist_id, track_id FROM track_artists
+			WHERE artist_id IN (`+ph+`) AND track_id NOT IN (SELECT id FROM hidden)
+		), g AS MATERIALIZED (
+			SELECT c.genre_id, SUM(sqrt(1.0 * c.songs / n.songs)) AS share
+			FROM (SELECT own.artist_id, tg.genre_id, COUNT(*) AS songs
+				FROM own CROSS JOIN track_genres tg ON tg.track_id = own.track_id GROUP BY own.artist_id, tg.genre_id) c
+			JOIN (SELECT artist_id, COUNT(*) AS songs FROM own GROUP BY artist_id) n ON n.artist_id = c.artist_id
+			GROUP BY c.genre_id
+		), p AS MATERIALIZED (
+			SELECT tg.genre_id, ta.artist_id, COUNT(*) AS songs FROM g
+			CROSS JOIN track_genres tg ON tg.genre_id = g.genre_id
+			CROSS JOIN track_artists ta ON ta.track_id = tg.track_id AND ta.role = 'album_artist'
+			WHERE tg.track_id NOT IN (SELECT id FROM hidden)
+			GROUP BY tg.genre_id, ta.artist_id
+		), d AS MATERIALIZED (
+			SELECT genre_id, COUNT(*) AS artists FROM p GROUP BY genre_id
+		), n AS MATERIALIZED (
+			SELECT artist_id, COUNT(*) AS songs FROM track_artists
+			WHERE role = 'album_artist' AND track_id NOT IN (SELECT id FROM hidden) GROUP BY artist_id
 		)
-		SELECT ta.artist_id FROM g
-		CROSS JOIN track_genres tg ON tg.genre_id = g.genre_id
-		`+present+`
-		CROSS JOIN track_artists ta ON ta.track_id = tg.track_id AND ta.role = 'album_artist'
-		JOIN artists ar ON ar.id = ta.artist_id AND ar.album_count > 0
-		WHERE ta.artist_id NOT IN (`+ph+`)`+presentCond+`
-		GROUP BY ta.artist_id
-		ORDER BY COUNT(DISTINCT tg.genre_id) DESC, COUNT(*) DESC, ta.artist_id
-		LIMIT ?`, append(args, limit)...)
+		SELECT p.artist_id FROM p
+		JOIN g ON g.genre_id = p.genre_id
+		JOIN d ON d.genre_id = p.genre_id
+		JOIN n ON n.artist_id = p.artist_id
+		WHERE p.artist_id NOT IN (`+ph+`)
+		GROUP BY p.artist_id
+		ORDER BY SUM(g.share * sqrt(1.0 * p.songs / n.songs)
+				* (ln((SELECT COUNT(*) FROM n) * 1.0 / d.artists) + 0.1)) DESC,
+			`+db.ShuffleFunc+`(p.artist_id, ?), p.artist_id
+		LIMIT ?`, append(args, tieSeed(artistIDs), limit)...)
 	if err != nil {
 		return nil, fmt.Errorf("similar artists: %w", err)
 	}
 	return ids, nil
+}
+
+// tieSeed is a seed for db.ShuffleFunc that depends on which ids are given, not their order.
+func tieSeed(ids []string) int64 {
+	h := fnv.New64a()
+	for _, id := range slices.Sorted(slices.Values(ids)) {
+		_, _ = h.Write([]byte(id + "\n"))
+	}
+	return int64(h.Sum64())
 }
 
 // TrackGenreIDs returns the distinct genre ids of the given tracks.

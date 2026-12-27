@@ -646,8 +646,8 @@ FirstPlayAt(ctx, userID) (int64, error)
 ListPlays(ctx, userID string, from, to int64, offset, limit int) ([]model.Play, int, error) // newest first
 
 // Recommendations (§5.18)
-SimilarArtistIDs(ctx, artistIDs []string, limit int) ([]string, error) // album artists (album_count > 0) sharing the most genres
-                                     // with the given artists' non-missing tracks, then most matching tracks; never a given artist
+SimilarArtistIDs(ctx, artistIDs []string, limit int) ([]string, error) // album artists with non-missing tracks in the genres of the
+                                     // given artists' ones, most similar first (§5.18 Similar artists); never a given artist
 TrackGenreIDs(ctx, trackIDs []string) ([]string, error)
 type ListeningExposure struct { Plays int; Artists, Genres map[string]int; Disliked map[string]bool }
 ListeningExposure(ctx, userID) (*ListeningExposure, error) // the user's play counts (annotations) of tracks in scope that are
@@ -1681,6 +1681,12 @@ Rules:
   and excluded ids are never picked. Picking takes the best scores with at most two songs per artist (weekly: three;
   track artist, else album artist), lifting the cap only when the library cannot fill the request, then moves songs so
   one artist doesn't play twice in a row when another can go between.
+- **Similar artists** (`store.SimilarArtistIDs`): the sum, over the given artists and the genres of their tracks, of
+  √(share of the given artist's tracks with the genre × share of the other album artist's tracks with it) × (ln(N / n) + 0.1),
+  for a genre that n of the N album artists have. A rare genre therefore outweighs one that everybody has, a library tagged
+  with one genre still gives an answer, and an artist's number of tracks is no advantage. Artists with equal sums come in
+  an order that depends on the given artists only. Tracks, artists and shares are counted in the caller's library scope,
+  without missing tracks.
 - **Mix**: seeds are the given tracks that exist and aren't missing (the user's top artists of 90 days without any).
   Sources: tracks by the seeds' artists and album artists (1.0), by `SimilarArtistIDs` of them (0.8, 10 artists), with the
   seeds' genres (0.55), and a random fill (0.25); seeds and `Exclude` are never picked.
