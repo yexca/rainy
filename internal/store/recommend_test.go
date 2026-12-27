@@ -294,6 +294,71 @@ func TestSimilarArtistIDsSkipsMissingAndHidden(t *testing.T) {
 	}
 }
 
+// An artist's opinion adds up the user's own songs of the artist, a part of each when it has
+// several artists, also while a song is missing. Plays of songs rated low say nothing good.
+func TestArtistOpinions(t *testing.T) {
+	s := newStore(t)
+	lib := newLibrary(t, s, t.TempDir())
+	ts := upsert(t, s, lib.ID,
+		trk{path: "a/1.flac", title: "A1", artist: "Alpha", album: "A"},
+		trk{path: "a/2.flac", title: "A2", artist: "Alpha", album: "A"},
+		trk{path: "a/3.flac", title: "A3", artist: "Alpha", album: "A"},
+		trk{path: "c/1.flac", title: "C1", artist: "Gamma", album: "Hits", albumArtist: "Various"},
+	)
+	duet := trk{path: "d/1.flac", title: "Duet", artist: "Alpha & Beta", album: "D"}.build(lib.ID)
+	duet.Artists = []model.ArtistRef{{ID: util.ArtistID("Alpha"), Name: "Alpha"}, {ID: util.ArtistID("Beta"), Name: "Beta"}}
+	if err := s.UpsertTracks(ctx, []model.Track{duet}); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.RefreshAll(ctx); err != nil {
+		t.Fatal(err)
+	}
+	u, other := listener(t, s, "u"), listener(t, s, "other")
+	rate := func(userID, itemType, id string, stars int) {
+		t.Helper()
+		if err := s.SetRating(ctx, userID, itemType, id, stars); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for i := range 3 {
+		play(t, s, u.ID, ts[0].ID, int64(1000+i), "web")
+		play(t, s, u.ID, ts[1].ID, int64(1000+i), "web")
+	}
+	play(t, s, u.ID, duet.ID, 5000, "web")
+	rate(u.ID, "track", ts[1].ID, 1)
+	rate(u.ID, "track", ts[2].ID, 5)
+	rate(u.ID, "artist", util.ArtistID("Gamma"), 2)
+	rate(other.ID, "track", ts[3].ID, 1)
+	if err := s.SetStarred(ctx, u.ID, "track", []string{ts[2].ID, duet.ID}, true); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.SetStarred(ctx, u.ID, "artist", []string{util.ArtistID("Alpha")}, true); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.MarkTracksMissing(ctx, []string{ts[2].ID}, true); err != nil {
+		t.Fatal(err)
+	}
+	rows, err := s.ArtistOpinions(ctx, u.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	got := map[string]store.ArtistOpinion{}
+	for _, o := range rows {
+		got[o.ArtistID] = o
+	}
+	want := map[string]store.ArtistOpinion{}
+	for _, o := range []store.ArtistOpinion{
+		{ArtistID: util.ArtistID("Alpha"), Starred: true, Stars: 1.5, Rated: [6]float64{1: 1, 5: 1}, Plays: 3.5},
+		{ArtistID: util.ArtistID("Beta"), Stars: 0.5, Plays: 0.5},
+		{ArtistID: util.ArtistID("Gamma"), Rating: 2},
+	} {
+		want[o.ArtistID] = o
+	}
+	if !maps.Equal(got, want) {
+		t.Fatalf("opinions %+v\nwant %+v", got, want)
+	}
+}
+
 // Large enough to sample by rowid (with a gap between the rowids of the two libraries): a
 // sample is full, holds distinct candidates only (never a missing track, a program episode,
 // a track outside the scope or one the filters leave out), and reaches the whole selection

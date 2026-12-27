@@ -124,9 +124,9 @@ the title to start from the top. On a wider screen, click an artist name to open
   beside the title shows other songs.
 - **Try new**: songs you have never played, by artists and in genres you rarely
   hear, one per artist. Each song says why it was picked after the artist, such
-  as **New artist** or **Rarely played genre: Jazz**. It leaves out artists you
-  rated a song of one or two stars and songs without artist or genre tags, and
-  appears once you have played about 20 songs. [Program](playback.md#programs)
+  as **New artist** or **Rarely played genre: Jazz**. It leaves out
+  [artists you dislike](#artists-you-like-and-dislike) and songs without artist
+  or genre tags, and appears once you have played about 20 songs. [Program](playback.md#programs)
   episodes you play don't count as music you have heard.
 - **On repeat**: the songs you played most in the last 30 days (at least
   twice), most played first.
@@ -140,6 +140,20 @@ button beside either shelf picks new ones at once.
 
 A song appears in one mode only, and modes without songs are hidden, so a new
 user sees **Quick picks** directly, drawn from the whole library.
+
+## Artists You Like and Dislike
+
+The mixes, infinite mode, Quick picks, and Try new weigh everything you have
+told Rainy about an artist: which of their songs you starred, how you rated
+them, how often you play them, which ones you skip, and the star or rating you
+gave the artist. Likes and dislikes offset each other. Artists you like on the
+whole come up a little more often and artists you dislike less often, still
+with no more than a few songs per artist.
+
+**Try new** leaves an artist out only when you clearly dislike them. For an
+artist you know nothing else of, one song rated one star is enough; a song
+rated two stars, or one bad song of an artist you otherwise like, is not. A
+song you rated one star is never picked, whoever it is by.
 
 Recommendations use only your own library and plays on the server. See also
 [infinite mode](playback.md#infinite-mode).

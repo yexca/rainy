@@ -67,6 +67,11 @@ type MixQuery struct {
 // two songs per artist when the library allows. Without usable seeds the user's top artists
 // of the last 90 days act as seeds.
 func (s *Service) Mix(ctx context.Context, userID string, q MixQuery) ([]model.Track, error) {
+	return s.mix(ctx, userID, q, nil)
+}
+
+// mix is Mix with the user's taste, read when nil.
+func (s *Service) mix(ctx context.Context, userID string, q MixQuery, likes *taste) ([]model.Track, error) {
 	limit := q.Limit
 	if limit <= 0 {
 		limit = DefaultMixSize
@@ -112,6 +117,7 @@ func (s *Service) Mix(ctx context.Context, userID string, q MixQuery) ([]model.T
 		exclude[id] = true
 	}
 	p := newPicker(s, now, exclude)
+	p.taste = likes
 	sample := 4 * limit
 	sources := []source{
 		{weight: 1.0, q: store.CandidateQuery{ArtistIDs: artists, Limit: sample}, narrow: true},
@@ -383,7 +389,12 @@ func (s *Service) Picks(ctx context.Context, userID string) (*SongPicks, error) 
 	}
 	onRepeat = onRepeat[:min(len(onRepeat), PicksSize)]
 
+	likes, err := s.taste(ctx, userID, now)
+	if err != nil {
+		return nil, err
+	}
 	p := newPicker(s, now, nil)
+	p.taste = likes
 	p.scorer = p.rediscoverScore
 	if err := p.load(ctx, userID, []source{{weight: 1, q: store.CandidateQuery{Favorites: true, Played: store.PlayedBefore,
 		Before: now.Add(-rediscoverAfter).UnixMilli(), Limit: rediscoverSample}}}); err != nil {
@@ -394,7 +405,7 @@ func (s *Service) Picks(ctx context.Context, userID string) (*SongPicks, error) 
 		return nil, err
 	}
 
-	tryNew, reasons, err := s.tryNew(ctx, userID, nil)
+	tryNew, reasons, err := s.tryNew(ctx, userID, likes, nil)
 	if err != nil {
 		return nil, err
 	}
@@ -403,7 +414,7 @@ func (s *Service) Picks(ctx context.Context, userID string) (*SongPicks, error) 
 	for _, t := range slices.Concat(onRepeat, rediscover, tryNew) {
 		exclude = append(exclude, t.ID)
 	}
-	quick, err := s.Mix(ctx, userID, MixQuery{Exclude: exclude, Limit: PicksSize})
+	quick, err := s.mix(ctx, userID, MixQuery{Exclude: exclude, Limit: PicksSize}, likes)
 	if err != nil {
 		return nil, err
 	}
@@ -452,9 +463,12 @@ type scored struct {
 	score float64
 }
 
-// artist is the candidate's artist for the per-artist cap: the track artist (the album
-// artist of a compilation would group unrelated songs), else the album artist.
-func (c *scored) artist() string {
+func (c *scored) artist() string { return artistOf(c.Candidate) }
+
+// artistOf is the candidate's artist for the per-artist cap and the user's liking: the track
+// artist (the album artist of a compilation would group unrelated songs), else the album
+// artist.
+func artistOf(c store.Candidate) string {
 	if c.ArtistID != "" {
 		return c.ArtistID
 	}
@@ -467,7 +481,7 @@ type picker struct {
 	exclude       map[string]bool
 	recentPenalty time.Duration      // songs played this recently are pushed back
 	offered       map[string]float64 // by track id: how much score a song recently offered loses
-	skipped       map[string]float64 // by track id: how much score a song skipped lately loses (skipPenalties)
+	taste         *taste             // the user's, read by load unless set
 	// scorer scores a candidate: score unless set.
 	scorer    func(c store.Candidate, weight float64) float64
 	cands     map[string]*scored
@@ -493,9 +507,12 @@ type source struct {
 }
 
 func (p *picker) load(ctx context.Context, userID string, sources []source) error {
-	var err error
-	if p.skipped, err = p.s.skipPenalties(ctx, userID, p.now); err != nil {
-		return err
+	if p.taste == nil {
+		likes, err := p.s.taste(ctx, userID, p.now)
+		if err != nil {
+			return err
+		}
+		p.taste = likes
 	}
 	for _, src := range sources {
 		if src.narrow && len(src.q.ArtistIDs) == 0 && len(src.q.GenreIDs) == 0 {
@@ -538,9 +555,9 @@ const (
 
 // rediscoverScore ranks a favorite by how much the user likes it times how long it has gone
 // unheard. Liking: 1 + 0.5 × min(ln(1 + plays), 3), + 1 when starred, + 0.5 × (rating − 3)
-// when rated, at least 0.1, times 1 − the penalty of its skips (skipPenalties). Time unheard: 0.5 + ln(1 + d / 30 days) / ln(1 + 365 / 30) for d
-// days since the last play, from about 0.77 at 30 days to 1.5 at a year and beyond. A random
-// factor in [0.75, 1.25) keeps the shelf changing.
+// when rated, at least 0.1, times 1 − the penalty of its skips. Time unheard: 0.5 +
+// ln(1 + d / 30 days) / ln(1 + 365 / 30) for d days since the last play, from about 0.77 at 30
+// days to 1.5 at a year and beyond. A random factor in [0.75, 1.25) keeps the shelf changing.
 func (p *picker) rediscoverScore(c store.Candidate, _ float64) float64 {
 	like := 1 + math.Min(math.Log1p(float64(c.Plays)), 3)*0.5
 	if c.Starred {
@@ -549,14 +566,15 @@ func (p *picker) rediscoverScore(c store.Candidate, _ float64) float64 {
 	if c.Rating > 0 {
 		like += float64(c.Rating-3) * 0.5
 	}
-	like = math.Max(like, 0.1) * (1 - p.skipped[c.ID])
+	like = math.Max(like, 0.1) * (1 - p.taste.skipPenalty(c.ID))
 	unheard := max(p.now.Sub(time.UnixMilli(c.PlayedAt)), rediscoverAfter)
 	since := math.Min(math.Log1p(float64(unheard)/float64(rediscoverAfter))/math.Log1p(float64(rediscoverFull)/float64(rediscoverAfter)), 1)
 	return like * (0.5 + since) * (0.75 + 0.5*p.s.rand())
 }
 
-// score: the source weight, the user's signals (star, rating, play count) and a random part
-// for variety, minus penalties for songs played, offered or skipped recently.
+// score: the source weight, the user's signals (star, rating, play count, net liking of the
+// artist) and a random part for variety, minus penalties for songs played, offered or
+// skipped recently.
 func (p *picker) score(c store.Candidate, weight float64) float64 {
 	sc := weight
 	if c.Starred {
@@ -575,7 +593,7 @@ func (p *picker) score(c store.Candidate, weight float64) float64 {
 			sc -= 0.25
 		}
 	}
-	return sc - p.offered[c.ID] - p.skipped[c.ID] + p.s.rand()*0.4
+	return sc + p.taste.artistBonus(artistOf(c)) - p.taste.skipPenalty(c.ID) - p.offered[c.ID] + p.s.rand()*0.4
 }
 
 // ranked returns the untaken candidates of src ("" = any source), best first.

@@ -25,6 +25,11 @@ Changes through v0.4.5 are summarized in [v0.4.5](v0.4.5.md).
   for 180 days and are not plays: your report, play counts, and scrobbles
   don't change. See
   [Skipped songs](../user/listening.md#skipped-songs).
+- Mixes and suggestions weigh what you like and dislike about an artist
+  together: starred and rated songs, plays, skips, and the star or rating you
+  gave the artist. **Try new** no longer drops an artist you like because of
+  one low rating. See
+  [Artists you like and dislike](../user/listening.md#artists-you-like-and-dislike).
 - Recommendations follow the songs you choose more than the ones Rainy
   suggested to you.
 

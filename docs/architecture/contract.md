@@ -659,10 +659,14 @@ ListPlays(ctx, userID string, from, to int64, offset, limit int) ([]model.Play, 
 SimilarArtistIDs(ctx, artistIDs []string, limit int) ([]string, error) // album artists with non-missing tracks in the genres of the
                                      // given artists' ones, most similar first (§5.18 Similar artists); never a given artist
 TrackGenreIDs(ctx, trackIDs []string) ([]string, error)
-type ListeningExposure struct { Plays int; Artists, Genres map[string]int; Disliked map[string]bool }
+type ListeningExposure struct { Plays int; Artists, Genres map[string]int }
 ListeningExposure(ctx, userID) (*ListeningExposure, error) // the user's play counts (annotations) of tracks in scope that are
                                      // not program episodes, summed per track artist (a track once per track artist; album
-                                     // artists never count) and per genre; Disliked: track artists of tracks rated 1–2 stars
+                                     // artists never count) and per genre
+type ArtistOpinion struct { ArtistID string; Starred bool; Rating int; Stars float64; Rated [6]float64 /*by stars*/; Plays float64 }
+ArtistOpinions(ctx, userID) ([]ArtistOpinion, error) // per artist: the user's star and rating of the artist, and the number of the artist's
+                                     // tracks starred, rated n stars, and plays (not of tracks rated 1–2); a track counts for its
+                                     // track artists, divided among them; missing tracks count, whatever the scope
 type LinkName struct { ID, Name string }; type TrackLinks struct { Artists, Genres []LinkName }
 TrackLinksOf(ctx, trackIDs []string) (map[string]*TrackLinks, error) // track artists in tag order and genres by name; tracks
                                      // with neither are left out
@@ -1685,7 +1689,7 @@ func (s *Service) Picks(ctx, userID string) (*SongPicks, error)
 ```
 Rules:
 - **Scoring** (all but **Picks**' `Rediscover` and `TryNew`, which score their own): source weight + 0.35 starred +
-  0.15 × (rating − 3) when rated + 0.08 × min(ln(1 + plays), 3) + a random part in [0, 0.4); −1 when played within
+  0.15 × (rating − 3) when rated + 0.08 × min(ln(1 + plays), 3) + the liking of its artist (see **Artist liking**) + a random part in [0, 0.4); −1 when played within
   the recent window (mix and picks: 1 day; daily: 3 days; weekly: 7 days), −0.25 within 7 days; less for a skipped
   song (see **Skips**); daily only, less for a song recent daily mixes offered (see **Daily**). Songs rated one star
   and excluded ids are never picked. Picking takes the best scores with at most two songs per artist (weekly: three;
@@ -1703,6 +1707,15 @@ Rules:
 - **Skips**: a song the user skipped (`track_skips`) loses 0.1 per skip, halved every 30 days, at most 0.5 in all. Skips before the user's
   last play of the song don't count. One skip thus weighs less than a rating of two stars, and any number of them less than a
   recent play or yesterday's daily mix. **Try new** subtracts the same; **Rediscover** multiplies its score by 1 − it.
+- **Artist liking** (`taste.go`): an artist's net liking adds up the user's opinion of them (`store.ArtistOpinions`) and the
+  skips of their songs: per song + 1 starred, −2 / −1 / 0 / + 0.5 / + 1 for one to five stars, −0.2 per skip (halved every
+  30 days, at most −1 a song), plus 0.3 × min(ln(1 + plays), 3) for all plays of songs not rated one or two stars, plus three
+  times the song's value for a star or rating of the artist itself. A song of several artists is divided among them.
+  `[Unknown Artist]` has none. A net liking n changes the score by 0.15 × (1 − e^(−n/2)), or −0.3 × (1 − e^(n/2)) when it is
+  negative: a liked artist gains less than a song offered four days ago loses, and a disliked one loses less than a song
+  played or offered yesterday. The per-artist caps stay. An artist is **disliked** from −1.5: one song rated one star is
+  enough when nothing else is known, one rated two stars is not, and neither is one bad song of an artist the user likes.
+  It is the liking of the track artist, else the album artist, except in **Try new**; **Rediscover** goes by the song alone.
 - **Mix**: seeds are the given tracks that exist and aren't missing (the user's top artists of 90 days without any).
   Sources: tracks by the seeds' artists and album artists (1.0), by `SimilarArtistIDs` of them (0.8, 10 artists), with the
   seeds' genres (0.55), and a random fill (0.25); seeds and `Exclude` are never picked.
@@ -1733,12 +1746,12 @@ Rules:
   starred, + 0.5 × (rating − 3) when rated, at least 0.1. Time unheard: 0.5 + min(ln(1 + d / 30) / ln(1 + 365 / 30), 1)
   for d days since the last play. Picking and spreading follow **Scoring**, with at most two songs per artist.
 - **Try new**: empty while `ListeningExposure.Plays` < 20. Otherwise from a sample of 360 never played tracks
-  (`PlayedNever`), leaving out tracks rated one star and tracks by a `Disliked` artist. Novelty of an artist or genre heard
+  (`PlayedNever`), leaving out tracks rated one star and tracks with a disliked track artist (**Artist liking**). Novelty of an artist or genre heard
   p times, when the most heard one of its kind was heard top times: 1 − ln(1 + p) / ln(1 + top) (1 when never heard; for
   artists, top is the most heard track artist other than `[Unknown Artist]`). A
   track's novelty is 0.6 × the mean over its track artists (`[Unknown Artist]` ignored) + 0.4 × the mean over its genres;
   with only one side it is that side's and the score loses 0.25, and a track with neither is never picked, nor one below
-  0.4. Score: 1 − |novelty − 0.75| + a random part in [0, 0.3); the best scores are taken with one song per artist (track
+  0.4. Score: 1 − |novelty − 0.75| + the mean liking of its track artists − its skips + a random part in [0, 0.3); the best scores are taken with one song per artist (track
   artist, else album artist) and per album. Reason: the track's least played genre (`newGenre` when never played, else
   `rareGenre`, with its name) when it is at least as novel as the artists' mean, else `newArtist` when none of its artists
   was played, else `rareArtist`.

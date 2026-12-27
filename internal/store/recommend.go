@@ -118,13 +118,11 @@ func (s *Store) TrackGenreIDs(ctx context.Context, trackIDs []string) ([]string,
 // ListeningExposure is how much a user has heard of each artist and genre: the user's play
 // counts of the tracks in scope that are not program episodes (Track.Program), summed per
 // track artist (a track counts once for each; album artists do not count) and per genre,
-// with Plays the sum over every such track. Disliked holds the track artists of the tracks
-// the user rated one or two stars.
+// with Plays the sum over every such track.
 type ListeningExposure struct {
-	Plays    int
-	Artists  map[string]int
-	Genres   map[string]int
-	Disliked map[string]bool
+	Plays   int
+	Artists map[string]int
+	Genres  map[string]int
 }
 
 // ListeningExposure returns the user's exposure (see ListeningExposure).
@@ -134,7 +132,7 @@ func (s *Store) ListeningExposure(ctx context.Context, userID string) (*Listenin
 	played := `WITH p AS (SELECT t.id, an.play_count AS plays FROM annotations an CROSS JOIN ` + TracksFrom(ctx) + ` t
 		ON an.user_id = ? AND an.item_type = 'track' AND t.id = an.item_id
 		WHERE an.play_count > 0` + s.andNotProgram(ctx, "t.") + `) `
-	out := &ListeningExposure{Artists: map[string]int{}, Genres: map[string]int{}, Disliked: map[string]bool{}}
+	out := &ListeningExposure{Artists: map[string]int{}, Genres: map[string]int{}}
 	if err := s.db.R.GetContext(ctx, &out.Plays, played+`SELECT CAST(TOTAL(plays) AS INTEGER) FROM p`, userID); err != nil {
 		return nil, fmt.Errorf("listening exposure: %w", err)
 	}
@@ -160,14 +158,83 @@ func (s *Store) ListeningExposure(ctx context.Context, userID string) (*Listenin
 			q.to[r.ID] = r.Plays
 		}
 	}
-	var disliked []string
-	if err := s.db.R.SelectContext(ctx, &disliked, `SELECT DISTINCT ta.artist_id FROM annotations an
-		CROSS JOIN track_artists ta ON ta.track_id = an.item_id AND ta.role = 'artist'
-		WHERE an.user_id = ? AND an.item_type = 'track' AND an.rating BETWEEN 1 AND 2`, userID); err != nil {
-		return nil, fmt.Errorf("listening exposure: %w", err)
+	return out, nil
+}
+
+// ArtistOpinion sums up what a user said and did about an artist: the star and rating given
+// to the artist itself, and how many of the artist's songs the user starred, rated (Rated by
+// number of stars) and played (Plays, without the plays of songs rated one or two stars). A
+// song counts for its track artists, divided among them when it has several, so the sums are
+// fractions; album artists do not count.
+type ArtistOpinion struct {
+	ArtistID string
+	Starred  bool
+	Rating   int // 0 = not rated, 1..5
+	Stars    float64
+	Rated    [6]float64
+	Plays    float64
+}
+
+// ArtistOpinions returns the user's opinion of every artist they have one of, whatever became
+// of the songs since.
+func (s *Store) ArtistOpinions(ctx context.Context, userID string) ([]ArtistOpinion, error) {
+	byID := map[string]*ArtistOpinion{}
+	opinion := func(id string) *ArtistOpinion {
+		o := byID[id]
+		if o == nil {
+			o = &ArtistOpinion{ArtistID: id}
+			byID[id] = o
+		}
+		return o
 	}
-	for _, id := range disliked {
-		out.Disliked[id] = true
+	type row struct {
+		ItemID   string `db:"item_id"`
+		ArtistID string `db:"artist_id"`
+		Starred  bool   `db:"starred"`
+		Rating   int    `db:"rating"`
+		Plays    int    `db:"play_count"`
+	}
+	var artists, songs []row
+	if err := s.db.R.SelectContext(ctx, &artists, `SELECT item_id AS artist_id, starred_at IS NOT NULL AS starred, rating
+		FROM annotations WHERE user_id = ? AND item_type = 'artist' AND (starred_at IS NOT NULL OR rating > 0)`, userID); err != nil {
+		return nil, fmt.Errorf("artist opinions: %w", err)
+	}
+	for _, r := range artists {
+		o := opinion(r.ArtistID)
+		o.Starred, o.Rating = r.Starred, r.Rating
+	}
+	if err := s.db.R.SelectContext(ctx, &songs, `SELECT an.item_id, ta.artist_id, an.starred_at IS NOT NULL AS starred, an.rating, an.play_count
+		FROM annotations an CROSS JOIN track_artists ta ON ta.track_id = an.item_id AND ta.role = 'artist'
+		WHERE an.user_id = ? AND an.item_type = 'track' AND (an.starred_at IS NOT NULL OR an.rating > 0 OR an.play_count > 0)
+		ORDER BY an.item_id`, userID); err != nil {
+		return nil, fmt.Errorf("artist opinions: %w", err)
+	}
+	for len(songs) > 0 {
+		r := songs[0]
+		var ids []string // the song's artists; aliases may give it the same one twice
+		for len(songs) > 0 && songs[0].ItemID == r.ItemID {
+			if !slices.Contains(ids, songs[0].ArtistID) {
+				ids = append(ids, songs[0].ArtistID)
+			}
+			songs = songs[1:]
+		}
+		part := 1 / float64(len(ids))
+		for _, id := range ids {
+			o := opinion(id)
+			if r.Starred {
+				o.Stars += part
+			}
+			if r.Rating > 0 {
+				o.Rated[r.Rating] += part
+			}
+			if r.Rating == 0 || r.Rating > 2 {
+				o.Plays += part * float64(r.Plays)
+			}
+		}
+	}
+	out := make([]ArtistOpinion, 0, len(byID))
+	for _, o := range byID {
+		out = append(out, *o)
 	}
 	return out, nil
 }

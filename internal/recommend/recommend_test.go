@@ -586,7 +586,7 @@ func TestTryNew(t *testing.T) {
 	}
 
 	e.play("Beta 1", 20*time.Hour) // Beta: heard once
-	if err := e.st.SetRating(ctx, e.u.ID, "track", e.ids["Gamma 4"], 2); err != nil {
+	if err := e.st.SetRating(ctx, e.u.ID, "track", e.ids["Gamma 4"], 1); err != nil {
 		t.Fatal(err)
 	}
 	picks, err = e.svc.Picks(ctx, e.u.ID)
