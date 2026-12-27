@@ -71,9 +71,9 @@ type tryNewPick struct {
 // other's alone and loses a quarter point, and a song without either (no tags) is never
 // picked. Songs by an artist the user rated a song of one or two stars, or rated one star
 // themselves, are left out. The score is closeness to tryNewTarget plus a random part in
-// [0, 0.3): the most novel songs are often badly tagged rather than new to the user. The
-// reason names the song's least played genre when it is at least as new as its artists, else
-// the artists.
+// [0, 0.3), less the penalty of its skips (skipPenalties): the most novel songs are often
+// badly tagged rather than new to the user. The reason names the song's least played genre
+// when it is at least as new as its artists, else the artists.
 func (s *Service) tryNew(ctx context.Context, userID string, exclude map[string]bool) ([]model.Track, map[string]PickReason, error) {
 	exp, err := s.st.ListeningExposure(ctx, userID)
 	if err != nil {
@@ -91,6 +91,10 @@ func (s *Service) tryNew(ctx context.Context, userID string, exclude map[string]
 		ids[i] = c.ID
 	}
 	links, err := s.st.TrackLinksOf(ctx, ids)
+	if err != nil {
+		return nil, nil, err
+	}
+	skipped, err := s.skipPenalties(ctx, userID, s.now())
 	if err != nil {
 		return nil, nil, err
 	}
@@ -164,7 +168,7 @@ func (s *Service) tryNew(ctx context.Context, userID string, exclude map[string]
 		default:
 			reason = PickReason{Kind: ReasonNewArtist}
 		}
-		score := 1 - math.Abs(nov-tryNewTarget) - penalty + s.rand()*0.3
+		score := 1 - math.Abs(nov-tryNewTarget) - penalty - skipped[c.ID] + s.rand()*0.3
 		picks = append(picks, tryNewPick{Candidate: c, score: score, reason: reason})
 	}
 	slices.SortStableFunc(picks, func(a, b tryNewPick) int {

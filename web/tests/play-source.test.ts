@@ -2,9 +2,18 @@
 import assert from 'node:assert/strict'
 import { describe, it } from 'node:test'
 
-import { pageItem, playSource } from '../src/features/player/lib/play-source.ts'
+import { pageItem, playOrigin, playSource } from '../src/features/player/lib/play-source.ts'
 
 const SONG = { albumId: 'a1', album: 'Album One', program: false }
+
+describe('playOrigin', () => {
+  it('is what the entry says, a suggestion otherwise, or unknown', () => {
+    assert.equal(playOrigin({ origin: 'mix' }), 'mix')
+    assert.equal(playOrigin({ autoAdded: true }), 'auto')
+    assert.equal(playOrigin({ origin: 'user', autoAdded: true }), 'user', 'a suggestion queued again by the user')
+    assert.equal(playOrigin({}), undefined)
+  })
+})
 
 describe('playSource', () => {
   it('goes back to the page the entry was played from, with its name', () => {

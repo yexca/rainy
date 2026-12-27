@@ -134,8 +134,9 @@ Suggestions follow the songs you listened to and the ones you queued yourself.
 A song you skip within 30 seconds (or before half of a song under a minute)
 doesn't count, and a suggestion counts only once you have listened to it, so
 skipping a few suggestions doesn't bring more like them. When you skipped
-everything, Rainy goes by the artists you play most. Skips are remembered only
-while the page stays open.
+everything, Rainy goes by the artists you play most. Rainy also
+[remembers the songs you skip](listening.md#skipped-songs) for a while and
+suggests them a little less.
 
 Suggested songs are marked with ∞ in the queue. Songs you add with **Add to
 queue** play before them. Turning infinite mode off cancels the current

@@ -15,7 +15,7 @@ import { create, type StoreApi, type UseBoundStore } from 'zustand'
 import { createJSONStorage, persist } from 'zustand/middleware'
 
 import { MOBILE_QUERY } from '@/hooks/use-media-query'
-import type { Track } from '@/lib/api/types'
+import type { PlayOrigin, Track } from '@/lib/api/types'
 import i18n from '@/lib/i18n'
 
 import { toastSkipped } from './components/skipped-toast'
@@ -56,6 +56,8 @@ export interface QueueOptions {
   from?: string | null
   /** The name of the page `from` points at, kept as each new entry's `fromName`. */
   fromName?: string
+  /** Who chose the songs, kept as each new entry's `origin`. Omitted: the user. */
+  origin?: PlayOrigin
 }
 
 export interface PlayerState {
@@ -155,7 +157,8 @@ function currentPage(): { from?: string; fromName?: string } {
 function entries(tracks: readonly PlayableTrack[], opts?: QueueOptions): PlayableTrack[] {
   const { from, fromName } =
     opts?.from === undefined ? currentPage() : { from: opts.from ?? undefined, fromName: opts.from ? opts.fromName : undefined }
-  return tracks.map((t) => ({ ...t, from, fromName }))
+  const origin = opts?.origin ?? 'user'
+  return tracks.map((t) => ({ ...t, from, fromName, origin }))
 }
 
 /** Fisher–Yates on a copy. */

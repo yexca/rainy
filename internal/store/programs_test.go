@@ -124,7 +124,7 @@ func TestProgramShowsAndBookmarks(t *testing.T) {
 	}
 	listener, other2 := createUser(t, s, "listener"), createUser(t, s, "other")
 	ep1, ep2 := tr["Episode 01"].ID, tr["Episode 02"].ID
-	if err := s.RecordPlay(ctx, listener, ep1, 1000, "web"); err != nil {
+	if err := s.RecordPlay(ctx, listener, ep1, 1000, "web", ""); err != nil {
 		t.Fatal(err)
 	}
 	if err := s.UpsertBookmark(ctx, listener, &model.Bookmark{TrackID: ep2, PositionMs: 60000, Comment: "synthetic note"}); err != nil {
@@ -239,7 +239,7 @@ func TestProgramListPages(t *testing.T) {
 	}
 	user := createUser(t, s, "listener")
 	for at, title := range map[int64]string{1000: "Sibling", 2000: "Showcase", 3000: "Song", 4000: "Episode 01"} {
-		if err := s.RecordPlay(ctx, user, tr[title].ID, at, "test"); err != nil {
+		if err := s.RecordPlay(ctx, user, tr[title].ID, at, "test", ""); err != nil {
 			t.Fatal(err)
 		}
 	}

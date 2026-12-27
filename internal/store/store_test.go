@@ -683,12 +683,12 @@ func TestAnnotationsAndPlays(t *testing.T) {
 
 	// Plays: Guest Song (artist Alpha, album artist VA) twice, One once.
 	for i, at := range []int64{1000, 3000} {
-		if err := s.RecordPlay(ctx, u.ID, ts[5].ID, at, "test"); err != nil {
+		if err := s.RecordPlay(ctx, u.ID, ts[5].ID, at, "test", ""); err != nil {
 			t.Fatal(i, err)
 		}
 	}
-	_ = s.RecordPlay(ctx, u.ID, ts[0].ID, 2000, "test")
-	if err := s.RecordPlay(ctx, u.ID, "nope", 0, ""); !errors.Is(err, store.ErrNotFound) {
+	_ = s.RecordPlay(ctx, u.ID, ts[0].ID, 2000, "test", "")
+	if err := s.RecordPlay(ctx, u.ID, "nope", 0, "", ""); !errors.Is(err, store.ErrNotFound) {
 		t.Fatal(err)
 	}
 	guest, _ := s.GetTrack(ctx, ts[5].ID, u.ID)
@@ -724,7 +724,7 @@ func TestAnnotationsAndPlays(t *testing.T) {
 	if st.PlaysLast30Days != 0 { // plays at t=1000ms are in 1970
 		t.Fatalf("plays30 %d", st.PlaysLast30Days)
 	}
-	_ = s.RecordPlay(ctx, u.ID, ts[0].ID, 0, "")
+	_ = s.RecordPlay(ctx, u.ID, ts[0].ID, 0, "", "")
 	if st, _ = s.Stats(ctx); st.PlaysLast30Days != 1 {
 		t.Fatalf("plays30 %d", st.PlaysLast30Days)
 	}
@@ -978,8 +978,8 @@ func TestDefaultArtistSeparatorsMigration(t *testing.T) {
 	} {
 		d := dbtest.New(t)
 		for _, stmt := range []string{
-			`DROP TABLE artist_aliases`,
-			`DELETE FROM schema_migrations WHERE version IN ('0021_default_artist_separators', '0022_artist_aliases')`,
+			`DROP TABLE artist_aliases`, `DROP TABLE track_skips`, `ALTER TABLE play_history DROP COLUMN origin`,
+			`DELETE FROM schema_migrations WHERE version IN ('0021_default_artist_separators', '0022_artist_aliases', '0023_play_origin_and_skips')`,
 			`INSERT INTO settings (key, value) VALUES ('artistSeparators', '` + tc.stored + `')`,
 		} {
 			if _, err := d.W.ExecContext(ctx, stmt); err != nil {

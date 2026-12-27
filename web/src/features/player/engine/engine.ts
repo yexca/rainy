@@ -22,7 +22,7 @@ import { isIOS } from '@/lib/platform'
 
 import { announceStop } from '../components/stop-toast'
 import { canControlVolume, supportsAirPlay } from '../lib/audio-support'
-import { noteListening } from '../lib/play-outcome'
+import { noteListening, onSkipped } from '../lib/play-outcome'
 import { RESUME_MIN_SECONDS } from '../lib/program-resume'
 import { planStream, type StreamPlan } from '../lib/stream'
 import { usePlaybackPrefs, type PlaybackPrefsState } from '../prefs'
@@ -120,6 +120,7 @@ export class PlayerEngine {
     this.cleanups.push(
       usePlayer.subscribe((state, prev) => this.onPlayerChange(state, prev)),
       usePlaybackPrefs.subscribe((prefs, prev) => this.onPrefsChange(prefs, prev)),
+      onSkipped(() => this.scrobbler.onSkipped()), // only the current entry is ever skipped
       // The auto-stop timer's fade-out before it stops playback.
       useStopTimer.subscribe((state, prev) => {
         if (state.fade !== prev.fade && canControlVolume()) this.volume.update()
@@ -147,8 +148,7 @@ export class PlayerEngine {
     useAirPlay.setState({ available: supportsAirPlay() })
 
     // Pick up whatever the store already holds (e.g. a remount), then restore.
-    const state = usePlayer.getState()
-    const current = currentOf(state)
+    const current = currentOf(usePlayer.getState())
     this.currentKey = current ? entryKey(current) : null
     if (current) this.announce(current)
     this.applyVolume()

@@ -712,6 +712,27 @@ type LxSource struct {
 	UpdatedAt        int64  `db:"updated_at"`
 }
 
+// Origins of a play (play_history.origin): how the song got into the web player's queue. Only
+// the recommendations read them. Songs the user queued themselves are PlayOriginUser, every
+// other known origin is something Rainy suggested.
+const (
+	PlayOriginUnknown = ""      // recorded before origins, by a Subsonic client, or not reported
+	PlayOriginUser    = "user"  // the user played or queued it
+	PlayOriginAuto    = "auto"  // infinite mode added it
+	PlayOriginMix     = "mix"   // the daily or weekly mix
+	PlayOriginPicks   = "picks" // the song picks of the home page
+)
+
+// PlayOrigin returns the origin a client reported, PlayOriginUnknown for one this version
+// does not know.
+func PlayOrigin(reported string) string {
+	switch reported {
+	case PlayOriginUser, PlayOriginAuto, PlayOriginMix, PlayOriginPicks:
+		return reported
+	}
+	return PlayOriginUnknown
+}
+
 // Play is one entry of a user's listening history (table play_history). Title, Artist,
 // Album, AlbumArtist, ArtistID, AlbumID and Duration come from the live track row when it
 // still exists and from the snapshot taken at play time otherwise.

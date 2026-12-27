@@ -1,12 +1,15 @@
 /**
  * Scrobbling (docs/architecture/contract.md §9.4): "now playing" once playback of an entry starts, a
  * submission after the user actually listened to 50 % of the track or 4 minutes (whichever
- * comes first). Only real listening time counts — seeking forward does not. Segment entries
- * (songs inside a longer file) and radio are not reported, only timed.
+ * comes first), with how the song got into the queue. Only real listening time counts — seeking
+ * forward does not. A song that was heard and skipped early (`lib/play-outcome.ts`) is reported as
+ * a skip instead, which is no play. Segment entries (songs inside a longer file) and radio are not
+ * reported, only timed, and neither are skips of program episodes.
  */
-import { api } from '@/lib/api/endpoints'
+import { api, type ScrobbleInput } from '@/lib/api/endpoints'
 import { isDemo } from '@/lib/demo'
 
+import { playOrigin } from '../lib/play-source'
 import type { PlayableTrack } from '../types'
 
 /** Longest gap between two progress ticks still counted as continuous listening (s). */
@@ -44,7 +47,7 @@ export class Scrobbler {
     if (!this.startedAt) this.startedAt = Date.now()
     if (!this.nowPlayingSent) {
       this.nowPlayingSent = true
-      send(track.id, false)
+      send({ trackId: track.id, submission: false })
     }
   }
 
@@ -60,8 +63,15 @@ export class Scrobbler {
     const threshold = track.duration > 0 ? Math.min(track.duration / 2, MAX_THRESHOLD) : MAX_THRESHOLD
     if (this.listened >= threshold) {
       this.submitted = true
-      send(track.id, true, this.startedAt || Date.now())
+      send({ trackId: track.id, submission: true, time: this.startedAt || Date.now(), origin: playOrigin(track) })
     }
+  }
+
+  /** The listener skipped the current entry. One that never started to play says nothing about the song. */
+  onSkipped(): void {
+    const track = this.track
+    if (!track || !this.startedAt || track.program || isDemo()) return
+    api.skip({ trackId: track.id }).catch(ignore)
   }
 
   /** Position jumped (seek): don't count the jump as listening time. */
@@ -70,9 +80,9 @@ export class Scrobbler {
   }
 }
 
-function send(trackId: string, submission: boolean, time?: number): void {
-  if (isDemo()) return
-  api.scrobble({ trackId, submission, time }).catch(() => {
-    // Best effort: scrobbles are not worth bothering the listener about.
-  })
+function send(body: ScrobbleInput): void {
+  if (!isDemo()) api.scrobble(body).catch(ignore)
 }
+
+/** Best effort: reports are not worth bothering the listener about. */
+function ignore(): void {}

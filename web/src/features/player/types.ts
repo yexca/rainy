@@ -6,7 +6,7 @@
  * engine plays `streamUrlOverride` as-is, disables seeking, scrobbling, preloading and the
  * server-side queue sync, and the UI shows a "Live" badge instead of a scrubber.
  */
-import type { Track, TrackSegment } from '../../lib/api/types.ts'
+import type { PlayOrigin, Track, TrackSegment } from '../../lib/api/types.ts'
 
 /**
  * The song of a segment entry: where it lies in the file (seconds) and the track it comes from.
@@ -40,6 +40,8 @@ export type PlayableTrack = Track & {
   from?: string
   /** The name of that page when the entry was queued (its title, or the collection's name). */
   fromName?: string
+  /** How the entry got into the queue, kept with its plays; read it with `playOrigin` (`lib/play-source.ts`). */
+  origin?: PlayOrigin
 }
 
 /**

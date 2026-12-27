@@ -108,10 +108,10 @@ func TestLibraryScopeReads(t *testing.T) {
 	if err := s.CreateUser(ctx, u); err != nil {
 		t.Fatal(err)
 	}
-	if err := s.RecordPlay(scoped, u.ID, tb.ID, 1000, "web"); !errors.Is(err, store.ErrNotFound) {
+	if err := s.RecordPlay(scoped, u.ID, tb.ID, 1000, "web", ""); !errors.Is(err, store.ErrNotFound) {
 		t.Errorf("recording a play outside the scope: %v", err)
 	}
-	if err := s.RecordPlay(ctx, u.ID, tb.ID, 1000, "web"); err != nil {
+	if err := s.RecordPlay(ctx, u.ID, tb.ID, 1000, "web", ""); err != nil {
 		t.Fatal(err)
 	}
 	plays, _, err := s.ListPlays(scoped, u.ID, 0, 0, 0, 10)

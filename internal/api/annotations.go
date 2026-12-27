@@ -7,6 +7,7 @@ import (
 	"github.com/go-chi/chi/v5"
 
 	"rainy/internal/events"
+	"rainy/internal/model"
 	"rainy/internal/nowplaying"
 	"rainy/internal/util"
 )
@@ -14,12 +15,13 @@ import (
 // defaultPlayer is the now-playing player name of the web UI.
 const defaultPlayer = "web"
 
-// routesAnnotations registers /star, /rating and /scrobble (docs/architecture/contract.md §7.3); mounted
+// routesAnnotations registers /star, /rating, /scrobble and /skip (docs/architecture/contract.md §7.3); mounted
 // behind auth.RequireUser.
 func (a *API) routesAnnotations(r chi.Router) {
 	r.Post("/star", a.annStar)
 	r.Post("/rating", a.annRating)
 	r.Post("/scrobble", a.annScrobble)
+	r.Post("/skip", a.annSkip)
 }
 
 // validStarType reports whether t is an annotatable item type.
@@ -98,6 +100,7 @@ type scrobbleBody struct {
 	Submission bool   `json:"submission"`
 	Time       int64  `json:"time"`   // unix ms; 0 = now
 	Player     string `json:"player"` // optional player name for now playing (default "web")
+	Origin     string `json:"origin"` // optional model.PlayOrigin… of a completed play
 }
 
 // annScrobble records "now playing" (submission=false) or a completed play (true).
@@ -133,7 +136,30 @@ func (a *API) annScrobble(w http.ResponseWriter, r *http.Request) {
 	if now := util.NowMs(); at <= 0 || at > now {
 		at = now
 	}
-	if err := a.app.Scrobble.Played(ctx, u.ID, body.TrackID, at, player); err != nil {
+	if err := a.app.Scrobble.Played(ctx, u.ID, body.TrackID, at, player, model.PlayOrigin(body.Origin)); err != nil {
+		writeErr(w, r, err)
+		return
+	}
+	writeNoContent(w)
+}
+
+type skipBody struct {
+	TrackID string `json:"trackId"`
+}
+
+// annSkip records that the user moved on early from a track. It is no play: only the
+// recommendations read it, and nothing is sent to a scrobbling service.
+func (a *API) annSkip(w http.ResponseWriter, r *http.Request) {
+	var body skipBody
+	if err := decodeJSON(w, r, &body); err != nil {
+		writeErr(w, r, err)
+		return
+	}
+	if strings.TrimSpace(body.TrackID) == "" {
+		writeErr(w, r, badRequest("trackId is required"))
+		return
+	}
+	if err := a.app.Store.RecordSkip(r.Context(), userFrom(r).ID, body.TrackID, 0); err != nil {
 		writeErr(w, r, err)
 		return
 	}

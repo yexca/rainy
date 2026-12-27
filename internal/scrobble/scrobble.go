@@ -200,14 +200,14 @@ func (s *Service) track(ctx context.Context, trackID string) (*model.Track, erro
 	return &ts[0], nil
 }
 
-// Played records a completed play (store.RecordPlay) and queues it for the user's enabled
-// accounts unless the track is a program episode (Track.Program), whose plays stay local.
-// Queueing problems are logged, never returned: the play itself is recorded.
-func (s *Service) Played(ctx context.Context, userID, trackID string, at int64, client string) error {
+// Played records a completed play (store.RecordPlay, which keeps origin) and queues it for the
+// user's enabled accounts unless the track is a program episode (Track.Program), whose plays
+// stay local. Queueing problems are logged, never returned: the play itself is recorded.
+func (s *Service) Played(ctx context.Context, userID, trackID string, at int64, client, origin string) error {
 	if at <= 0 {
 		at = s.nowMs()
 	}
-	if err := s.st.RecordPlay(ctx, userID, trackID, at, client); err != nil {
+	if err := s.st.RecordPlay(ctx, userID, trackID, at, client, origin); err != nil {
 		return err
 	}
 	services, _ := s.active(ctx)

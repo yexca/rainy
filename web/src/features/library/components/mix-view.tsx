@@ -37,8 +37,8 @@ export function MixView({ query, title, period, emptyTitle, emptyDescription }: 
         actions={
           tracks.length > 0 ? (
             <PlayShuffleButtons
-              onPlay={() => usePlayer.getState().playTracks(tracks, undefined, { shuffle: false })}
-              onShuffle={() => usePlayer.getState().playTracks(tracks, undefined, { shuffle: true })}
+              onPlay={() => usePlayer.getState().playTracks(tracks, undefined, { shuffle: false, origin: 'mix' })}
+              onShuffle={() => usePlayer.getState().playTracks(tracks, undefined, { shuffle: true, origin: 'mix' })}
             />
           ) : undefined
         }
@@ -51,6 +51,7 @@ export function MixView({ query, title, period, emptyTitle, emptyDescription }: 
         <TrackList
           tracks={tracks}
           showAlbum
+          onPlay={(index) => usePlayer.getState().playTracks(tracks, index, { origin: 'mix' })}
           empty={<EmptyState icon={Sparkles} art="empty" title={emptyTitle} description={emptyDescription} />}
         />
       )}

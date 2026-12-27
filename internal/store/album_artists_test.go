@@ -29,7 +29,7 @@ func TestSetAlbumArtistsMergesAnnotations(t *testing.T) {
 		t.Fatal(err)
 	}
 	for _, id := range []string{ts[0].ID, ts[0].ID, ts[1].ID} {
-		if err := s.RecordPlay(ctx, u.ID, id, 1000, "web"); err != nil {
+		if err := s.RecordPlay(ctx, u.ID, id, 1000, "web", ""); err != nil {
 			t.Fatal(err)
 		}
 	}

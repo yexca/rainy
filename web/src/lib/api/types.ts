@@ -399,6 +399,11 @@ export interface NowPlayingEntry { userId: string; username: string; trackId: st
 export interface ServerEvent { type: 'scan' | 'library' | 'nowPlaying'; data: unknown }
 
 // ---- listening & scrobbling
+/**
+ * How the song of a play got into the queue: the user chose it, infinite mode added it, or it was
+ * one of a daily or weekly mix or of the home page's song picks.
+ */
+export type PlayOrigin = 'user' | 'auto' | 'mix' | 'picks'
 /** One entry of the listening history; names come from the snapshot when the track was purged. */
 export interface Play {
   id: number; trackId: string; playedAt: number; client: string

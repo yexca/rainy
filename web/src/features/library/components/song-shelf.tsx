@@ -35,7 +35,7 @@ export interface SongShelfProps {
 }
 
 /**
- * A titled shelf of songs (§9.5a): columns of four compact rows that scroll sideways. A row
+ * A titled shelf of songs Rainy picked (§9.5a): columns of four compact rows that scroll sideways. A row
  * plays the shelf from that song; the header button plays it from the top. Renders nothing
  * without songs.
  */
@@ -46,7 +46,7 @@ export function SongShelf({ title, playLabel, tabs, tracks, actions, notes }: So
     for (let i = 0; i < tracks.length; i += ROWS) out.push(tracks.slice(i, i + ROWS))
     return out
   }, [tracks])
-  const play = useCallback((index: number) => usePlayer.getState().playTracks(tracks, index), [tracks])
+  const play = useCallback((index: number) => usePlayer.getState().playTracks(tracks, index, { origin: 'picks' }), [tracks])
 
   if (tracks.length === 0) return null
   const sectionName = playLabel ?? title
@@ -61,7 +61,7 @@ export function SongShelf({ title, playLabel, tabs, tracks, actions, notes }: So
           <Button
             variant="ghost"
             size="icon"
-            onClick={() => usePlayer.getState().playTracks(tracks, undefined, { shuffle: false })}
+            onClick={() => usePlayer.getState().playTracks(tracks, undefined, { shuffle: false, origin: 'picks' })}
             aria-label={t('home.playSection', { name: sectionName })}
             title={t('home.playSection', { name: sectionName })}
             className="size-11 rounded-full text-primary md:size-9"

@@ -15,6 +15,28 @@ played**, and your report, and each play records which player it came from.
 Your report and history are private: other users, including administrators,
 cannot see them in the app.
 
+### Skipped Songs
+
+When you move on from a song in the web app within 30 seconds (or before half
+of a song under a minute), Rainy remembers the skip. A skip is not a play: it
+changes nothing in your report, history, or play counts, and it is never sent
+to Last.fm or ListenBrainz. Radio, program episodes, and songs inside a longer
+file don't count.
+
+Skipped songs come up a little less in infinite mode, the mixes, and the song
+picks on the home page. One skip matters less than a low rating, several
+matter more, and the effect halves every 30 days. Playing the song through
+later cancels its earlier skips.
+
+Rainy also notes with each play in the web app whether you chose the song or
+Rainy suggested it (infinite mode, a mix, or the home page's song picks).
+Suggested songs count half when Rainy works out which artists and genres you
+like, so it follows your own choices more than its own; your report counts
+every play the same.
+
+Both are stored in the server's database, only for you. Skips are deleted
+after 180 days, and with your account.
+
 ## The Report
 
 Open **Listening** in the sidebar (on phones: **Library → Listening**). The

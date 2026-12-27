@@ -1,10 +1,12 @@
 /**
- * Where a queue entry was played from (docs/architecture/contract.md §9.4): its `from` page, else
+ * Where a queue entry was played from (docs/architecture/contract.md §9.4). Its page: its `from` page, else
  * its album's. The "Playing from" link at the top of Now Playing and a double-click on its artwork
- * (floating window, full-screen stage) go there.
+ * (floating window, full-screen stage) go there. And its origin, which the player reports with a
+ * completed play: whether the user or Rainy chose the song.
  */
 // Relative with the extension so `node --test` resolves it (web/tests/play-source.test.ts).
 import { albumPath } from '../../../lib/paths.ts'
+import type { PlayOrigin } from '../../../lib/api/types.ts'
 import type { PlayableTrack } from '../types.ts'
 
 export interface PlaySource {
@@ -18,6 +20,15 @@ export interface PlaySource {
   kind: 'home' | 'search' | 'page' | 'album'
   /** The search, for `kind: 'search'`. */
   query?: string
+}
+
+/**
+ * How `entry` got into the queue. `undefined` when that isn't known: queues restored from the
+ * server or from track ids alone don't say, nor do those saved before entries had an origin,
+ * apart from suggestions.
+ */
+export function playOrigin(entry: Pick<PlayableTrack, 'origin' | 'autoAdded'>): PlayOrigin | undefined {
+  return entry.origin ?? (entry.autoAdded ? 'auto' : undefined)
 }
 
 /** Whether `path` is an in-app path (not a protocol-relative URL). */

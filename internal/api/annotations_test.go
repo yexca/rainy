@@ -55,6 +55,52 @@ func TestNativeStarAndRating(t *testing.T) {
 	nativeErrorCode(t, e.do("POST", "/rating", e.aliceTok, map[string]any{"type": "album", "rating": 1}), 400)
 }
 
+// A completed play keeps the origin the player reports; one without it, or with a value this
+// version does not know, is of unknown origin. A skip is stored for its user and is no play.
+func TestNativePlayOriginAndSkip(t *testing.T) {
+	e := newNativeEnv(t)
+	submit := func(body map[string]any) string {
+		t.Helper()
+		body["trackId"], body["submission"] = e.id("tone"), true
+		nativeExpect(t, e.do("POST", "/scrobble", e.aliceTok, body), 204)
+		var origin string
+		if err := e.app.DB.R.Get(&origin, `SELECT origin FROM play_history ORDER BY id DESC LIMIT 1`); err != nil {
+			t.Fatal(err)
+		}
+		return origin
+	}
+	for _, tc := range []struct {
+		body map[string]any
+		want string
+	}{
+		{map[string]any{"origin": "user"}, "user"}, {map[string]any{"origin": "auto"}, "auto"},
+		{map[string]any{"origin": "mix"}, "mix"}, {map[string]any{"origin": "picks"}, "picks"},
+		{map[string]any{"origin": "elsewhere"}, ""}, {map[string]any{}, ""},
+	} {
+		if got := submit(tc.body); got != tc.want {
+			t.Errorf("%v: origin %q, want %q", tc.body, got, tc.want)
+		}
+	}
+
+	nativeErrorCode(t, e.do("POST", "/skip", "", map[string]any{"trackId": e.id("one")}), 401)
+	nativeErrorCode(t, e.do("POST", "/skip", e.aliceTok, map[string]any{}), 400)
+	nativeErrorCode(t, e.do("POST", "/skip", e.aliceTok, map[string]any{"trackId": "nope"}), 404)
+	nativeExpect(t, e.do("POST", "/skip", e.aliceTok, map[string]any{"trackId": e.id("one")}), 204)
+	var skips []struct {
+		UserID  string `db:"user_id"`
+		TrackID string `db:"track_id"`
+	}
+	if err := e.app.DB.R.Select(&skips, `SELECT user_id, track_id FROM track_skips`); err != nil {
+		t.Fatal(err)
+	}
+	if len(skips) != 1 || skips[0].UserID != e.alice.ID || skips[0].TrackID != e.id("one") {
+		t.Fatalf("skips %+v", skips)
+	}
+	if tr := nativeJSON[model.Track](t, e.do("GET", "/tracks/"+e.id("one"), e.aliceTok, nil), 200); tr.PlayCount != 0 || tr.PlayedAt != 0 {
+		t.Fatalf("the skipped song has %d plays", tr.PlayCount)
+	}
+}
+
 func TestNativeScrobble(t *testing.T) {
 	e := newNativeEnv(t)
 	ch, cancel := e.app.Bus.Subscribe()

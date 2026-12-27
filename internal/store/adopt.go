@@ -148,6 +148,7 @@ func adopt(ctx context.Context, tx *sqlx.Tx, keepID, fromID string) ([]string, e
 				updated_at = max(bookmarks.updated_at, excluded.updated_at)`, []any{keepID, fromID}},
 		{`DELETE FROM bookmarks WHERE track_id = ?`, []any{fromID}},
 		{`UPDATE play_history SET track_id = ? WHERE track_id = ?`, []any{keepID, fromID}},
+		{`UPDATE track_skips SET track_id = ? WHERE track_id = ?`, []any{keepID, fromID}},
 		{`UPDATE playlist_tracks SET track_id = ? WHERE track_id = ?`, []any{keepID, fromID}},
 		{`UPDATE scrobble_queue SET track_id = ? WHERE track_id = ?`, []any{keepID, fromID}},
 		{`UPDATE edit_log SET track_id = ? WHERE track_id = ?`, []any{keepID, fromID}},

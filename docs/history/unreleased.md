@@ -1,5 +1,11 @@
 # Unreleased
 
+> [!IMPORTANT]
+> This release adds a database migration (`0023_play_origin_and_skips`). Back
+> up the application-state directory (`/config`) before upgrading. Earlier
+> plays are kept; they don't say whether you or Rainy chose the song, so they
+> count in full for recommendations.
+
 Changes through v0.4.5 are summarized in [v0.4.5](v0.4.5.md).
 
 <details>
@@ -14,5 +20,12 @@ Changes through v0.4.5 are summarized in [v0.4.5](v0.4.5.md).
   one that most of your library has, and an artist doesn't come first just for
   having many songs. This changes infinite mode, the mixes, and the similar
   artists and songs that Subsonic apps show.
+- Rainy remembers the songs you skip early in the web app and suggests them
+  a little less until you play them through. Skips are stored on the server
+  for 180 days and are not plays: your report, play counts, and scrobbles
+  don't change. See
+  [Skipped songs](../user/listening.md#skipped-songs).
+- Recommendations follow the songs you choose more than the ones Rainy
+  suggested to you.
 
 </details>

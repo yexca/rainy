@@ -57,7 +57,7 @@ func TestNativeHome(t *testing.T) {
 		t.Fatalf("recently added %v, albums %d", got, h.Stats.Albums)
 	}
 	for i, k := range []string{"tone", "tone", "one"} {
-		if err := e.app.Store.RecordPlay(ctx, e.alice.ID, e.id(k), int64(1_000_000+i), "test"); err != nil {
+		if err := e.app.Store.RecordPlay(ctx, e.alice.ID, e.id(k), int64(1_000_000+i), "test", ""); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -269,7 +269,7 @@ func TestNativeArtistDetail(t *testing.T) {
 	}
 	ctx := t.Context()
 	for _, k := range []string{"umbrella", "umbrella", "umbrella", "feature", "feature", "one"} {
-		if err := e.app.Store.RecordPlay(ctx, e.alice.ID, e.id(k), 0, "test"); err != nil {
+		if err := e.app.Store.RecordPlay(ctx, e.alice.ID, e.id(k), 0, "test", ""); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -425,7 +425,7 @@ func TestNativeGenresSearchStarredRandomRecent(t *testing.T) {
 		t.Fatal("recent empty")
 	}
 	for i, k := range []string{"one", "tone", "one"} {
-		if err := e.app.Store.RecordPlay(ctx, e.alice.ID, e.id(k), int64(1_000+i), "test"); err != nil {
+		if err := e.app.Store.RecordPlay(ctx, e.alice.ID, e.id(k), int64(1_000+i), "test", ""); err != nil {
 			t.Fatal(err)
 		}
 	}

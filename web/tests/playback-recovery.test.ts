@@ -169,7 +169,12 @@ async function player(t: TestContext, queue: PlayableTrack[]) {
   const server = { answer: (): Promise<unknown> => Promise.resolve({ id: 'listener' }) }
   const probes = t.mock.method(api.me, 'get', () => server.answer())
   t.mock.method(api.queue, 'save', async () => undefined)
-  t.mock.method(api, 'scrobble', async () => undefined)
+  const plays: { trackId: string; origin?: string }[] = []
+  const skips: string[] = []
+  t.mock.method(api, 'scrobble', async ({ trackId, submission, origin }: { trackId: string; submission: boolean; origin?: string }) => {
+    if (submission) plays.push({ trackId, origin })
+  })
+  t.mock.method(api, 'skip', async ({ trackId }: { trackId: string }) => { skips.push(trackId) })
   const errors = t.mock.method(toast, 'error', () => 'player-error')
   const dismissals = t.mock.method(toast, 'dismiss', () => 'player-error')
 
@@ -193,6 +198,8 @@ async function player(t: TestContext, queue: PlayableTrack[]) {
     errors,
     dismissals,
     dispose,
+    /** The plays and skips reported so far. */
+    reports: { plays, skips },
     el: elements[0],
     spare: elements[1],
     goDown: () => { server.answer = () => Promise.reject(offline()) },
@@ -263,6 +270,12 @@ test('songs that cannot be played are skipped, and playback stops after three in
 
 const outcomesOf = () => usePlayer.getState().queue.map((entry: PlayableTrack) => outcomeOf(entry))
 
+/** Restores a queue once the engine runs, as at startup, and plays it. */
+function restoreAndPlay(queue: PlayableTrack[]) {
+  usePlayer.getState().restoreQueue({ queue, index: 0, shuffle: false, originalQueue: null })
+  usePlayer.getState().play()
+}
+
 /** Plays from `from` to `to` seconds in ticks like a browser's. */
 function listen(el: FakeAudio, from: number, to: number) {
   for (let time = from; time <= to; time++) el.progress(time)
@@ -287,6 +300,82 @@ test('moving on is a skip until 30 seconds were really listened to', async (t) =
   listen(p.el, 0, 31)
   usePlayer.getState().jumpTo(3)
   assert.deepEqual(outcomesOf(), ['listened', 'listened', undefined, undefined])
+})
+
+test('the server is told of heard songs that were skipped, once each, and never as plays', async (t) => {
+  const file = track('file', { duration: 3600 })
+  const p = await player(t, [])
+  restoreAndPlay([
+    track('a'), track('b'), track('c'), track('d'),
+    track('station', { isRadio: true, streamUrlOverride: 'https://radio.example.org/live' }),
+    track('episode', { program: true }),
+    track('song', { segment: { position: 1, start: 600, end: 780, track: file } }),
+    track('e'),
+  ])
+  p.el.begin()
+  listen(p.el, 0, 10)
+  usePlayer.getState().patchTrack('a', { starred: true })
+  usePlayer.getState().next() // a: skipped
+  usePlayer.getState().next() // b: never started to play
+  p.el.begin()
+  listen(p.el, 0, 40)
+  usePlayer.getState().next() // c: listened to, but no play yet
+  p.el.begin()
+  p.el.fail(DECODE) // d: cannot be played
+  await setImmediate()
+  assert.equal(p.state().id, 'station')
+  for (const next of ['episode', 'song', 'e']) {
+    p.el.begin(next === 'song' ? 3600 : 180)
+    usePlayer.getState().next()
+    assert.equal(p.state().id, next)
+  }
+  assert.deepEqual(p.reports, { plays: [], skips: ['a'] })
+
+  usePlayer.getState().jumpTo(0)
+  p.el.begin()
+  usePlayer.getState().jumpTo(7)
+  assert.deepEqual(p.reports.skips, ['a'], 'skipped again: known already')
+})
+
+test('a demo server is told nothing', async (t) => {
+  const { authQueryKey, queryClient } = await vite.ssrLoadModule('/src/lib/query-client.ts')
+  queryClient.setQueryData(authQueryKey, { demo: true })
+  t.after(() => queryClient.removeQueries({ queryKey: authQueryKey }))
+  const p = await player(t, [])
+  restoreAndPlay([track('a'), track('b')])
+  p.el.begin()
+  usePlayer.getState().next()
+  p.el.begin()
+  listen(p.el, 0, 100)
+  assert.deepEqual(p.reports, { plays: [], skips: [] })
+})
+
+test('a play carries how its song got into the queue', async (t) => {
+  const p = await player(t, [])
+  restoreAndPlay([track('restored')])
+  const playThrough = () => {
+    p.el.begin()
+    listen(p.el, 0, 95)
+  }
+  playThrough()
+  usePlayer.getState().playTracks([track('chosen')], undefined, { from: '/songs' })
+  playThrough()
+  usePlayer.getState().playTracks([track('daily')], undefined, { from: '/daily', origin: 'mix' })
+  playThrough()
+  usePlayer.setState({ infinite: true })
+  t.after(() => usePlayer.setState({ infinite: false }))
+  usePlayer.getState().appendAuto([track('suggested')])
+  usePlayer.getState().next()
+  playThrough()
+  assert.deepEqual(p.reports, {
+    plays: [
+      { trackId: 'restored', origin: undefined },
+      { trackId: 'chosen', origin: 'user' },
+      { trackId: 'daily', origin: 'mix' },
+      { trackId: 'suggested', origin: 'auto' },
+    ],
+    skips: [],
+  })
 })
 
 test('a song of a longer file is timed like any other', async (t) => {

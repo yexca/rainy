@@ -222,7 +222,7 @@ func TestLastfmLinkAndScrobble(t *testing.T) {
 	}
 
 	at := e.clock.Add(-time.Hour).UnixMilli()
-	if err := e.s.Played(ctx, e.user.ID, e.track.ID, at, "web"); err != nil {
+	if err := e.s.Played(ctx, e.user.ID, e.track.ID, at, "web", ""); err != nil {
 		t.Fatal(err)
 	}
 	if n, _ := e.st.CountQueuedScrobbles(ctx, e.user.ID, model.ScrobbleLastfm); n != 1 {
@@ -281,7 +281,7 @@ func TestLastfmErrors(t *testing.T) {
 	e := newEnv(t)
 	e.linkLastfm(t)
 	at := e.clock.Add(-time.Hour).UnixMilli()
-	_ = e.s.Played(ctx, e.user.ID, e.track.ID, at, "web")
+	_ = e.s.Played(ctx, e.user.ID, e.track.ID, at, "web", "")
 
 	// An outage defers the play with a backoff.
 	e.lf.setReply(func(url.Values) (int, string) {
@@ -324,7 +324,7 @@ func TestLastfmErrors(t *testing.T) {
 	}
 
 	// Refused plays are dropped instead of retried forever.
-	_ = e.s.Played(ctx, e.user.ID, e.track.ID, at, "web")
+	_ = e.s.Played(ctx, e.user.ID, e.track.ID, at, "web", "")
 	e.lf.setReply(func(url.Values) (int, string) {
 		return http.StatusBadRequest, `{"error":6,"message":"Invalid parameters"}`
 	})
@@ -335,7 +335,7 @@ func TestLastfmErrors(t *testing.T) {
 
 	// Plays older than MaxAge are dropped without being sent.
 	e.lf.setReply(nil)
-	_ = e.s.Played(ctx, e.user.ID, e.track.ID, e.clock.Add(-MaxAge-time.Hour).UnixMilli(), "web")
+	_ = e.s.Played(ctx, e.user.ID, e.track.ID, e.clock.Add(-MaxAge-time.Hour).UnixMilli(), "web", "")
 	calls = len(e.lf.methods())
 	e.s.Flush(ctx)
 	if n, _ := e.st.CountQueuedScrobbles(ctx, e.user.ID, model.ScrobbleLastfm); n != 0 || len(e.lf.methods()) != calls {
@@ -348,7 +348,7 @@ func TestDisabledServicesSendNothing(t *testing.T) {
 	e.linkLastfm(t)
 	e.linkLB(t)
 	e.settings.LastfmEnabled, e.settings.ListenBrainzEnabled = false, false
-	if err := e.s.Played(ctx, e.user.ID, e.track.ID, 0, "web"); err != nil {
+	if err := e.s.Played(ctx, e.user.ID, e.track.ID, 0, "web", ""); err != nil {
 		t.Fatal(err)
 	}
 	e.s.NowPlaying(e.user.ID, e.track.ID)
@@ -408,7 +408,7 @@ func TestListenBrainz(t *testing.T) {
 	}
 	e.linkLB(t)
 	for i := range 3 {
-		_ = e.s.Played(ctx, e.user.ID, e.track.ID, e.clock.Add(-time.Duration(i+1)*time.Minute).UnixMilli(), "web")
+		_ = e.s.Played(ctx, e.user.ID, e.track.ID, e.clock.Add(-time.Duration(i+1)*time.Minute).UnixMilli(), "web", "")
 	}
 	e.lb.setStatus(http.StatusTooManyRequests)
 	e.s.Flush(ctx)
@@ -434,7 +434,7 @@ func TestListenBrainz(t *testing.T) {
 	}
 
 	// Pausing drops the waiting plays; unlinking forgets the account.
-	_ = e.s.Played(ctx, e.user.ID, e.track.ID, 0, "web")
+	_ = e.s.Played(ctx, e.user.ID, e.track.ID, 0, "web", "")
 	if st, err := e.s.SetEnabled(ctx, e.user.ID, model.ScrobbleListenBrainz, false); err != nil || st.Enabled || st.Queued != 0 {
 		t.Fatalf("paused %+v %v", st, err)
 	}
@@ -493,7 +493,7 @@ func TestSetLastfmCredentialsValidates(t *testing.T) {
 func TestRedirectIsRetried(t *testing.T) {
 	e := newEnv(t)
 	e.linkLastfm(t)
-	_ = e.s.Played(ctx, e.user.ID, e.track.ID, e.clock.Add(-time.Hour).UnixMilli(), "web")
+	_ = e.s.Played(ctx, e.user.ID, e.track.ID, e.clock.Add(-time.Hour).UnixMilli(), "web", "")
 	e.lf.setReply(func(url.Values) (int, string) { return http.StatusFound, "" })
 	e.s.Flush(ctx)
 	if n, _ := e.st.CountQueuedScrobbles(ctx, e.user.ID, model.ScrobbleLastfm); n != 1 {
@@ -509,7 +509,7 @@ func TestProgramEpisodesStayLocal(t *testing.T) {
 	if err := e.st.AddProgramFolder(ctx, e.track.LibraryID, "a"); err != nil {
 		t.Fatal(err)
 	}
-	if err := e.s.Played(ctx, e.user.ID, e.track.ID, e.clock.Add(-time.Hour).UnixMilli(), "web"); err != nil {
+	if err := e.s.Played(ctx, e.user.ID, e.track.ID, e.clock.Add(-time.Hour).UnixMilli(), "web", ""); err != nil {
 		t.Fatal(err)
 	}
 	e.s.NowPlaying(e.user.ID, e.track.ID)

@@ -121,7 +121,7 @@ func TestReport(t *testing.T) {
 		track int
 		at    time.Time
 	}{{0, now.Add(-40 * day)}, {0, now.Add(-2 * day)}, {1, now.Add(-2 * day)}, {0, now.Add(-time.Hour)}} {
-		if err := st.RecordPlay(ctx, u.ID, ts[p.track].ID, ms(p.at), "web"); err != nil {
+		if err := st.RecordPlay(ctx, u.ID, ts[p.track].ID, ms(p.at), "web", ""); err != nil {
 			t.Fatal(err)
 		}
 	}

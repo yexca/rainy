@@ -7,6 +7,7 @@ import (
 	"strings"
 
 	"rainy/internal/events"
+	"rainy/internal/model"
 	"rainy/internal/nowplaying"
 	"rainy/internal/store"
 	"rainy/internal/util"
@@ -169,7 +170,7 @@ func (a *API) scrobble(q *request) (*Response, error) {
 	}
 	var skipped []string
 	for _, p := range plays {
-		err := a.app.Scrobble.Played(q.ctx, q.user.ID, p.id, p.at, q.client)
+		err := a.app.Scrobble.Played(q.ctx, q.user.ID, p.id, p.at, q.client, model.PlayOriginUnknown)
 		if errors.Is(err, store.ErrNotFound) {
 			skipped = append(skipped, p.id)
 			continue

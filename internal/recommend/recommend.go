@@ -410,13 +410,14 @@ func (s *Service) Picks(ctx context.Context, userID string) (*SongPicks, error) 
 	return &SongPicks{Quick: quick, TryNew: tryNew, OnRepeat: onRepeat, Rediscover: rediscover, Reasons: reasons}, nil
 }
 
-// topIDs returns the ids of the user's top artists or genres since `since` (zero = all time).
+// topIDs returns the ids of the user's favorite artists or genres since `since` (zero = all
+// time); plays of songs Rainy suggested count less (store.ListeningFavorites).
 func (s *Service) topIDs(ctx context.Context, userID, kind string, since time.Time, n int) ([]string, error) {
 	var from int64
 	if !since.IsZero() {
 		from = since.UnixMilli()
 	}
-	items, err := s.st.ListeningTop(ctx, userID, kind, from, 0, n)
+	items, err := s.st.ListeningFavorites(ctx, userID, kind, from, 0, n)
 	if err != nil {
 		return nil, err
 	}
@@ -466,6 +467,7 @@ type picker struct {
 	exclude       map[string]bool
 	recentPenalty time.Duration      // songs played this recently are pushed back
 	offered       map[string]float64 // by track id: how much score a song recently offered loses
+	skipped       map[string]float64 // by track id: how much score a song skipped lately loses (skipPenalties)
 	// scorer scores a candidate: score unless set.
 	scorer    func(c store.Candidate, weight float64) float64
 	cands     map[string]*scored
@@ -491,6 +493,10 @@ type source struct {
 }
 
 func (p *picker) load(ctx context.Context, userID string, sources []source) error {
+	var err error
+	if p.skipped, err = p.s.skipPenalties(ctx, userID, p.now); err != nil {
+		return err
+	}
 	for _, src := range sources {
 		if src.narrow && len(src.q.ArtistIDs) == 0 && len(src.q.GenreIDs) == 0 {
 			continue
@@ -532,7 +538,7 @@ const (
 
 // rediscoverScore ranks a favorite by how much the user likes it times how long it has gone
 // unheard. Liking: 1 + 0.5 × min(ln(1 + plays), 3), + 1 when starred, + 0.5 × (rating − 3)
-// when rated, at least 0.1. Time unheard: 0.5 + ln(1 + d / 30 days) / ln(1 + 365 / 30) for d
+// when rated, at least 0.1, times 1 − the penalty of its skips (skipPenalties). Time unheard: 0.5 + ln(1 + d / 30 days) / ln(1 + 365 / 30) for d
 // days since the last play, from about 0.77 at 30 days to 1.5 at a year and beyond. A random
 // factor in [0.75, 1.25) keeps the shelf changing.
 func (p *picker) rediscoverScore(c store.Candidate, _ float64) float64 {
@@ -543,14 +549,14 @@ func (p *picker) rediscoverScore(c store.Candidate, _ float64) float64 {
 	if c.Rating > 0 {
 		like += float64(c.Rating-3) * 0.5
 	}
-	like = math.Max(like, 0.1)
+	like = math.Max(like, 0.1) * (1 - p.skipped[c.ID])
 	unheard := max(p.now.Sub(time.UnixMilli(c.PlayedAt)), rediscoverAfter)
 	since := math.Min(math.Log1p(float64(unheard)/float64(rediscoverAfter))/math.Log1p(float64(rediscoverFull)/float64(rediscoverAfter)), 1)
 	return like * (0.5 + since) * (0.75 + 0.5*p.s.rand())
 }
 
 // score: the source weight, the user's signals (star, rating, play count) and a random part
-// for variety, minus penalties for songs played or offered recently.
+// for variety, minus penalties for songs played, offered or skipped recently.
 func (p *picker) score(c store.Candidate, weight float64) float64 {
 	sc := weight
 	if c.Starred {
@@ -569,7 +575,7 @@ func (p *picker) score(c store.Candidate, weight float64) float64 {
 			sc -= 0.25
 		}
 	}
-	return sc - p.offered[c.ID] + p.s.rand()*0.4
+	return sc - p.offered[c.ID] - p.skipped[c.ID] + p.s.rand()*0.4
 }
 
 // ranked returns the untaken candidates of src ("" = any source), best first.

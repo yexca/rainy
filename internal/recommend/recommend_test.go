@@ -69,7 +69,7 @@ func newEnv(t *testing.T, artists map[string]struct {
 
 func (e *env) play(title string, ago time.Duration) {
 	e.t.Helper()
-	if err := e.st.RecordPlay(ctx, e.u.ID, e.ids[title], e.now.Add(-ago).UnixMilli(), "web"); err != nil {
+	if err := e.st.RecordPlay(ctx, e.u.ID, e.ids[title], e.now.Add(-ago).UnixMilli(), "web", ""); err != nil {
 		e.t.Fatal(err)
 	}
 }
@@ -703,7 +703,7 @@ func TestTryNewOwnPlaysOnly(t *testing.T) {
 		t.Fatal(err)
 	}
 	for i := range 30 {
-		if err := e.st.RecordPlay(ctx, other.ID, e.ids[fmt.Sprintf("Alpha %d", i%3+1)], e.now.Add(-time.Duration(i+1)*time.Hour).UnixMilli(), "web"); err != nil {
+		if err := e.st.RecordPlay(ctx, other.ID, e.ids[fmt.Sprintf("Alpha %d", i%3+1)], e.now.Add(-time.Duration(i+1)*time.Hour).UnixMilli(), "web", ""); err != nil {
 			t.Fatal(err)
 		}
 	}

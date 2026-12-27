@@ -112,9 +112,9 @@ func (s *Store) SetRating(ctx context.Context, userID, itemType, id string, rati
 
 // RecordPlay registers a completed play at `at` (unix ms, 0 = now): play_count+1 and
 // played_at on the track, its album and its artist (and album artist when different), and
-// a play_history row with a snapshot of the track's names, ids and duration. Unknown
-// tracks yield ErrNotFound.
-func (s *Store) RecordPlay(ctx context.Context, userID, trackID string, at int64, client string) error {
+// a play_history row with a snapshot of the track's names, ids and duration. origin is one of
+// the model.PlayOrigin… values. Unknown tracks yield ErrNotFound.
+func (s *Store) RecordPlay(ctx context.Context, userID, trackID string, at int64, client, origin string) error {
 	if at <= 0 {
 		at = util.NowMs()
 	}
@@ -153,10 +153,10 @@ func (s *Store) RecordPlay(ctx context.Context, userID, trackID string, at int64
 				return err
 			}
 		}
-		_, err = tx.ExecContext(ctx, `INSERT INTO play_history (user_id, track_id, played_at, client,
+		_, err = tx.ExecContext(ctx, `INSERT INTO play_history (user_id, track_id, played_at, client, origin,
 				title, artist, album, album_artist, artist_id, album_id, duration)
-			VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-			userID, trackID, at, client, t.Title, t.Artist, t.Album, t.AlbumArtist, t.ArtistID, t.AlbumID, t.Duration)
+			VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+			userID, trackID, at, client, origin, t.Title, t.Artist, t.Album, t.AlbumArtist, t.ArtistID, t.AlbumID, t.Duration)
 		return err
 	})
 }

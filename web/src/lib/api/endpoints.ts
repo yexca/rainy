@@ -66,6 +66,7 @@ import type {
   Page,
   Placement,
   Play,
+  PlayOrigin,
   PlayQueue,
   Playlist,
   PlaylistDetail,
@@ -209,7 +210,15 @@ export interface RatingInput { type: StarType; id: string; /** 0 clears, 1–5. 
 /** `/api/listening/report`: plays with from <= playedAt < to (unix ms; 0 = since the first play / now). */
 export interface ListeningReportParams { from?: number; to?: number; /** IANA time zone for days and hours. */ tz?: string; limit?: number }
 export interface ListeningHistoryParams { from?: number; to?: number; offset?: number; limit?: number }
-export interface ScrobbleInput { trackId: string; submission: boolean; /** unix ms */ time?: number }
+export interface ScrobbleInput {
+  trackId: string
+  submission: boolean
+  /** unix ms */
+  time?: number
+  /** How the song of a completed play got into the queue; omitted when that isn't known. */
+  origin?: PlayOrigin
+}
+export interface SkipInput { trackId: string }
 
 /** `/api/starred` response (same shape as a search result). */
 export type Starred = SearchResult
@@ -468,6 +477,7 @@ export const api = {
   rating: (body: RatingInput) => request<void>('/rating', { method: 'POST', body }),
   scrobble: (body: ScrobbleInput, opts?: CallOptions) =>
     request<void>('/scrobble', { ...opts, method: 'POST', body }),
+  skip: (body: SkipInput, opts?: CallOptions) => request<void>('/skip', { ...opts, method: 'POST', body }),
 
   // ---- §7.4 playlists, queue, radio
   playlists: {

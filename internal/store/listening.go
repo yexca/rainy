@@ -101,6 +101,21 @@ type ListeningTopItem struct {
 // of a period, most plays first (ties: most recently played first). Plays without the id
 // (purged before snapshots existed) are left out.
 func (s *Store) ListeningTop(ctx context.Context, userID, kind string, from, to int64, limit int) ([]ListeningTopItem, error) {
+	return s.listeningTop(ctx, userID, kind, from, to, limit, "plays")
+}
+
+// suggestedPlay is what a play of a song Rainy suggested counts for ListeningFavorites.
+const suggestedPlay = 0.5
+
+// ListeningFavorites is ListeningTop for the recommendations, not for showing: it ranks by
+// what the user chose, a play of a song Rainy suggested (model.PlayOrigin…) counting
+// suggestedPlay, so that the suggestions don't confirm themselves.
+func (s *Store) ListeningFavorites(ctx context.Context, userID, kind string, from, to int64, limit int) ([]ListeningTopItem, error) {
+	return s.listeningTop(ctx, userID, kind, from, to, limit, "chosen")
+}
+
+// listeningTop ranks by the column "plays" or "chosen" (plays, suggested ones counting less).
+func (s *Store) listeningTop(ctx context.Context, userID, kind string, from, to int64, limit int, by string) ([]ListeningTopItem, error) {
 	if limit <= 0 {
 		limit = 10
 	}
@@ -121,15 +136,17 @@ func (s *Store) ListeningTop(ctx context.Context, userID, kind string, from, to 
 		return nil, fmt.Errorf("%w: top list kind %q", ErrInvalid, kind)
 	}
 	q := `SELECT id, name, artist, plays, duration FROM (
-			SELECT ` + sel + `, COUNT(*) AS plays, TOTAL(` + playDuration + `) AS duration, MAX(ph.played_at) AS last
+			SELECT ` + sel + `, COUNT(*) AS plays, TOTAL(` + playDuration + `) AS duration, MAX(ph.played_at) AS last,
+				SUM(CASE WHEN ph.origin IN (?, ?) THEN 1 ELSE ? END) AS chosen
 			FROM play_history ph LEFT JOIN ` + TracksFrom(ctx) + ` t ON t.id = ph.track_id` + from2 + `
 			WHERE ph.user_id = ? AND ph.played_at >= ? AND ph.played_at < ?
 			GROUP BY ` + group + `
 		) WHERE id != ''
-		ORDER BY plays DESC, last DESC, id
+		ORDER BY ` + by + ` DESC, last DESC, id
 		LIMIT ?`
+	args := append([]any{model.PlayOriginUnknown, model.PlayOriginUser, suggestedPlay}, rangeArgs(userID, from, to)...)
 	var out []ListeningTopItem
-	if err := s.db.R.SelectContext(ctx, &out, q, append(rangeArgs(userID, from, to), limit)...); err != nil {
+	if err := s.db.R.SelectContext(ctx, &out, q, append(args, limit)...); err != nil {
 		return nil, fmt.Errorf("listening top %s: %w", kind, err)
 	}
 	return out, nil

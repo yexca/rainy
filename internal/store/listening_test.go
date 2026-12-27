@@ -21,7 +21,7 @@ func listener(t *testing.T, s *store.Store, name string) *model.User {
 
 func play(t *testing.T, s *store.Store, userID, trackID string, at int64, client string) {
 	t.Helper()
-	if err := s.RecordPlay(ctx, userID, trackID, at, client); err != nil {
+	if err := s.RecordPlay(ctx, userID, trackID, at, client, ""); err != nil {
 		t.Fatal(err)
 	}
 }

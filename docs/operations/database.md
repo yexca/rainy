@@ -19,7 +19,7 @@ On the host, these live in the folder configured by `RAINY_DATA_PATH`
 
 | File or folder | Contents | Back up? |
 | --- | --- | --- |
-| `rainy.db` (with `-wal` and `-shm`) | Users, sessions, libraries, program folders, playlists, favorites, ratings, play history, play queues, bookmarks, radio stations, daily and weekly mixes, linked scrobbling accounts and plays waiting to be sent, imported music source scripts, settings, the library index, trash entries, and the edit history | Yes |
+| `rainy.db` (with `-wal` and `-shm`) | Users, sessions, libraries, program folders, playlists, favorites, ratings, play history, skipped songs, play queues, bookmarks, radio stations, daily and weekly mixes, linked scrobbling accounts and plays waiting to be sent, imported music source scripts, settings, the library index, trash entries, and the edit history | Yes |
 | `secret.key` | 32-byte key that encrypts stored passwords, the Last.fm shared secret, linked scrobbling credentials, and yt-dlp sign-in cookies | Yes. **Without it, every user must have their password reset** (see below). |
 | `setup-code.txt` | The first-run setup code, only until the first administrator exists | No; each start writes a new one |
 | `backups/` | Scheduled and CLI snapshots of the database and key (see [Backups](#backups)) | Copy them to other storage |

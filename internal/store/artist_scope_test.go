@@ -137,7 +137,7 @@ func newArtistScopeFixture(t *testing.T, s *store.Store) *artistScopeFixture {
 		}
 	}
 	for i := 0; i < len(f.tracks); i += 5 {
-		if err := s.RecordPlay(ctx, u.ID, f.tracks[i].ID, int64(1_000_000+i), "web"); err != nil {
+		if err := s.RecordPlay(ctx, u.ID, f.tracks[i].ID, int64(1_000_000+i), "web", ""); err != nil {
 			t.Fatal(err)
 		}
 	}

@@ -61,7 +61,7 @@ func TestRemoveRestorePurgeLibrary(t *testing.T) {
 	if err := s.SetStarred(ctx, u, "track", []string{song}, true); err != nil {
 		t.Fatal(err)
 	}
-	if err := s.RecordPlay(ctx, u, song, 1000, "web"); err != nil {
+	if err := s.RecordPlay(ctx, u, song, 1000, "web", ""); err != nil {
 		t.Fatal(err)
 	}
 	if err := s.UpsertBookmark(ctx, u, &model.Bookmark{TrackID: song, PositionMs: 5000}); err != nil {

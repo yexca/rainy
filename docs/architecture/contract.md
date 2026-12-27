@@ -178,7 +178,7 @@ Runtime-editable settings live in the `settings` table (see `model.Settings`, §
 ## 5. Backend contracts
 
 ### 5.1 Database
-The schema is the numbered migrations `internal/db/migrations/0001_init.sql` … `0021_default_artist_separators.sql`; read them,
+The schema is the numbered migrations `internal/db/migrations/0001_init.sql` … `0023_play_origin_and_skips.sql`; read them,
 their column comments are part of this contract. Migrations are embedded, applied in lexical order, each in its own
 transaction, and tracked in `schema_migrations(version TEXT PK, applied_at INTEGER)`. Released migrations are immutable;
 a schema change adds the next number (see [Migrations](../development/migrations.md)).
@@ -202,7 +202,8 @@ with `/`, text columns `NOT NULL DEFAULT ''` unless NULL carries meaning.
 | `genres`, `track_genres` | hash id; `(track_id, genre_id)` | genre names (unique, NOCASE) and their tracks |
 | `track_artists` | `(track_id, role, position)` | every artist of a track (§5.8): one row per artist of its ARTIST tag (`role` `'artist'`) and of its effective album artist (`'album_artist'`), 0-based `position` in tag order, `artist_id` = `util.ArtistID` of the single name, or the artist that name is an alias of (`artist_aliases`), `name` as spelled on the track (two rows of a track may share an id); indexed by `(artist_id, role)`; cascade on track delete. `tracks.artist` / `album_artist` keep the joined display strings and `tracks.artist_id` / `album_artist_id` the first ids |
 | `annotations` | `(user_id, item_type, item_id)` | stars, ratings, play counts and last play per user for tracks, albums, artists |
-| `play_history` | autoincrement | one row per play with the client and a snapshot of title, artist, album, album artist, their ids and duration |
+| `play_history` | autoincrement | one row per play with the client, a snapshot of title, artist, album, album artist, their ids and duration, and `origin`: how the song got into the web player's queue (`model.PlayOrigin…`: `user`, `auto` infinite mode, `mix` a daily or weekly mix, `picks` the home page's song picks; `''` unknown: recorded before the column, by a Subsonic client, or not reported). Only the recommendations read `origin` (§5.18) |
+| `track_skips` | autoincrement | songs a user moved on from early in the web player (§9.2), one row per skip with `skipped_at`: no play, so reports, histories, play counts and scrobbling know nothing of them; only the recommendations read them. Rows older than `store.SkipKeep` (180 days) are deleted with the next skip of any user and at startup; cascade on user and track delete |
 | `playlists`, `playlist_tracks` | id; `(playlist_id, position)` | positions are 0-based and contiguous; entries have no FK so they survive missing or purged tracks |
 | `play_queues` | `user_id` | JSON `track_ids` and parallel `segments` (segment position per entry, 0 = the whole track), `current_id`, `current_index` (−1 = first occurrence of `current_id`), `position_ms`, `changed_by` |
 | `bookmarks` | `(user_id, track_id)` | position and comment; shared by Subsonic bookmarks and the web player's program resume |
@@ -218,7 +219,7 @@ with `/`, text columns `NOT NULL DEFAULT ''` unless NULL carries meaning.
 
 Indexes cover the common lookups: tracks by album (`album_id, disc_number, track_number`), artist, album artist,
 `(library_id, dir)`, `created_at` and `(size, missing)` (moved-file candidates, §5.8; no index leads with the boolean `missing`, so the planner finds an album's tracks through the album index); albums by album artist, sort name, `created_at`, year; play history by
-`(user_id, played_at DESC)` and `(user_id, track_id, played_at)`; the scrobble queue by `(service, next_attempt_at)`
+`(user_id, played_at DESC)` and `(user_id, track_id, played_at)`; skips by `(user_id, skipped_at)`, track and time; the scrobble queue by `(service, next_attempt_at)`
 and `(user_id, service, played_at)`.
 
 `internal/db`:
@@ -387,6 +388,8 @@ type LxSource struct {
     UpdateLog, UpdateURL string; UpdateAt, CreatedAt, UpdatedAt int64
 }
 
+const PlayOriginUnknown, PlayOriginUser, PlayOriginAuto, PlayOriginMix, PlayOriginPicks = "", "user", "auto", "mix", "picks" // play_history.origin
+func PlayOrigin(reported string) string                  // reported when known, else PlayOriginUnknown
 // play_history row for the listening history (§5.17). Names, ids and duration come from the live track when it
 // still exists, else from the snapshot taken at play time; Track is the live track (annotations filled), nil when
 // purged or missing (a named field, never embedded: see Track.MarshalJSON).
@@ -535,14 +538,14 @@ TrackIDByCoverVersion(ctx, v int64) (string, error) // smallest id of the live t
                                                    // version v (first 12 hex digits); ErrNotFound when none
 func CoverVersionMatches(t *model.Track, v int64) bool // v is t's cover_hash version (has_cover, live) or its updated_at
 MarkTracksMissing(ctx, ids []string, missing bool) error
-DeleteTracks(ctx, ids []string) error               // purge rows + track annotations + bookmarks; playlist entries stay
+DeleteTracks(ctx, ids []string) error               // purge rows (skips cascade) + track annotations + bookmarks; playlist entries stay
 UpdateTrackPath(ctx, id string, path string) error  // sets path, dir, filename, suffix, search_text, updated_at; ErrConflict if taken
 AlbumIDsForTracks(ctx, ids []string) ([]string, error); ArtistIDsForTracks(ctx, ids []string) ([]string, error) // every linked artist
 type Adoption struct { Keep, From string }; type Adopted struct { Albums, Artists []string }
 AdoptFile(ctx, keepID, fromID string) error // the missing track keepID takes over the file of the live track fromID, so a
                                          // song keeps the id that existed first. One tx: fromID's track annotations merge into
                                          // keepID's per user (earliest star, keepID's rating unless 0, plays summed, latest play),
-                                         // bookmarks keep the later updated_at, play_history / playlist_tracks / scrobble_queue /
+                                         // bookmarks keep the later updated_at, play_history / track_skips / playlist_tracks / scrobble_queue /
                                          // edit_log / track_genres / track_artists / track_segments / track_loudness and the JSON ids of play_queues, daily_mixes,
                                          // weekly_mixes (deduplicated in mixes) move to keepID; fromID's row is deleted and keepID
                                          // gets its file, tag and segment columns (created_at stays), missing = 0; then albums,
@@ -629,9 +632,14 @@ Search(ctx, SearchQuery) (*SearchResult, error) // every token must match search
 // Annotations & plays (itemType: "track"|"album"|"artist")
 SetStarred(ctx, userID, itemType string, ids []string, starred bool) error // unknown ids → ErrNotFound; batch is atomic
 SetRating(ctx, userID, itemType, id string, rating int) error   // 0 clears; unknown id → ErrNotFound
-RecordPlay(ctx, userID, trackID string, at int64, client string) error // +1 play_count & played_at on track, its album, its artist;
+RecordPlay(ctx, userID, trackID string, at int64, client, origin string /*model.PlayOrigin…*/) error // +1 play_count & played_at on track, its album, its artist;
                                      // insert play_history with the track's title/artist/album/album artist/ids/duration snapshot
 RecentlyPlayedTracks(ctx, userID string, limit int) ([]model.Track, error)
+const SkipKeep = 180 days
+RecordSkip(ctx, userID, trackID string, at int64) error // a track_skips row, nothing else (0 = now); prunes; program episodes: no-op; ErrNotFound
+PruneSkips(ctx) error                // deletes the skips older than SkipKeep; app.New runs it
+type Skip struct { TrackID string; SkippedAt int64 }
+SkipsSincePlayed(ctx, userID string, since int64) ([]Skip, error) // the user's skips since then that no later play of the same track follows
 
 // Listening (§5.17): one user's plays with from <= played_at < to (to <= 0 = no bound); live track values, else the snapshot
 type ListeningTotals struct { Plays int; Duration float64; Tracks, Artists, Albums int /*distinct*/ } // json camelCase
@@ -641,6 +649,8 @@ ListeningTimes(ctx, userID string, from, to int64) ([]PlayTime, error)  // oldes
 type ListeningTopItem struct { ID, Name, Artist string; Plays int; Duration float64 }
 ListeningTop(ctx, userID, kind string /*TopTracks|TopAlbums|TopArtists|TopGenres|TopClients*/, from, to int64, limit int) ([]ListeningTopItem, error)
                                      // most plays first, ties most recent first; plays without an id are skipped; unknown kind → ErrInvalid
+ListeningFavorites(…) ([]ListeningTopItem, error) // ListeningTop for the recommendations only (§5.18): ranks with a play of a suggested song
+                                     // (origin auto, mix or picks) counting half
 ListeningFirsts(ctx, userID string, from, to int64) (tracks, artists int, err error) // first-ever plays inside the period
 FirstPlayAt(ctx, userID) (int64, error)
 ListPlays(ctx, userID string, from, to int64, offset, limit int) ([]model.Play, int, error) // newest first
@@ -1589,7 +1599,7 @@ func New(o Options) *scrobble.Service // starts the sender (unless o.NoWorker)
 type Options struct { Store *store.Store; Cipher Cipher /* *auth.Crypto */; Settings func(ctx) model.Settings; Client *http.Client
     UserAgent, LastfmAPI, LastfmAuthURL, ListenBrainzAPI string /*tests*/; NoWorker bool }
 func (s *Service) Close(); Wake(); Flush(ctx)                // Flush: send every due queued play (the sender calls it)
-func (s *Service) Played(ctx, userID, trackID string, at int64, client string) error // store.RecordPlay, then queue for enabled accounts
+func (s *Service) Played(ctx, userID, trackID string, at int64, client, origin string) error // store.RecordPlay, then queue for enabled accounts (without origin)
 func (s *Service) NowPlaying(userID, trackID string)          // background, best effort
 func (s *Service) Loved(userID string, trackIDs []string, loved bool) // Last.fm track.love / unlove; background, ≤ 50 tracks
 func (s *Service) Status(ctx, userID) ([]AccountStatus, error) // every service, in Services order
@@ -1676,8 +1686,8 @@ func (s *Service) Picks(ctx, userID string) (*SongPicks, error)
 Rules:
 - **Scoring** (all but **Picks**' `Rediscover` and `TryNew`, which score their own): source weight + 0.35 starred +
   0.15 × (rating − 3) when rated + 0.08 × min(ln(1 + plays), 3) + a random part in [0, 0.4); −1 when played within
-  the recent window (mix and picks: 1 day; daily: 3 days; weekly: 7 days), −0.25 within 7 days; daily only, less for a
-  song recent daily mixes offered (see **Daily**). Songs rated one star
+  the recent window (mix and picks: 1 day; daily: 3 days; weekly: 7 days), −0.25 within 7 days; less for a skipped
+  song (see **Skips**); daily only, less for a song recent daily mixes offered (see **Daily**). Songs rated one star
   and excluded ids are never picked. Picking takes the best scores with at most two songs per artist (weekly: three;
   track artist, else album artist), lifting the cap only when the library cannot fill the request, then moves songs so
   one artist doesn't play twice in a row when another can go between.
@@ -1687,6 +1697,12 @@ Rules:
   with one genre still gives an answer, and an artist's number of tracks is no advantage. Artists with equal sums come in
   an order that depends on the given artists only. Tracks, artists and shares are counted in the caller's library scope,
   without missing tracks.
+- **Favorite artists and genres** ("top" below) are the user's most played ones by `store.ListeningFavorites`: a play of
+  a song Rainy suggested counts half, so that suggestions do not confirm themselves. Plays of unknown origin count in full:
+  they include everything played in Subsonic clients and before origins were recorded. The listening report (§5.17), play counts and `OnRepeat` count every play once.
+- **Skips**: a song the user skipped (`track_skips`) loses 0.1 per skip, halved every 30 days, at most 0.5 in all. Skips before the user's
+  last play of the song don't count. One skip thus weighs less than a rating of two stars, and any number of them less than a
+  recent play or yesterday's daily mix. **Try new** subtracts the same; **Rediscover** multiplies its score by 1 − it.
 - **Mix**: seeds are the given tracks that exist and aren't missing (the user's top artists of 90 days without any).
   Sources: tracks by the seeds' artists and album artists (1.0), by `SimilarArtistIDs` of them (0.8, 10 artists), with the
   seeds' genres (0.55), and a random fill (0.25); seeds and `Exclude` are never picked.
@@ -2041,7 +2057,8 @@ narrowed. Bookmarks are shared with Subsonic `getBookmarks`.
 |---|---|---|---|
 | POST | `/api/star` | `{type:'track'|'album'|'artist', ids:string[], starred:boolean}` | 204 |
 | POST | `/api/rating` | `{type, id, rating:0-5}` | 204 |
-| POST | `/api/scrobble` | `{trackId, submission:boolean, time?:number /*ms, 0 = now*/, player?:string /*default "web"*/}` | 204 (submission → `scrobble.Played`, else now playing + `scrobble.NowPlaying`; starring tracks → `scrobble.Loved`, §5.16) |
+| POST | `/api/scrobble` | `{trackId, submission:boolean, time?:number /*ms, 0 = now*/, player?:string /*default "web"*/, origin?:PlayOrigin}` | 204 (`origin` of a completed play is stored with it, a missing or unknown one as unknown; submission → `scrobble.Played`, else now playing + `scrobble.NowPlaying`; starring tracks → `scrobble.Loved`, §5.16) |
+| POST | `/api/skip` | `{trackId}` | 204 (`store.RecordSkip`: the user moved on early; no play, never sent to a scrobbling service; ignored for program episodes) |
 
 Star and rating requests reject unknown item ids with `404` and leave annotations unchanged.
 
@@ -2576,6 +2593,7 @@ export interface NowPlayingEntry { userId: string; username: string; trackId: st
 export interface ServerEvent { type: 'scan' | 'library' | 'nowPlaying'; data: unknown }
 
 // ---- listening & scrobbling
+export type PlayOrigin = 'user' | 'auto' | 'mix' | 'picks' // omitted when unknown
 export interface Play {
   id: number; trackId: string; playedAt: number; client: string
   title: string; artist: string; album: string; albumArtist: string; artistId: string; albumId: string; duration: number
@@ -2728,15 +2746,18 @@ features only through the player store, types and dock and the shell slots liste
   export const usePlayer: UseBoundStore<StoreApi<PlayerState>>
   export const useCurrentTrack: () => PlayableTrack | undefined
   ```
-  Queue entries are `PlayableTrack` (`Track & {streamUrlOverride?, isRadio?, autoAdded?, segment?, from?, fromName?}`); `autoAdded` marks songs infinite
+  Queue entries are `PlayableTrack` (`Track & {streamUrlOverride?, isRadio?, autoAdded?, segment?, from?, fromName?, origin?}`); `autoAdded` marks songs infinite
   mode added. `from` is the in-app path an entry was played from and `fromName` that page's name when it was queued
-  (`QueueOptions { from?: string | null; fromName?: string }`: `from` omitted, the page open now —
+  (`QueueOptions { from?: string | null; fromName?: string; origin?: PlayOrigin }`: `from` omitted, the page open now —
   `location.pathname + location.search`, named by `document.title` less " · Rainy"; `null`, none). `usePlayCollection`
   passes the collection's page and `CollectionSource.name` (`collectionPath` in `lib/collection-source.ts`, unit-tested:
   album, artist, playlist; a genre, the favorites and a library shuffle, started from the Songs page, keep the page open
   now), the Daily and Weekly Mix cards their
   pages and titles, and a song picked in Search & quick actions `/search?q=`. `appendAuto` entries and queues restored
   from ids have none.
+  `origin` is who chose the song: `user` unless the caller says otherwise (`mix`: the mix cards and pages; `picks`: the home
+  page's song shelf). `playOrigin(entry)` (`lib/play-source.ts`, unit-tested) reads it, `auto` for an `autoAdded` entry
+  without one, `undefined` for one restored from ids or the server.
   Infinite mode (`engine/infinite.ts`, pure helpers in `lib/infinite.ts`, started by `<AudioEngine/>`): with
   `infinite` on, `repeat` off and a current entry that is neither radio nor a program episode (`program`), when two or
   fewer entries follow the current one it posts `/recommend/mix` (seeds: see below, ≤ 5;
@@ -2750,7 +2771,8 @@ features only through the player store, types and dock and the shell slots liste
   (`lib/play-outcome.ts`, unit-tested): *listened* after 30 s of real listening (seeks left out; half the length for songs
   under a minute) or when the entry played to its end, and it stays so; *skipped* when the user moves forward before that
   (`next()`, `jumpTo` a later entry). Going back, a playback failure (`onTrackFailed`), the auto-stop timer and a new queue
-  skip nothing, and entries passed over have no outcome. After a restore, the entries before the current one that the
+  skip nothing, and entries passed over have no outcome. `onSkipped` tells the engine of each new skip, and the `Scrobbler`
+  posts `/api/skip` when the entry had started to play and is no radio station, segment entry or program episode. After a restore, the entries before the current one that the
   user queued count as listened to, as does the current one when its saved position is past that time.
   Queue filters (`lib/queue-filter.ts` `withoutSkipped`, rules in order): long songs (`lib/long-tracks.ts`, while the
   playback pref `skipLongTracks` is on; default on; `longTrackMinutes`, whole minutes 1–600, default 10: `duration` at
@@ -2907,7 +2929,7 @@ features only through the player store, types and dock and the shell slots liste
   fade; the swap with the song only fades. The line is hidden from screen readers; the song always stays in the document.
 - **Player layouts** (≥ 768px, layout menu = the `PictureInPicture2` button in the window and the top of the bar's options menu, with three radio options top to bottom: full screen — opens Now Playing over the current layout, disabled while idle —, floating window, bottom bar; the last two are persisted in `usePlayerDock`): *bottom bar* (default; see *Desktop player bar*; a centred handle tab above it holds a chevron and a pin, shown on hover / focus while pinned and always while unpinned or on devices without hover; *unpinned* = auto-hide, NetEase style: the bar slides below the viewport leaving the handle; hovering the handle / bottom edge or keyboard focus peeks it until the pointer or focus leaves, and a press outside hides it; the chevron hides the bar right away — unpinning a pinned bar — or shows a hidden one; the pin switches between pinned and auto-hide, and a bar that was just unpinned stays up until the pointer or focus leaves); *floating window* (bottom-right 400×min(640px, viewport − 3rem), artwork backdrop like Now Playing: play source and queue position, grabber → bottom bar, layout menu, full screen; artwork that scales down while paused — double-click → the page the song was played from, see *Play source* —, title/star/…, scrubber, shuffle/prev/play/next/repeat, volume, lyrics/translation/AirPlay/auto-stop timer/queue — lyrics and queue replace the artwork inside the window; not modal). The floating window renders nothing while idle and hides under full-screen Now Playing, which is available from every layout and returns to it on close. Transitions: switching between bar and window plays both sides at once (one `AnimatePresence` in `<PlayerDock/>`) — the bar slot sinks below the viewport while the window grows out of its bottom-right corner (scale 0.9 → 1), and the window shrinks back into the corner while the bar rises a beat later. The full-screen stage grows out of the docked player and collapses back into it: a `clip-path` inset from the bar's pill or the window (`[data-player-surface]`, measured when each animation starts against the box of a `fixed inset-0` probe — the viewport less the reserved scrollbar gutter, which `clientWidth` stops subtracting once scrolling is locked —, `insetClipPath` capping the radius at half the shorter side) to the whole window, fading out at the end of the close, while the stage's content (not its backdrop) zooms uniformly from 0.92 around the docked player's centre (`rectCentreIn`) and back; a window mounted under a closing stage starts in place. Meanwhile the cover flies between the dock's artwork and the stage's (`hooks/artwork-flight.ts`, `flyArtwork`, started in a layout effect on open and when the stage starts leaving): a copy of the larger loaded picture (the stage's `data-player-artwork-face`, else the `<CoverArt/>` with `data-slot="cover-art"`, inside `[data-player-artwork="bar" | "window" | "stage"]`) in a `z-60` layer above everything, following both ends' live rects each frame with the stage's duration and curve, its corner radius and shadow growing with its size, and a copy of the record turning from the record's angle to the other end's the shorter way, while both real covers are hidden; it lands where the zooming content puts the stage's cover, a new flight replaces one in progress, and it is skipped when either cover is off screen (a hidden auto-hide bar). A leaving stage or window keeps the layout it had (`useHeldWhileExiting`: the stage's lyrics column / queue card, the window's artwork), so the panel that opening or closing hands over does not re-lay it out. Without a docked surface (idle window) the stage slides 40px and fades; reduced motion only fades, with no zoom or flight. Phones keep the mini pill + sheet.
 - **Play source** (`lib/play-source.ts` `playSource`, unit-tested; `hooks/use-play-source.ts` `usePlaySource`): the page the current entry was played from — its `from` when it is an in-app path, named by `fromName` (Home is named `nav.home` and `/search?q=` `player:source.search` with the query, in the current language), else its album's page (`albumPath`) named by the album; nothing for radio without `from` or a song without an album. `from` is not checked when shown: a deleted or no longer visible album, artist or playlist (the server answers 404 for both) shows its page's not-found state, and once that page's query (`queryKeys.album` / `artist` / `playlist`, `pageItem`) holds a 404 the source falls back to the song's album, or to nothing when that is gone too. Going there closes full-screen Now Playing and navigates unless that page is open. `PlaySourceLink` (`components/play-source-link.tsx`, labelled `player:source.label`; absent while the source has no name): in the floating window header the name alone before the queue position (11px, truncated; the header grid is `minmax(0,1fr) auto minmax(0,1fr)` so the grabber stays centred); on the phone sheet under the grabber (landscape: above the title) and centred in the stage header, "Playing from" (`player:source.playingFrom`, 10px caps) over the name (13px semibold), at least 44px tall. Double-clicking the artwork in the floating window or on the stage (large or beside the title; `NowPlayingArtwork opensSource`) does the same; a second click's mouse-down is cancelled so the title is not selected. The bar's artwork (a click opens full screen) and the phone sheet (drag to close) have no double-click.
-- Audio engine: single `HTMLAudioElement`, `preload="auto"`, next track preloaded ~20 s before the end with a second element; the next entry's cover (`CoverPrefetch`, `engine/cover-prefetch.ts`, `nextCoverArt` in `lib/cover-prefetch.ts`, unit-tested, started by `<AudioEngine/>`) is fetched and decoded 1 s after each track change unless it is the cover on screen: the player bar size and the Now Playing palette always, the 512px artwork and the 128px backdrop while full-screen Now Playing or the desktop window is shown, independent of the preload setting; Media Session (metadata with artwork 96–512, play/pause/prev/next/seekto/seekbackward/seekforward, `setPositionState`); scrobble "now playing" on start and submission after 50 % or 4 min (not for segment entries, §9.2); queue persisted to localStorage immediately and to `/api/queue` debounced (10 s) so the Subsonic clients can resume it; restore on load (paused). Streaming quality setting (original / 320 / 192 / 128 kbps + format) → stream URL params. ReplayGain option (track/album/off) applied via volume scaling (not on iOS), from the tags or, for a track without a gain tag, the measured loudness (`GET /api/loudness/{id}`): while playing, `LoudnessLookup` (`lib/loudness.ts`, unit-tested) asks for the current track and then the next, one at a time (never when the option is off, on iOS, in demo mode, or for radio; while paused it starts nothing and stops a request for a track that is neither); a `503` with `Retry-After` (another file is being measured) waits that long (1–60 s) and asks again for the track leading by then, while another failure is not repeated until a different track leads; a factor that changes mid-track moves over 400 ms. Keyboard (`engine/keyboard.ts`, decisions in `lib/shortcut-keys.ts`, unit-tested): space, ←/→ seek 5s, shift+←/→ prev/next, m mute, Esc blurs the focused element unless a dialog, menu or select's options are open (Ctrl/⌘+K, Spotlight search & quick actions, belongs to the app shell; Settings › Playback lists them all). None act while typing in a text field or with Ctrl/Alt/⌘ held; space and ←/→ also yield to an open modal dialog, menu or select's options (`MODAL_SELECTOR`; a click on a select leaves its option with pointer focus). Each focused element records its focus origin: a pointer press, or a navigation key (Tab, arrows, Home/End, Page Up/Down); focus restored by Escape or Enter closing a surface keeps the origin of the press that opened it, and focus that returns with the window keeps its origin. A control with keyboard focus keeps its keys: buttons, links and checkboxes/switches keep space, sliders, tabs, radios, options, selects and menu items keep space and ←/→ (a plain button never keeps the arrows); a component that handles a key and calls `preventDefault` keeps it too. A control with pointer focus gives space and ←/→ to the player in the capture phase, before it sees them, and loses focus. Segment entries play only their part of the file (§9.2). A failed preload is not repeated: that entry loads when its turn comes.
+- Audio engine: single `HTMLAudioElement`, `preload="auto"`, next track preloaded ~20 s before the end with a second element; the next entry's cover (`CoverPrefetch`, `engine/cover-prefetch.ts`, `nextCoverArt` in `lib/cover-prefetch.ts`, unit-tested, started by `<AudioEngine/>`) is fetched and decoded 1 s after each track change unless it is the cover on screen: the player bar size and the Now Playing palette always, the 512px artwork and the 128px backdrop while full-screen Now Playing or the desktop window is shown, independent of the preload setting; Media Session (metadata with artwork 96–512, play/pause/prev/next/seekto/seekbackward/seekforward, `setPositionState`); scrobble "now playing" on start and submission, with the entry's `playOrigin`, after 50 % or 4 min (not for segment entries, §9.2), and `/api/skip` for a song skipped early (§9.2), all best effort: a failed report is dropped, and a demo server is sent none; queue persisted to localStorage immediately and to `/api/queue` debounced (10 s) so the Subsonic clients can resume it; restore on load (paused). Streaming quality setting (original / 320 / 192 / 128 kbps + format) → stream URL params. ReplayGain option (track/album/off) applied via volume scaling (not on iOS), from the tags or, for a track without a gain tag, the measured loudness (`GET /api/loudness/{id}`): while playing, `LoudnessLookup` (`lib/loudness.ts`, unit-tested) asks for the current track and then the next, one at a time (never when the option is off, on iOS, in demo mode, or for radio; while paused it starts nothing and stops a request for a track that is neither); a `503` with `Retry-After` (another file is being measured) waits that long (1–60 s) and asks again for the track leading by then, while another failure is not repeated until a different track leads; a factor that changes mid-track moves over 400 ms. Keyboard (`engine/keyboard.ts`, decisions in `lib/shortcut-keys.ts`, unit-tested): space, ←/→ seek 5s, shift+←/→ prev/next, m mute, Esc blurs the focused element unless a dialog, menu or select's options are open (Ctrl/⌘+K, Spotlight search & quick actions, belongs to the app shell; Settings › Playback lists them all). None act while typing in a text field or with Ctrl/Alt/⌘ held; space and ←/→ also yield to an open modal dialog, menu or select's options (`MODAL_SELECTOR`; a click on a select leaves its option with pointer focus). Each focused element records its focus origin: a pointer press, or a navigation key (Tab, arrows, Home/End, Page Up/Down); focus restored by Escape or Enter closing a surface keeps the origin of the press that opened it, and focus that returns with the window keeps its origin. A control with keyboard focus keeps its keys: buttons, links and checkboxes/switches keep space, sliders, tabs, radios, options, selects and menu items keep space and ←/→ (a plain button never keeps the arrows); a component that handles a key and calls `preventDefault` keeps it too. A control with pointer focus gives space and ←/→ to the player in the capture phase, before it sees them, and loses focus. Segment entries play only their part of the file (§9.2). A failed preload is not repeated: that entry loads when its turn comes.
 - **Playback failures** (`PlaybackRecovery`, `engine/recovery.ts`; decisions in `lib/connection-loss.ts`, unit-tested): a media
   error does not tell a bad file from a lost connection, so when the current entry fails while playing, the engine unloads
   it, keeps its position, and asks `GET /api/me` (8 s timeout). No answer, a 5xx, or a reply that is not the user means the

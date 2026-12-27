@@ -199,7 +199,7 @@ The data folder (`/config` in Docker) contains:
 
 | Location | Contents |
 | --- | --- |
-| `rainy.db` | Usernames, display names, email addresses (optional), roles, encrypted passwords, hashed API keys, encrypted two-factor secrets and app passwords, sessions (hashed token, user agent, IP address, timestamps), favorites, ratings, play counts, play history with the client name and a copy of each played song's title, artist, album, and duration, linked Last.fm and ListenBrainz accounts (account name and encrypted session key or token) and plays waiting to be sent to them, daily and weekly mixes, playlists, play queues, bookmarks, radio stations, library names and paths, server settings (including the Last.fm API key and the encrypted shared secret), imported music source scripts, the library index, trash entries (with who deleted each file), and the edit history (who changed which file, when, and the old and new values) |
+| `rainy.db` | Usernames, display names, email addresses (optional), roles, encrypted passwords, hashed API keys, encrypted two-factor secrets and app passwords, sessions (hashed token, user agent, IP address, timestamps), favorites, ratings, play counts, play history with the client name, whether the user or Rainy chose the song, and a copy of each played song's title, artist, album, and duration, songs skipped early in the web app (song and time, kept 180 days), linked Last.fm and ListenBrainz accounts (account name and encrypted session key or token) and plays waiting to be sent to them, daily and weekly mixes, playlists, play queues, bookmarks, radio stations, library names and paths, server settings (including the Last.fm API key and the encrypted shared secret), imported music source scripts, the library index, trash entries (with who deleted each file), and the edit history (who changed which file, when, and the old and new values) |
 | `secret.key` | The key that encrypts stored passwords, two-factor secrets and app passwords, the Last.fm and ListenBrainz credentials, and the yt-dlp sign-in cookies and bilibili refresh token |
 | `trash/` | Music files deleted through Rainy, until the trash is emptied |
 | `cache/` | Resized cover images |
@@ -224,8 +224,9 @@ app; administrators can read them only from the database itself. The same
 applies to the daily mix (the songs picked for a user each day, kept for 30
 days), the weekly mix (the songs picked each week, kept for 12 weeks), and to
 the home page's song picks and infinite-mode suggestions, which Rainy computes
-on the server from that user's own plays, stars, and ratings without contacting
-any service.
+on the server from that user's own plays, skips, stars, and ratings without
+contacting any service. No page shows a user's skips to anyone, and Rainy never
+sends them to a scrobbling service.
 
 Rainy does not encrypt the database or your music at rest. Host permissions,
 disk encryption, and backup controls protect them.
@@ -280,7 +281,7 @@ Backups of the data folder carry the same sensitivity as the originals,
 including recoverable passwords. Store them encrypted and access-controlled.
 
 Deleting a user removes their sessions, favorites, ratings, play history,
-playlists, queue, bookmarks, daily and weekly mixes, linked scrobbling
+skipped songs, playlists, queue, bookmarks, daily and weekly mixes, linked scrobbling
 accounts, and waiting plays through database cascades. Plays already sent to
 Last.fm or ListenBrainz stay there. Edit-history and trash entries keep the
 username that made each change. Deleting a user, a database row, or
