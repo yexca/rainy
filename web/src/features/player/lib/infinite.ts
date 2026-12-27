@@ -1,10 +1,11 @@
 /**
  * Infinite mode helpers (docs/architecture/contract.md §9.2): when the queue runs low, songs
  * picked by `/api/recommend/mix` are appended as `autoAdded` entries. Pure functions without
- * imports so they can be unit-tested (web/tests/infinite.test.ts). Live radio and program
+ * runtime imports so they can be unit-tested (web/tests/infinite.test.ts). Live radio and program
  * episodes are not music to continue from: they never seed a mix, and the queue is not refilled
  * while one of them plays.
  */
+import type { PlayOutcome } from './play-outcome.ts'
 
 /** The fields of a queue entry these helpers read. */
 export interface QueueItem {
@@ -39,14 +40,23 @@ export function needsRefill({ infinite, repeat, queue, index }: InfiniteState): 
 }
 
 /**
- * Seeds: the current song and the ones just before it (newest last), live radio and program
- * episodes left out.
- * Upcoming songs the user queued themselves count too, so a mix follows what they chose.
+ * Seeds: the latest songs the user listened to (newest last), however far back in the queue, plus
+ * the current and upcoming songs they queued themselves, so a mix follows what they chose. A song
+ * they skipped is none, and a suggestion only becomes one once they listened to it, also while it
+ * is the current song: after a run of skips it is one more unheard suggestion. Live radio and
+ * program episodes are left out. Without seeds the server goes by the user's top artists.
  */
-export function mixSeeds(queue: readonly QueueItem[], index: number): string[] {
-  const upcoming = queue.slice(index + 1).filter((t) => !t.autoAdded)
-  const recent = [...queue.slice(0, index + 1), ...upcoming].filter((t) => !t.isRadio && !t.program)
-  return dedupe(recent.map((t) => t.id).reverse())
+export function mixSeeds(
+  queue: readonly QueueItem[],
+  index: number,
+  outcomeOf: (entry: QueueItem) => PlayOutcome | undefined,
+): string[] {
+  const seeds = queue.filter((t, i) => {
+    if (t.isRadio || t.program) return false
+    const outcome = outcomeOf(t)
+    return outcome ? outcome === 'listened' : i >= index && !t.autoAdded
+  })
+  return dedupe(seeds.map((t) => t.id).reverse())
     .slice(0, MAX_SEEDS)
     .reverse()
 }
@@ -61,9 +71,14 @@ export function mixExclude(queue: readonly QueueItem[]): string[] {
   ).slice(0, MAX_EXCLUDE)
 }
 
-/** A key for the request a queue state would make, so the same request isn't repeated. */
+/**
+ * A key for the place in the queue a request is made at, so it isn't repeated there: the songs
+ * around the current one. What was listened to or skipped is not part of it, so only moving on
+ * or a change of the queue asks again.
+ */
 export function refillKey(queue: readonly QueueItem[], index: number): string {
-  return `${queue.length}:${index}:${mixSeeds(queue, index).join(',')}`
+  const around = queue.slice(Math.max(index + 1 - MAX_SEEDS, 0))
+  return `${queue.length}:${index}:${around.map((t) => t.id).join(',')}`
 }
 
 /**

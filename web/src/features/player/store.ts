@@ -31,6 +31,7 @@ import {
   type NowPlayingLyrics,
   type NowPlayingSurface,
 } from './lib/now-playing-lyrics'
+import { inheritOutcome, markListened, markSkipped } from './lib/play-outcome'
 import { withoutSkipped, withSkippedBack, type QueueFilter, type SkipRule } from './lib/queue-filter'
 import { longTrackLimit, usePlaybackPrefs, type PlaybackPrefs } from './prefs'
 import type { PlayableTrack, PlayerPanel, RepeatMode } from './types'
@@ -96,10 +97,14 @@ export interface PlayerState {
   play(): void
   pause(): void
   togglePlay(): void
-  /** Skip forward (ignores repeat-one). At the end: wraps with repeat-all, otherwise stops (infinite mode then waits for more). */
+  /**
+   * The user skips forward (ignores repeat-one). At the end: wraps with repeat-all, otherwise stops
+   * (infinite mode then waits for more). A song left early counts as skipped (`lib/play-outcome.ts`).
+   */
   next(): void
   /** Restart the track when > 3 s in, otherwise go to the previous one (wraps with repeat-all). */
   prev(): void
+  /** Play the entry at `index`. Going forward, a song left early counts as skipped. */
   jumpTo(index: number): void
   removeAt(index: number): void
   move(from: number, to: number): void
@@ -112,6 +117,8 @@ export interface PlayerState {
    * auto-stop timer ends here) it moves on to the next entry without playing it.
    */
   onTrackEnded(stop?: boolean): void
+  /** Called by the audio engine when a track can't be played: moves on like `next`, without counting as a skip. */
+  onTrackFailed(): void
   setVolume(v: number): void
   toggleMute(): void
   toggleShuffle(): void
@@ -378,7 +385,11 @@ export const usePlayer: UseBoundStore<StoreApi<PlayerState>> = create<PlayerStat
       pause: () => set({ isPlaying: false }),
       togglePlay: () => (get().isPlaying ? get().pause() : get().play()),
 
-      next: () => advance(true),
+      next: () => {
+        const { queue, index } = get()
+        markSkipped(queue[index])
+        advance(true)
+      },
 
       prev: () => {
         const { queue, index, repeat } = get()
@@ -394,8 +405,10 @@ export const usePlayer: UseBoundStore<StoreApi<PlayerState>> = create<PlayerStat
       },
 
       jumpTo: (target) => {
-        const { queue } = get()
+        const { queue, index } = get()
         if (target < 0 || target >= queue.length) return
+        // Going back leaves the song ahead in the queue, where it plays again.
+        if (target > index) markSkipped(queue[index])
         set({ index: target, isPlaying: true, awaitingMore: false })
       },
 
@@ -441,13 +454,16 @@ export const usePlayer: UseBoundStore<StoreApi<PlayerState>> = create<PlayerStat
       },
 
       onTrackEnded: (stop = false) => {
-        if (get().repeat === 'one') {
+        const { queue, index, repeat } = get()
+        markListened(queue[index])
+        if (repeat === 'one') {
           usePlayback.getState().seek(0)
           set({ isPlaying: !stop })
           return
         }
         advance(!stop)
       },
+      onTrackFailed: () => advance(true),
 
       setVolume: (v) => {
         const volume = Math.min(1, Math.max(0, Number.isFinite(v) ? v : 1))
@@ -521,6 +537,9 @@ export const usePlayer: UseBoundStore<StoreApi<PlayerState>> = create<PlayerStat
           set({ queue: [], originalQueue: null, index: -1, isPlaying: false })
           return
         }
+        // What was skipped before the page loaded is not known: of the entries before the current one,
+        // the user's own songs count as listened to and suggestions don't.
+        for (const entry of queue.slice(0, Math.max(index, 0))) if (!entry.autoAdded) markListened(entry)
         set({
           queue,
           index: clampIndex(index, queue.length),
@@ -603,6 +622,7 @@ export function entryKey(entry: PlayableTrack): string {
 
 function inheritKey(from: PlayableTrack, to: PlayableTrack): void {
   keys.set(to, entryKey(from))
+  inheritOutcome(from, to)
 }
 
 // ---------------------------------------------------------------------------------------------

@@ -130,6 +130,13 @@ two songs per artist when the library allows it. Songs already in the queue
 and songs you rated one star are left out, and songs you played in the last
 day are picked only when little else fits.
 
+Suggestions follow the songs you listened to and the ones you queued yourself.
+A song you skip within 30 seconds (or before half of a song under a minute)
+doesn't count, and a suggestion counts only once you have listened to it, so
+skipping a few suggestions doesn't bring more like them. When you skipped
+everything, Rainy goes by the artists you play most. Skips are remembered only
+while the page stays open.
+
 Suggested songs are marked with ∞ in the queue. Songs you add with **Add to
 queue** play before them. Turning infinite mode off cancels the current
 request and removes suggestions that haven't played yet. Turning it back on

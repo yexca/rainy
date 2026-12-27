@@ -7,6 +7,7 @@
 import { api } from '@/lib/api/endpoints'
 
 import { mixExclude, mixSeeds, needsRefill, refillKey, REFILL_SIZE } from '../lib/infinite'
+import { outcomeOf } from '../lib/play-outcome'
 import { entryKey, usePlayer, type PlayerState } from '../store'
 
 export class InfiniteRefill {
@@ -48,7 +49,7 @@ export class InfiniteRefill {
     this.inFlight = ctrl
     try {
       const tracks = await api.recommend.mix(
-        { seeds: mixSeeds(state.queue, state.index), exclude: mixExclude(state.queue), limit: REFILL_SIZE },
+        { seeds: mixSeeds(state.queue, state.index, outcomeOf), exclude: mixExclude(state.queue), limit: REFILL_SIZE },
         { signal: ctrl.signal },
       )
       const now = usePlayer.getState()

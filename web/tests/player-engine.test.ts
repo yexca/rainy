@@ -84,6 +84,84 @@ test('infinite mode requests fresh suggestions after being turned off and back o
   assert.equal(requests.length, 3)
 })
 
+test('skipped suggestions do not seed the next request, and a skip asks at most once', async (t) => {
+  const { InfiniteRefill } = await vite.ssrLoadModule('/src/features/player/engine/infinite.ts')
+  const requests: { seeds: string[]; exclude: string[] }[] = []
+  t.mock.method(api.recommend, 'mix', async (query: { seeds: string[]; exclude: string[] }) => {
+    requests.push(query)
+    return [] // nothing found: the queue stays as it is
+  })
+  const suggestions = ['s1', 's2', 's3', 's4', 's5'].map((id) => ({ ...track(id), autoAdded: true }))
+  usePlayer.getState().restoreQueue(snapshot([track('a'), track('b'), ...suggestions]))
+  usePlayer.setState({ infinite: true, repeat: 'off' })
+  const refill = new InfiniteRefill()
+  t.after(() => {
+    refill.dispose()
+    usePlayer.setState({ infinite: false })
+  })
+  refill.start()
+  const player = usePlayer.getState()
+
+  player.onTrackEnded() // a
+  player.onTrackEnded() // b
+  player.next() // s1
+  player.next() // s2
+  await setImmediate()
+  assert.deepEqual(requests, [{ seeds: ['a', 'b'], exclude: ['s5', 's4', 's3', 's2', 's1', 'b', 'a'], limit: 10 }])
+
+  // Changes that are not a move in the queue ask nothing.
+  player.setVolume(0.5)
+  player.patchTrack('s2', { starred: true })
+  await setImmediate()
+  assert.equal(requests.length, 1)
+
+  player.next() // s3
+  await setImmediate()
+  player.next() // s4
+  await setImmediate()
+  assert.equal(requests.length, 3)
+  for (let i = 0; i < 3; i++) player.next() // s5, the last: stays there, waiting for more
+  await setImmediate()
+  assert.equal(usePlayer.getState().index, 6)
+  assert.equal(requests.length, 3)
+  assert.deepEqual(requests[2].seeds, ['a', 'b'])
+})
+
+test('after a reload the songs queued by hand seed a mix, suggestions do not', async (t) => {
+  const { InfiniteRefill } = await vite.ssrLoadModule('/src/features/player/engine/infinite.ts')
+  const seeds: string[][] = []
+  t.mock.method(api.recommend, 'mix', async (query: { seeds: string[] }) => {
+    seeds.push(query.seeds)
+    return []
+  })
+  const refill = new InfiniteRefill()
+  usePlayer.setState({ infinite: true, repeat: 'off' })
+  t.after(() => {
+    refill.dispose()
+    usePlayer.setState({ infinite: false })
+  })
+  usePlayer.getState().restoreQueue(snapshot([track('a'), { ...track('s1'), autoAdded: true }, track('b')], 2))
+  refill.start()
+  await setImmediate()
+  assert.deepEqual(seeds, [['a', 'b']])
+})
+
+test('moving on from a song restored past its first 30 seconds is no skip', async (t) => {
+  const { restorePlayerQueue } = await vite.ssrLoadModule('/src/features/player/engine/restore.ts')
+  const { savePosition, saveQueue } = await vite.ssrLoadModule('/src/features/player/lib/queue-storage.ts')
+  const { outcomeOf } = await vite.ssrLoadModule('/src/features/player/lib/play-outcome.ts')
+  t.after(() => data.clear())
+  for (const [position, outcome] of [[130, 'listened'], [10, 'skipped']] as const) {
+    const queue = [track('a'), track('b')]
+    saveQueue(snapshot(queue), '')
+    savePosition(queue[0], 0, position)
+    usePlayer.getState().clearQueue()
+    await restorePlayerQueue(new AbortController().signal, () => false)
+    usePlayer.getState().next()
+    assert.equal(outcomeOf(usePlayer.getState().queue[0]), outcome, `restored at ${position} s`)
+  }
+})
+
 test('leaving the page after a paused seek flushes the new position', async (t) => {
   const { PlayerEngine } = await vite.ssrLoadModule('/src/features/player/engine/engine.ts')
   class IdleAudio extends EventTarget {

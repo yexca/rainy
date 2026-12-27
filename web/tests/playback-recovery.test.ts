@@ -146,6 +146,7 @@ const { usePlaybackPrefs } = await vite.ssrLoadModule('/src/features/player/pref
 const { useStopTimer } = await vite.ssrLoadModule('/src/features/player/stop-timer.ts')
 const { PlayerEngine } = await vite.ssrLoadModule('/src/features/player/engine/engine.ts')
 const { StopTimerEngine } = await vite.ssrLoadModule('/src/features/player/engine/stop-timer.ts')
+const { outcomeOf } = await vite.ssrLoadModule('/src/features/player/lib/play-outcome.ts')
 
 // The modules are loaded without them, as in the other tests: browser features count as missing.
 Object.defineProperty(globalThis, 'window', { configurable: true, value: page })
@@ -256,6 +257,63 @@ test('songs that cannot be played are skipped, and playback stops after three in
   assert.deepEqual(p.state(), { id: 'c', isPlaying: false, time: 0 })
   assert.equal(p.errors.mock.callCount(), 3)
   assert.equal(usePlayback.getState().buffering, false)
+})
+
+// ---- what counts as skipped by the listener (infinite mode's seeds) ---------------------------
+
+const outcomesOf = () => usePlayer.getState().queue.map((entry: PlayableTrack) => outcomeOf(entry))
+
+/** Plays from `from` to `to` seconds in ticks like a browser's. */
+function listen(el: FakeAudio, from: number, to: number) {
+  for (let time = from; time <= to; time++) el.progress(time)
+}
+
+test('moving on is a skip until 30 seconds were really listened to', async (t) => {
+  const p = await player(t, ['a', 'b', 'c', 'd'].map((id) => track(id)))
+  p.el.begin()
+  listen(p.el, 0, 10)
+  usePlayback.getState().seek(100)
+  listen(p.el, 100, 115)
+  usePlayer.getState().next()
+  p.el.begin()
+  listen(p.el, 0, 31)
+  usePlayer.getState().patchTrack('b', { starred: true })
+  usePlayer.getState().next()
+  assert.deepEqual(outcomesOf(), ['skipped', 'listened', undefined, undefined])
+
+  // Going back is no skip, and a song skipped before can still be listened to.
+  usePlayer.getState().jumpTo(0)
+  p.el.begin()
+  listen(p.el, 0, 31)
+  usePlayer.getState().jumpTo(3)
+  assert.deepEqual(outcomesOf(), ['listened', 'listened', undefined, undefined])
+})
+
+test('a song of a longer file is timed like any other', async (t) => {
+  const file = track('file', { duration: 3600 })
+  const song = (position: number, start: number) => track('song', { segment: { position, start, end: start + 180, track: file } })
+  const p = await player(t, [song(1, 600), song(2, 780), track('c')])
+  p.el.begin(3600)
+  listen(p.el, 600, 631)
+  usePlayer.getState().next()
+  usePlayer.getState().next()
+  assert.deepEqual(outcomesOf(), ['listened', 'skipped', undefined])
+})
+
+test('a song that ends or fails was not skipped', async (t) => {
+  const p = await player(t, ['a', 'b', 'c', 'd'].map((id) => track(id)))
+  p.el.begin()
+  usePlayback.getState().seek(178)
+  p.el.emit('ended')
+  p.el.begin()
+  p.el.fail(DECODE)
+  await setImmediate()
+  assert.equal(p.state().id, 'c')
+  p.el.begin()
+  useStopTimer.setState({ sleep: { kind: 'track' } })
+  p.el.emit('ended')
+  assert.deepEqual(p.state(), { id: 'd', isPlaying: false, time: 0 })
+  assert.deepEqual(outcomesOf(), ['listened', undefined, 'listened', undefined])
 })
 
 test('damaged audio data is skipped without another try', async (t) => {

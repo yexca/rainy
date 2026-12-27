@@ -2707,10 +2707,11 @@ features only through the player store, types and dock and the shell slots liste
     playNext(tracks: readonly PlayableTrack[], opts?: QueueOptions): number; addToQueue(tracks: readonly PlayableTrack[], opts?: QueueOptions): number // songs queued; addToQueue: before the upcoming autoAdded entries
     appendAuto(tracks: readonly PlayableTrack[]): void; clearAuto(): void; toggleInfinite(): void       // toggling off runs clearAuto
     play(): void; pause(): void; togglePlay(): void
-    next(): void                              // ignores repeat-one; at the end wraps with repeat-all, else stops
+    next(): void                              // by the user; ignores repeat-one; at the end wraps with repeat-all, else stops
     prev(): void                              // restarts the track after 3 s, else the previous one
     jumpTo(index: number): void; removeAt(index: number): void; move(from: number, to: number): void
     clearQueue(): void; clearUpcoming(): void; onTrackEnded(): void
+    onTrackFailed(): void                     // the engine moves on from an entry that can't be played: next() without a skip
     setVolume(v: number): void; toggleMute(): void; toggleShuffle(): void; cycleRepeat(): void
     setNowPlayingOpen(open: boolean): void    // opening shows the lyrics when the surface's nowPlayingLyrics is on, else drops a lyrics panel (radio keeps its panel); closing restores the previous panel while it is still lyrics
     setPanel(p: PlayerPanel): void            // while Now Playing is open, also sets the surface's nowPlayingLyrics to p === 'lyrics'
@@ -2732,10 +2733,19 @@ features only through the player store, types and dock and the shell slots liste
   from ids have none.
   Infinite mode (`engine/infinite.ts`, pure helpers in `lib/infinite.ts`, started by `<AudioEngine/>`): with
   `infinite` on, `repeat` off and a current entry that is neither radio nor a program episode (`program`), when two or
-  fewer entries follow the current one it posts `/recommend/mix` (seeds: the last 5 distinct entries up to the current one
-  plus the user's own upcoming ones, radio and program episodes left out;
-  exclude: the queue, ≤ 500; limit 10) and calls `appendAuto` (duplicates of queued songs dropped); a request that failed
-  or added nothing is not repeated until the queue changes, and results for a replaced queue are dropped.
+  fewer entries follow the current one it posts `/recommend/mix` (seeds: see below, ≤ 5;
+  exclude: the queue with its skipped songs, ≤ 500; limit 10) and calls `appendAuto` (duplicates of queued songs dropped);
+  a request that failed or added nothing is not repeated until the queue changes or moves on (`refillKey`: length, index and
+  the ids around the current entry, not what was skipped), and results for a replaced queue are dropped.
+  Seeds (`mixSeeds`) are the last 5 distinct songs, in queue order, among the entries listened to, however far back, and the
+  current and upcoming entries the user queued themselves and has not skipped. A suggestion (`autoAdded`) is a seed only once it was
+  listened to, also while it is the current entry; radio and program episodes never are. Without any, the request has no
+  seeds and the server goes by the user's top artists (§5.18). The player keeps an outcome per queue entry in memory
+  (`lib/play-outcome.ts`, unit-tested): *listened* after 30 s of real listening (seeks left out; half the length for songs
+  under a minute) or when the entry played to its end, and it stays so; *skipped* when the user moves forward before that
+  (`next()`, `jumpTo` a later entry). Going back, a playback failure (`onTrackFailed`), the auto-stop timer and a new queue
+  skip nothing, and entries passed over have no outcome. After a restore, the entries before the current one that the
+  user queued count as listened to, as does the current one when its saved position is past that time.
   Queue filters (`lib/queue-filter.ts` `withoutSkipped`, rules in order): long songs (`lib/long-tracks.ts`, while the
   playback pref `skipLongTracks` is on; default on; `longTrackMinutes`, whole minutes 1–600, default 10: `duration` at
   least the limit), then instrumental versions (`lib/instrumentals.ts`, while `skipInstrumentals` is on; default on: the

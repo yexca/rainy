@@ -118,7 +118,7 @@ export class PlaybackRecovery {
       i18n.t('player:errors.playback', { title: currentOf(player)?.title ?? '' }),
       skip ? i18n.t('player:errors.skipping') : undefined,
     )
-    if (skip) player.next()
+    if (skip) player.onTrackFailed()
     else player.pause()
   }
 

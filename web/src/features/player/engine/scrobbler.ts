@@ -2,7 +2,7 @@
  * Scrobbling (docs/architecture/contract.md §9.4): "now playing" once playback of an entry starts, a
  * submission after the user actually listened to 50 % of the track or 4 minutes (whichever
  * comes first). Only real listening time counts — seeking forward does not. Segment entries
- * (songs inside a longer file) are not reported.
+ * (songs inside a longer file) and radio are not reported, only timed.
  */
 import { api } from '@/lib/api/endpoints'
 import { isDemo } from '@/lib/demo'
@@ -31,11 +31,16 @@ export class Scrobbler {
     this.submitted = false
   }
 
+  /** Real listening time of this play so far (seconds). */
+  get listenedSeconds(): number {
+    return this.listened
+  }
+
   /** Playback actually started (the `playing` event). */
   onPlaying(time: number): void {
+    this.lastTime = time
     const track = this.track
     if (!track || track.isRadio || track.segment) return
-    this.lastTime = time
     if (!this.startedAt) this.startedAt = Date.now()
     if (!this.nowPlayingSent) {
       this.nowPlayingSent = true
@@ -45,13 +50,13 @@ export class Scrobbler {
 
   /** Progress tick (`timeupdate`), `time` in seconds into the track. */
   onTime(time: number, playing: boolean): void {
-    const track = this.track
-    if (!track || track.isRadio || track.segment || this.submitted) return
     if (playing && this.lastTime >= 0) {
       const delta = time - this.lastTime
       if (delta > 0 && delta <= MAX_TICK) this.listened += delta
     }
     this.lastTime = time
+    const track = this.track
+    if (!track || track.isRadio || track.segment || this.submitted) return
     const threshold = track.duration > 0 ? Math.min(track.duration / 2, MAX_THRESHOLD) : MAX_THRESHOLD
     if (this.listened >= threshold) {
       this.submitted = true

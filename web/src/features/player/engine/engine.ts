@@ -22,6 +22,7 @@ import { isIOS } from '@/lib/platform'
 
 import { announceStop } from '../components/stop-toast'
 import { canControlVolume, supportsAirPlay } from '../lib/audio-support'
+import { noteListening } from '../lib/play-outcome'
 import { RESUME_MIN_SECONDS } from '../lib/program-resume'
 import { planStream, type StreamPlan } from '../lib/stream'
 import { usePlaybackPrefs, type PlaybackPrefsState } from '../prefs'
@@ -665,6 +666,7 @@ export class PlayerEngine {
     const playing = !this.el.paused
     usePlayback.getState().update({ currentTime: time })
     this.scrobbler.onTime(time, playing)
+    noteListening(this.loaded?.entry, this.scrobbler.listenedSeconds)
     this.programs.tick(time, playing)
     if (!playing) return
     this.maybePreload(time)

@@ -5,6 +5,7 @@
 import { api } from '@/lib/api/endpoints'
 import type { Track } from '@/lib/api/types'
 
+import { noteListening } from '../lib/play-outcome'
 import { loadQueue } from '../lib/queue-storage'
 import { restoreQueue } from '../lib/queue-restore'
 import { restoreSegments } from '../lib/segments'
@@ -77,6 +78,7 @@ function applyRestore(
   const current = currentOf(usePlayer.getState())
   if (!current || current.isRadio) return
   const time = position > 0 && (current.duration <= 0 || position < current.duration - 1) ? position : 0
+  noteListening(current, time)
   usePlayback.getState().update({ currentTime: time })
   setMediaSessionPosition(time, current.duration)
 }

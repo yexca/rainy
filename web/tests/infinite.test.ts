@@ -12,12 +12,27 @@ import {
   refillKey,
   type QueueItem,
 } from '../src/features/player/lib/infinite.ts'
+import {
+  inheritOutcome,
+  markListened,
+  markSkipped,
+  noteListening,
+  outcomeOf,
+  type PlayOutcome,
+} from '../src/features/player/lib/play-outcome.ts'
 
 function track(id: string, extra: Partial<QueueItem> = {}): QueueItem {
   return { id, ...extra }
 }
 
 const q = (...ids: string[]) => ids.map((id) => track(id))
+const auto = (...ids: string[]) => ids.map((id) => track(id, { autoAdded: true }))
+
+/** The outcomes of a queue whose listed songs were listened to or skipped. */
+function outcomes(listened: string[], skipped: string[] = []) {
+  return ({ id }: QueueItem): PlayOutcome | undefined =>
+    listened.includes(id) ? 'listened' : skipped.includes(id) ? 'skipped' : undefined
+}
 
 describe('needsRefill', () => {
   it('asks for more when two or fewer songs are left, only with infinite on and repeat off', () => {
@@ -40,22 +55,77 @@ describe('needsRefill', () => {
     const queue = [track('song'), track('episode', { program: true })]
     assert.equal(needsRefill({ infinite: true, repeat: 'off', queue, index: 1 }), false)
     assert.equal(needsRefill({ infinite: true, repeat: 'off', queue, index: 0 }), true)
-    assert.deepEqual(mixSeeds(queue, 1), ['song'])
+    assert.deepEqual(mixSeeds(queue, 1, outcomes(['song', 'episode'])), ['song'])
   })
 })
 
 describe('mixSeeds', () => {
   it('sends the latest songs up to the current one plus songs the user queued, newest last', () => {
-    const queue = [...q('a', 'b', 'c', 'd', 'e', 'f', 'g'), track('auto', { autoAdded: true })]
-    assert.deepEqual(mixSeeds(queue, 6), ['c', 'd', 'e', 'f', 'g'])
-    assert.equal(mixSeeds(queue, 6).length, MAX_SEEDS)
+    const queue = [...q('a', 'b', 'c', 'd', 'e', 'f', 'g'), ...auto('auto')]
+    const heard = outcomes(['a', 'b', 'c', 'd', 'e', 'f'])
+    assert.deepEqual(mixSeeds(queue, 6, heard), ['c', 'd', 'e', 'f', 'g'])
+    assert.equal(mixSeeds(queue, 6, heard).length, MAX_SEEDS)
     // The user's own upcoming song counts; suggestions don't.
-    assert.deepEqual(mixSeeds([...q('a', 'b'), track('x', { autoAdded: true }), track('mine')], 1), ['a', 'b', 'mine'])
+    assert.deepEqual(mixSeeds([...q('a', 'b'), ...auto('x'), track('mine')], 1, heard), ['a', 'b', 'mine'])
+  })
+
+  it('reaches back over skipped songs to the ones listened to', () => {
+    const queue = [...q('a', 'b'), ...auto('s1', 's2', 's3', 's4', 's5', 's6', 's7', 's8')]
+    const skips = ['s2', 's3', 's4', 's5', 's6']
+    // s7 has only just started: one more suggestion nobody listened to.
+    assert.deepEqual(mixSeeds(queue, 8, outcomes(['a', 'b', 's1'], skips)), ['a', 'b', 's1'])
+    assert.deepEqual(mixSeeds(queue, 8, outcomes(['a', 'b', 's1', 's7'], skips)), ['a', 'b', 's1', 's7'])
+    // They stay in the queue, so they are not suggested again.
+    assert.deepEqual(mixExclude(queue).filter((id) => skips.includes(id)).length, skips.length)
+  })
+
+  it('sends no seeds when nothing was listened to', () => {
+    assert.deepEqual(mixSeeds([...q('a'), ...auto('s1', 's2')], 2, outcomes([], ['a', 's1'])), [])
+  })
+
+  it('leaves out songs passed over, and the user’s own song once it was skipped', () => {
+    const queue = q('a', 'b', 'c', 'd')
+    // Jumped from a to c, which was then left early; it is still current at the end of a queue.
+    assert.deepEqual(mixSeeds(queue.slice(0, 3), 2, outcomes(['a'], ['c'])), ['a'])
+    // Gone back to a: b and c come up again, c was skipped before.
+    assert.deepEqual(mixSeeds(queue, 0, outcomes(['a'], ['c'])), ['a', 'b', 'd'])
   })
 
   it('leaves out radio and repeats', () => {
     const queue = [track('a'), track('live', { isRadio: true }), track('a'), track('b')]
-    assert.deepEqual(mixSeeds(queue, 3), ['a', 'b'])
+    assert.deepEqual(mixSeeds(queue, 3, outcomes(['a', 'live'])), ['a', 'b'])
+  })
+})
+
+describe('play outcome', () => {
+  it('keeps a song listened to once, whatever came before or after', () => {
+    const [skippedFirst, listenedFirst] = q('a', 'b')
+    markSkipped(skippedFirst)
+    assert.equal(outcomeOf(skippedFirst), 'skipped')
+    markListened(skippedFirst)
+    markListened(listenedFirst)
+    markSkipped(listenedFirst)
+    assert.deepEqual([skippedFirst, listenedFirst].map(outcomeOf), ['listened', 'listened'])
+  })
+
+  it('belongs to the queue entry, not to the song', () => {
+    const entry = track('a')
+    markSkipped(entry)
+    assert.equal(outcomeOf({ ...entry }), undefined)
+    const patched = { ...entry }
+    inheritOutcome(entry, patched)
+    assert.equal(outcomeOf(patched), 'skipped')
+  })
+
+  it('takes 30 seconds, or half of a short song', () => {
+    const enough = (duration: number, seconds: number) => {
+      const entry = { duration }
+      noteListening(entry, seconds)
+      return outcomeOf(entry) === 'listened'
+    }
+    assert.deepEqual([29, 30].map((s) => enough(240, s)), [false, true])
+    assert.deepEqual([19, 20].map((s) => enough(40, s)), [false, true])
+    assert.deepEqual([29, 30].map((s) => enough(0, s)), [false, true], 'unknown length')
   })
 })
 
