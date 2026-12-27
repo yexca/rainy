@@ -61,11 +61,12 @@ type MixQuery struct {
 	Limit   int // DefaultMixSize when 0, at most MaxMixSize
 }
 
-// Mix returns songs that suit the seeds: by the same artists, by artists sharing their genres,
-// then from the same genres, then anything, favoring songs the user starred, rated highly or
-// plays often, avoiding songs played in the last day and songs rated one star, with at most
-// two songs per artist when the library allows. Without usable seeds the user's top artists
-// of the last 90 days act as seeds.
+// Mix returns songs that suit the seeds: by the same artists, songs the user plays or lists
+// together with them (store.PlayedTogether), by artists sharing their genres, then from the
+// same genres, then anything, favoring songs the user starred, rated highly or plays often,
+// avoiding songs played in the last day and songs rated one star, with at most two songs per
+// artist when the library allows. Without usable seeds the user's top artists of the last 90
+// days act as seeds.
 func (s *Service) Mix(ctx context.Context, userID string, q MixQuery) ([]model.Track, error) {
 	return s.mix(ctx, userID, q, nil)
 }
@@ -128,9 +129,26 @@ func (s *Service) mix(ctx context.Context, userID string, q MixQuery, likes *tas
 	if err := p.load(ctx, userID, sources); err != nil {
 		return nil, err
 	}
+	// The seeds' own artists are left out: the first source has them.
+	together, err := s.st.PlayedTogether(ctx, userID, store.TogetherQuery{Seeds: seedIDs, Skip: exclude, SkipArtists: artists,
+		Since: now.Add(-togetherSpan).UnixMilli(), Limit: 2 * limit})
+	if err != nil {
+		return nil, err
+	}
+	for _, c := range together {
+		p.add("", togetherWeight(c.Strength), []store.Candidate{c.Candidate})
+	}
 	ids := p.spread(p.pick(limit, 2))
 	return s.tracks(ctx, userID, ids)
 }
+
+// togetherSpan is how far back plays count for songs played together with a seed.
+const togetherSpan = 2 * 365 * day
+
+// togetherWeight is the source weight of a song that goes together with the seeds: between a
+// song of the seeds' genres (0.55) and one by their artists (1), the most from half the full
+// strength on, which already means that the two are mostly played together.
+func togetherWeight(strength float64) float64 { return 0.6 + 0.3*min(2*strength, 1) }
 
 // DailyMix is the user's mix of one local day.
 type DailyMix struct {

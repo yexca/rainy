@@ -345,14 +345,8 @@ func (s *Store) RecommendCandidates(ctx context.Context, userID string, q Candid
 	}
 
 	// w holds the conditions on the track t and the user's annotation an that every
-	// candidate meets, apart from the artist and genre links. The scope condition is the
-	// one TracksFrom applies.
-	w := &where{}
-	w.add("t.missing = 0")
-	if c := trackCond(ctx, "t."); c != "" {
-		w.add("(" + c + ")")
-	}
-	programsFilter(w, ProgramsExclude, s.programCond(ctx, "t."))
+	// candidate meets, apart from the artist and genre links.
+	w := s.candidateWhere(ctx)
 	annotated := q.Favorites // only tracks with an annotation can match
 	switch q.Played {
 	case PlayedAny:
@@ -403,6 +397,18 @@ func (s *Store) RecommendCandidates(ctx context.Context, userID string, q Candid
 	}
 	return s.shuffledCandidates(ctx, `(`+links.tracks()+`) c CROSS JOIN tracks t ON t.id = c.track_id`+
 		annotationJoin("track", "t.id"), append(links.args(), userID), w, limit)
+}
+
+// candidateWhere returns the conditions every recommended track t meets: not missing, in the
+// library scope (the condition TracksFrom applies) and no program episode.
+func (s *Store) candidateWhere(ctx context.Context) *where {
+	w := &where{}
+	w.add("t.missing = 0")
+	if c := trackCond(ctx, "t."); c != "" {
+		w.add("(" + c + ")")
+	}
+	programsFilter(w, ProgramsExclude, s.programCond(ctx, "t."))
+	return w
 }
 
 // candidateCols are the Candidate columns of a track t and the user's annotation an.

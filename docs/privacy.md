@@ -224,8 +224,8 @@ app; administrators can read them only from the database itself. The same
 applies to the daily mix (the songs picked for a user each day, kept for 30
 days), the weekly mix (the songs picked each week, kept for 12 weeks), and to
 the home page's song picks and infinite-mode suggestions, which Rainy computes
-on the server from that user's own plays, skips, stars, and ratings without
-contacting any service. No page shows a user's skips to anyone, and Rainy never
+on the server from that user's own plays, skips, stars, and ratings and the
+playlists they can see, without contacting any service. No page shows a user's skips to anyone, and Rainy never
 sends them to a scrobbling service.
 
 Rainy does not encrypt the database or your music at rest. Host permissions,

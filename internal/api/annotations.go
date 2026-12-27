@@ -9,11 +9,12 @@ import (
 	"rainy/internal/events"
 	"rainy/internal/model"
 	"rainy/internal/nowplaying"
+	"rainy/internal/store"
 	"rainy/internal/util"
 )
 
 // defaultPlayer is the now-playing player name of the web UI.
-const defaultPlayer = "web"
+const defaultPlayer = store.WebPlayer
 
 // routesAnnotations registers /star, /rating, /scrobble and /skip (docs/architecture/contract.md §7.3); mounted
 // behind auth.RequireUser.

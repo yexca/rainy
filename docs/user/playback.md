@@ -124,11 +124,19 @@ keep every key; Esc clears a search field, and a second Esc leaves it.
 Turn on infinite mode with the ∞ button in **Playing Next** (or in **Settings →
 Playback**) and the music doesn't stop when the queue runs out. When two songs
 or fewer are left, Rainy adds about ten songs like the ones you are playing:
-songs by the same artists, by artists sharing their genres, and from the same
-genres, favoring songs you starred, rated highly, or play often, with at most
-two songs per artist when the library allows it. Songs already in the queue
+songs by the same artists, songs you often play around the same time or keep in
+a playlist with them, songs by artists sharing their genres, and songs from the
+same genres, favoring songs you starred, rated highly, or play often, with at
+most two songs per artist when the library allows it. Songs already in the queue
 and songs you rated one star are left out, and songs you played in the last
 day are picked only when little else fits.
+
+Rainy learns which songs go together from the songs you chose yourself, not from
+its own suggestions, once two songs came together at least twice (or share a
+playlist that isn't very long). Plays in the web app count only when Rainy
+[knows that you chose the song](listening.md#skipped-songs), which older plays
+don't say; plays from Subsonic apps count. Only your own plays and the
+playlists you can see are used.
 
 Suggestions follow the songs you listened to and the ones you queued yourself.
 A song you skip within 30 seconds (or before half of a song under a minute)

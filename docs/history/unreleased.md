@@ -3,8 +3,9 @@
 > [!IMPORTANT]
 > This release adds a database migration (`0023_play_origin_and_skips`). Back
 > up the application-state directory (`/config`) before upgrading. Earlier
-> plays are kept; they don't say whether you or Rainy chose the song, so they
-> count in full for recommendations.
+> plays are kept, but they don't say whether you or Rainy chose the song: they
+> count in full for your favorite artists and genres, and those from the web
+> app don't count for songs that go together.
 
 Changes through v0.4.5 are summarized in [v0.4.5](v0.4.5.md).
 
@@ -30,6 +31,10 @@ Changes through v0.4.5 are summarized in [v0.4.5](v0.4.5.md).
   gave the artist. **Try new** no longer drops an artist you like because of
   one low rating. See
   [Artists you like and dislike](../user/listening.md#artists-you-like-and-dislike).
+- Infinite mode also plays songs you often listen to around the same time as
+  the current ones or keep in a playlist with them. It learns from the songs
+  you choose, not from its own suggestions, and only from your own plays and
+  the playlists you can see.
 - Recommendations follow the songs you choose more than the ones Rainy
   suggested to you.
 

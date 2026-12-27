@@ -659,6 +659,13 @@ ListPlays(ctx, userID string, from, to int64, offset, limit int) ([]model.Play, 
 SimilarArtistIDs(ctx, artistIDs []string, limit int) ([]string, error) // album artists with non-missing tracks in the genres of the
                                      // given artists' ones, most similar first (§5.18 Similar artists); never a given artist
 TrackGenreIDs(ctx, trackIDs []string) ([]string, error)
+const WebPlayer = "web"              // the play_history client of the web player
+type TogetherQuery struct { Seeds []string; Skip map[string]bool; SkipArtists []string; Since int64; Limit int }
+type TogetherCandidate struct { Candidate; Strength float64 /*(0, 1]*/ }
+PlayedTogether(ctx, userID, q TogetherQuery) ([]TogetherCandidate, error) // songs the user plays around the same time as the seeds or keeps
+                                     // in a playlist with them (§5.18), strongest first, equals in random order; only this user's
+                                     // plays and the playlists they can see; no seed, song of a seed's album, song rated one star,
+                                     // Skip / SkipArtists, program episode, missing or out-of-scope track; ≤ 2 per track artist
 type ListeningExposure struct { Plays int; Artists, Genres map[string]int }
 ListeningExposure(ctx, userID) (*ListeningExposure, error) // the user's play counts (annotations) of tracks in scope that are
                                      // not program episodes, summed per track artist (a track once per track artist; album
@@ -1717,8 +1724,21 @@ Rules:
   enough when nothing else is known, one rated two stars is not, and neither is one bad song of an artist the user likes.
   It is the liking of the track artist, else the album artist, except in **Try new**; **Rediscover** goes by the song alone.
 - **Mix**: seeds are the given tracks that exist and aren't missing (the user's top artists of 90 days without any).
-  Sources: tracks by the seeds' artists and album artists (1.0), by `SimilarArtistIDs` of them (0.8, 10 artists), with the
+  Sources: tracks by the seeds' artists and album artists (1.0), by `SimilarArtistIDs` of them (0.8, 10 artists), songs
+  played together with the seeds (0.6–0.9, only with seeds, see below), with the
   seeds' genres (0.55), and a random fill (0.25); seeds and `Exclude` are never picked.
+- **Played together** (`store.PlayedTogether`; the mixes of a day or week don't use it): computed on request from
+  `play_history` and the playlists, nothing is stored. Only plays the user chose count, of the last two years: origin `user`,
+  or unknown from another client than the web player. A web play of unknown origin (all of them before origins were
+  recorded) may be a suggestion and does not count, as Rainy would learn its own order from it.
+  An occasion is a stretch of 30 minutes before to 30 minutes after a play of the seed (its latest 100), overlapping ones
+  joined; a song is played with the seed once per occasion, however often it repeats. A playlist of 2 to 500 songs
+  holding both counts 2 × min(1, √(50 / its songs)) times, whoever owns it when it is public (≤ 300 playlists, the user's own first).
+  Fewer than two times is a coincidence. From the times, those chance explains are taken off: the song's share of all the
+  user's chosen plays × the plays in the seed's occasions; less than one left is nothing. Strength: what is left ÷ √(the
+  seed's occasions and playlists × the song's plays and playlists), added up over the seeds, at most 1. The source weight is
+  0.6 + 0.3 × min(2 × strength, 1). The seeds' artists and albums are left out and an artist has at most two songs, so albums
+  played from start to end don't fill it.
 - **Daily**: the local day of `loc`; the first request of a day makes the mix and stores it (`daily_mixes`), later requests
   (any device) return the stored ids as live tracks without missing ones; when fewer than half of the stored ids are still
   playable, the request makes the mix again and replaces it with `ReplaceDailyMix` (the first replacement wins, so every device
