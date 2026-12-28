@@ -215,7 +215,9 @@ func Parse(text string) *Lyrics {
 	// byWord: some line has several timed words. Otherwise the stamps inside the lines only say
 	// when a whole line ends.
 	byWord := false
-	for _, raw := range splitLines(text) {
+	// The lines are valid UTF-8 even when the text is not: removing a stamp must not join the
+	// bytes around it to another character, and the offsets of words count bytes.
+	for _, raw := range splitLines(strings.ToValidUTF8(text, string(utf8.RuneError))) {
 		if len(timed) >= maxParsedLines && len(plain) >= maxParsedLines {
 			break
 		}

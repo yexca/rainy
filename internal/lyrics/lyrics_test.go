@@ -73,6 +73,8 @@ func TestParseWords(t *testing.T) {
 			[]Line{{Start: 1000, Text: "one two"}, {Start: 5000, Text: "one two"}}},
 		{"a time without a fraction is text", "[00:01.00]meet me at [12:30] <3",
 			[]Line{{Start: 1000, Text: "meet me at [12:30] <3"}}},
+		{"invalid UTF-8 around a stamp does not join to a space", "[00:01.00]\xe3<00:01.00>\x80\x80",
+			[]Line{{Start: 1000, Text: "\uFFFD\uFFFD", Words: []Word{{1000, 1000, "\uFFFD"}, {1000, -1, "\uFFFD"}}}}},
 	}
 	for _, c := range cases {
 		l := Parse(c.text)
