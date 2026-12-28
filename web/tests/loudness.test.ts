@@ -38,22 +38,31 @@ const busyError = new Error('busy')
 
 /** A lookup whose requests are settled by hand: measured, failed, or busy (retried after BUSY_MS). */
 function setup() {
-  const requests: { id: string; signal: AbortSignal; settle: (ok: boolean) => void; busy: () => void }[] = []
+  const requests: {
+    id: string
+    signal: AbortSignal
+    settle: (ok: boolean) => void
+    answer: (loudness: { gain: number; peak: number; sound?: object }) => void
+    busy: () => void
+  }[] = []
+  const spans: string[] = []
   const measured: string[] = []
   const lookup = new LoudnessLookup(
-    (id, signal) =>
-      new Promise((resolve, reject) => {
+    (id, signal, sound) =>
+      new Promise<{ gain: number; peak: number; sound?: object }>((resolve, reject) => {
+        if (sound) spans.push(id)
         requests.push({
           id,
           signal,
           settle: (ok) => (ok ? resolve({ gain: -8, peak: 1 }) : reject(new Error('unavailable'))),
+          answer: resolve,
           busy: () => reject(busyError),
         })
       }),
     (id) => measured.push(id),
     (error) => (error === busyError ? BUSY_MS : undefined),
   )
-  return { lookup, requests, measured, ids: () => requests.map((r) => r.id) }
+  return { lookup, requests, measured, spans, ids: () => requests.map((r) => r.id) }
 }
 
 const settled = () => new Promise((resolve) => setImmediate(resolve))
@@ -124,6 +133,52 @@ describe('LoudnessLookup', () => {
     lookup.keep(['a'])
     lookup.want(['a'])
     assert.deepEqual(ids(), ['a'])
+  })
+
+  describe('with tracks whose sound span is needed', () => {
+    const sound = { start: 0, rise: 0, fall: 9, end: 10 }
+
+    it('learns every loudness before it asks for a missing span', async () => {
+      const { lookup, requests, measured, spans, ids } = setup()
+      lookup.want(['a', 'b', 'c'], ['a', 'b'])
+      for (const n of [0, 1, 2]) {
+        requests[n].answer({ gain: -8, peak: 1, ...(ids()[n] === 'b' ? { sound } : {}) })
+        await settled()
+      }
+      assert.deepEqual(lookup.get('a'), { gain: -8, peak: 1 })
+      assert.deepEqual([ids(), spans], [['a', 'b', 'c', 'a'], ['a']])
+      requests[3].answer({ gain: -8, peak: 1, sound })
+      await settled()
+      assert.deepEqual(lookup.get('a'), { gain: -8, peak: 1, sound })
+      assert.deepEqual(measured, ['a', 'b', 'c', 'a'])
+      assert.equal(ids().length, 4)
+    })
+
+    it('asks for the span of a known track once it is needed, and once only', async () => {
+      const { lookup, requests, spans, ids } = setup()
+      lookup.want(['a'])
+      requests[0].settle(true)
+      await settled()
+      assert.deepEqual(ids(), ['a'])
+      lookup.want(['a'], ['a'])
+      requests[1].settle(true)
+      await settled()
+      lookup.want(['b', 'a'], ['a'])
+      requests[2].settle(true)
+      await settled()
+      assert.deepEqual([ids(), spans], [['a', 'a', 'b'], ['a']])
+    })
+
+    it('starts no measurement of a span while paused', async () => {
+      const { lookup, requests, spans, ids } = setup()
+      lookup.want(['a'], ['a'])
+      lookup.keep(['a'])
+      requests[0].settle(true)
+      await settled()
+      assert.deepEqual(ids(), ['a'])
+      lookup.want(['a'], ['a'])
+      assert.deepEqual(spans, ['a'])
+    })
   })
 
   describe('with a busy server', () => {

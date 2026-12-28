@@ -298,14 +298,15 @@ func (a *API) mediaCover(w http.ResponseWriter, r *http.Request) {
 
 // ---- loudness
 
-// mediaLoudness answers how loud a track's file is, measuring it first when needed.
+// mediaLoudness answers how loud a track's file is, measuring it first when needed. A stored
+// loudness without the sound span is the answer unless ?sound asks for the span too.
 func (a *API) mediaLoudness(w http.ResponseWriter, r *http.Request) {
 	t, abs, err := a.mediaTrack(r)
 	if err != nil {
 		writeErr(w, r, err)
 		return
 	}
-	l, err := a.app.Loudness.Track(r.Context(), t, abs)
+	l, err := a.app.Loudness.Track(r.Context(), t, abs, queryBool(r, "sound"))
 	switch {
 	case err == nil:
 		writeJSON(w, http.StatusOK, l)

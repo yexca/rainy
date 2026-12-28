@@ -183,7 +183,9 @@ function track(id: string, over: Partial<PlayableTrack> = {}): PlayableTrack {
 }
 
 /** Half as loud at 170 s, silent from 174 s; and 2 s of silence before a hard start. */
-const SOUNDS: Record<string, SoundSpan> = { fades: sound(0, 0, 170, 174), late: sound(2, 2, 180, 180), stops: sound(0, 0, 174, 174) }
+const SOUNDS: Record<string, SoundSpan> = { fades: sound(0, 0, 170, 174), late: sound(2, 2, 180, 180), stops: sound(0, 0, 174, 174), old: sound(0, 0, 170, 174) }
+/** The server knows the loudness of this song alone until it is asked for the span. */
+const LOUDNESS_ONLY = 'old'
 
 beforeEach(() => {
   elements = []
@@ -199,9 +201,10 @@ async function play(t: TestContext, queue: PlayableTrack[]) {
   t.mock.method(performance, 'now', () => now)
   t.mock.timers.enable({ apis: ['setInterval', 'setTimeout'] })
   const measured: string[] = []
-  t.mock.method(api, 'loudness', async (id: string) => {
-    measured.push(id)
-    return { gain: -6, peak: 1, ...(SOUNDS[id] ? { sound: SOUNDS[id] } : {}) }
+  t.mock.method(api, 'loudness', async (id: string, params: { sound?: boolean } = {}) => {
+    measured.push(params.sound ? `${id} sound` : id)
+    const known = SOUNDS[id] && (id !== LOUDNESS_ONLY || params.sound)
+    return { gain: -6, peak: 1, ...(known ? { sound: SOUNDS[id] } : {}) }
   })
   for (const [group, method] of [['queue', 'save'], ['queue', 'get'], ['', 'scrobble'], ['', 'skip']] as const) {
     const owner = group ? api[group] : api
@@ -259,6 +262,21 @@ test('the next song starts under the fade-out, without its silence, and the firs
   // The element is free for the song after next.
   second.progress(165)
   assert.match(first.src, /\/x\?/)
+})
+
+test('a song whose loudness alone is known passes into the next one too, and its span is measured last', async (t) => {
+  const { first, second, measured } = await play(t, [track('old'), track('late')])
+  assert.deepEqual(measured, ['old', 'late', 'old sound'])
+  first.progress(160)
+  second.buffer()
+  first.progress(170)
+  assert.deepEqual([index(), first.paused, second.currentTime], [1, false, 1.9])
+})
+
+test('without the crossfade, the loudness the server knows is enough', async (t) => {
+  usePlaybackPrefs.setState({ smartCrossfade: false, replayGain: 'track' })
+  const { measured } = await play(t, [track('old'), track('late')])
+  assert.deepEqual(measured, ['old', 'late'])
 })
 
 test('a converted stream starts at the first sound: only the server can skip into it', async (t) => {

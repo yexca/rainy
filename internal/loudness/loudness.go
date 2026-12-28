@@ -76,13 +76,15 @@ func New(o Options) *Service {
 }
 
 // Track returns the loudness of t's file at abs, measuring and storing it when the version on
-// disk was not measured yet. A missing file yields fs.ErrNotExist.
-func (s *Service) Track(ctx context.Context, t *model.Track, abs string) (model.Loudness, error) {
+// disk was not measured yet. Earlier versions of Rainy did not measure the sound span: with
+// sound, a file without one is measured again, and without, its stored loudness is the answer.
+// A missing file yields fs.ErrNotExist.
+func (s *Service) Track(ctx context.Context, t *model.Track, abs string, sound bool) (model.Loudness, error) {
 	v, err := version(t.ID, abs)
 	if err != nil {
 		return model.Loudness{}, err
 	}
-	if l, err := s.known(ctx, v); !errors.Is(err, errUnmeasured) {
+	if l, err := s.known(ctx, v, sound); !errors.Is(err, errUnmeasured) {
 		return l, err
 	}
 	wait := time.NewTimer(slotWait)
@@ -96,7 +98,7 @@ func (s *Service) Track(ctx context.Context, t *model.Track, abs string) (model.
 		return model.Loudness{}, ctx.Err()
 	}
 	// Whoever held the slot may have measured this file.
-	l, err := s.known(ctx, v)
+	l, err := s.known(ctx, v, sound)
 	if !errors.Is(err, errUnmeasured) {
 		return l, err
 	}
@@ -138,17 +140,17 @@ func (s *Service) measureFile(ctx context.Context, v fileVersion, abs string) (m
 	return l, nil
 }
 
-// errUnmeasured means a file can be measured and was not yet, or not completely.
+// errUnmeasured means a file can be measured and was not yet, or not as completely as asked for.
 var errUnmeasured = errors.New("loudness: not measured")
 
 // known returns the stored loudness of v, ErrUnavailable when it is not to be measured, or
-// errUnmeasured when it is. A row without the sound span, which earlier versions of Rainy did
-// not measure, counts only where the file is not measured again.
-func (s *Service) known(ctx context.Context, v fileVersion) (model.Loudness, error) {
+// errUnmeasured when it is. With sound, a row without the sound span counts only where the file
+// is not measured again.
+func (s *Service) known(ctx context.Context, v fileVersion, sound bool) (model.Loudness, error) {
 	l, err := s.st.TrackLoudness(ctx, v.trackID, v.size, v.mtime)
 	final := s.readOnly || s.failedRecently(v)
 	switch {
-	case err == nil && (final || l.Sound.End > 0):
+	case err == nil && (final || !sound || l.Sound.End > 0):
 		return l, nil
 	case err != nil && !errors.Is(err, store.ErrNotFound):
 		return model.Loudness{}, err

@@ -44,7 +44,11 @@ export class EngineVolume {
    */
   constructor(element: () => HTMLAudioElement, onMeasured: (id: string) => void) {
     this.element = element
-    this.loudness = new LoudnessLookup((id, signal) => api.loudness(id, { signal }), onMeasured, loudnessRetryDelay)
+    this.loudness = new LoudnessLookup(
+      (id, signal, sound) => api.loudness(id, { sound: sound || undefined }, { signal }),
+      onMeasured,
+      loudnessRetryDelay,
+    )
   }
 
   /** Mute every element, then set the volume of `entry`; with `ramp`, a playing element moves to a new factor smoothly. */
@@ -89,8 +93,8 @@ export class EngineVolume {
 
   /**
    * While playing, learn the loudness of `entries` (the current and the next file): with
-   * normalization of those without tags, with the smart crossfade of every song. While paused
-   * nothing new is asked for, and a request for a file that left them stops.
+   * normalization of those without tags, with the smart crossfade of every song, and its sound
+   * span. While paused nothing new is asked for, and a request for a file that left them stops.
    */
   request(entries: readonly (PlayableTrack | undefined)[], playing: boolean): void {
     const { replayGain, smartCrossfade } = usePlaybackPrefs.getState()
@@ -98,11 +102,15 @@ export class EngineVolume {
       this.loudness.want([])
       return
     }
-    const ids = entries
-      .filter((e): e is PlayableTrack => e !== undefined)
-      .filter((e) => !e.isRadio && ((replayGain !== 'off' && !hasReplayGain(e)) || (smartCrossfade && canTransition(e))))
-      .map((e) => e.id)
-    if (playing) this.loudness.want(ids)
+    const ids: string[] = []
+    const spans: string[] = []
+    for (const e of entries) {
+      if (!e || e.isRadio) continue
+      const crossfades = smartCrossfade && canTransition(e)
+      if (crossfades) spans.push(e.id)
+      if (crossfades || (replayGain !== 'off' && !hasReplayGain(e))) ids.push(e.id)
+    }
+    if (playing) this.loudness.want(ids, spans)
     else this.loudness.keep(ids)
   }
 

@@ -515,8 +515,12 @@ export const api = {
 
   // ---- §7.5 media
   lyrics: (trackId: string, opts?: CallOptions) => request<Lyrics>(`/lyrics/${seg(trackId)}`, opts),
-  /** Loudness of the track's file; the server measures it the first time. */
-  loudness: (trackId: string, opts?: CallOptions) => request<Loudness>(`/loudness/${seg(trackId)}`, opts),
+  /**
+   * Loudness of the track's file; the server measures it the first time. With `sound`, also a file
+   * whose stored loudness has no sound span.
+   */
+  loudness: (trackId: string, params: { sound?: boolean } = {}, opts?: CallOptions) =>
+    request<Loudness>(`/loudness/${seg(trackId)}`, { ...opts, query: { ...params } }),
   /** Audio stream URL (`raw` → original file with Range support). */
   streamUrl: (trackId: string, opts: StreamOptions = {}) =>
     apiUrl(`/stream/${seg(trackId)}`, {

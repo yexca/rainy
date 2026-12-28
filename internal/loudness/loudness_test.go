@@ -60,7 +60,7 @@ func (e *env) write(t *testing.T, data string, mtime int64) {
 }
 
 func (e *env) ask() (model.Loudness, error) {
-	return e.Track(context.Background(), e.track, e.abs)
+	return e.Track(context.Background(), e.track, e.abs, true)
 }
 
 func TestMeasuresAFileVersionOnce(t *testing.T) {
@@ -106,6 +106,23 @@ func TestMeasuresFilesWithoutASoundSpanAgain(t *testing.T) {
 		if l, err := e.ask(); err != nil || l != (model.Loudness{Gain: -7.5, Peak: 0.9, Sound: span}) || e.calls != 3 {
 			t.Fatalf("measured again: %+v, %v after %d measurements", l, err, e.calls)
 		}
+	}
+}
+
+func TestAnswersAStoredLoudnessWithoutMeasuring(t *testing.T) {
+	defer func(d time.Duration) { slotWait = d }(slotWait)
+	slotWait = 10 * time.Millisecond
+	e := newEnv(t)
+	old := model.Loudness{Gain: -2, Peak: 1}
+	if err := e.st.SetTrackLoudness(context.Background(), "track", 3, 1000, old); err != nil {
+		t.Fatal(err)
+	}
+	e.slot <- struct{}{} // another file is being measured
+	if l, err := e.Track(context.Background(), e.track, e.abs, false); err != nil || l != old || e.calls != 0 {
+		t.Fatalf("%+v, %v after %d measurements", l, err, e.calls)
+	}
+	if _, err := e.ask(); !errors.Is(err, ErrBusy) {
+		t.Fatalf("with the sound span: %v", err)
 	}
 }
 

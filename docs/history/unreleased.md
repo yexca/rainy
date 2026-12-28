@@ -34,7 +34,10 @@ Changes through v0.4.5 are summarized in [v0.4.5](v0.4.5.md).
 - **Smart crossfade** in **Settings → Playback** starts the next song as the
   current one fades out and skips the silence between songs. A song that stops
   at once is never talked over, and consecutive songs of an album play
-  unchanged. It is off by default and not available on iPhone and iPad. See
+  unchanged. It is off by default and not available on iPhone and iPad. Songs
+  whose loudness is already measured are measured once more when they are
+  first played or next in the queue with it on; volume normalization keeps
+  using the loudness it has. See
   [Smart crossfade](../user/playback.md#smart-crossfade).
 - An artist's page ends with **Similar artists** from your library. They and
   the similar artists in Subsonic apps leave out "Various Artists" and songs
