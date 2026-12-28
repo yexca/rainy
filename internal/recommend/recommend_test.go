@@ -213,6 +213,26 @@ func TestMixSimilar(t *testing.T) {
 	}
 }
 
+func TestMixSimilarPutsOtherSongsLast(t *testing.T) {
+	e := newEnv(t, map[string]struct {
+		genre string
+		songs int
+	}{"Alpha": {"Rock", 4}, "Delta": {"Jazz", 3}, "Zeta": {"Folk", 3}})
+	got, err := e.svc.Mix(ctx, e.u.ID, MixQuery{Seeds: []string{e.ids["Alpha 1"]}, Limit: 8, Similar: true})
+	if err != nil || len(got) != 8 {
+		t.Fatalf("mix of %d songs, err %v", len(got), err)
+	}
+	// Alpha has three songs besides the seed: they play in a row rather than after a song of another genre.
+	if by := artistsOf(got[:3]); by["Alpha"] != 3 {
+		t.Fatalf("a song of another genre comes before a similar one: %v", trackTitles(got))
+	}
+	for i := 4; i < len(got); i++ {
+		if got[i].Artist == got[i-1].Artist {
+			t.Fatalf("an artist plays twice in a row: %v", trackTitles(got))
+		}
+	}
+}
+
 // Songs played in the last day go to the back of a mix.
 func TestMixAvoidsRecentPlays(t *testing.T) {
 	e := newEnv(t, library)

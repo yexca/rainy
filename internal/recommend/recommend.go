@@ -144,14 +144,15 @@ func (s *Service) mix(ctx context.Context, userID string, q MixQuery, likes *tas
 	for _, c := range together {
 		p.add("", togetherWeight(c.Strength), []store.Candidate{c.Candidate})
 	}
-	ids := p.pick(limit, 2)
+	ids := p.spread(p.pick(limit, 2))
 	if q.Similar && len(ids) < limit {
 		if err := p.load(ctx, userID, []source{anything}); err != nil {
 			return nil, err
 		}
-		ids = append(ids, p.pick(limit-len(ids), 2)...)
+		// Spread on their own, these stay behind the similar songs.
+		ids = append(ids, p.spread(p.pick(limit-len(ids), 2))...)
 	}
-	return s.tracks(ctx, userID, p.spread(ids))
+	return s.tracks(ctx, userID, ids)
 }
 
 // togetherSpan is how far back plays count for songs played together with a seed.
