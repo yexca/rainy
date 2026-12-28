@@ -4,9 +4,10 @@
 // Supported LRC features: [mm:ss], [mm:ss.x], [mm:ss.xx], [mm:ss.xxx] and [mm:ss:xx] time
 // tags; several time tags on one line ("[00:12.00][01:30.00]chorus"); the [offset:±ms]
 // tag; metadata tags ([ti:], [ar:], [al:], [by:], [la:], [length:], …) which are dropped
-// from the lines; and enhanced (A2) word time stamps ("<00:12.50>word") which are removed
-// from the text. In synced lyrics, untimed text following a timed line (e.g. a translation)
-// takes that line's time. Anything without time tags is treated as plain text.
+// from the lines; and word time stamps inside a timed line, either enhanced (A2)
+// ("<00:12.50>word") or bracketed ("[00:12.00]one [00:12.50]two"), which are removed from the
+// text and kept as Line.Words. In synced lyrics, untimed text following a timed line (e.g. a
+// translation) takes that line's time. Anything without time tags is treated as plain text.
 package lyrics
 
 import (
@@ -20,6 +21,7 @@ import (
 	"sort"
 	"strconv"
 	"strings"
+	"unicode"
 	"unicode/utf16"
 	"unicode/utf8"
 
@@ -45,13 +47,22 @@ const maxSidecarSize = 1 << 20
 type Line struct {
 	Start int64  `json:"start"`
 	Text  string `json:"text"`
+	Words []Word `json:"words,omitempty"` // the timed words of Text, nil when only the line is timed
+}
+
+// Word is a timed part of a line: a word, a syllable or a character with the space after it.
+// The texts of a line's words joined are the line's text, and their times never go back.
+type Word struct {
+	Start int64  `json:"start"` // ms
+	End   int64  `json:"end"`   // ms; -1 when unknown, which only a line's last word can be
+	Text  string `json:"text"`  // never blank
 }
 
 // Lyrics is the parsed result.
 //
-// For synced lyrics, Line.Start already has the file's [offset:] applied (a positive offset
-// makes lines appear earlier, as in the LRC convention); Offset reports the value found in
-// the file for information only and must not be applied again.
+// For synced lyrics, the times of lines and words already have the file's [offset:] applied (a
+// positive offset makes lines appear earlier, as in the LRC convention); Offset reports the
+// value found in the file for information only and must not be applied again.
 type Lyrics struct {
 	Synced bool   `json:"synced"`
 	Lines  []Line `json:"lines"`  // never nil
@@ -68,6 +79,9 @@ var (
 	metaTag = regexp.MustCompile(`^\[\s*([A-Za-z#]+)\s*:(.*)\]$`)
 	// wordStamp matches enhanced-LRC word time stamps.
 	wordStamp = regexp.MustCompile(`<\s*\d{1,4}:\d{1,2}(?:[.:]\d{1,3})?\s*>`)
+	// wordMark matches a word time stamp of either form inside a timed line. A bracketed one
+	// needs a fraction: "[12:30]" in a line is more likely text.
+	wordMark = regexp.MustCompile(`<\s*(\d{1,4}):(\d{1,2})(?:[.:](\d{1,3}))?\s*>|\[\s*(\d{1,4}):(\d{1,2})[.:](\d{1,3})\s*\]`)
 	// spaces collapses runs left behind by removed word stamps.
 	spaces = regexp.MustCompile(`[ \t]{2,}`)
 )
@@ -110,6 +124,77 @@ func cleanText(s string) string {
 	return strings.TrimSpace(s)
 }
 
+// splitWords removes the word stamps from the text of a line starting at start and returns the
+// text, normalised like cleanText, with its timed words. A stamp times the text up to the next
+// one; text before the first stamp starts with the line, and a stamp without text ends the word
+// before it. The words are nil without stamps and when a stamp is invalid or goes back in time.
+func splitWords(line string, start int64) (string, []Word) {
+	marks := wordMark.FindAllStringSubmatchIndex(line, -1)
+	if marks == nil {
+		return cleanText(line), nil
+	}
+	var (
+		text  = make([]byte, 0, len(line))
+		words []Word
+		ends  []int // the end of each word in text; a word begins where the one before ends
+		valid = true
+	)
+	add := func(at int64, part string) {
+		blank := strings.TrimSpace(part) == ""
+		if n := len(words); n > 0 && words[n-1].End < 0 {
+			words[n-1].End = at
+		}
+		if !blank {
+			words, ends = append(words, Word{Start: at, End: -1}), append(ends, 0)
+		}
+		for i := range len(part) {
+			c := part[i]
+			if n := len(text); (c == ' ' || c == '\t') && n > 0 && (text[n-1] == ' ' || text[n-1] == '\t') {
+				text[n-1] = ' ' // a run of blanks is one space, which stays with the word before
+				continue
+			}
+			text = append(text, c)
+		}
+		if n := len(ends); n > 0 {
+			ends[n-1] = len(text)
+		}
+	}
+	group := func(m []int, i int) string {
+		if m[2*i] < 0 {
+			return ""
+		}
+		return line[m[2*i]:m[2*i+1]]
+	}
+	if head := line[:marks[0][0]]; strings.TrimSpace(head) != "" {
+		add(start, head)
+	} else {
+		start = 0 // the first stamp may be a little before the line's
+	}
+	for i, m := range marks {
+		at, ok := parseTime(group(m, 1)+group(m, 4), group(m, 2)+group(m, 5), group(m, 3)+group(m, 6))
+		valid = valid && ok && at >= start
+		start = at
+		end := len(line)
+		if i+1 < len(marks) {
+			end = marks[i+1][0]
+		}
+		add(at, line[m[1]:end])
+	}
+
+	clean := strings.TrimSpace(string(text))
+	if !valid || len(words) == 0 {
+		return clean, nil
+	}
+	lead := len(text) - len(strings.TrimLeftFunc(string(text), unicode.IsSpace))
+	from := 0
+	for i, end := range ends {
+		to := min(end-lead, len(clean))
+		words[i].Text = clean[from:to]
+		from = to
+	}
+	return clean, words
+}
+
 // Parse parses LRC or plain text. The result's Source is "none" when there are no lines,
 // otherwise "embedded" (Load sets "lrc" for sidecar files).
 const (
@@ -127,6 +212,9 @@ func Parse(text string) *Lyrics {
 	// prevStamps are the time tags of the last timed line with text: untimed text after it
 	// (a translation or a wrapped line) is shown together with it instead of being lost.
 	var prevStamps []int64
+	// byWord: some line has several timed words. Otherwise the stamps inside the lines only say
+	// when a whole line ends.
+	byWord := false
 	for _, raw := range splitLines(text) {
 		if len(timed) >= maxParsedLines && len(plain) >= maxParsedLines {
 			break
@@ -149,12 +237,16 @@ func Parse(text string) *Lyrics {
 			continue // only invalid time tags ("[00:61.00]"): drop the line
 		}
 		if len(stamps) > 0 {
-			t := cleanText(line)
+			t, words := splitWords(line, stamps[0])
+			if len(stamps) > 1 {
+				words = nil // sung at several times, the word stamps can only be right for one
+			}
+			byWord = byWord || len(words) > 1
 			for _, ms := range stamps {
 				if len(timed) >= maxParsedLines {
 					break
 				}
-				timed = append(timed, Line{Start: ms, Text: t})
+				timed = append(timed, Line{Start: ms, Text: t, Words: words})
 			}
 			prevStamps = stamps
 			if t == "" {
@@ -191,7 +283,18 @@ func Parse(text string) *Lyrics {
 	if len(timed) > 0 {
 		sort.SliceStable(timed, func(i, j int) bool { return timed[i].Start < timed[j].Start })
 		for i := range timed {
-			timed[i].Start = max(timed[i].Start-l.Offset, 0)
+			line := &timed[i]
+			line.Start = max(line.Start-l.Offset, 0)
+			if !byWord {
+				line.Words = nil
+			}
+			for j := range line.Words {
+				w := &line.Words[j]
+				w.Start = max(w.Start-l.Offset, 0)
+				if w.End >= 0 {
+					w.End = max(w.End-l.Offset, 0)
+				}
+			}
 		}
 		l.Synced, l.Lines = true, timed
 	} else {

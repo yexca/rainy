@@ -42,8 +42,8 @@ credentials automatically.
 
 ## Advertised Extensions
 
-`formPost`, `songLyrics`, `transcodeOffset`, `apiKeyAuthentication`, and
-`indexBasedQueue`.
+`formPost`, `songLyrics` (versions 1 and 2), `transcodeOffset`,
+`apiKeyAuthentication`, and `indexBasedQueue`.
 
 ## Behavior Worth Knowing
 
@@ -69,6 +69,9 @@ credentials automatically.
 - **Similar artists, similar songs, and top songs** are computed locally from
   the library; Rainy makes no external lookups. Artists are similar when they
   share genres, and a rare genre counts more than a common one.
+- **Lyrics** by song ID carry word timing only when the app asks with
+  `enhanced=true` (`songLyrics` version 2); without it, the response has
+  nothing beyond version 1.
 - **Program episodes** (tracks of a program library, or in a folder a manager
   marked as a program folder) are left out of `getRandomSongs`, every
   `getAlbumList` and `getAlbumList2` type, `getSimilarSongs(2)`, and

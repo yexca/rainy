@@ -21,9 +21,14 @@ export function segmentLyrics(lyrics: Lyrics, segment: Pick<EntrySegment, 'start
   if (!lyrics.synced) return NO_LYRICS
   const start = segment.start * 1000
   const end = segment.end * 1000
+  const shift = (ms: number) => Math.max(0, ms - start)
   const lines = lyrics.lines
     .filter((line) => line.start >= start - SEGMENT_LEAD_MS && line.start < end)
-    .map((line) => ({ ...line, start: Math.max(0, line.start - start) }))
+    .map((line) => ({
+      ...line,
+      start: shift(line.start),
+      words: line.words?.map((word) => ({ ...word, start: shift(word.start), end: word.end < 0 ? -1 : shift(word.end) })),
+    }))
   if (lines.length === 0) return NO_LYRICS
   return { ...lyrics, lines, raw: '' }
 }
@@ -66,7 +71,7 @@ export function useHasLyricTranslations(track: PlayableTrack | undefined): boole
   )
 }
 
-/** Index of the line active at `ms` (last line whose start ≤ ms), -1 before the first. */
+/** Index of the line (or timed word) active at `ms` (the last whose start ≤ ms), -1 before the first. */
 export function activeLineIndex(lines: readonly { start: number }[], ms: number): number {
   let lo = 0
   let hi = lines.length - 1

@@ -1,0 +1,74 @@
+{
+  "subsonic-response": {
+    "status": "ok",
+    "version": "1.16.1",
+    "type": "rainy",
+    "serverVersion": "dev",
+    "openSubsonic": true,
+    "lyricsList": {
+      "structuredLyrics": [
+        {
+          "kind": "main",
+          "displayArtist": "The Rainy Days",
+          "displayTitle": "Rain Song",
+          "lang": "xxx",
+          "synced": true,
+          "line": [
+            {
+              "start": 1000,
+              "end": 2400,
+              "value": "Hello rain"
+            },
+            {
+              "start": 3500,
+              "value": "Goodbye sun"
+            }
+          ],
+          "cueLine": [
+            {
+              "index": 0,
+              "start": 1000,
+              "end": 2400,
+              "value": "Hello rain",
+              "cue": [
+                {
+                  "start": 1000,
+                  "end": 1600,
+                  "byteStart": 0,
+                  "byteEnd": 5,
+                  "value": "Hello "
+                },
+                {
+                  "start": 1600,
+                  "end": 2400,
+                  "byteStart": 6,
+                  "byteEnd": 9,
+                  "value": "rain"
+                }
+              ]
+            },
+            {
+              "index": 1,
+              "start": 3500,
+              "value": "Goodbye sun",
+              "cue": [
+                {
+                  "start": 3500,
+                  "byteStart": 0,
+                  "byteEnd": 7,
+                  "value": "Goodbye "
+                },
+                {
+                  "start": 4100,
+                  "byteStart": 8,
+                  "byteEnd": 10,
+                  "value": "sun"
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    }
+  }
+}

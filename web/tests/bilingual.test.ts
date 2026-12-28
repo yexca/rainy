@@ -207,6 +207,33 @@ describe('groupBilingual', () => {
     ])
   })
 
+  it('keeps the timed words of the original', () => {
+    const words = (...texts: string[]) => texts.map((text, i) => ({ start: i * 100, end: i * 100 + 100, text }))
+    const paired = [
+      { start: 0, text: 'Hold my hand', words: words('Hold ', 'my ', 'hand') },
+      { start: 0, text: '牵着我的手', words: words('牵着', '我的手') },
+      { start: 1000, text: 'Chorus' },
+    ]
+    assert.deepEqual(groupBilingual(paired, true), [
+      { start: 0, text: 'Hold my hand', translations: ['牵着我的手'], words: words('Hold ', 'my ', 'hand') },
+      { start: 1000, text: 'Chorus', translations: [] },
+    ])
+    // One line holds both: its words end with the original, and go when they do not spell it.
+    const joined = [
+      { start: 0, text: 'Hold my hand 牵着我的手', words: words('Hold ', 'my ', 'hand ', '牵着', '我的手') },
+      { start: 1000, text: 'Never let go 永不放开', words: words('Never ', 'let go 永不', '放开') },
+      { start: 2000, text: 'Come  back 回来', words: words('Come  ', 'back ', '回来') },
+    ]
+    assert.deepEqual(
+      groupBilingual(joined, true).map((l) => [l.text, l.words]),
+      [
+        ['Hold my hand', words('Hold ', 'my ', 'hand')],
+        ['Never let go', words('Never ', 'let go')],
+        ['Come back', undefined],
+      ],
+    )
+  })
+
   it('never pairs plain lines and never splits a mostly monolingual text', () => {
     const plain = [
       { start: -1, text: 'Same' },

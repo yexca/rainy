@@ -353,7 +353,7 @@ func TestNativeLyrics(t *testing.T) {
 	e := newNativeEnv(t)
 	nativeErrorCode(t, e.do("GET", "/lyrics/"+e.id("tone"), "", nil), 401)
 	l := nativeJSON[lyrics.Lyrics](t, e.do("GET", "/lyrics/"+e.id("tone"), e.aliceTok, nil), 200)
-	if l.Source != "lrc" || !l.Synced || len(l.Lines) != 3 || l.Lines[0] != (lyrics.Line{Start: 500, Text: "first line"}) || l.Raw != nativeToneLRC {
+	if l.Source != "lrc" || !l.Synced || len(l.Lines) != 3 || l.Lines[0].Start != 500 || l.Lines[0].Text != "first line" || l.Raw != nativeToneLRC {
 		t.Fatalf("lrc lyrics %+v", l)
 	}
 	l = nativeJSON[lyrics.Lyrics](t, e.do("GET", "/lyrics/"+e.id("one"), e.aliceTok, nil), 200)

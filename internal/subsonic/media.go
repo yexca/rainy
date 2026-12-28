@@ -573,10 +573,35 @@ func (a *API) getLyrics(q *request) (*Response, error) {
 	return resp, nil
 }
 
+// cueLine converts the timed words of the line at index. The end of the last word alone can be
+// unknown; the other words then go without theirs too, as a line has all or none.
+func cueLine(index int, line lyrics.Line) CueLine {
+	cl := CueLine{Index: index, Start: line.Words[0].Start, Value: line.Text, Cues: make([]Cue, 0, len(line.Words))}
+	if end := line.Words[len(line.Words)-1].End; end >= 0 {
+		cl.End = &end
+	}
+	at := 0
+	for _, w := range line.Words {
+		c := Cue{Start: w.Start, ByteStart: at, ByteEnd: at + len(w.Text) - 1, Value: w.Text}
+		if cl.End != nil {
+			end := w.End
+			c.End = &end
+		}
+		cl.Cues = append(cl.Cues, c)
+		at += len(w.Text)
+	}
+	return cl
+}
+
 // getLyricsBySongId returns structured (synced when available) lyrics of a song
-// (OpenSubsonic songLyrics). Line starts already include the LRC [offset:].
+// (OpenSubsonic songLyrics). The times already include the LRC [offset:]. With enhanced=true
+// (version 2) timed words come as cue lines; without it nothing of version 2 is sent.
 func (a *API) getLyricsBySongID(q *request) (*Response, error) {
 	id, err := q.requiredStr("id")
+	if err != nil {
+		return nil, err
+	}
+	enhanced, err := q.boolParam("enhanced", false)
 	if err != nil {
 		return nil, err
 	}
@@ -596,11 +621,21 @@ func (a *API) getLyricsBySongID(q *request) (*Response, error) {
 	}
 	sl := StructuredLyrics{DisplayArtist: t.Artist, DisplayTitle: t.Title, Lang: lang, Synced: l.Synced,
 		Lines: make([]LyricLine, 0, len(l.Lines))}
-	for _, line := range l.Lines {
+	if enhanced {
+		sl.Kind = "main" // paired translations stay lines of it: nothing in a file marks them as such
+	}
+	for i, line := range l.Lines {
 		ll := LyricLine{Value: line.Text}
 		if l.Synced && line.Start >= 0 {
 			start := line.Start
 			ll.Start = &start
+		}
+		if enhanced && len(line.Words) > 0 {
+			cl := cueLine(i, line)
+			if cl.End != nil && *cl.End >= line.Start {
+				ll.End = cl.End
+			}
+			sl.CueLines = append(sl.CueLines, cl)
 		}
 		sl.Lines = append(sl.Lines, ll)
 	}

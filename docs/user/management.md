@@ -151,7 +151,8 @@ also move the folder image to the trash.
 Edit lyrics as plain text or LRC with `[mm:ss.xx]` timestamps, one track at a
 time. While the track plays, **Stamp line** puts the current playback time at
 the start of the current line and moves to the next one, which makes syncing
-lyrics by ear easy. Switch between **Embedded** (`LYRICS` tag) and **.lrc
+lyrics by ear easy. It leaves the times of single words inside the line as they
+are. Switch between **Embedded** (`LYRICS` tag) and **.lrc
 file** (the sidecar beside the audio file) to view and edit each source
 independently, or move lyrics between them. When both exist, the tab marks
 which file is active under the server's **Lyrics priority** setting and warns

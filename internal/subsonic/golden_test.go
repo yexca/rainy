@@ -26,6 +26,7 @@ func TestGoldenResponses(t *testing.T) {
 		{"getPlaylist", "getPlaylist", []string{"id", "playlist1"}},
 		{"getStarred2", "getStarred2", nil},
 		{"getLyricsBySongId", "getLyricsBySongId", []string{"id", "track1"}},
+		{"getLyricsBySongId_enhanced", "getLyricsBySongId", []string{"id", "track1", "enhanced", "true"}},
 		{"getGenres", "getGenres", nil},
 		{"getUser", "getUser", []string{"username", "alice"}},
 		{"error_notfound", "getAlbum", []string{"id", "nope"}},

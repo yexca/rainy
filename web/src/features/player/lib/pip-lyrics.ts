@@ -4,26 +4,26 @@
  * them (web/tests/pip-lyrics.test.ts).
  */
 
-/** A display line (same shape as `DisplayLine` in lib/lyrics/bilingual). */
+/** The part of a `DisplayLine` (lib/lyrics/bilingual) that the window's choice of lines needs. */
 export interface PipLine {
   start: number
   text: string
   translations: string[]
 }
 
-export interface PipLyricWindow {
+export interface PipLyricWindow<T extends PipLine> {
   /** The line being sung; `null` before the first line. */
-  current: PipLine | null
+  current: T | null
   /** The next line with text (instrumental gaps are skipped); `null` at the end. */
-  next: PipLine | null
+  next: T | null
   /** Index of `current` (-1 before the first line), for animations keyed on the line. */
   index: number
 }
 
 /** The current and next line of synced lyrics for the active line index. */
-export function pipLyricWindow(lines: readonly PipLine[], active: number): PipLyricWindow {
+export function pipLyricWindow<T extends PipLine>(lines: readonly T[], active: number): PipLyricWindow<T> {
   const current = active >= 0 && active < lines.length ? lines[active] : null
-  let next: PipLine | null = null
+  let next: T | null = null
   for (let i = Math.max(active + 1, 0); i < lines.length; i++) {
     if (lines[i].text !== '') {
       next = lines[i]

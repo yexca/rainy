@@ -135,7 +135,7 @@ func newFixture(t *testing.T) *fixture {
 			AlbumID: albumWet, ArtistID: artistRainy, AlbumArtistID: artistRainy,
 			TrackNumber: 1, TrackTotal: 2, DiscNumber: 1, DiscTotal: 1, DiscSubtitle: "Morning",
 			Year: 2020, Date: "2020-05-01", Genre: "Rock; Indie", Composer: "J. Doe", Comment: "first",
-			Lyrics: "[00:01.00]Hello rain\n[00:03.50]Goodbye sun", BPM: 120,
+			Lyrics: "[00:01.00]<00:01.00>Hello <00:01.60>rain<00:02.40>\n[00:03.50]Goodbye [00:04.10]sun", BPM: 120,
 			Duration: 185.4, Bitrate: 320, SampleRate: 44100, BitDepth: 0, Channels: 2, Codec: "mp3",
 			RGTrackGain: f64(-6.5), RGTrackPeak: f64(0.98),
 			MbzTrackID: "mbz-track-1", SortTitle: "rain song", CreatedAt: tsCreated, UpdatedAt: tsUpdated,

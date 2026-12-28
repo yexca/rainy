@@ -143,7 +143,9 @@ export interface PlaylistImportEntry { line: number; path: string; status: 'matc
 export interface PlaylistImportPreview { entries: PlaylistImportEntry[]; libraries: { id: number; name: string }[] }
 export interface PlayQueue { trackIds: string[]; /** Segment position of each entry (0 = the whole track). */ segments: number[]; currentId: string; /** Index in trackIds, before unavailable tracks are filtered; -1 when absent. */ currentIndex: number; positionMs: number; /** Client name of the last writer. */ changedBy: string; updatedAt: number; tracks: Track[] }
 export interface RadioStation { id: string; name: string; streamUrl: string; homepageUrl: string; createdAt: number; updatedAt: number }
-export interface LyricsLine { start: number; text: string }   // start ms, -1 unsynced
+export interface LyricsWord { start: number; end: number; text: string }   // ms; end -1 = unknown (a line's last word only)
+/** `words`: the timed words, whose texts joined are `text`; absent when only the line is timed. */
+export interface LyricsLine { start: number; text: string; words?: LyricsWord[] }   // start ms, -1 unsynced
 export type LyricsPriority = 'lrc' | 'embedded'
 export interface Lyrics { synced: boolean; lines: LyricsLine[]; source: 'lrc' | 'embedded' | 'none'; raw: string; offset: number; lang: string }
 

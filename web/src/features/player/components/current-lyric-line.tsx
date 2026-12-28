@@ -11,6 +11,7 @@ import { MORPH_BACK_DELAY_S, MORPH_S, TURNTABLE_EASE } from '../lib/turntable'
 import { usePlaybackPrefs } from '../prefs'
 import { usePlayback, usePlayer } from '../store'
 import type { PlayableTrack } from '../types'
+import { SungText } from './sung-words'
 
 const NO_LINES: DisplayLine[] = []
 
@@ -78,7 +79,7 @@ export function CurrentLyricLine({ track, className }: { track: PlayableTrack; c
             transition={{ duration: 0.2 }}
           >
             <span lang={guessLang(line.text)} className="block truncate text-lg leading-7 font-semibold text-white">
-              {line.text}
+              <SungText line={line} />
             </span>
             {translation ? (
               <span lang={guessLang(translation)} className="block truncate text-sm leading-5 font-medium text-white/60">

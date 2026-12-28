@@ -28,13 +28,13 @@ func TestParseLRC(t *testing.T) {
 		t.Fatalf("meta: %+v", l)
 	}
 	want := []Line{
-		{1000, "first"},
-		{5123, "word by word"},
-		{12340, "chorus  line"},
-		{20500, "colon fraction"},
-		{30000, ""},
-		{62500, "chorus  line"},
-		{120000, ""},
+		{Start: 1000, Text: "first"},
+		{Start: 5123, Text: "word by word", Words: []Word{{5123, 5600, "word "}, {5600, 6000, "by "}, {6000, -1, "word"}}},
+		{Start: 12340, Text: "chorus  line"},
+		{Start: 20500, Text: "colon fraction"},
+		{Start: 30000, Text: ""},
+		{Start: 62500, Text: "chorus  line"},
+		{Start: 120000, Text: ""},
 	}
 	if !reflect.DeepEqual(l.Lines, want) {
 		t.Fatalf("lines:\n got %+v\nwant %+v", l.Lines, want)
@@ -44,9 +44,56 @@ func TestParseLRC(t *testing.T) {
 	}
 }
 
+func TestParseWords(t *testing.T) {
+	cases := []struct {
+		name, text string
+		want       []Line
+	}{
+		{"bracketed stamps, the first word timed by the line, an end stamp", "[00:01.00]下[00:01.30]雨[00:01.80]天[00:02.50]",
+			[]Line{{Start: 1000, Text: "下雨天", Words: []Word{{1000, 1300, "下"}, {1300, 1800, "雨"}, {1800, 2500, "天"}}}}},
+		{"spaces around stamps", "[00:01.00] <00:01.00>  Hello <00:01.50> \t rainy  <00:01.90>day <00:02.40> ",
+			[]Line{{Start: 1000, Text: "Hello rainy day", Words: []Word{{1000, 1500, "Hello "}, {1500, 1900, "rainy "}, {1900, 2400, "day"}}}}},
+		{"a pause between words", "[00:01.00]<00:01.00>one<00:01.20> <00:02.00>two",
+			[]Line{{Start: 1000, Text: "one two", Words: []Word{{1000, 1200, "one "}, {2000, -1, "two"}}}}},
+		{"a word a little before its line", "[00:01.00]<00:00.90>one <00:01.20>two",
+			[]Line{{Start: 1000, Text: "one two", Words: []Word{{900, 1200, "one "}, {1200, -1, "two"}}}}},
+		{"the offset moves words too", "[offset:+950]\n[00:01.00]<00:00.90>one <00:01.20>two<00:01.50>",
+			[]Line{{Start: 50, Text: "one two", Words: []Word{{0, 250, "one "}, {250, 550, "two"}}}}},
+		{"one word in a file timed by word, its translation without", "[00:01.00]<00:01.00>Oh<00:01.50>\n[00:01.00]噢\n[00:02.00]<00:02.00>rainy <00:02.40>day",
+			[]Line{
+				{Start: 1000, Text: "Oh", Words: []Word{{1000, 1500, "Oh"}}},
+				{Start: 1000, Text: "噢"},
+				{Start: 2000, Text: "rainy day", Words: []Word{{2000, 2400, "rainy "}, {2400, -1, "day"}}},
+			}},
+		{"stamps that only end the lines", "[00:01.00]one line[00:02.00]\n[00:03.00]another[00:04.00]",
+			[]Line{{Start: 1000, Text: "one line"}, {Start: 3000, Text: "another"}}},
+		{"stamps going back or invalid", "[00:01.00]<00:01.50>one <00:01.20>two\n[00:02.00]one <00:01.00>two\n[00:03.00]<00:03.00>one <00:75.00>two",
+			[]Line{{Start: 1000, Text: "one two"}, {Start: 2000, Text: "one two"}, {Start: 3000, Text: "one two"}}},
+		{"a line sung twice", "[00:01.00][00:05.00]<00:01.00>one <00:01.50>two",
+			[]Line{{Start: 1000, Text: "one two"}, {Start: 5000, Text: "one two"}}},
+		{"a time without a fraction is text", "[00:01.00]meet me at [12:30] <3",
+			[]Line{{Start: 1000, Text: "meet me at [12:30] <3"}}},
+	}
+	for _, c := range cases {
+		l := Parse(c.text)
+		if !l.Synced || !reflect.DeepEqual(l.Lines, c.want) {
+			t.Errorf("%s:\n got %+v\nwant %+v", c.name, l.Lines, c.want)
+		}
+		for _, line := range l.Lines {
+			joined := ""
+			for _, w := range line.Words {
+				joined += w.Text
+			}
+			if line.Words != nil && joined != line.Text {
+				t.Errorf("%s: words join to %q, the line is %q", c.name, joined, line.Text)
+			}
+		}
+	}
+}
+
 func TestParseOffset(t *testing.T) {
 	l := Parse("[offset:+500]\n[00:01.00]a\n[00:00.20]b\n")
-	if l.Offset != 500 || !reflect.DeepEqual(l.Lines, []Line{{0, "b"}, {500, "a"}}) {
+	if l.Offset != 500 || !reflect.DeepEqual(l.Lines, []Line{{Start: 0, Text: "b"}, {Start: 500, Text: "a"}}) {
 		t.Fatalf("%+v", l)
 	}
 	l = Parse("[offset:-250]\n[00:01.00]a")
@@ -61,7 +108,7 @@ func TestParseOffset(t *testing.T) {
 
 func TestParseMillisAndBadTags(t *testing.T) {
 	l := Parse("[01:02.345]ms\n[00:61.00]bad seconds\n[1:02.3]tenths\n[100:00.00]long")
-	want := []Line{{62300, "tenths"}, {62345, "ms"}, {6000000, "long"}}
+	want := []Line{{Start: 62300, Text: "tenths"}, {Start: 62345, Text: "ms"}, {Start: 6000000, Text: "long"}}
 	// "[00:61.00]" is not a valid time: the line is dropped from synced output (but keeps no stamp).
 	if !l.Synced || !reflect.DeepEqual(l.Lines, want) {
 		t.Fatalf("got %+v", l.Lines)
@@ -73,7 +120,7 @@ func TestParsePlain(t *testing.T) {
 	if l.Synced || l.Source != SourceEmbedded {
 		t.Fatalf("%+v", l)
 	}
-	want := []Line{{-1, "Line one"}, {-1, "Line two"}, {-1, ""}, {-1, "[Chorus]"}, {-1, "La la <not a stamp>"}}
+	want := []Line{{Start: -1, Text: "Line one"}, {Start: -1, Text: "Line two"}, {Start: -1, Text: ""}, {Start: -1, Text: "[Chorus]"}, {Start: -1, Text: "La la <not a stamp>"}}
 	if !reflect.DeepEqual(l.Lines, want) {
 		t.Fatalf("got %+v", l.Lines)
 	}
@@ -209,7 +256,7 @@ func TestParseUntimedContinuationLines(t *testing.T) {
 	// Untimed lines after a timed line (translations, wrapped text) keep its time; untimed
 	// text before the first timed line and blank lines are dropped.
 	l := Parse("Lyrics by someone\n[00:01.00]one\n一\n\n[00:02.00][00:04.00]chorus\n副歌\n[00:03.00]three")
-	want := []Line{{1000, "one"}, {1000, "一"}, {2000, "chorus"}, {2000, "副歌"}, {3000, "three"}, {4000, "chorus"}, {4000, "副歌"}}
+	want := []Line{{Start: 1000, Text: "one"}, {Start: 1000, Text: "一"}, {Start: 2000, Text: "chorus"}, {Start: 2000, Text: "副歌"}, {Start: 3000, Text: "three"}, {Start: 4000, Text: "chorus"}, {Start: 4000, Text: "副歌"}}
 	if !l.Synced || !reflect.DeepEqual(l.Lines, want) {
 		t.Fatalf("got %+v", l.Lines)
 	}

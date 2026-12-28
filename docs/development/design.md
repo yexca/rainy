@@ -390,6 +390,7 @@ The player is Rainy's signature surface. Changes must keep this behavior:
   volume. An AirPlay button appears when Safari supports it.
 - **Lyrics.** Synced lyrics highlight the active line, dim the others,
   auto-scroll to keep the active line centered, and seek when a line is tapped.
+  Timed words light up in the active line as they are sung.
   Plain lyrics scroll normally. Bilingual lyrics show the translation beneath
   each line at about two thirds of its size and slightly dimmer, and every line
   carries a `lang` hint so Japanese and Korean use their own CJK glyphs. A

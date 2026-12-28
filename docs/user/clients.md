@@ -80,7 +80,8 @@ Settings**: a format (MP3) and a bitrate (192 kbps).
   `savePlayQueue`/`getPlayQueue` (or their OpenSubsonic index-based versions),
   so you can continue on another device.
 - Apps that support the OpenSubsonic `songLyrics` extension show synced
-  lyrics. The supported extensions are listed in
+  lyrics, and those that support its version 2 can follow
+  [word-timed lyrics](playback.md#lyrics) word by word. The supported extensions are listed in
   [Subsonic API architecture](../architecture/subsonic.md).
 - Apps that download the whole library for offline browsing (such as
   Symfonium) are supported.

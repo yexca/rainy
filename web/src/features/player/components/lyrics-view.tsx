@@ -1,6 +1,6 @@
 import { MicVocal, Radio } from 'lucide-react'
 import { useReducedMotion } from 'motion/react'
-import { useEffect, useEffectEvent, useMemo, useRef, useState, type ReactNode } from 'react'
+import { useEffect, useEffectEvent, useMemo, useRef, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 
 import { Spinner } from '@/components/spinner'
@@ -9,10 +9,12 @@ import { errorMessage } from '@/lib/errors'
 import { groupBilingual, guessLang, type DisplayLine } from '@/lib/lyrics/bilingual'
 import { cn } from '@/lib/utils'
 
+import { useActiveIndex } from '../hooks/use-active-index'
 import { activeLineIndex, useLyrics } from '../hooks/use-lyrics'
 import { usePlaybackPrefs } from '../prefs'
 import { usePlayback, usePlayer } from '../store'
 import type { PlayableTrack } from '../types'
+import { SungText } from './sung-words'
 
 /** After the user scrolls the lyrics, wait this long before auto-centring again (ms). */
 const USER_SCROLL_PAUSE = 3500
@@ -105,11 +107,11 @@ function Lyrics({ lines, synced, tone }: { lines: LyricsLine[]; synced: boolean;
 }
 
 /** One lyric line: the original with its translations beneath, each with a language hint. */
-function LineText({ line, translationClass }: { line: DisplayLine; translationClass: string | null }) {
+function LineText({ line, translationClass, sung = false }: { line: DisplayLine; translationClass: string | null; sung?: boolean }) {
   return (
     <>
       <span lang={guessLang(line.text)} className="block">
-        {line.text}
+        {sung ? <SungText line={line} /> : line.text}
       </span>
       {translationClass !== null
         ? line.translations.map((text, i) => (
@@ -129,20 +131,8 @@ function SyncedLyrics({ lines, tone, translate }: { lines: DisplayLine[]; tone: 
   const lineRefs = useRef<(HTMLButtonElement | null)[]>([])
   const pausedUntil = useRef(0)
   const resumeTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined)
-  const [active, setActive] = useState(() => activeLineIndex(lines, usePlayback.getState().currentTime * 1000))
+  const active = useActiveIndex(lines)
   const onArt = tone !== 'panel'
-
-  // Follow playback: only re-render when the active line changes.
-  useEffect(() => {
-    let current = -2
-    return usePlayback.subscribe((s) => {
-      const next = activeLineIndex(lines, s.currentTime * 1000)
-      if (next !== current) {
-        current = next
-        setActive(next)
-      }
-    })
-  }, [lines])
 
   const centre = (index: number, smooth: boolean) => {
     const scroller = scrollerRef.current
@@ -223,7 +213,7 @@ function SyncedLyrics({ lines, tone, translate }: { lines: DisplayLine[]; tone: 
                   isActive ? 'scale-100 opacity-100' : cn('scale-[0.96]', onArt ? 'opacity-35 hover:opacity-60' : 'opacity-30 hover:opacity-55'),
                 )}
               >
-                {line.text ? <LineText line={line} translationClass={translate ? TRANSLATION_CLASS[tone] : null} /> : <span aria-label={t('lyrics.instrumental')}>♪</span>}
+                {line.text ? <LineText line={line} sung={isActive} translationClass={translate ? TRANSLATION_CLASS[tone] : null} /> : <span aria-label={t('lyrics.instrumental')}>♪</span>}
               </button>
             </div>
           )

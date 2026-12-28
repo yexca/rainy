@@ -241,20 +241,47 @@ export function toPairedLrc(text: string, analysis: BilingualAnalysis = analyzeB
     .join(newline)
 }
 
+/** A timed word of a line (same shape as `LyricsWord` in lib/api/types). */
+export interface TimedWord {
+  start: number
+  end: number
+  text: string
+}
+
 export interface DisplayLine {
   /** Start in ms (-1 for plain lyrics). */
   start: number
   text: string
   /** Translations shown under the line (usually one). */
   translations: string[]
+  /** The timed words of `text`; absent when only the line is timed. */
+  words?: TimedWord[]
+}
+
+/** The words up to the end of `text`, which they start with; `undefined` when they do not. */
+function wordsOf(text: string, words: readonly TimedWord[] | undefined): TimedWord[] | undefined {
+  if (!words) return undefined
+  const out: TimedWord[] = []
+  let rest = text
+  for (const word of words) {
+    if (rest === '') break
+    const part = word.text.slice(0, rest.length)
+    if (!rest.startsWith(part)) return undefined
+    out.push(part === word.text ? word : { ...word, text: part })
+    rest = rest.slice(part.length)
+  }
+  return rest === '' && out.length > 0 ? out : undefined
 }
 
 /**
  * Group lyric lines for display: consecutive lines with the same start become one line with
  * translations (synced lyrics only). When the text uses the space-separated layout, lines
- * without a paired translation are split as well.
+ * without a paired translation are split as well. Timed words stay with the original.
  */
-export function groupBilingual(lines: readonly { start: number; text: string }[], synced: boolean): DisplayLine[] {
+export function groupBilingual(
+  lines: readonly { start: number; text: string; words?: readonly TimedWord[] }[],
+  synced: boolean,
+): DisplayLine[] {
   const out: DisplayLine[] = []
   for (const line of lines) {
     const text = line.text.trim()
@@ -263,7 +290,8 @@ export function groupBilingual(lines: readonly { start: number; text: string }[]
       if (text && text !== prev.text && !prev.translations.includes(text)) prev.translations.push(text)
       continue
     }
-    out.push({ start: line.start, text, translations: [] })
+    const words = wordsOf(text, line.words)
+    out.push({ start: line.start, text, translations: [], ...(words ? { words } : {}) })
   }
   const candidates = out.filter((l) => l.translations.length === 0 && isCandidate(l.text))
   const splits = candidates.map((l) => splitBilingualLine(l.text))
@@ -274,6 +302,9 @@ export function groupBilingual(lines: readonly { start: number; text: string }[]
       if (!split) return
       l.text = split.original
       l.translations = [split.translation]
+      const words = wordsOf(split.original, l.words)
+      if (words) l.words = words
+      else delete l.words
     })
   }
   return out

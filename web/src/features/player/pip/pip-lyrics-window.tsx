@@ -1,17 +1,20 @@
 import { AnimatePresence, motion } from 'motion/react'
-import { useEffect, useMemo, useState } from 'react'
+import { useMemo } from 'react'
 import { createPortal } from 'react-dom'
 import { useTranslation } from 'react-i18next'
 
 import { CoverArt } from '@/components/cover-art'
+import type { LyricsLine } from '@/lib/api/types'
 import { groupBilingual, guessLang, type DisplayLine } from '@/lib/lyrics/bilingual'
 
 import { NowPlayingBackground } from '../components/now-playing-background'
+import { SungText } from '../components/sung-words'
 import { NextButton, PlayPauseButton, PrevButton } from '../components/transport'
-import { activeLineIndex, useLyrics } from '../hooks/use-lyrics'
+import { useActiveIndex } from '../hooks/use-active-index'
+import { useLyrics } from '../hooks/use-lyrics'
 import { pipLyricWindow } from '../lib/pip-lyrics'
 import { usePlaybackPrefs } from '../prefs'
-import { useCurrentTrack, usePlayback, usePlayer } from '../store'
+import { useCurrentTrack, usePlayer } from '../store'
 import { usePipLyrics } from './pip-lyrics'
 
 /** Renders the lyrics into the Document Picture-in-Picture window while one is open (mounted by `<AudioEngine/>`). */
@@ -63,23 +66,11 @@ function Message({ text }: { text: string }) {
   return <p className="text-base font-semibold text-white/75">{text}</p>
 }
 
-function SyncedLines({ lines }: { lines: { start: number; text: string }[] }) {
+function SyncedLines({ lines }: { lines: LyricsLine[] }) {
   const { t } = useTranslation('player')
   const display = useMemo(() => groupBilingual(lines, true), [lines])
   const translate = usePlaybackPrefs((s) => s.lyricsTranslation)
-  const [active, setActive] = useState(() => activeLineIndex(display, usePlayback.getState().currentTime * 1000))
-
-  // Only re-render when the active line changes.
-  useEffect(() => {
-    let current = -2
-    return usePlayback.subscribe((s) => {
-      const next = activeLineIndex(display, s.currentTime * 1000)
-      if (next !== current) {
-        current = next
-        setActive(next)
-      }
-    })
-  }, [display])
+  const active = useActiveIndex(display)
 
   const { current, next, index } = pipLyricWindow(display, active)
   return (
@@ -116,7 +107,7 @@ function LineText({ line, translate, instrumental }: { line: DisplayLine | null;
   return (
     <>
       <p lang={guessLang(line.text)} className="line-clamp-2 text-[clamp(18px,6.5vw,36px)] leading-tight font-bold tracking-tight text-balance">
-        {line.text}
+        <SungText line={line} />
       </p>
       {translate && line.translations[0] ? (
         <p lang={guessLang(line.translations[0])} className="mt-1 line-clamp-1 text-[clamp(13px,4.2vw,22px)] font-semibold text-white/75">

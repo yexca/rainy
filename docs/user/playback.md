@@ -192,6 +192,12 @@ The player bar opens them in a side panel. Synced lyrics (from `.lrc`
 files or timed embedded lyrics) highlight the current line and scroll with the
 music; tap a line to jump to it. Plain lyrics scroll normally.
 
+When the lyrics also time each word, the words of the current line light up as
+they are sung. Rainy reads both common forms: enhanced LRC
+(`[00:12.00]<00:12.00>Hello <00:12.50>world`) and times in square brackets
+between the words (`[00:12.00]Hello [00:12.50]world`). **Lyrics in the bar** and
+Safari's picture-in-picture show the whole line at once.
+
 Bilingual lyrics show the translation in smaller text under each original
 line. Rainy recognizes three layouts: lines that share a timestamp (original
 first), lines that hold the original, a space, and the Chinese translation, and

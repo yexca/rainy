@@ -16,7 +16,7 @@ var extensions = []Extension{
 	{Name: "apiKeyAuthentication", Versions: []int{1}},
 	{Name: "formPost", Versions: []int{1}},
 	{Name: "indexBasedQueue", Versions: []int{1}},
-	{Name: "songLyrics", Versions: []int{1}},
+	{Name: "songLyrics", Versions: []int{1, 2}},
 	{Name: "transcodeOffset", Versions: []int{1}},
 }
 

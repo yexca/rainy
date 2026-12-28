@@ -11,6 +11,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"reflect"
 	"strconv"
 	"strings"
 	"testing"
@@ -237,6 +238,9 @@ func TestLyrics(t *testing.T) {
 	if v := jpath(t, env, "lyrics", "value"); v != "" {
 		t.Fatalf("no lyrics %q", v)
 	}
+	if code := f.failCode("getLyricsBySongId", p, "id", "track1", "enhanced", "maybe"); code != codeGeneric {
+		t.Fatalf("invalid enhanced: %d", code)
+	}
 	env = f.ok("getLyricsBySongId", p, "id", "track2")
 	if n := length(t, jpath(t, env, "lyricsList", "structuredLyrics")); n != 0 {
 		t.Fatalf("track2 lyrics %d", n)
@@ -250,6 +254,19 @@ func TestLyrics(t *testing.T) {
 	if jpath(t, env, "lyricsList", "structuredLyrics", 0, "line", 0, "value") != "From sidecar" ||
 		jpath(t, env, "lyricsList", "structuredLyrics", 0, "line", 0, "start") != float64(2000) {
 		t.Fatalf("sidecar lyrics: %v", env)
+	}
+	// Cue offsets count UTF-8 bytes; lines without timed words have no cue line.
+	if err := os.WriteFile(lrc, []byte("[00:01.00]Intro\n[00:02.00]太[00:02.50]陽 [00:03.00]up[00:03.40]\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	env = f.ok("getLyricsBySongId", p, "id", "track1", "enhanced", "true")
+	if got := jpath(t, env, "lyricsList", "structuredLyrics", 0, "cueLine"); !reflect.DeepEqual(got, []any{map[string]any{
+		"index": 1.0, "start": 2000.0, "end": 3400.0, "value": "太陽 up", "cue": []any{
+			map[string]any{"start": 2000.0, "end": 2500.0, "byteStart": 0.0, "byteEnd": 2.0, "value": "太"},
+			map[string]any{"start": 2500.0, "end": 3000.0, "byteStart": 3.0, "byteEnd": 6.0, "value": "陽 "},
+			map[string]any{"start": 3000.0, "end": 3400.0, "byteStart": 7.0, "byteEnd": 8.0, "value": "up"},
+		}}}) {
+		t.Fatalf("cue lines: %v", got)
 	}
 	// Switching settings.lyricsPriority to embedded makes embedded lyrics win over the sidecar.
 	set := f.app.Settings(t.Context())

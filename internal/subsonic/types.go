@@ -432,20 +432,44 @@ type LyricsList struct {
 	StructuredLyrics []StructuredLyrics `xml:"structuredLyrics" json:"structuredLyrics"`
 }
 
-// StructuredLyrics is one set of (possibly synced) lyrics.
+// StructuredLyrics is one set of (possibly synced) lyrics. Kind and CueLines are only set for
+// enhanced=true (songLyrics version 2).
 type StructuredLyrics struct {
+	Kind          string      `xml:"kind,attr,omitempty" json:"kind,omitempty"`
 	DisplayArtist string      `xml:"displayArtist,attr,omitempty" json:"displayArtist,omitempty"`
 	DisplayTitle  string      `xml:"displayTitle,attr,omitempty" json:"displayTitle,omitempty"`
 	Lang          string      `xml:"lang,attr" json:"lang"`
 	Offset        int64       `xml:"offset,attr,omitempty" json:"offset,omitempty"`
 	Synced        bool        `xml:"synced,attr" json:"synced"`
 	Lines         []LyricLine `xml:"line" json:"line"`
+	CueLines      []CueLine   `xml:"cueLine" json:"cueLine,omitempty"`
 }
 
-// LyricLine is one lyrics line; Start (ms) is omitted for unsynced lyrics.
+// LyricLine is one lyrics line; Start (ms) is omitted for unsynced lyrics. End is only set for
+// enhanced=true and when the file says when the line ends.
 type LyricLine struct {
 	Start *int64 `xml:"start,attr,omitempty" json:"start,omitempty"`
+	End   *int64 `xml:"end,attr,omitempty" json:"end,omitempty"`
 	Value string `xml:",chardata" json:"value"`
+}
+
+// CueLine holds the timed words of the line at Index. End is omitted when unknown.
+type CueLine struct {
+	Index int    `xml:"index,attr" json:"index"`
+	Start int64  `xml:"start,attr" json:"start"`
+	End   *int64 `xml:"end,attr,omitempty" json:"end,omitempty"`
+	Value string `xml:"value,attr" json:"value"`
+	Cues  []Cue  `xml:"cue" json:"cue"`
+}
+
+// Cue is a timed word: the bytes ByteStart to ByteEnd (inclusive) of its CueLine's Value.
+// Either every cue of a line has an End or none does.
+type Cue struct {
+	Start     int64  `xml:"start,attr" json:"start"`
+	End       *int64 `xml:"end,attr,omitempty" json:"end,omitempty"`
+	ByteStart int    `xml:"byteStart,attr" json:"byteStart"`
+	ByteEnd   int    `xml:"byteEnd,attr" json:"byteEnd"`
+	Value     string `xml:",chardata" json:"value"`
 }
 
 // Bookmarks lists the user's bookmarks.

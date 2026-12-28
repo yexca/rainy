@@ -24,6 +24,10 @@ Changes through v0.4.5 are summarized in [v0.4.5](v0.4.5.md).
 - An artist's page ends with **Similar artists** from your library. They and
   the similar artists in Subsonic apps leave out "Various Artists" and songs
   without an artist.
+- Lyrics that time each word light up word by word in the player, and Subsonic
+  apps that support version 2 of the `songLyrics` extension get the word times.
+  Times in square brackets between the words no longer show up in the text. See
+  [Lyrics](../user/playback.md#lyrics).
 - Rainy remembers the songs you skip early in the web app and suggests them
   a little less until you play them through. Skips are stored on the server
   for 180 days and are not plays: your report, play counts, and scrobbles
