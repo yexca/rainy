@@ -132,6 +132,10 @@ func build(ctx context.Context, cfg *config.Config, d *db.DB) (*App, error) {
 	// Files TagLib cannot parse are read with ffprobe/ffmpeg instead (when installed).
 	tags.SetFFmpeg(cfg.FFmpegPath)
 	st := store.New(d)
+	// Only search misses names while this fails; the next start tries again.
+	if err := st.RefreshSearch(ctx); err != nil {
+		slog.Warn("refreshing the search index at startup", "err", err)
+	}
 	bus := events.NewBus()
 	sc := scanner.New(st, bus, cfg)
 	art := artwork.New(st, cfg.ArtworkCacheDir())

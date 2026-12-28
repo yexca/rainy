@@ -1,8 +1,10 @@
 # Unreleased
 
 > [!IMPORTANT]
-> This release adds a database migration (`0023_play_origin_and_skips`). Back
-> up the application-state directory (`/config`) before upgrading. Earlier
+> This release adds two database migrations (`0023_play_origin_and_skips` and
+> `0024_search_readings`). Back up the application-state directory (`/config`)
+> before upgrading. The first start also prepares your library for pinyin and
+> romaji search, which takes a few seconds for a large library. Earlier
 > plays are kept, but they don't say whether you or Rainy chose the song: they
 > count in full for your favorite artists and genres, and those from the web
 > app don't count for songs that go together.
@@ -44,5 +46,17 @@ Changes through v0.4.5 are summarized in [v0.4.5](v0.4.5.md).
   the playlists you can see.
 - Recommendations follow the songs you choose more than the ones Rainy
   suggested to you.
+
+</details>
+
+<details>
+<summary><strong>Library Browsing And Search</strong></summary>
+
+- Search, the text filters of the lists, and Subsonic apps find Chinese names
+  by pinyin, with every reading of a character, and kana by romaji. Names with
+  the typed letters themselves come first. See
+  [Pinyin and romaji](../user/library.md#pinyin-and-romaji).
+- Songs, albums, and artists are also found by their sort tags, which often
+  spell Japanese names in Latin letters.
 
 </details>

@@ -41,7 +41,7 @@ are documented in [Database](../operations/database.md#backups).
 | `config` | Loads `RAINY_*` environment variables and derives data-directory paths |
 | `db` | Opens SQLite, applies embedded migrations; `db/dbtest` gives tests a migrated temporary database |
 | `model` | Shared structs whose JSON form is the native API shape |
-| `util` | IDs, time, search normalization, cover-art IDs, MIME types, and the path guards `SafeJoin` and `EnsureWithinRoot`; `util/qrsvg` draws QR codes as SVG |
+| `util` | IDs, time, search normalization, the pinyin and romaji readings of names, cover-art IDs, MIME types, and the path guards `SafeJoin` and `EnsureWithinRoot`; `util/qrsvg` draws QR codes as SVG |
 | `outbound` | The constructor for every outbound HTTP client: redirect policy, proxy, dial and header timeouts, and capped body reads |
 | `store` | All shared SQL (the repository layer) |
 | `auth` | Password encryption, sessions, API keys, two-factor sign-in (TOTP) and app passwords, middleware, and login rate limiting |

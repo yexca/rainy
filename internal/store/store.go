@@ -153,13 +153,6 @@ func (w *where) in(col string, ids []string) {
 	w.add(col+" IN ("+placeholders(len(ids))+")", anys(ids)...)
 }
 
-// tokens adds one LIKE condition per search token on col.
-func (w *where) tokens(col, q string) {
-	for _, tok := range util.SearchTokens(q) {
-		w.add(col+` LIKE ? ESCAPE '\'`, "%"+util.EscapeLike(tok)+"%")
-	}
-}
-
 func (w *where) sql() string {
 	if len(w.conds) == 0 {
 		return ""

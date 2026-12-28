@@ -254,6 +254,7 @@ type Track struct {
 	SortArtist       string `db:"sort_artist" json:"sortArtist"`
 	SortAlbumArtist  string `db:"sort_album_artist" json:"sortAlbumArtist"`
 	SearchText       string `db:"search_text" json:"-"`
+	SearchReadings   string `db:"search_readings" json:"-"` // util.Readings of the names in SearchText
 	Missing          bool   `db:"missing" json:"missing"`
 	CreatedAt        int64  `db:"created_at" json:"createdAt"`
 	UpdatedAt        int64  `db:"updated_at" json:"updatedAt"`
@@ -372,26 +373,27 @@ func SplitGenre(s string) []string {
 
 // Album is an aggregate over tracks sharing album_id.
 type Album struct {
-	ID            string  `db:"id" json:"id"`
-	LibraryID     int64   `db:"library_id" json:"libraryId"`
-	Name          string  `db:"name" json:"name"`
-	SortName      string  `db:"sort_name" json:"sortName"`
-	AlbumArtist   string  `db:"album_artist" json:"artist"`
-	AlbumArtistID string  `db:"album_artist_id" json:"artistId"`
-	Year          int     `db:"year" json:"year"`
-	ReleaseDate   string  `db:"release_date" json:"releaseDate"` // "YYYY-MM" or "YYYY-MM-DD" in Year, or ""
-	Genre         string  `db:"genre" json:"genre"`
-	Compilation   bool    `db:"compilation" json:"compilation"`
-	SongCount     int     `db:"song_count" json:"songCount"`
-	DiscCount     int     `db:"disc_count" json:"discCount"`
-	Duration      float64 `db:"duration" json:"duration"`
-	Size          int64   `db:"size" json:"size"`
-	CoverPath     string  `db:"cover_path" json:"-"`
-	CoverTrackID  string  `db:"cover_track_id" json:"-"`
-	MbzAlbumID    string  `db:"mbz_album_id" json:"mbzAlbumId"`
-	SearchText    string  `db:"search_text" json:"-"`
-	CreatedAt     int64   `db:"created_at" json:"createdAt"`
-	UpdatedAt     int64   `db:"updated_at" json:"updatedAt"`
+	ID             string  `db:"id" json:"id"`
+	LibraryID      int64   `db:"library_id" json:"libraryId"`
+	Name           string  `db:"name" json:"name"`
+	SortName       string  `db:"sort_name" json:"sortName"`
+	AlbumArtist    string  `db:"album_artist" json:"artist"`
+	AlbumArtistID  string  `db:"album_artist_id" json:"artistId"`
+	Year           int     `db:"year" json:"year"`
+	ReleaseDate    string  `db:"release_date" json:"releaseDate"` // "YYYY-MM" or "YYYY-MM-DD" in Year, or ""
+	Genre          string  `db:"genre" json:"genre"`
+	Compilation    bool    `db:"compilation" json:"compilation"`
+	SongCount      int     `db:"song_count" json:"songCount"`
+	DiscCount      int     `db:"disc_count" json:"discCount"`
+	Duration       float64 `db:"duration" json:"duration"`
+	Size           int64   `db:"size" json:"size"`
+	CoverPath      string  `db:"cover_path" json:"-"`
+	CoverTrackID   string  `db:"cover_track_id" json:"-"`
+	MbzAlbumID     string  `db:"mbz_album_id" json:"mbzAlbumId"`
+	SearchText     string  `db:"search_text" json:"-"`
+	SearchReadings string  `db:"search_readings" json:"-"`
+	CreatedAt      int64   `db:"created_at" json:"createdAt"`
+	UpdatedAt      int64   `db:"updated_at" json:"updatedAt"`
 
 	StarredAt *int64 `db:"starred_at" json:"starredAt"`
 	Rating    int    `db:"rating" json:"rating"`
@@ -432,17 +434,18 @@ func (a *Album) Fill() {
 // Artist is an aggregate over the tracks linked to it as artist or album artist
 // (track_artists).
 type Artist struct {
-	ID          string `db:"id" json:"id"`
-	Name        string `db:"name" json:"name"`
-	SortName    string `db:"sort_name" json:"sortName"`
-	IndexKey    string `db:"index_key" json:"indexKey"`
-	AlbumCount  int    `db:"album_count" json:"albumCount"`
-	SongCount   int    `db:"song_count" json:"songCount"`
-	MbzArtistID string `db:"mbz_artist_id" json:"mbzArtistId"`
-	ImagePath   string `db:"image_path" json:"-"`
-	SearchText  string `db:"search_text" json:"-"`
-	CreatedAt   int64  `db:"created_at" json:"createdAt"`
-	UpdatedAt   int64  `db:"updated_at" json:"updatedAt"`
+	ID             string `db:"id" json:"id"`
+	Name           string `db:"name" json:"name"`
+	SortName       string `db:"sort_name" json:"sortName"`
+	IndexKey       string `db:"index_key" json:"indexKey"`
+	AlbumCount     int    `db:"album_count" json:"albumCount"`
+	SongCount      int    `db:"song_count" json:"songCount"`
+	MbzArtistID    string `db:"mbz_artist_id" json:"mbzArtistId"`
+	ImagePath      string `db:"image_path" json:"-"`
+	SearchText     string `db:"search_text" json:"-"`
+	SearchReadings string `db:"search_readings" json:"-"`
+	CreatedAt      int64  `db:"created_at" json:"createdAt"`
+	UpdatedAt      int64  `db:"updated_at" json:"updatedAt"`
 
 	StarredAt *int64 `db:"starred_at" json:"starredAt"`
 	Rating    int    `db:"rating" json:"rating"`

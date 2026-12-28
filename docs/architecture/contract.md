@@ -194,9 +194,9 @@ with `/`, text columns `NOT NULL DEFAULT ''` unless NULL carries meaning.
 | `user_libraries` | `(user_id, library_id)` | the libraries a user with `restrict_libraries = 1` may read; both sides cascade on delete |
 | `user_folders` | `(user_id, library_id, path)` | the folders (library-relative, never the root) a user with `restrict_libraries = 1` may read besides `user_libraries`: tracks whose `dir` is the folder or lies below it; both sides cascade on delete |
 | `sessions` | `token_hash` | user, user agent, ip, `expires_at` (sliding) |
-| `artists`, `albums` | hash id | aggregates refreshed from tracks (§5.4); `albums.release_date` (`YYYY-MM` or `YYYY-MM-DD` in `albums.year`, or `''`), `albums.cover_path` / `cover_track_id`, `artists.image_path` |
+| `artists`, `albums` | hash id | aggregates refreshed from tracks (§5.4); `albums.release_date` (`YYYY-MM` or `YYYY-MM-DD` in `albums.year`, or `''`), `albums.cover_path` / `cover_track_id`, `artists.image_path`, `search_text` and `search_readings` |
 | `album_discs` | `(album_id, disc)` | disc art (§5.8): the absolute `path` of the picture of each disc's printed face, `disc` ≥ 1 (tracks without a disc number are disc 1); cascade on album delete |
-| `tracks` | random id | one audio file; `UNIQUE (library_id, path)`; tag, property and sort columns, the effective `album_artist` and the raw `album_artist_tag` (§5.8), `cover_hash` (the embedded picture's hash, indexed; tracks with the same one share a cover-art id, §5.2), `search_text`, `missing`, `segment_count` and `segments_sig` (size and mtime of the indexed `.cue` and the file's duration) |
+| `tracks` | random id | one audio file; `UNIQUE (library_id, path)`; tag, property and sort columns, the effective `album_artist` and the raw `album_artist_tag` (§5.8), `cover_hash` (the embedded picture's hash, indexed; tracks with the same one share a cover-art id, §5.2), `search_text` (`util.NormalizeSearch` of the names, file name and sort tags) and `search_readings` (`util.Readings` of the same), `missing`, `segment_count` and `segments_sig` (size and mtime of the indexed `.cue` and the file's duration) |
 | `track_segments` | `(track_id, position)` | the songs inside a track's file, indexed from its sidecar `.cue` (§5.8): 1-based `position`, `start_ms` < `end_ms` ≤ duration, `title`, `artist`; cascade on track delete |
 | `track_loudness` | `track_id` | the measured loudness of one version of a track's file (§5.22): `size` and `mtime` of that version, `gain`, `peak`; written on demand, used only while they match the file; cascade on track delete |
 | `genres`, `track_genres` | hash id; `(track_id, genre_id)` | genre names (unique, NOCASE) and their tracks |
@@ -284,7 +284,7 @@ type Track struct {
     RGTrackGain, RGTrackPeak, RGAlbumGain, RGAlbumPeak *float64
     MbzTrackID, MbzAlbumID, MbzArtistID, MbzAlbumArtistID string
     SortTitle, SortAlbum, SortArtist, SortAlbumArtist string
-    SearchText string /*json:"-"*/; Missing bool; CreatedAt, UpdatedAt int64
+    SearchText, SearchReadings string /*json:"-"*/; Missing bool; CreatedAt, UpdatedAt int64
     AlbumArtistTag string /*json:"-" — raw ALBUMARTIST; AlbumArtist is the effective album artist (§5.8)*/
     Artists, AlbumArtists []ArtistRef /*every artist and album artist in tag order (track_artists); Artist / AlbumArtist join
         them for display, ArtistID / AlbumArtistID are the first; never nil in JSON*/; ArtistLinks string /*json:"-" — encoded form*/
@@ -316,7 +316,7 @@ type Album struct {
     AlbumArtist string /*json:"artist"*/; AlbumArtistID string /*json:"artistId"*/
     Year int; ReleaseDate string /*"YYYY-MM" or "YYYY-MM-DD" in Year, or ""*/; Genre string; Compilation bool
     SongCount, DiscCount int; Duration float64; Size int64
-    CoverPath, CoverTrackID string /*json:"-"*/; MbzAlbumID string; SearchText string /*json:"-"*/
+    CoverPath, CoverTrackID string /*json:"-"*/; MbzAlbumID string; SearchText, SearchReadings string /*json:"-"*/
     CreatedAt, UpdatedAt int64
     StarredAt *int64; Rating, PlayCount int; PlayedAt int64
     Program bool // selected by the store, never stored: the album has present tracks and all lie in program folders
@@ -326,7 +326,7 @@ type Album struct {
 type DiscArt struct { Disc int; Path string /*json:"-"*/; CoverArt string /*set by the API: util.DiscCoverArtID*/ } // album_discs
 type Artist struct {
     ID, Name, SortName, IndexKey string; AlbumCount, SongCount int; MbzArtistID string
-    ImagePath string /*json:"-"*/; SearchText string /*json:"-"*/; CreatedAt, UpdatedAt int64
+    ImagePath string /*json:"-"*/; SearchText, SearchReadings string /*json:"-"*/; CreatedAt, UpdatedAt int64
     StarredAt *int64; Rating, PlayCount int; PlayedAt int64
     Starred bool; CoverArt string // computed
 }
@@ -428,6 +428,13 @@ func DateParts(date string) (year, month, day int) // of a NormalizeDate result;
 func NormalizeSearch(parts ...string) string     // lower, NFKD, strip marks, full-width→ASCII, drop apostrophes, other
                                                  // punctuation/symbols → space ("EX/AMPLE" → "ex ample"), collapse spaces; joined by " "
 func SearchTokens(q string) []string             // NormalizeSearch(q) split on spaces (empty → nil)
+func Readings(parts ...string) string            // Latin readings of the Chinese characters (pinyin without tones, every reading of a
+                                                 // character) and kana (Hepburn and the other common spellings) of parts: syllables
+                                                 // separated by " ", the readings of one by "|" ("" = may be left out), runs by "/"
+                                                 // ("音乐" → "yin le|yue"); a run spans spaces and punctuation, not other letters,
+                                                 // digits or two parts; "" without any
+func IsReadingToken(token string) bool           // a search token that can match readings: 1–64 letters a–z
+func MatchReadings(readings, token string) bool  // token reads consecutive syllables of a run from the start of one; the last may be incomplete
 func EscapeLike(s string) string                 // escape % _ \ for LIKE … ESCAPE '\'
 func StripArticle(name string, ignoredArticles []string) string
 func SortName(name string, ignoredArticles []string) string // strip leading article + space, lowercase NormalizeSearch
@@ -525,7 +532,7 @@ GetTrackByPath(ctx, libraryID int64, path string) (*model.Track, error)
 type TrackFileState struct { ID string; Size, Mtime int64; Missing bool }
 TrackFileStates(ctx, libraryID int64) (map[string]TrackFileState, error) // key: path
 UpsertTracks(ctx, tracks []model.Track) error      // one tx; INSERT ... ON CONFLICT(id) DO UPDATE; keeps existing created_at;
-                                                   // recomputes dir, filename, suffix, genre (joined "; ") and search_text,
+                                                   // recomputes dir, filename, suffix, genre (joined "; "), search_text and search_readings,
                                                    // fills empty ids / timestamps; rewrites track_genres from t.Genres
                                                    // (or SplitMulti(Genre,";")); upserts genres; rewrites track_artists
                                                    // from t.Artists / t.AlbumArtists (ids from the names through artist_aliases,
@@ -539,7 +546,7 @@ TrackIDByCoverVersion(ctx, v int64) (string, error) // smallest id of the live t
 func CoverVersionMatches(t *model.Track, v int64) bool // v is t's cover_hash version (has_cover, live) or its updated_at
 MarkTracksMissing(ctx, ids []string, missing bool) error
 DeleteTracks(ctx, ids []string) error               // purge rows (skips cascade) + track annotations + bookmarks; playlist entries stay
-UpdateTrackPath(ctx, id string, path string) error  // sets path, dir, filename, suffix, search_text, updated_at; ErrConflict if taken
+UpdateTrackPath(ctx, id string, path string) error  // sets path, dir, filename, suffix, the search columns, updated_at; ErrConflict if taken
 AlbumIDsForTracks(ctx, ids []string) ([]string, error); ArtistIDsForTracks(ctx, ids []string) ([]string, error) // every linked artist
 type Adoption struct { Keep, From string }; type Adopted struct { Albums, Artists []string }
 AdoptFile(ctx, keepID, fromID string) error // the missing track keepID takes over the file of the live track fromID, so a
@@ -562,7 +569,7 @@ RelinkCandidates(ctx, id, userID string) ([]RelinkCandidate, error) // live trac
                                          // difference, then path; at most 50. Unknown → ErrNotFound; live or trashed → ErrConflict
 type AlbumArtistChange struct { TrackID, AlbumArtist, AlbumArtistID, AlbumID string; AlbumArtists []model.ArtistRef /*empty: AlbumArtist*/ }
 SetAlbumArtists(ctx, changes []AlbumArtistChange) error // one tx (scanner album grouping, §5.8): sets album_artist,
-                                                   // album_artist_id, album_id, the album-artist links, search_text, bumps
+                                                   // album_artist_id, album_id, the album-artist links, the search columns, bumps
                                                    // updated_at; the album
                                                    // annotations of an album left without non-missing tracks move to the albums
                                                    // its tracks went to (earliest star, highest rating, summed plays, latest play)
@@ -571,15 +578,21 @@ SetAlbumArtists(ctx, changes []AlbumArtistChange) error // one tx (scanner album
 RefreshAlbums(ctx, ids []string) error   // nil = all. Recompute from non-missing tracks (name/artist from most common,
                                          // year=max, release_date = most common month- or day-precise util.NormalizeDate of
                                          // tracks.date (ties: earliest; "" unless in year), genre=most common, counts,
-                                         // duration, size, created_at=min, cover_track_id=first has_cover ordered by disc,track; updated_at = max(tracks.updated_at, now if changed)); delete albums with 0 tracks.
+                                         // duration, size, created_at=min, cover_track_id=first has_cover ordered by disc,track; updated_at = max(tracks.updated_at, now if anything but the search columns changed)); delete albums with 0 tracks.
+                                         // Search columns: name, album artist and their sort tags (ARTISTSORT when the album artist
+                                         // is the track's artist and has none).
                                          // Preserves cover_path (scanner sets it).
 RefreshArtists(ctx, ids []string) error  // nil = all; from the track_artists links of present tracks: album_count = albums as album
                                          // artist, song_count = tracks in either role, name = most common spelling, sort name and
                                          // MusicBrainz id from tracks it is the only artist of in that role; delete artists with no links;
                                          // an alias id also refreshes its artist; an artist with aliases takes its shown name (a sort
-                                         // tag only when that is the most common spelling) and search_text of all its names
+                                         // tag only when that is the most common spelling). Search columns: all its names and those sort
+                                         // tags; a change of them alone leaves updated_at
 RefreshGenres(ctx) error                 // delete orphan genres
 RefreshAll(ctx) error                    // RelinkArtistAliases, then albums, artists and genres
+RefreshSearch(ctx) error                 // rewrites the search columns of every track, then RefreshAll, unless the settings value
+                                         // "search.version" is the store's searchVersion; updated_at stays. app.New runs it: scans
+                                         // only write tracks whose files changed. Raise searchVersion when the columns' rules change
 AggregatesStale(ctx) bool                // only RefreshAll brings the aggregates up to date: none succeeded since start, they
                                          // were marked stale after the last one began, or settings.ignoredArticles changed since
 MarkAggregatesStale()                    // tracks changed without the refresh of their albums and artists; a failed
@@ -626,7 +639,9 @@ ListGenres(ctx) ([]model.Genre, error)   // with song/album counts over non-miss
 // Search (Q "" = match everything — Subsonic search3 full-sync compatibility)
 type SearchQuery struct { UserID, Q string; LibraryID int64; ArtistOffset, ArtistLimit, AlbumOffset, AlbumLimit, TrackOffset, TrackLimit int }
 type SearchResult struct { Artists []model.Artist; Albums []model.Album; Tracks []model.Track }
-Search(ctx, SearchQuery) (*SearchResult, error) // every token must match search_text (LIKE %tok% ESCAPE '\'); artists only album_count>0 or song_count>0;
+Search(ctx, SearchQuery) (*SearchResult, error) // every token must match search_text (LIKE %tok% ESCAPE '\') or, for a util.IsReadingToken, search_readings
+                                     // (util.MatchReadings, registered as the SQL function rainy_reads; the Q filters of the lists match
+                                     // alike); rows found by a reading alone come last; artists only album_count>0 or song_count>0;
                                      // a limit <= 0 returns no items of that kind; slices never nil
 
 // Annotations & plays (itemType: "track"|"album"|"artist")
@@ -1342,7 +1357,7 @@ type App struct {
     DemoCredits *demo.Credits // <data>/credits.json in demo mode (demo.LoadCredits, §5.21); nil otherwise
     BeforePurge func(ctx context.Context) (string, error) // backup.BeforePurge in the data dir (§5.19); replaceable in tests
 }
-func New(ctx context.Context, cfg *config.Config) (*App, error) // EnsureDirs, open DB, Migrate, Optimize (errors logged), key, tags.SetFFmpeg, services,
+func New(ctx context.Context, cfg *config.Config) (*App, error) // EnsureDirs, open DB, Migrate, Optimize and Store.RefreshSearch (errors logged), key, tags.SetFFmpeg, services,
                                                                  // in demo mode the library from RAINY_MUSIC_DIR when no library exists (not even a removed one) and the path passes library boundary checks;
                                                                  // Auth.BeginSetup when no user exists after the development or demo account is made, writing the code
                                                                  // to Cfg.SetupCodePath (0600, temp file + rename; a failed write is only logged); with users, a leftover file is removed.

@@ -192,7 +192,8 @@ func TestPlayOriginMigration(t *testing.T) {
 	d := dbtest.New(t)
 	for _, stmt := range []string{
 		`DROP TABLE track_skips`, `ALTER TABLE play_history DROP COLUMN origin`,
-		`DELETE FROM schema_migrations WHERE version IN ('0023_play_origin_and_skips')`,
+		`ALTER TABLE tracks DROP COLUMN search_readings`, `ALTER TABLE albums DROP COLUMN search_readings`, `ALTER TABLE artists DROP COLUMN search_readings`,
+		`DELETE FROM schema_migrations WHERE version IN ('0023_play_origin_and_skips', '0024_search_readings')`,
 		`INSERT INTO users (id, username, password_enc, created_at, updated_at) VALUES ('u', 'u', 'x', 1, 1)`,
 		`INSERT INTO play_history (user_id, track_id, played_at, client, title, artist_id, duration) VALUES
 			('u', 't1', 1000, 'web', 'One', 'ar', 200), ('u', 't1', 2000, 'Phone app', 'One', 'ar', 200)`,

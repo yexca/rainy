@@ -320,7 +320,7 @@ func artistsCounted(ctx context.Context) string {
 				WHERE sa.artist_id = a.id AND sa.role = 'album_artist' AND st.missing = 0 AND ` + c + `) AS album_count,
 			(SELECT COUNT(DISTINCT st.id) FROM track_artists sa CROSS JOIN tracks st ON st.id = sa.track_id
 				WHERE sa.artist_id = a.id AND st.missing = 0 AND ` + c + `) AS song_count,
-			a.mbz_artist_id, a.image_path, a.search_text, a.created_at, a.updated_at
+			a.mbz_artist_id, a.image_path, a.search_text, a.search_readings, a.created_at, a.updated_at
 		FROM artists a)`
 }
 

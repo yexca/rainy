@@ -93,7 +93,8 @@ produces this layout automatically; see
   artists in your library that share genres with this one, where a rare genre
   counts more than a common one. Nothing is looked up online.
 - **Sort tags** (`ARTISTSORT`, `ALBUMSORT`, `ALBUMARTISTSORT`, `TITLESORT`)
-  and MusicBrainz IDs are used when present.
+  and MusicBrainz IDs are used when present. Search finds names by their sort
+  tags too.
 - **ReplayGain** tags set the loudness for
   [volume normalization](playback.md#playback-settings); the server measures
   songs without them.
@@ -105,6 +106,22 @@ Artist names are indexed by initial letter. Chinese names use the pinyin
 initial (for example, a name starting with 周 is listed under Z), and leading
 articles such as "The" and "La" are ignored when sorting; the list is
 **Ignored articles** in **Admin → Settings**.
+
+### Pinyin and Romaji
+
+Search, the text filters of the lists, and Subsonic apps find Chinese and
+Japanese names typed in Latin letters:
+
+- **Chinese characters** by their pinyin without tones, with every reading of
+  a character: 音乐 is found by `yinyue` and `yinle`. Type `v` or `u` for ü.
+- **Hiragana and katakana** by romaji: すし is found by `sushi` and `susi`,
+  とうきょう by `tokyo` and `toukyou`.
+- **Kanji in Japanese names** by their pinyin only. Give such a name a sort
+  tag in Latin letters or kana, such as `ARTISTSORT`, to find it by its
+  Japanese reading.
+
+The last syllable can be incomplete, so names show up while you type. Search
+lists names that contain the typed letters themselves first.
 
 ## Covers and Lyrics
 

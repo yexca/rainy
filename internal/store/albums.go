@@ -5,6 +5,7 @@ import (
 	"database/sql"
 	"errors"
 	"fmt"
+	"slices"
 	"strings"
 
 	"rainy/internal/model"
@@ -68,7 +69,7 @@ var albumSorts = map[string]sortSpec{
 
 func (q *AlbumQuery) where(ctx context.Context, s *Store) *where {
 	w := &where{}
-	w.tokens("al.search_text", q.Q)
+	w.tokens("al", q.Q)
 	if q.ArtistID != "" {
 		w.add("(al.album_artist_id = ? OR al.id IN ("+albumArtistAlbums("?")+"))", q.ArtistID, q.ArtistID)
 		if q.SoleArtist {
@@ -231,7 +232,7 @@ var artistSorts = map[string]sortSpec{
 // where returns the conditions of q over artistsCounted, those of ctx's scope included.
 func (q *ArtistQuery) where(ctx context.Context, s *Store) (*where, error) {
 	w := &where{}
-	w.tokens("ar.search_text", q.Q)
+	w.tokens("ar", q.Q)
 	if q.Starred {
 		w.add("an.starred_at IS NOT NULL")
 	}
@@ -282,19 +283,20 @@ func (s *Store) narrowScope(ctx context.Context) (bool, error) {
 // artistPage returns the page of artists matching w in order and, with count, the number of
 // all matches (else 0). It picks and counts the matches by id in one inner query, so the
 // album and song counts of a scoped ctx are computed for the page only, or for every match
-// when order needs them. An unseeded random order is drawn anew within the page.
-func (s *Store) artistPage(ctx context.Context, userID string, w *where, order string, offset, limit int, count bool) ([]model.Artist, int, error) {
+// when order needs them. An unseeded random order is drawn anew within the page. orderArgs
+// are the arguments of order.
+func (s *Store) artistPage(ctx context.Context, userID string, w *where, order string, offset, limit int, count bool, orderArgs ...any) ([]model.Artist, int, error) {
 	from := artistsCounted(ctx) + ` ar` + annotationJoin("artist", "ar.id")
 	total := "0"
 	if count {
 		total = "COUNT(*) OVER ()"
 	}
-	args := append([]any{userID}, w.args...)
+	args := slices.Concat([]any{userID}, w.args, orderArgs)
 	query := `SELECT ` + artistCols + `, ` + total + ` AS total FROM ` + from + w.sql() + order + limitClause(offset, limit)
 	if limit > 0 {
 		query = `SELECT ` + artistCols + `, page.total FROM (SELECT ar.id, ` + total + ` AS total FROM ` + from + w.sql() + order + limitClause(offset, limit) + `) page
 			CROSS JOIN ` + artistsCounted(ctx) + ` ar ON ar.id = page.id` + annotationJoin("artist", "ar.id") + order
-		args = append(args, userID)
+		args = slices.Concat(args, []any{userID}, orderArgs)
 	}
 	var rows []struct {
 		model.Artist
@@ -419,8 +421,9 @@ type SearchResult struct {
 	Tracks  []model.Track  `json:"tracks"`
 }
 
-// Search matches every token of q (NormalizeSearch, LIKE %tok%) against search_text of
-// artists (only those with albums or songs), albums and non-missing tracks.
+// Search matches every token of q (where.tokens) against the search columns of artists (only
+// those with albums or songs), albums and non-missing tracks. Rows found by a reading alone
+// come last (textFirst).
 func (s *Store) Search(ctx context.Context, q SearchQuery) (*SearchResult, error) {
 	res := &SearchResult{Artists: []model.Artist{}, Albums: []model.Album{}, Tracks: []model.Track{}}
 	if q.ArtistLimit > 0 {
@@ -432,7 +435,8 @@ func (s *Store) Search(ctx context.Context, q SearchQuery) (*SearchResult, error
 		if _, restricted := LibraryScope(ctx); !restricted {
 			w.add("(ar.album_count > 0 OR ar.song_count > 0)") // a scope only has artists with songs
 		}
-		res.Artists, _, err = s.artistPage(ctx, q.UserID, w, ` ORDER BY ar.sort_name, ar.id`, q.ArtistOffset, q.ArtistLimit, false)
+		first, args := textFirst("ar", q.Q)
+		res.Artists, _, err = s.artistPage(ctx, q.UserID, w, ` ORDER BY `+first+`ar.sort_name, ar.id`, q.ArtistOffset, q.ArtistLimit, false, args...)
 		if err != nil {
 			return nil, fmt.Errorf("searching artists: %w", err)
 		}
@@ -441,8 +445,9 @@ func (s *Store) Search(ctx context.Context, q SearchQuery) (*SearchResult, error
 		aq := AlbumQuery{UserID: q.UserID, Q: q.Q, LibraryID: q.LibraryID}
 		w := aq.where(ctx, s)
 		var albums []model.Album
-		query := s.albumSelect(ctx) + annotationJoin("album", "al.id") + w.sql() + ` ORDER BY al.sort_name, al.id` + limitClause(q.AlbumOffset, q.AlbumLimit)
-		if err := s.db.R.SelectContext(ctx, &albums, query, append([]any{q.UserID}, w.args...)...); err != nil {
+		first, args := textFirst("al", q.Q)
+		query := s.albumSelect(ctx) + annotationJoin("album", "al.id") + w.sql() + ` ORDER BY ` + first + `al.sort_name, al.id` + limitClause(q.AlbumOffset, q.AlbumLimit)
+		if err := s.db.R.SelectContext(ctx, &albums, query, slices.Concat([]any{q.UserID}, w.args, args)...); err != nil {
 			return nil, fmt.Errorf("searching albums: %w", err)
 		}
 		res.Albums = fillAlbums(albums)
@@ -451,9 +456,10 @@ func (s *Store) Search(ctx context.Context, q SearchQuery) (*SearchResult, error
 		tq := TrackQuery{UserID: q.UserID, Q: q.Q, LibraryID: q.LibraryID}
 		w := tq.where(ctx, s)
 		var tracks []model.Track
+		first, args := textFirst("t", q.Q)
 		query := s.trackSelect(ctx, TracksFrom(ctx)+" t", false) + w.sql() +
-			` ORDER BY COALESCE(NULLIF(t.sort_title, ''), t.title) COLLATE NOCASE, t.id` + limitClause(q.TrackOffset, q.TrackLimit)
-		if err := s.db.R.SelectContext(ctx, &tracks, query, append([]any{q.UserID}, w.args...)...); err != nil {
+			` ORDER BY ` + first + `COALESCE(NULLIF(t.sort_title, ''), t.title) COLLATE NOCASE, t.id` + limitClause(q.TrackOffset, q.TrackLimit)
+		if err := s.db.R.SelectContext(ctx, &tracks, query, slices.Concat([]any{q.UserID}, w.args, args)...); err != nil {
 			return nil, fmt.Errorf("searching tracks: %w", err)
 		}
 		res.Tracks = fillTracks(tracks)

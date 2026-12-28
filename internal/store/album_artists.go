@@ -20,7 +20,7 @@ type AlbumArtistChange struct {
 }
 
 // SetAlbumArtists applies album-artist changes in one transaction: album_artist,
-// album_artist_id, album_id, the album-artist links and search_text are rewritten and
+// album_artist_id, album_id, the album-artist links and the search columns are rewritten and
 // updated_at is bumped. The album
 // annotations (favorite, rating, plays) of an album that no non-missing track belongs to any
 // more move to the albums its tracks went to: the earliest favorite, the highest rating, the
@@ -37,20 +37,14 @@ func (s *Store) SetAlbumArtists(ctx context.Context, changes []AlbumArtistChange
 		}
 		targets := map[string]map[string]bool{} // old album id → new album ids
 		for _, c := range changes {
-			var t struct {
-				AlbumID  string `db:"album_id"`
-				Title    string `db:"title"`
-				Artist   string `db:"artist"`
-				Album    string `db:"album"`
-				Composer string `db:"composer"`
-				Filename string `db:"filename"`
-			}
-			if err := tx.GetContext(ctx, &t, `SELECT album_id, title, artist, album, composer, filename FROM tracks WHERE id = ?`, c.TrackID); err != nil {
+			var t model.Track
+			if err := tx.GetContext(ctx, &t, `SELECT album_id, `+trackSearchCols+` FROM tracks WHERE id = ?`, c.TrackID); err != nil {
 				return notFound(err)
 			}
-			search := util.NormalizeSearch(t.Title, t.Artist, t.Album, c.AlbumArtist, t.Composer, t.Filename)
-			if _, err := tx.ExecContext(ctx, `UPDATE tracks SET album_artist = ?, album_artist_id = ?, album_id = ?, search_text = ?,
-				updated_at = `+bumpVersion+` WHERE id = ?`, c.AlbumArtist, c.AlbumArtistID, c.AlbumID, search, now, now, c.TrackID); err != nil {
+			t.AlbumArtist = c.AlbumArtist
+			text, readings := trackSearch(&t)
+			if _, err := tx.ExecContext(ctx, `UPDATE tracks SET album_artist = ?, album_artist_id = ?, album_id = ?, search_text = ?, search_readings = ?,
+				updated_at = `+bumpVersion+` WHERE id = ?`, c.AlbumArtist, c.AlbumArtistID, c.AlbumID, text, readings, now, now, c.TrackID); err != nil {
 				return fmt.Errorf("setting album artist of %s: %w", c.TrackID, err)
 			}
 			if err := writeTrackArtists(ctx, tx, c.TrackID, RoleAlbumArtist, normalizeArtists(c.AlbumArtists, c.AlbumArtistID, c.AlbumArtist, aliases)); err != nil {

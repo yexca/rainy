@@ -23,15 +23,16 @@ var trackColumns = []string{
 	"rg_track_gain", "rg_track_peak", "rg_album_gain", "rg_album_peak",
 	"mbz_track_id", "mbz_album_id", "mbz_artist_id", "mbz_album_artist_id",
 	"sort_title", "sort_album", "sort_artist", "sort_album_artist",
-	"search_text", "missing", "created_at", "updated_at", "album_artist_tag",
+	"search_text", "search_readings", "missing", "created_at", "updated_at", "album_artist_tag",
 }
 
 var (
-	// trackListCols selects every column except the (potentially large) lyrics text.
+	// trackListCols selects every column except the (potentially large) lyrics text and the
+	// search readings, which only queries test.
 	trackListCols = func() string {
 		cols := make([]string, 0, len(trackColumns))
 		for _, c := range trackColumns {
-			if c != "lyrics" {
+			if c != "lyrics" && c != "search_readings" {
 				cols = append(cols, "t."+c)
 			}
 		}
@@ -128,7 +129,7 @@ var trackSorts = map[string]sortSpec{
 
 func (q *TrackQuery) where(ctx context.Context, s *Store) *where {
 	w := &where{}
-	w.tokens("t.search_text", q.Q)
+	w.tokens("t", q.Q)
 	if q.IDs != nil {
 		w.in("t.id", q.IDs)
 	}
@@ -300,7 +301,7 @@ func (s *Store) TrackFileStates(ctx context.Context, libraryID int64) (map[strin
 }
 
 // normalizeTrack derives the columns the store owns so every writer stays consistent:
-// dir/filename/suffix from Path, Genre/Genres, search_text and timestamps.
+// dir/filename/suffix from Path, Genre/Genres, the search columns and timestamps.
 func normalizeTrack(t *model.Track, now int64, aliases aliasMap) {
 	t.Path = strings.Trim(strings.ReplaceAll(t.Path, `\`, "/"), "/")
 	t.Dir, t.Filename, t.Suffix = util.PathParts(t.Path)
@@ -318,7 +319,7 @@ func normalizeTrack(t *model.Track, now int64, aliases aliasMap) {
 	if len(t.AlbumArtists) > 0 {
 		t.AlbumArtistID = t.AlbumArtists[0].ID
 	}
-	t.SearchText = util.NormalizeSearch(t.Title, t.Artist, t.Album, t.AlbumArtist, t.Composer, t.Filename)
+	t.SearchText, t.SearchReadings = trackSearch(t)
 	if t.CreatedAt == 0 {
 		t.CreatedAt = now
 	}
@@ -329,7 +330,7 @@ func normalizeTrack(t *model.Track, now int64, aliases aliasMap) {
 
 // UpsertTracks inserts or updates tracks in one transaction (ON CONFLICT(id) DO UPDATE;
 // an existing created_at is kept). IDs are generated when empty. Dir, Filename, Suffix,
-// Genre and SearchText are derived from the other fields; track_genres and genres are
+// Genre and the search columns are derived from the other fields; track_genres and genres are
 // rewritten from t.Genres (or Genre split on ";"). Aggregates are NOT refreshed.
 func (s *Store) UpsertTracks(ctx context.Context, tracks []model.Track) error {
 	if len(tracks) == 0 {
@@ -499,20 +500,20 @@ func (s *Store) DeleteTracks(ctx context.Context, ids []string) error {
 }
 
 // UpdateTrackPath moves a track to a new library-relative path (updating dir, filename,
-// suffix, search_text and updated_at). A path already used by another track yields
+// suffix, the search columns and updated_at). A path already used by another track yields
 // ErrConflict.
 func (s *Store) UpdateTrackPath(ctx context.Context, id string, path string) error {
 	return s.db.Tx(ctx, func(tx *sqlx.Tx) error {
 		var t model.Track
-		err := tx.GetContext(ctx, &t, `SELECT title, artist, album, album_artist, composer FROM tracks WHERE id = ?`, id)
+		err := tx.GetContext(ctx, &t, `SELECT `+trackSearchCols+` FROM tracks WHERE id = ?`, id)
 		if err != nil {
 			return notFound(err)
 		}
 		t.Path = strings.Trim(strings.ReplaceAll(path, `\`, "/"), "/")
 		t.Dir, t.Filename, t.Suffix = util.PathParts(t.Path)
-		search := util.NormalizeSearch(t.Title, t.Artist, t.Album, t.AlbumArtist, t.Composer, t.Filename)
-		_, err = tx.ExecContext(ctx, `UPDATE tracks SET path = ?, dir = ?, filename = ?, suffix = ?, search_text = ?, updated_at = ? WHERE id = ?`,
-			t.Path, t.Dir, t.Filename, t.Suffix, search, util.NowMs(), id)
+		text, readings := trackSearch(&t)
+		_, err = tx.ExecContext(ctx, `UPDATE tracks SET path = ?, dir = ?, filename = ?, suffix = ?, search_text = ?, search_readings = ?, updated_at = ? WHERE id = ?`,
+			t.Path, t.Dir, t.Filename, t.Suffix, text, readings, util.NowMs(), id)
 		return constraint(err, "track path")
 	})
 }

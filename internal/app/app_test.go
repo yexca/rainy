@@ -12,6 +12,8 @@ import (
 	"rainy/internal/config"
 	"rainy/internal/db"
 	"rainy/internal/demo"
+	"rainy/internal/model"
+	"rainy/internal/store"
 )
 
 func testConfig(t *testing.T, music string) *config.Config {
@@ -201,5 +203,37 @@ func TestBilibiliRefreshNeedsBothSettings(t *testing.T) {
 	set(d, true, true)
 	if d.bilibiliRefreshAllowed(ctx) {
 		t.Fatal("renewal allowed in demo mode")
+	}
+}
+
+// Starting after an upgrade fills the search columns of tracks no scan would write again.
+func TestStartRefreshesSearch(t *testing.T) {
+	ctx := context.Background()
+	cfg := testConfig(t, t.TempDir())
+	a, err := New(ctx, cfg)
+	if err != nil {
+		t.Fatal(err)
+	}
+	lib := &model.Library{Name: "Music", Path: t.TempDir()}
+	if err := a.Store.CreateLibrary(ctx, lib); err != nil {
+		t.Fatal(err)
+	}
+	if err := a.Store.UpsertTracks(ctx, []model.Track{{LibraryID: lib.ID, Path: "1.mp3", Title: "音乐", Artist: "示例", ArtistID: "ar", AlbumID: "al"}}); err != nil {
+		t.Fatal(err)
+	}
+	for _, q := range []string{`UPDATE tracks SET search_readings = ''`, `DELETE FROM settings WHERE key = 'search.version'`} {
+		if _, err := a.DB.W.ExecContext(ctx, q); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := a.Close(); err != nil {
+		t.Fatal(err)
+	}
+	if a, err = New(ctx, cfg); err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = a.Close() }()
+	if res, err := a.Store.Search(ctx, store.SearchQuery{Q: "yinyue shili", TrackLimit: 5, ArtistLimit: 5}); err != nil || len(res.Tracks) != 1 {
+		t.Fatalf("search after the upgrade: %+v, %v", res, err)
 	}
 }

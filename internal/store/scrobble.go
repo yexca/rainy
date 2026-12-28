@@ -215,6 +215,7 @@ func (s *Store) CountQueuedScrobbles(ctx context.Context, userID, service string
 const (
 	ValueLastfmAppKey     = "lastfm.apiKey"
 	ValueLastfmSigningEnc = "lastfm.secretEnc" // encrypted with secret.key
+	valueSearchVersion    = "search.version"   // the searchVersion that filled the search columns
 )
 
 // GetValue returns a stored string value ("" when unset).

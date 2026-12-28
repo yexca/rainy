@@ -57,7 +57,7 @@ is named after changes picture, and is not found once none does
 | Library settings | `program_folders`, `libraries.program`, `artist_members`, `artist_aliases` | Folders a manager marked as holding program episodes (library-relative paths, never the root), deleted when their library is purged, libraries an administrator made program libraries, and the members a manager listed for each group and the other names merged into an artist, keyed by artist ids with the names kept so they outlive rescans and the artists' songs; not rebuilt by scans. `Track.program` and `Album.program` are computed from them in queries, never stored |
 | Accounts | `users`, `sessions` | Passwords are stored encrypted (see below); `users.api_key_hash` and `sessions.token_hash` store SHA-256 hashes of the API key and session token. Two-factor sign-in keeps the encrypted TOTP secret (`totp_secret_enc`, `''` when off), the time step of the last accepted code (`totp_last_step`, so each code works once), and the encrypted app password Subsonic clients use while it is on (`app_password_enc`) |
 | Per-user state | `annotations`, `play_history`, `track_skips`, `playlists`, `playlist_tracks`, `play_queues` (with the segment each entry plays), `bookmarks`, `scrobble_accounts`, `scrobble_queue`, `daily_mixes`, `weekly_mixes` | Cascade-deleted with the user. `play_history` keeps a snapshot of each play's title, artist, album, ids, and duration so reports still show plays of purged tracks, and `origin`, who chose the song (the user, or a suggestion of Rainy; `''` unknown); `track_skips` the songs skipped early in the web player, which are no plays (kept 180 days, deleted with the track); `scrobble_accounts` holds the encrypted Last.fm session key or ListenBrainz token, `scrobble_queue` the plays waiting to be sent, and `daily_mixes` the track ids of each local day's mix (kept 30 days), and `weekly_mixes` those of each local week's mix, keyed by its Monday (kept 12 weeks) |
-| Server state | `settings`, `radio_stations`, `lx_sources` | Settings are key/value rows over `model.Settings` defaults, plus the Last.fm API key and encrypted shared secret (`lastfm.apiKey`, `lastfm.secretEnc`), which are not part of `model.Settings`; `lx_sources` holds imported lx-music source scripts, their priority, and what their last start reported |
+| Server state | `settings`, `radio_stations`, `lx_sources` | Settings are key/value rows over `model.Settings` defaults, plus the Last.fm API key and encrypted shared secret (`lastfm.apiKey`, `lastfm.secretEnc`) and the version of the search columns (`search.version`), which are not part of `model.Settings`; `lx_sources` holds imported lx-music source scripts, their priority, and what their last start reported |
 | Management | `edit_log`, `trash` | The history of file changes and the restorable trash |
 | Migrations | `schema_migrations` | One row per applied migration file |
 
@@ -77,8 +77,18 @@ order the albums of a year by `release_date`, undated ones last, then by sort
 name ([contract §5.4](contract.md#54-store-internalstore)).
 
 `UpsertTracks` owns the derived track columns (`dir`, `filename`, `suffix`, the
-joined `genre`, and `search_text`) and the `track_genres` and `track_artists`
-links; callers set the source fields only.
+joined `genre`, `search_text`, and `search_readings`) and the `track_genres` and
+`track_artists` links; callers set the source fields only.
+
+Tracks, albums, and artists each have two search columns. `search_text` holds
+the normalized names and sort tags, and `search_readings` how their Chinese
+characters and kana are read in Latin letters: every pinyin reading of a
+character (乐 is both `le` and `yue`) and the common spellings of kana. A
+search word matches a run of syllables, so no combination of readings is
+written out. The rules have a version (`search.version` in `settings`); when
+the server starts with other rules than the stored one, `RefreshSearch`
+rewrites the columns of every row and leaves `updated_at`, which versions
+cover-art IDs.
 
 `track_artists` links a track to each artist of its ARTIST tag and of its
 effective album artist, in tag order, so every value of a multi-valued tag is

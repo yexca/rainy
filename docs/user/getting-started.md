@@ -61,7 +61,8 @@ If the library stays empty, see
   album, and come back. Choose **Random** again for a new one.
 - **Search** (top right on Home, the search button in the bar, or Ctrl+K / ⌘K)
   finds songs, albums, artists, playlists, and pages; it ignores case, accents,
-  and full-width characters.
+  and full-width characters. Songs, albums, and artists are also found by
+  [pinyin and romaji](library.md#pinyin-and-romaji).
 
 Tap an album to open it, or the artist name under its cover to open the artist.
 Use the "…" menu on any track to play it next, add it to the queue or a
