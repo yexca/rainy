@@ -158,6 +158,7 @@
     "programs": "番組",
     "members": "メンバー",
     "memberOf": "所属グループ",
+    "similar": "似ているアーティスト",
     "membersDialog": {
       "title": "{{name}} のメンバー",
       "description": "曲のタグと同じ表記で入力します。各メンバーのページから {{name}} にリンクされます。",

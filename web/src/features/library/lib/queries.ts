@@ -5,6 +5,7 @@
  *   ['home']                                  Home
  *   ['albums', id] / ['albums', 'list', p]    album detail / paged album lists
  *   ['artists', id] / ['artists', 'list', p]  artist detail / paged artist lists
+ *   ['artists', id, 'similar']                similar artists
  *   ['artists', 'index', p]                   A–Z index of the artist list sorted by name
  *   ['tracks', 'list', p]                     paged track lists
  *   ['genres'], ['search', q], ['starred'], ['playlists'], ['playlists', id]
@@ -133,6 +134,13 @@ export const artistQuery = (id: string) =>
   queryOptions({
     queryKey: queryKeys.artist(id),
     queryFn: ({ signal }) => api.artists.get(id, { signal }),
+    staleTime: 60_000,
+  })
+
+export const similarArtistsQuery = (id: string) =>
+  queryOptions({
+    queryKey: [...queryKeys.artist(id), 'similar'],
+    queryFn: ({ signal }) => api.artists.similar(id, { signal }),
     staleTime: 60_000,
   })
 

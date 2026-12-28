@@ -156,6 +156,7 @@
     "programs": "节目",
     "members": "成员",
     "memberOf": "所属组合",
+    "similar": "相似艺人",
     "membersDialog": {
       "title": "{{name}} 的成员",
       "description": "写法与歌曲标签里的艺人名一致。每位成员的页面都会链接回 {{name}}。",

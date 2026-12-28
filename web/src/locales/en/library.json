@@ -158,6 +158,7 @@
     "programs": "Programs",
     "members": "Members",
     "memberOf": "Member of",
+    "similar": "Similar artists",
     "membersDialog": {
       "title": "Members of {{name}}",
       "description": "Spelled as in the song tags. Each member’s page links back to {{name}}.",

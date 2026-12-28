@@ -18,7 +18,7 @@ import (
 
 func TestNativeLibraryRequiresAuth(t *testing.T) {
 	e := newNativeEnv(t)
-	for _, p := range []string{"/home", "/albums", "/albums/x", "/artists", "/artists/index", "/artists/x", "/tracks", "/tracks/x",
+	for _, p := range []string{"/home", "/albums", "/albums/x", "/artists", "/artists/index", "/artists/x", "/artists/x/similar", "/tracks", "/tracks/x",
 		"/genres", "/search?q=a", "/starred", "/random", "/recent-tracks"} {
 		if code := nativeErrorCode(t, e.do("GET", p, "", nil), 401); code != CodeUnauthorized {
 			t.Errorf("%s: %s", p, code)
@@ -295,6 +295,55 @@ func TestNativeArtistDetail(t *testing.T) {
 			nativeAlbumIDs(d.AppearsOn), nativeAlbumIDs(d.Programs), nativeTrackIDs(d.TopTracks))
 	}
 	nativeErrorCode(t, e.do("GET", "/artists/unknown", e.aliceTok, nil), 404)
+}
+
+func TestNativeSimilarArtists(t *testing.T) {
+	e := newNativeEnv(t)
+	ctx := t.Context()
+	ids := func(path string) []string {
+		t.Helper()
+		out := []string{}
+		for _, a := range nativeJSON[[]model.Artist](t, e.do("GET", path, e.aliceTok, nil), 200) {
+			out = append(out, a.ID)
+		}
+		return out
+	}
+	// "Various Artists" shares Pop with the band but names nobody, and Sine Wave shares nothing.
+	if got := ids("/artists/" + e.rainyDays + "/similar"); slices.Contains(got, e.va) || slices.Contains(got, e.sineWave) {
+		t.Fatalf("similar artists %v", got)
+	}
+	rec := e.do("GET", "/artists/"+e.sineWave+"/similar", e.aliceTok, nil)
+	if nativeExpect(t, rec, 200); strings.TrimSpace(rec.Body.String()) != "[]" {
+		t.Fatalf("no similar artists %s", rec.Body.String())
+	}
+	for i, name := range []string{"Pop Rockers", "Rock Only"} {
+		tr := model.Track{
+			ID: fmt.Sprintf("trk-similar%d", i), LibraryID: e.lib.ID, Path: name + "/x.mp3", Title: "X", Album: "X",
+			Artist: name, AlbumArtist: name, AlbumID: util.AlbumID(name, "X"), ArtistID: util.ArtistID(name),
+			AlbumArtistID: util.ArtistID(name), Genre: []string{"Pop; Rock", "Rock"}[i], Duration: 180, CreatedAt: 1,
+		}
+		if err := e.app.Store.UpsertTracks(ctx, []model.Track{tr}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := e.app.Store.RefreshAll(ctx); err != nil {
+		t.Fatal(err)
+	}
+	both, rock := util.ArtistID("Pop Rockers"), util.ArtistID("Rock Only")
+	if err := e.app.Store.SetStarred(ctx, e.alice.ID, "artist", []string{both}, true); err != nil {
+		t.Fatal(err)
+	}
+	all := nativeJSON[[]model.Artist](t, e.do("GET", "/artists/"+e.rainyDays+"/similar", e.aliceTok, nil), 200)
+	if len(all) != 2 || all[0].ID != both || all[1].ID != rock || !all[0].Starred || all[1].Starred || all[0].AlbumCount != 1 {
+		t.Fatalf("similar artists %+v", all)
+	}
+	if got := ids("/artists/" + e.rainyDays + "/similar?limit=1"); !slices.Equal(got, []string{both}) {
+		t.Fatalf("one similar artist %v", got)
+	}
+	if got := ids("/artists/" + e.rainyDays + "/similar?limit=0"); len(got) != 0 {
+		t.Fatalf("limit 0: %v", got)
+	}
+	nativeErrorCode(t, e.do("GET", "/artists/unknown/similar", e.aliceTok, nil), 404)
 }
 
 func TestNativeTracks(t *testing.T) {

@@ -20,6 +20,7 @@ import { CardGrid } from '../components/card-grid'
 import { ArtistActionsMenu } from '../components/collection-actions'
 import { ArtworkBackdrop, CollectionHero, CollectionHeroSkeleton } from '../components/collection-hero'
 import { DetailNavBar } from '../components/detail-nav-bar'
+import { HorizontalShelf } from '../components/horizontal-shelf'
 import { PlayShuffleButtons } from '../components/play-shuffle-buttons'
 import { QueryError } from '../components/query-error'
 import { SectionHeader } from '../components/section-header'
@@ -29,7 +30,7 @@ import { StarButton } from '../components/star-button'
 import { TrackList, TrackListSkeleton } from '../components/track-list'
 import { artistReleases, matchesRelease, resolveReleaseFilter, type ReleaseFilter } from '../lib/artist-releases'
 import { usePlayCollection } from '../lib/play'
-import { artistQuery } from '../lib/queries'
+import { artistQuery, similarArtistsQuery } from '../lib/queries'
 import { useCoverTheme } from '../lib/use-cover-theme'
 
 /** Top songs shown before "Show all" on phones and tablets. */
@@ -192,6 +193,8 @@ function ArtistContent({
         </section>
       ) : null}
 
+      <SimilarArtists id={artist.id} />
+
       <ArtistMembersDialog open={membersOpen} onOpenChange={setMembersOpen} artist={artist} />
       <ArtistNamesDialog open={namesOpen} onOpenChange={setNamesOpen} artist={artist} />
     </>
@@ -210,6 +213,20 @@ function MemberSection({ title, artists, first }: { title: string; artists: Arti
         ))}
       </CardGrid>
     </section>
+  )
+}
+
+/** Loaded apart from the page, at its end; nothing without similar artists (or when they fail to load). */
+function SimilarArtists({ id }: { id: string }) {
+  const { t } = useTranslation('library')
+  const { data } = useQuery(similarArtistsQuery(id))
+  if (!data || data.length === 0) return null
+  return (
+    <HorizontalShelf title={t('artist.similar')} itemSize="sm">
+      {data.map((artist) => (
+        <ArtistCard key={artist.id} artist={artist} />
+      ))}
+    </HorizontalShelf>
   )
 }
 

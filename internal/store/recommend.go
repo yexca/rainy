@@ -14,6 +14,8 @@ import (
 	"strings"
 
 	"rainy/internal/db"
+	"rainy/internal/model"
+	"rainy/internal/util"
 )
 
 // Recommendation queries (docs/architecture/contract.md §5.18). They return candidate tracks
@@ -86,6 +88,37 @@ func (s *Store) SimilarArtistIDs(ctx context.Context, artistIDs []string, limit 
 		return nil, fmt.Errorf("similar artists: %w", err)
 	}
 	return ids, nil
+}
+
+// placeholderArtistIDs are the album artists that name nobody (scanner.UnknownArtist and
+// scanner.VariousArtist): their songs are candidates like any others, but they are not similar
+// artists to show.
+var placeholderArtistIDs = []string{util.ArtistID("[Unknown Artist]"), util.ArtistID("Various Artists")}
+
+// SimilarArtists returns the artists most like one artist (SimilarArtistIDs), best first, with
+// the user's annotations and without the placeholder artists.
+func (s *Store) SimilarArtists(ctx context.Context, artistID, userID string, limit int) ([]model.Artist, error) {
+	if limit <= 0 {
+		return []model.Artist{}, nil
+	}
+	ids, err := s.SimilarArtistIDs(ctx, []string{artistID}, limit+len(placeholderArtistIDs))
+	if err != nil {
+		return nil, err
+	}
+	ids = slices.DeleteFunc(ids, func(id string) bool { return slices.Contains(placeholderArtistIDs, id) })
+	ids = ids[:min(len(ids), limit)]
+	w := &where{}
+	w.in("ar.id", ids)
+	artists, _, err := s.artistPage(ctx, userID, w, "", 0, 0, false)
+	if err != nil {
+		return nil, fmt.Errorf("similar artists: %w", err)
+	}
+	rank := make(map[string]int, len(ids))
+	for i, id := range ids {
+		rank[id] = i
+	}
+	slices.SortFunc(artists, func(a, b model.Artist) int { return rank[a.ID] - rank[b.ID] })
+	return artists, nil
 }
 
 // tieSeed is a seed for db.ShuffleFunc that depends on which ids are given, not their order.

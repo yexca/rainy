@@ -417,6 +417,8 @@ export const api = {
     index: (params: ArtistIndexParams = {}, opts?: CallOptions) =>
       request<ArtistLetter[]>('/artists/index', { ...opts, query: { ...params } }),
     get: (id: string, opts?: CallOptions) => request<ArtistDetail>(`/artists/${seg(id)}`, opts),
+    /** Artists of the library sharing genres with this one, best first. */
+    similar: (id: string, opts?: CallOptions) => request<Artist[]>(`/artists/${seg(id)}/similar`, opts),
   },
   tracks: {
     list: (params: TrackListParams = {}, opts?: CallOptions) =>

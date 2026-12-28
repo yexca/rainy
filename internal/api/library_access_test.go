@@ -72,7 +72,7 @@ func TestLibraryAccessHidesOtherLibraries(t *testing.T) {
 
 	for _, path := range []string{
 		"/tracks/trk-secret", "/stream/trk-secret", "/download/trk-secret", "/lyrics/trk-secret", "/loudness/trk-secret",
-		"/albums/" + e.secretAlbum, "/artists/" + e.hiddenBand, "/albums/" + e.elsewhereAlbum,
+		"/albums/" + e.secretAlbum, "/artists/" + e.hiddenBand, "/artists/" + e.hiddenBand + "/similar", "/albums/" + e.elsewhereAlbum,
 		"/download/album/" + e.secretAlbum,
 	} {
 		nativeExpect(t, e.do(http.MethodGet, path, e.aliceTok, nil), http.StatusNotFound)

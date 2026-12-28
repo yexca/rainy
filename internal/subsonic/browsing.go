@@ -286,25 +286,6 @@ func (a *API) resolveArtist(q *request, id string) (string, error) {
 	return id, nil
 }
 
-func (a *API) similarArtists(q *request, artistID string, limit int) ([]model.Artist, error) {
-	ids, err := a.app.Store.SimilarArtistIDs(q.ctx, []string{artistID}, limit)
-	if err != nil {
-		return nil, err
-	}
-	out := make([]model.Artist, 0, len(ids))
-	for _, id := range ids {
-		ar, err := a.app.Store.GetArtist(q.ctx, id, q.user.ID)
-		if errors.Is(err, store.ErrNotFound) {
-			continue
-		}
-		if err != nil {
-			return nil, err
-		}
-		out = append(out, *ar)
-	}
-	return out, nil
-}
-
 // artistInfo resolves the artist and its similar artists.
 func (a *API) artistInfo(q *request) (*model.Artist, []model.Artist, error) {
 	id, err := q.requiredStr("id")
@@ -323,7 +304,7 @@ func (a *API) artistInfo(q *request) (*model.Artist, []model.Artist, error) {
 	if err != nil {
 		return nil, nil, notFoundAs(err, "Artist")
 	}
-	similar, err := a.similarArtists(q, ar.ID, count)
+	similar, err := a.app.Store.SimilarArtists(q.ctx, ar.ID, q.user.ID, count)
 	return ar, similar, err
 }
 

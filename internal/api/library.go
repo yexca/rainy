@@ -22,6 +22,8 @@ const (
 	maxSearchLimit   = 500
 	maxIDsPerRequest = 1000
 	topTracksCount   = 10
+	defaultSimilar   = 12
+	maxSimilar       = 50
 )
 
 // routesLibrary registers the library browsing endpoints (docs/architecture/contract.md §7.2); mounted
@@ -33,6 +35,7 @@ func (a *API) routesLibrary(r chi.Router) {
 	r.Get("/artists", a.libArtists)
 	r.Get("/artists/index", a.libArtistIndex)
 	r.Get("/artists/{id}", a.libArtist)
+	r.Get("/artists/{id}/similar", a.libSimilarArtists)
 	r.Get("/tracks", a.libTracks)
 	r.Get("/tracks/{id}", a.libTrack)
 	r.Get("/tracks/{id}/segments", a.libTrackSegments)
@@ -273,6 +276,22 @@ func (a *API) libArtist(w http.ResponseWriter, r *http.Request) {
 	}
 	writeJSON(w, http.StatusOK, artistDetail{Artist: *artist, Albums: nonNil(albums), AppearsOn: music, GroupAlbums: groupAlbums,
 		Programs: nonNil(programs), TopTracks: top, Members: members, MemberOf: memberOf, Names: names})
+}
+
+// libSimilarArtists answers apart from the artist's page, which does not wait for it.
+func (a *API) libSimilarArtists(w http.ResponseWriter, r *http.Request) {
+	ctx, uid := r.Context(), userFrom(r).ID
+	artist, err := a.app.Store.GetArtist(ctx, chi.URLParam(r, "id"), uid)
+	if err != nil {
+		writeErr(w, r, err)
+		return
+	}
+	similar, err := a.app.Store.SimilarArtists(ctx, artist.ID, uid, min(max(queryInt(r, "limit", defaultSimilar), 0), maxSimilar))
+	if err != nil {
+		writeErr(w, r, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, similar)
 }
 
 // artistTopTracks returns up to n of the artist's tracks outside program folders: the

@@ -89,6 +89,9 @@ produces this layout automatically; see
   each album.
 - **GENRE** can hold several genres, such as `Pop; Rock`. The separators
   (default `;`, `/`, and `,`) are configurable in **Admin → Settings**.
+  Genres also decide the **Similar artists** at the end of an artist's page:
+  artists in your library that share genres with this one, where a rare genre
+  counts more than a common one. Nothing is looked up online.
 - **Sort tags** (`ARTISTSORT`, `ALBUMSORT`, `ALBUMARTISTSORT`, `TITLESORT`)
   and MusicBrainz IDs are used when present.
 - **ReplayGain** tags set the loudness for

@@ -21,6 +21,9 @@ Changes through v0.4.5 are summarized in [v0.4.5](v0.4.5.md).
   one that most of your library has, and an artist doesn't come first just for
   having many songs. This changes infinite mode, the mixes, and the similar
   artists and songs that Subsonic apps show.
+- An artist's page ends with **Similar artists** from your library. They and
+  the similar artists in Subsonic apps leave out "Various Artists" and songs
+  without an artist.
 - Rainy remembers the songs you skip early in the web app and suggests them
   a little less until you play them through. Skips are stored on the server
   for 180 days and are not plays: your report, play counts, and scrobbles
