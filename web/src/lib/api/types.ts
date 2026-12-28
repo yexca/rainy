@@ -441,7 +441,7 @@ export interface ListeningReport {
 
 // ---- recommendations
 /** `POST /api/recommend/mix` body: songs to follow `seeds` (newest last), never one of `exclude`. */
-export interface MixInput { seeds: string[]; exclude?: string[]; limit?: number /* ≤ 50, default 10 */ }
+export interface MixInput { seeds: string[]; exclude?: string[]; limit?: number /* ≤ 50, default 10 */; similar?: boolean /* songs like the seeds only, while there are any */ }
 /** The user's daily mix: the same songs all day (`date` is the local day, YYYY-MM-DD). */
 export interface DailyMix { date: string; createdAt: number; tracks: Track[] }
 /** The user's weekly mix: the same songs from Monday to Sunday (`week` is the local date of that Monday). */

@@ -104,7 +104,8 @@
     "findingMore": "Finding more songs like this…",
     "suggested_one": "{{count}} suggested",
     "suggested_other": "{{count}} suggested",
-    "suggestion": "Suggested by infinite mode",
+    "similarTo": "Similar to “{{title}}”",
+    "suggestion": "Suggestion",
     "remove": "Remove",
     "removeTrack": "Remove “{{title}}” from the queue",
     "reorder": "Reorder “{{title}}”"

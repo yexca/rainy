@@ -9,6 +9,7 @@ import { registerSessionReset } from '@/lib/session-reset'
 
 import type { QueueSnapshot } from '../store'
 import type { PlayableTrack } from '../types'
+import type { SimilarTo } from './infinite'
 
 const QUEUE_KEY = 'rainy.queue'
 const POSITION_KEY = 'rainy.queue.position'
@@ -24,6 +25,7 @@ interface StoredFull {
   shuffle: boolean
   /** Positions in `queue` in unshuffled order (while shuffled). */
   original: number[] | null
+  similarTo?: SimilarTo | null
 }
 
 interface StoredIds {
@@ -85,9 +87,9 @@ function isTrackLike(value: unknown): value is PlayableTrack {
   return typeof t.id === 'string' && typeof t.title === 'string' && typeof t.duration === 'number'
 }
 
-/** Save the queue (call whenever queue / index / shuffle change). */
+/** Save the queue (call whenever one of its fields changes). */
 export function saveQueue(snapshot: QueueSnapshot, userId: string): void {
-  const { queue, index, shuffle, originalQueue } = snapshot
+  const { queue, index, shuffle, originalQueue, similarTo } = snapshot
   if (queue.length === 0) {
     remove(QUEUE_KEY)
     remove(POSITION_KEY)
@@ -98,7 +100,7 @@ export function saveQueue(snapshot: QueueSnapshot, userId: string): void {
     const at = new Map(queue.map((entry, i) => [entry, i]))
     original = originalQueue.map((entry) => at.get(entry) ?? -1).filter((i) => i >= 0)
   }
-  const full: StoredFull = { v: VERSION, kind: 'full', userId, queue, index, shuffle, original }
+  const full: StoredFull = { v: VERSION, kind: 'full', userId, queue, index, shuffle, original, similarTo }
   if (write(QUEUE_KEY, full)) return
   // Quota exceeded: keep the (non-radio) ids and re-fetch the tracks on restore.
   const current = queue[index]
@@ -129,6 +131,11 @@ function readPosition(id: string | undefined, index: number): number {
   const value = read(POSITION_KEY) as Partial<StoredPosition> | null
   if (!value || !id || value.id !== id || value.index !== index) return 0
   return typeof value.time === 'number' && Number.isFinite(value.time) && value.time > 0 ? value.time : 0
+}
+
+function readSimilarTo(value: unknown): SimilarTo | null {
+  const { id, title } = (value ?? {}) as Partial<SimilarTo>
+  return typeof id === 'string' && typeof title === 'string' ? { id, title } : null
 }
 
 /** Read the saved queue (validated). */
@@ -162,7 +169,13 @@ export function loadQueue(): LoadedQueue {
     return {
       kind: 'full',
       userId: typeof value.userId === 'string' ? value.userId : '',
-      snapshot: { queue, index, shuffle: shuffle && originalQueue !== null, originalQueue },
+      snapshot: {
+        queue,
+        index,
+        shuffle: shuffle && originalQueue !== null,
+        originalQueue,
+        similarTo: readSimilarTo(value.similarTo),
+      },
       position: readPosition(queue[index]?.id, index),
     }
   }

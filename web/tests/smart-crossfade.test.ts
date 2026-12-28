@@ -369,3 +369,114 @@ test('playing loads the second element too: Safari lets it start later only afte
   const { second } = await play(t, [track('fades'), track('late')])
   assert.equal(second.loads, 1)
 })
+
+// ---- gapless playback -------------------------------------------------------------------------------
+
+/** What the engine assumes an element takes to be heard, and starts it earlier by (seconds). */
+const LEAD = 0.09
+
+/** Plays `queue` without the crossfade up to 1 s before the end of the first song, with the next one buffered. */
+async function nearEnd(t: TestContext, queue: PlayableTrack[]) {
+  usePlaybackPrefs.setState({ smartCrossfade: false })
+  const player = await play(t, queue)
+  player.first.progress(165)
+  player.second.buffer()
+  player.first.progress(179)
+  return player
+}
+
+test('without a crossfade the next song starts just before the file ends, and the first plays to its end', async (t) => {
+  const { first, second, wait } = await nearEnd(t, [track('a'), track('b')])
+  first.currentTime = 180 - LEAD - 0.01
+  wait(1 - LEAD - 0.01)
+  assert.equal(index(), 0)
+  first.currentTime = 180 - LEAD
+  wait(0.01)
+  assert.deepEqual([index(), first.paused, second.paused], [1, false, false])
+  wait(0.08)
+  assert.equal(first.volume, 1, 'it does not get quieter')
+  first.finish()
+  wait(0.05)
+  assert.deepEqual([index(), first.src, second.paused], [1, '', false])
+})
+
+test('consecutive songs of an album are gapless beside the crossfade too', async (t) => {
+  const { first, second, wait } = await play(t, [track('fades'), track('late', { albumId: 'fades', trackNumber: 2 })])
+  first.progress(165)
+  second.buffer()
+  first.progress(179)
+  first.currentTime = 180 - LEAD
+  wait(1 - LEAD)
+  assert.deepEqual([index(), first.paused, second.currentTime], [1, false, 0])
+})
+
+test('the next song starts as much earlier as the one before took to be heard', async (t) => {
+  const { first, second, wait } = await nearEnd(t, [track('a'), track('b'), track('c')])
+  first.currentTime = 180 - LEAD
+  wait(1 - LEAD)
+  first.finish()
+  wait(0.2) // the delay of this device
+  for (let time = 0; time < 3; time += 0.25) {
+    second.progress(time)
+    wait(0.25)
+  }
+  second.progress(165)
+  first.buffer()
+  second.progress(179.75)
+  assert.equal(index(), 1)
+  second.progress(179.79) // 0.21 s before the end
+  assert.equal(index(), 2)
+})
+
+test('one position that is off by some milliseconds does not start the next song early', async (t) => {
+  const { first, wait } = await nearEnd(t, [track('a'), track('b')])
+  for (let at = 176; at < 179.7; at += 0.25) {
+    first.progress(at)
+    wait(0.25)
+  }
+  // 179.75 s by the clock.
+  first.currentTime = 180 - LEAD
+  wait(0.14)
+  assert.equal(index(), 0, '20 ms early')
+  wait(0.025)
+  assert.equal(index(), 1)
+})
+
+test('a song whose end is not known for certain, or where playback may stop, is waited for', async (t) => {
+  const cases: [string, (first: FakeAudio) => void, Partial<PlayableTrack>?][] = [
+    ['switched off', () => usePlaybackPrefs.setState({ preloadNext: false })],
+    ['a stream still being converted', (first) => { first.duration = Infinity }],
+    ['a length that was only estimated', (first) => { first.duration = 178 }],
+    ['the sleep timer stops here', () => useStopTimer.setState({ sleep: { kind: 'track' } })],
+    ['AirPlay', (first) => { Object.assign(first, { webkitCurrentPlaybackTargetIsWireless: true }) }],
+    ['a program episode follows', () => undefined, { program: true }],
+  ]
+  for (const [name, setup, over] of cases) {
+    await t.test(name, async (t) => {
+      elements = []
+      const { first } = await nearEnd(t, [track('a'), track('b', over)])
+      setup(first)
+      first.progress(179.99)
+      assert.equal(index(), 0)
+      first.finish()
+      assert.equal(index(), 1)
+    })
+    usePlaybackPrefs.setState({ preloadNext: true })
+    useStopTimer.getState().cancelSleep()
+  }
+})
+
+test('the next song of the same file plays on without a seek when it starts where the last one ends', async (t) => {
+  const part = (position: number, start: number, end: number) => track('set', { duration: end - start, segment: { position, start, end } as PlayableTrack['segment'] })
+  const { first } = await play(t, [part(1, 0, 60), part(2, 60, 120), part(3, 125, 170)])
+  let seeks = 0
+  let time = 0
+  Object.defineProperty(first, 'currentTime', { get: () => time, set: (value: number) => { seeks++; time = value } })
+  const at = (value: number) => { time = value; first.emit('timeupdate') }
+  at(59.97)
+  assert.deepEqual([index(), seeks, first.paused], [1, 0, false])
+  at(75)
+  assert.equal(usePlayback.getState().currentTime, 15)
+  at(120)
+  assert.deepEqual([index(), seeks, time], [2, 1, 125], 'a talk in between is skipped')
+})

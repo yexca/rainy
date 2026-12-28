@@ -29,7 +29,8 @@ matter more, and the effect halves every 30 days. Playing the song through
 later cancels its earlier skips.
 
 Rainy also notes with each play in the web app whether you chose the song or
-Rainy suggested it (infinite mode, a mix, or the home page's song picks).
+Rainy suggested it (infinite mode, similar songs, a mix, or the home page's
+song picks).
 Suggested songs count half when Rainy works out which artists and genres you
 like, so it follows your own choices more than its own; your report counts
 every play the same.

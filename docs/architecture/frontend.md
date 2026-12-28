@@ -74,7 +74,9 @@ rather than owning a Drawer of its own.
 ## Player and PWA
 
 One audio element plays the current track while a second one buffers the next
-track about 20 seconds before the end; the two swap when the track ends. On
+track about 20 seconds before the end; the two swap when the track ends. For
+gapless playback the second one is told to play a little earlier, by the time
+an element takes until it is heard, which the engine measures. On
 iOS a single element plays everything, because WebKit requires a user gesture
 per element. With the smart crossfade the next track starts earlier, under the
 fade-out of the current one, where the server measured the sound of both to

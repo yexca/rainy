@@ -19,7 +19,7 @@ import type { PlayOrigin, Track } from '@/lib/api/types'
 import i18n from '@/lib/i18n'
 
 import { toastSkipped } from './components/skipped-toast'
-import { autoEntries, manualInsertAt } from './lib/infinite'
+import { autoEntries, keepsGoing, manualInsertAt, type SimilarTo } from './lib/infinite'
 import { isInstrumental } from './lib/instrumentals'
 import { isLongTrack } from './lib/long-tracks'
 import {
@@ -45,6 +45,7 @@ export interface QueueSnapshot {
   shuffle: boolean
   /** Unshuffled order (same entry objects as `queue`) while shuffled. */
   originalQueue: PlayableTrack[] | null
+  similarTo?: SimilarTo | null
 }
 
 /** Options of the calls that queue songs. */
@@ -69,7 +70,9 @@ export interface PlayerState {
   repeat: RepeatMode
   /** Infinite mode: with repeat off, songs like the ones playing are added when the queue runs low. */
   infinite: boolean
-  /** The queue ended in infinite mode; the next added songs start playing. */
+  /** "Play similar songs" was chosen for this song: songs like it are added as in infinite mode, until this queue is replaced or cleared. */
+  similarTo: SimilarTo | null
+  /** The queue ended while more songs are to follow; the next added songs start playing. */
   awaitingMore: boolean
   /** 0..1 (slider position; the engine applies a perceptual curve). */
   volume: number
@@ -88,13 +91,15 @@ export interface PlayerState {
    * Long songs are left out (playback pref), unless the song at an explicit `startIndex` is long.
    */
   playTracks(tracks: readonly PlayableTrack[], startIndex?: number, opts?: QueueOptions & { shuffle?: boolean }): void
+  /** Play `track`, then songs like it (`similarTo`), in place of the queue; the current song just plays on, and only what follows it is replaced. Turns repeat off. */
+  playSimilar(track: PlayableTrack): void
   /** Insert right after the current track (starts playback when nothing is loaded). Returns how many were queued. */
   playNext(tracks: readonly PlayableTrack[], opts?: QueueOptions): number
   /** Append to the queue, before songs infinite mode added (starts playback when nothing is loaded). Returns how many were queued. */
   addToQueue(tracks: readonly PlayableTrack[], opts?: QueueOptions): number
-  /** Append songs picked by infinite mode (marked `autoAdded`, long songs left out; continues playback when the queue had ended). */
+  /** Append songs picked for infinite mode or `similarTo` (marked `autoAdded`, long songs left out; continues playback when the queue had ended). */
   appendAuto(tracks: readonly PlayableTrack[]): void
-  /** Remove the upcoming songs infinite mode added. */
+  /** Remove the upcoming songs that were added by themselves. */
   clearAuto(): void
   play(): void
   pause(): void
@@ -125,7 +130,10 @@ export interface PlayerState {
   toggleMute(): void
   toggleShuffle(): void
   cycleRepeat(): void
+  /** Turning it off also ends `similarTo`. */
   toggleInfinite(): void
+  /** No more songs like `similarTo`: drops those that haven't played yet. */
+  stopSimilar(): void
   /** Opening shows the lyrics when the surface remembers them; closing restores the previous panel while it is still lyrics. */
   setNowPlayingOpen(open: boolean): void
   /** Inside Now Playing this also remembers whether the surface shows the lyrics. */
@@ -242,16 +250,17 @@ function restoreSkipped(all: readonly PlayableTrack[], skipped: ReadonlySet<Play
 
 /** Move to the next entry and play it (`play`), or load it paused (the auto-stop timer ended). */
 function advance(play: boolean): void {
-  const { queue, index, repeat, infinite } = usePlayer.getState()
+  const state = usePlayer.getState()
+  const { queue, index, repeat } = state
   if (queue.length === 0) return
   if (index < queue.length - 1) {
     usePlayer.setState({ index: index + 1, isPlaying: play })
   } else if (repeat === 'all') {
     usePlayer.setState({ index: 0, isPlaying: play })
   } else {
-    // End of the queue: stop on the last track, rewound. Infinite mode continues as soon as more
-    // songs arrive, unless the auto-stop timer stopped playback here.
-    usePlayer.setState({ isPlaying: false, awaitingMore: play && infinite && !queue[index]?.isRadio })
+    // End of the queue: stop on the last track, rewound. Infinite mode and similar songs continue as
+    // soon as more songs arrive, unless the auto-stop timer stopped playback here.
+    usePlayer.setState({ isPlaying: false, awaitingMore: play && keepsGoing(state) && !queue[index]?.isRadio })
     usePlayback.getState().seek(0)
   }
 }
@@ -265,6 +274,7 @@ export const usePlayer: UseBoundStore<StoreApi<PlayerState>> = create<PlayerStat
       shuffle: false,
       repeat: 'off',
       infinite: false,
+      similarTo: null,
       awaitingMore: false,
       volume: 1,
       muted: false,
@@ -293,6 +303,7 @@ export const usePlayer: UseBoundStore<StoreApi<PlayerState>> = create<PlayerStat
             index: 0,
             shuffle: true,
             isPlaying: true,
+            similarTo: null,
             awaitingMore: false,
           })
           return
@@ -303,6 +314,23 @@ export const usePlayer: UseBoundStore<StoreApi<PlayerState>> = create<PlayerStat
           index: picked ?? 0,
           shuffle: false,
           isPlaying: true,
+          similarTo: null,
+          awaitingMore: false,
+        })
+      },
+
+      playSimilar: (track) => {
+        const { queue, index } = get()
+        const current = queue[index] as PlayableTrack | undefined
+        const playsAlready = current?.id === track.id && !current.segment
+        set({
+          queue: playsAlready ? queue.slice(0, index + 1) : entries([track]),
+          originalQueue: null,
+          index: playsAlready ? index : 0,
+          shuffle: false,
+          repeat: 'off',
+          isPlaying: true,
+          similarTo: { id: track.id, title: track.title },
           awaitingMore: false,
         })
       },
@@ -312,7 +340,7 @@ export const usePlayer: UseBoundStore<StoreApi<PlayerState>> = create<PlayerStat
         const added = withoutSkippedSongs(entries(tracks, opts)).tracks
         const { queue, index, originalQueue } = get()
         if (index < 0 || queue.length === 0) {
-          set({ queue: added, originalQueue: null, index: 0, isPlaying: true })
+          set({ queue: added, originalQueue: null, index: 0, isPlaying: true, similarTo: null })
           return added.length
         }
         const nextQueue = [...queue.slice(0, index + 1), ...added, ...queue.slice(index + 1)]
@@ -330,7 +358,7 @@ export const usePlayer: UseBoundStore<StoreApi<PlayerState>> = create<PlayerStat
         const { queue, index, originalQueue } = get()
         const added = withoutSkippedSongs(entries(tracks, opts)).tracks
         if (index < 0 || queue.length === 0) {
-          set({ queue: added, originalQueue: null, index: 0, isPlaying: true })
+          set({ queue: added, originalQueue: null, index: 0, isPlaying: true, similarTo: null })
           return added.length
         }
         const at = manualInsertAt(queue, index)
@@ -349,8 +377,8 @@ export const usePlayer: UseBoundStore<StoreApi<PlayerState>> = create<PlayerStat
       },
 
       appendAuto: (tracks) => {
-        const { queue, index, originalQueue, awaitingMore, infinite, isPlaying } = get()
-        if (!infinite || queue.length === 0) return
+        const { queue, index, originalQueue, awaitingMore, isPlaying } = get()
+        if (!keepsGoing(get()) || queue.length === 0) return
         const rules = skipRules(usePlaybackPrefs.getState())
         const added = autoEntries(
           tracks.filter((t) => !rules.some((rule) => rule.matches(t))),
@@ -422,7 +450,7 @@ export const usePlayer: UseBoundStore<StoreApi<PlayerState>> = create<PlayerStat
         const nextQueue = queue.filter((_, i) => i !== at)
         const nextOriginal = originalQueue ? originalQueue.filter((t) => t !== entry) : null
         if (nextQueue.length === 0) {
-          set({ queue: [], originalQueue: null, index: -1, isPlaying: false })
+          get().clearQueue()
           return
         }
         let nextIndex = index
@@ -444,7 +472,8 @@ export const usePlayer: UseBoundStore<StoreApi<PlayerState>> = create<PlayerStat
         set({ queue: nextQueue, index: nextIndex })
       },
 
-      clearQueue: () => set({ queue: [], originalQueue: null, index: -1, isPlaying: false, awaitingMore: false }),
+      clearQueue: () =>
+        set({ queue: [], originalQueue: null, index: -1, isPlaying: false, similarTo: null, awaitingMore: false }),
 
       clearUpcoming: () => {
         const { queue, index, originalQueue } = get()
@@ -453,6 +482,7 @@ export const usePlayer: UseBoundStore<StoreApi<PlayerState>> = create<PlayerStat
         set({
           queue: kept,
           originalQueue: originalQueue ? originalQueue.filter((t) => kept.includes(t)) : null,
+          similarTo: null,
         })
       },
 
@@ -510,7 +540,11 @@ export const usePlayer: UseBoundStore<StoreApi<PlayerState>> = create<PlayerStat
         const infinite = !get().infinite
         set({ infinite, awaitingMore: false })
         // Turning it off drops the suggestions that haven't played yet.
-        if (!infinite) get().clearAuto()
+        if (!infinite) get().stopSimilar()
+      },
+      stopSimilar: () => {
+        set({ similarTo: null, awaitingMore: false })
+        get().clearAuto()
       },
 
       setNowPlayingOpen: (open) => {
@@ -535,9 +569,9 @@ export const usePlayer: UseBoundStore<StoreApi<PlayerState>> = create<PlayerStat
       },
       setStageTurntable: (stageTurntable) => set({ stageTurntable }),
 
-      restoreQueue: ({ queue, index, shuffle, originalQueue }) => {
+      restoreQueue: ({ queue, index, shuffle, originalQueue, similarTo = null }) => {
         if (queue.length === 0) {
-          set({ queue: [], originalQueue: null, index: -1, isPlaying: false })
+          get().clearQueue()
           return
         }
         // What was skipped before the page loaded is not known: of the entries before the current one,
@@ -548,6 +582,7 @@ export const usePlayer: UseBoundStore<StoreApi<PlayerState>> = create<PlayerStat
           index: clampIndex(index, queue.length),
           shuffle,
           originalQueue: shuffle ? originalQueue : null,
+          similarTo,
           isPlaying: false,
           awaitingMore: false,
         })

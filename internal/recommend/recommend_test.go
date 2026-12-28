@@ -180,6 +180,39 @@ func TestMixFallbacks(t *testing.T) {
 	}
 }
 
+// With Similar, a favorite from another genre never takes the place of a song that has something
+// in common with the seeds; other songs only fill a mix the library cannot fill otherwise.
+func TestMixSimilar(t *testing.T) {
+	e := newEnv(t, library)
+	for n := 1; n <= 4; n++ {
+		id := e.ids[fmt.Sprintf("Zeta %d", n)] // Folk
+		if err := e.st.SetStarred(ctx, e.u.ID, "track", []string{id}, true); err != nil {
+			t.Fatal(err)
+		}
+		if err := e.st.SetRating(ctx, e.u.ID, "track", id, 5); err != nil {
+			t.Fatal(err)
+		}
+	}
+	mix := func(similar bool, limit int) map[string]int {
+		t.Helper()
+		got, err := e.svc.Mix(ctx, e.u.ID, MixQuery{Seeds: []string{e.ids["Alpha 1"]}, Limit: limit, Similar: similar})
+		if err != nil || len(got) != limit {
+			t.Fatalf("mix of %d songs, err %v; want %d", len(got), err, limit)
+		}
+		return artistsOf(got)
+	}
+	if by := mix(false, 8); by["Zeta"] == 0 {
+		t.Fatalf("a mix leaves the favorites of another genre out: %v", by)
+	}
+	// Rock has 13 songs besides the seed.
+	if by := mix(true, 13); by["Alpha"] != 5 || by["Beta"] != 4 || by["Gamma"] != 4 {
+		t.Fatalf("a similar mix has songs of other genres: %v", by)
+	}
+	if by := mix(true, 16); by["Alpha"]+by["Beta"]+by["Gamma"] != 13 {
+		t.Fatalf("a similar mix filled up before the similar songs ran out: %v", by)
+	}
+}
+
 // Songs played in the last day go to the back of a mix.
 func TestMixAvoidsRecentPlays(t *testing.T) {
 	e := newEnv(t, library)

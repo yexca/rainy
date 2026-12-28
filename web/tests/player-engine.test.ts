@@ -146,6 +146,76 @@ test('after a reload the songs queued by hand seed a mix, suggestions do not', a
   assert.deepEqual(seeds, [['a', 'b']])
 })
 
+test('similar songs follow the chosen one until other songs are played, whatever infinite mode does', async (t) => {
+  const { InfiniteRefill } = await vite.ssrLoadModule('/src/features/player/engine/infinite.ts')
+  const requests: { seeds: string[]; similar?: boolean; signal?: AbortSignal; resolve: (songs: PlayableTrack[]) => void }[] = []
+  t.mock.method(api.recommend, 'mix', (query: { seeds: string[]; similar?: boolean }, options?: { signal?: AbortSignal }) =>
+    new Promise<PlayableTrack[]>((resolve) => { requests.push({ ...query, signal: options?.signal, resolve }) }))
+  const player = usePlayer.getState()
+  const queued = () => usePlayer.getState().queue.map((entry: PlayableTrack) => entry.id)
+  player.restoreQueue(snapshot([track('before'), track('x'), track('after')], 1))
+  usePlayer.setState({ infinite: false, repeat: 'all' })
+  const refill = new InfiniteRefill()
+  t.after(() => {
+    refill.dispose()
+    player.clearQueue()
+  })
+  refill.start()
+  const entry = usePlayer.getState().queue[1]
+
+  // The current song plays on: only what follows it is replaced.
+  player.playSimilar(track('x'))
+  assert.deepEqual(queued(), ['before', 'x'])
+  assert.equal(usePlayer.getState().queue[1], entry)
+  assert.deepEqual([usePlayer.getState().index, usePlayer.getState().isPlaying, usePlayer.getState().repeat], [1, true, 'off'])
+  requests[0].resolve(['a', 'b', 'c'].map(track))
+  await setImmediate()
+  assert.deepEqual(queued(), ['before', 'x', 'a', 'b', 'c'])
+  assert.deepEqual([requests.length, requests[0].seeds, requests[0].similar], [1, ['x'], true])
+
+  // Another song replaces the queue, and the request for the one before is given up.
+  player.playSimilar(track('a'))
+  player.playSimilar(track('y'))
+  assert.equal(requests[1].signal?.aborted, true)
+  requests[1].resolve([track('late')])
+  requests[2].resolve([track('d')])
+  await setImmediate()
+  assert.deepEqual(queued(), ['y', 'd'])
+  assert.equal(usePlayer.getState().infinite, false)
+
+  player.playTracks([track('z')])
+  assert.equal(usePlayer.getState().similarTo, null)
+  await setImmediate()
+  assert.deepEqual(queued(), ['z'])
+})
+
+test('stopping similar songs drops those that have not played, and leaves the current one', () => {
+  const player = usePlayer.getState()
+  player.playSimilar(track('x'))
+  player.appendAuto(['a', 'b'].map(track))
+  player.addToQueue([track('mine')])
+  player.next()
+  player.stopSimilar()
+  const { queue, index, similarTo, isPlaying } = usePlayer.getState()
+  assert.deepEqual([queue.map((entry: PlayableTrack) => entry.id), index, similarTo, isPlaying], [['x', 'mine'], 1, null, true])
+  player.clearQueue()
+})
+
+test('similar songs go on after a reload', async (t) => {
+  const { restorePlayerQueue } = await vite.ssrLoadModule('/src/features/player/engine/restore.ts')
+  const { saveQueue } = await vite.ssrLoadModule('/src/features/player/lib/queue-storage.ts')
+  t.after(() => {
+    data.clear()
+    usePlayer.getState().clearQueue()
+  })
+  for (const similarTo of [{ id: 'x', title: 'X' }, null]) {
+    saveQueue({ ...snapshot([track('x')]), similarTo }, '')
+    usePlayer.getState().clearQueue()
+    await restorePlayerQueue(new AbortController().signal, () => false)
+    assert.deepEqual(usePlayer.getState().similarTo, similarTo)
+  }
+})
+
 test('moving on from a song restored past its first 30 seconds is no skip', async (t) => {
   const { restorePlayerQueue } = await vite.ssrLoadModule('/src/features/player/engine/restore.ts')
   const { savePosition, saveQueue } = await vite.ssrLoadModule('/src/features/player/lib/queue-storage.ts')

@@ -23,7 +23,7 @@ export interface PlaybackPrefs {
   /** Format used whenever the stream is transcoded. */
   format: TranscodeFormat
   replayGain: ReplayGainMode
-  /** Buffer the next track ~20 s before the current one ends (near-gapless playback). */
+  /** Gapless playback: buffer the next track ~20 s before the current one ends, and start it to be heard right after. */
   preloadNext: boolean
   /** Start the next track under the fade-out of the current one, without the silence between them (`lib/transition.ts`). */
   smartCrossfade: boolean

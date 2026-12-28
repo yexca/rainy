@@ -9,7 +9,7 @@ import { noteListening } from '../lib/play-outcome'
 import { loadQueue } from '../lib/queue-storage'
 import { restoreQueue } from '../lib/queue-restore'
 import { restoreSegments } from '../lib/segments'
-import { usePlayback, usePlayer } from '../store'
+import { usePlayback, usePlayer, type QueueSnapshot } from '../store'
 import { entryTime, type PlayableTrack } from '../types'
 import { currentOf, currentUserId } from './engine-state'
 import { setMediaSessionPosition } from './media-session'
@@ -66,7 +66,7 @@ function applyRestore(
   queue: PlayableTrack[],
   index: number,
   position: number,
-  snapshot?: { shuffle: boolean; originalQueue: PlayableTrack[] | null },
+  snapshot?: Omit<QueueSnapshot, 'queue' | 'index'>,
 ): void {
   if (queue.length === 0) return
   usePlayer.getState().restoreQueue({
@@ -74,6 +74,7 @@ function applyRestore(
     index,
     shuffle: snapshot?.shuffle ?? false,
     originalQueue: snapshot?.originalQueue ?? null,
+    similarTo: snapshot?.similarTo,
   })
   const current = currentOf(usePlayer.getState())
   if (!current || current.isRadio) return

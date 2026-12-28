@@ -12,6 +12,16 @@ import type { StreamPlan } from '../lib/stream'
 import type { PlayableTrack } from '../types'
 import type { MediaSessionHandlers } from './media-session'
 
+/** A song of the playing file that starts this close to the playing position needs no seek (seconds). */
+const RUN_ON = 0.3
+
+/** An entry in an audio element, and the stream it plays from. */
+export interface Loaded {
+  entry: PlayableTrack
+  key: string
+  plan: StreamPlan
+}
+
 export function currentOf(state: PlayerState): PlayableTrack | undefined {
   return state.index >= 0 ? state.queue[state.index] : undefined
 }
@@ -54,6 +64,21 @@ export function newAudioElement(): HTMLAudioElement {
   return el
 }
 
+/** Stop an element and give up its source. */
+export function unloadElement(el: HTMLAudioElement): void {
+  el.pause()
+  if (!el.hasAttribute('src')) return
+  el.removeAttribute('src')
+  el.load()
+}
+
+/** Whether `entry`, planned as `plan`, is a song of the file `loaded` plays, in the same quality, that starts right at its `position`. */
+export function runsOn(loaded: Loaded, position: number, entry: PlayableTrack, plan: StreamPlan): boolean {
+  if (!entry.segment || loaded.entry.id !== entry.id) return false
+  const same = loaded.plan.format === plan.format && loaded.plan.bitrate === plan.bitrate
+  return same && Math.abs(position - entry.segment.start) < RUN_ON
+}
+
 /** The length of an entry (seconds, 0 = live): of its part of the file, else as its element or the library knows it. */
 export function entryDuration(entry: PlayableTrack, plan: StreamPlan, el: HTMLAudioElement): number {
   if (plan.live) return 0
@@ -77,10 +102,21 @@ export function onLeavePage(leave: () => void): () => void {
   }
 }
 
+/** Whether what {@link saveQueueNow} saves changed. */
+export function queueChanged(state: PlayerState, prev: PlayerState): boolean {
+  return (
+    state.queue !== prev.queue ||
+    state.index !== prev.index ||
+    state.shuffle !== prev.shuffle ||
+    state.originalQueue !== prev.originalQueue ||
+    state.similarTo !== prev.similarTo
+  )
+}
+
 /** Save the queue in this browser for the signed-in user. */
 export function saveQueueNow(): void {
-  const { queue, index, shuffle, originalQueue } = usePlayer.getState()
-  saveQueue({ queue, index, shuffle, originalQueue }, currentUserId())
+  const { queue, index, shuffle, originalQueue, similarTo } = usePlayer.getState()
+  saveQueue({ queue, index, shuffle, originalQueue, similarTo }, currentUserId())
 }
 
 /** Save the current entry's position in this browser. */

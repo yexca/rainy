@@ -7,6 +7,7 @@ import {
   manualInsertAt,
   MAX_SEEDS,
   mixExclude,
+  mixRequest,
   mixSeeds,
   needsRefill,
   refillKey,
@@ -44,6 +45,12 @@ describe('needsRefill', () => {
     assert.equal(needsRefill({ infinite: true, repeat: 'all', queue, index: 3 }), false)
     assert.equal(needsRefill({ infinite: true, repeat: 'one', queue, index: 3 }), false)
     assert.equal(needsRefill({ infinite: true, repeat: 'off', queue: [], index: -1 }), false)
+  })
+
+  it('asks for songs similar to one with infinite off too, unless repeat is on', () => {
+    const state = { infinite: false, similarTo: { id: 'a', title: 'A' }, queue: q('a'), index: 0 }
+    assert.equal(needsRefill({ ...state, repeat: 'off' }), true)
+    assert.equal(needsRefill({ ...state, repeat: 'all' }), false)
   })
 
   it('never refills behind live radio', () => {
@@ -94,6 +101,30 @@ describe('mixSeeds', () => {
   it('leaves out radio and repeats', () => {
     const queue = [track('a'), track('live', { isRadio: true }), track('a'), track('b')]
     assert.deepEqual(mixSeeds(queue, 3, outcomes(['a', 'live'])), ['a', 'b'])
+  })
+})
+
+describe('mixRequest', () => {
+  const heard = outcomes(['old', 'a', 's1', 's2', 's3'])
+  const queue = [...q('old', 'a'), ...auto('s1', 's2', 's3', 's4')]
+
+  it('always starts from the chosen song, with the last two listened to since', () => {
+    const similarTo = { id: 'a', title: 'A' }
+    const seedsAt = (index: number) => mixRequest({ queue: queue.slice(0, index + 1), index, similarTo }, heard).seeds
+    assert.deepEqual(seedsAt(1), ['a'], 'not what played before it was chosen')
+    assert.deepEqual(seedsAt(2), ['a', 's1'])
+    assert.deepEqual(seedsAt(5), ['a', 's2', 's3'])
+    // Also once it was removed from the queue.
+    assert.deepEqual(mixRequest({ queue: auto('s1', 's2'), index: 1, similarTo }, heard).seeds, ['a', 's1', 's2'])
+  })
+
+  it('asks for similar songs only then, and never for one that is queued', () => {
+    const similar = mixRequest({ queue, index: 5, similarTo: { id: 'a', title: 'A' } }, heard)
+    assert.equal(similar.similar, true)
+    assert.deepEqual(similar.exclude, ['s4', 's3', 's2', 's1', 'a', 'old'])
+    assert.deepEqual(mixRequest({ queue, index: 5 }, heard), {
+      seeds: ['old', 'a', 's1', 's2', 's3'], exclude: similar.exclude, limit: similar.limit,
+    })
   })
 })
 

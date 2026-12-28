@@ -1,10 +1,11 @@
 /**
- * Infinite mode helpers (docs/architecture/contract.md §9.2): when the queue runs low, songs
- * picked by `/api/recommend/mix` are appended as `autoAdded` entries. Pure functions without
+ * Infinite mode and "Play similar songs" helpers (docs/architecture/contract.md §9.2): when the queue
+ * runs low, songs picked by `/api/recommend/mix` are appended as `autoAdded` entries. Pure functions without
  * runtime imports so they can be unit-tested (web/tests/infinite.test.ts). Live radio and program
  * episodes are not music to continue from: they never seed a mix, and the queue is not refilled
  * while one of them plays.
  */
+import type { MixInput } from '../../../lib/api/types.ts'
 import type { PlayOutcome } from './play-outcome.ts'
 
 /** The fields of a queue entry these helpers read. */
@@ -22,19 +23,34 @@ export const REFILL_THRESHOLD = 2
 export const REFILL_SIZE = 10
 /** Most recent songs sent as seeds (server limit 10). */
 export const MAX_SEEDS = 5
+/** How many of them go along with the song that similar songs are played for. */
+const MAX_SEEDS_BESIDE = 2
 /** Queue songs sent as "don't pick these" (server limit 1000). */
 export const MAX_EXCLUDE = 500
 
+/** The song "Play similar songs" was chosen for. */
+export interface SimilarTo {
+  id: string
+  title: string
+}
+
 export interface InfiniteState {
   infinite: boolean
+  similarTo?: SimilarTo | null
   repeat: 'off' | 'all' | 'one'
   queue: readonly QueueItem[]
   index: number
 }
 
-/** True when infinite mode should fetch more songs now. */
-export function needsRefill({ infinite, repeat, queue, index }: InfiniteState): boolean {
-  if (!infinite || repeat !== 'off' || index < 0 || queue.length === 0) return false
+/** Whether more songs follow when the queue runs out (with repeat off): infinite mode, or similar songs to one. */
+export function keepsGoing({ infinite, similarTo }: Pick<InfiniteState, 'infinite' | 'similarTo'>): boolean {
+  return infinite || !!similarTo
+}
+
+/** True when more songs should be fetched now. */
+export function needsRefill(state: InfiniteState): boolean {
+  const { repeat, queue, index } = state
+  if (!keepsGoing(state) || repeat !== 'off' || index < 0 || queue.length === 0) return false
   if (queue[index]?.isRadio || queue[index]?.program) return false
   return queue.length - 1 - index <= REFILL_THRESHOLD
 }
@@ -59,6 +75,22 @@ export function mixSeeds(
   return dedupe(seeds.map((t) => t.id).reverse())
     .slice(0, MAX_SEEDS)
     .reverse()
+}
+
+/**
+ * What to ask the server for: songs like the latest ones or, while similar songs are played, like
+ * that one song and the last two listened to since, so that they vary but never drift away from it.
+ */
+export function mixRequest(
+  { queue, index, similarTo }: Pick<InfiniteState, 'queue' | 'index' | 'similarTo'>,
+  outcomeOf: (entry: QueueItem) => PlayOutcome | undefined,
+): MixInput {
+  const request = { exclude: mixExclude(queue), limit: REFILL_SIZE }
+  if (!similarTo) return { seeds: mixSeeds(queue, index, outcomeOf), ...request }
+  // What played before it was chosen has nothing to do with it.
+  const from = Math.max(0, queue.slice(0, index + 1).findLastIndex((t) => t.id === similarTo.id))
+  const since = mixSeeds(queue.slice(from), index - from, outcomeOf).filter((id) => id !== similarTo.id)
+  return { seeds: [similarTo.id, ...since.slice(-MAX_SEEDS_BESIDE)], ...request, similar: true }
 }
 
 /** Ids already in the queue, the most recent ones first when the queue is long. */
@@ -92,7 +124,7 @@ export function manualInsertAt(queue: readonly QueueItem[], index: number): numb
   return queue.length
 }
 
-/** Entries for songs infinite mode adds; songs already in the queue are dropped. */
+/** Entries for songs added by themselves; songs already in the queue are dropped. */
 export function autoEntries<T extends QueueItem>(tracks: readonly T[], queue: readonly QueueItem[]): T[] {
   const have = new Set(queue.map((t) => t.id))
   const out: T[] = []

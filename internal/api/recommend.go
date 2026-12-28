@@ -25,6 +25,7 @@ type mixRequest struct {
 	Seeds   []string `json:"seeds"`
 	Exclude []string `json:"exclude"`
 	Limit   int      `json:"limit"`
+	Similar bool     `json:"similar"`
 }
 
 func (a *API) recommendMix(w http.ResponseWriter, r *http.Request) {
@@ -40,7 +41,7 @@ func (a *API) recommendMix(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	tracks, err := a.app.Recommend.Mix(r.Context(), userFrom(r).ID, recommend.MixQuery{
-		Seeds: req.Seeds, Exclude: req.Exclude, Limit: req.Limit,
+		Seeds: req.Seeds, Exclude: req.Exclude, Limit: req.Limit, Similar: req.Similar,
 	})
 	if errors.Is(err, recommend.ErrInvalid) {
 		err = badRequest("%s", err.Error())

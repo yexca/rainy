@@ -104,7 +104,8 @@
     "findingMore": "似た曲を探しています…",
     "suggested_one": "{{count}}件のおすすめ",
     "suggested_other": "{{count}}件のおすすめ",
-    "suggestion": "無限モードのおすすめ",
+    "similarTo": "「{{title}}」に似た曲",
+    "suggestion": "おすすめ",
     "remove": "削除",
     "removeTrack": "「{{title}}」を再生キューから削除",
     "reorder": "「{{title}}」の順番を変更"

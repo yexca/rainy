@@ -23,6 +23,7 @@ import { formatDuration } from '@/lib/format'
 import { isTouch } from '@/lib/platform'
 import { cn } from '@/lib/utils'
 
+import { keepsGoing } from '../lib/infinite'
 import { entryKey, useCurrentTrack, usePlayer } from '../store'
 import type { PlayableTrack } from '../types'
 import { LiveBadge } from './live-badge'
@@ -46,7 +47,8 @@ export function QueueView({ tone, className }: QueueViewProps) {
   const queue = usePlayer((s) => s.queue)
   const index = usePlayer((s) => s.index)
   const clearUpcoming = usePlayer((s) => s.clearUpcoming)
-  const refilling = usePlayer((s) => s.infinite && s.repeat === 'off')
+  const refilling = usePlayer((s) => keepsGoing(s) && s.repeat === 'off')
+  const similarTo = usePlayer((s) => s.similarTo)
   const current = useCurrentTrack()
   const onArt = tone !== 'panel'
   const start = index + 1
@@ -72,9 +74,9 @@ export function QueueView({ tone, className }: QueueViewProps) {
         <div className="min-w-0 flex-1">
           <h3 className={cn('text-base font-semibold', onArt ? 'text-white' : 'text-foreground')}>{t('queue.playingNext')}</h3>
           {upcoming.length > 0 ? (
-            <p className={cn('text-xs', onArt ? 'text-white/55' : 'text-muted-foreground')}>
-              {t('queue.upcoming', { count: upcoming.length })}
-              {suggested > 0 ? ` · ${t('queue.suggested', { count: suggested })}` : null}
+            <p className={cn('line-clamp-2 text-xs', onArt ? 'text-white/55' : 'text-muted-foreground')}>
+              {similarTo ? t('queue.similarTo', { title: similarTo.title }) : t('queue.upcoming', { count: upcoming.length })}
+              {!similarTo && suggested > 0 ? ` · ${t('queue.suggested', { count: suggested })}` : null}
             </p>
           ) : null}
         </div>

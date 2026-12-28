@@ -38,7 +38,7 @@ installed as an app (PWA).
   Now Playing shows where the song was played from at the top (in the
   floating window, next to its place in the queue): the album, playlist,
   artist, mix, search, or other page you started it on, or the song's album
-  when there is none (for example, songs infinite mode added). Click it to go
+  when there is none (for example, songs Rainy added by itself). Click it to go
   back there. In the floating window and the full-screen player, double-clicking
   the artwork does the same. If that playlist, album, or artist has been
   deleted or you can no longer see it, its page says it was not found, and
@@ -98,6 +98,8 @@ keep every key; Esc clears a search field, and a second Esc leaves it.
   next** and **Add to queue** from any "…" menu.
 - In **Playing Next**, drag songs to reorder them, remove them, shuffle, change
   the repeat mode, turn infinite mode on or off, or clear the queue.
+- To hear more like one song, choose **Play similar songs** from its "…" menu;
+  see [Play Similar Songs](#play-similar-songs).
 - In the full-screen player on tablets and desktops, the queue button slides
   the artwork and controls up and opens the queue in a card below them, so the
   queue and the lyrics can be open at the same time.
@@ -151,6 +153,25 @@ queue** play before them. Turning infinite mode off cancels the current
 request and removes suggestions that haven't played yet. Turning it back on
 requests fresh suggestions when two songs or fewer remain. Infinite mode
 waits while repeat is on, and the choice is saved on the device.
+
+### Play Similar Songs
+
+**Play similar songs** in a song's "…" menu plays that song and then keeps
+adding songs like it from your library, in place of the queue. When the song is
+already playing, it plays on and only the songs after it are replaced. Above
+the upcoming songs, **Playing Next** says which song they are similar to.
+
+Songs are chosen as in infinite mode, with two differences: every new batch
+starts from the song you picked, together with the last two you listened to
+after it, so the music varies without drifting away; and songs that have nothing
+in common with these come up only when your library has nothing more alike. The
+fewer songs your library has by the same or similar artists and in the same
+genres, the sooner that happens, so genre tags help.
+
+It doesn't change whether infinite mode is on. It turns repeat off, waits while
+you turn repeat on, and ends when you play something else, clear the queue, or
+turn off the ∞ button. Program episodes, songs inside a longer file, and radio
+stations don't have it.
 
 ## Auto-Stop Timer
 
@@ -238,7 +259,7 @@ only.
 | Streaming quality | Original, or at most 320, 192, or 128 kbps. Lossless files and files above the limit are converted on the server |
 | Conversion format | MP3, AAC, or Opus (Opus is replaced by AAC or MP3 where the browser cannot play it) |
 | Volume normalization | Off, Song, or Album. Uses ReplayGain tags or, for a song without them, the loudness the server measures. Not available on iPhone and iPad, where the system controls volume |
-| Preload next song | Buffers the next song for near-gapless playback. Not available on iPhone and iPad |
+| Gapless playback | On by default. Starts the next song right as the current one ends; see [Gapless playback](#gapless-playback). Not available on iPhone and iPad |
 | Smart crossfade | Off by default. Starts the next song as the current one fades out; see [Smart crossfade](#smart-crossfade). Not available on iPhone and iPad |
 | Skip long songs | On by default. Leaves songs of the chosen length (1–600 minutes, 10 by default) or longer out of the queue and out of infinite mode's suggestions |
 | Skip instrumental versions | On by default. Leaves songs marked Instrumental, Off Vocal, Karaoke, 伴奏, and the like in their title out of the queue and out of infinite mode's suggestions |
@@ -259,6 +280,20 @@ ffmpeg, which the Docker image includes; without it the original file is sent.
 When a song counts as played is described in
 [What Counts as a Play](listening.md#what-counts-as-a-play).
 
+### Gapless Playback
+
+With **Gapless playback** on, Rainy buffers the next song and starts it right as
+the current one ends, so live albums and albums mixed as a whole play through
+without a pause. Nothing is cut or faded, and silence that is part of a song
+stays.
+
+A browser cannot join two files exactly: in music that goes on across the two,
+the songs can overlap for a few hundredths of a second. Rainy adjusts to your
+browser and speakers over the first songs. A short pause can remain when songs are
+converted, since a converted file can carry a little silence at its ends, over AirPlay,
+when a song's length is not known exactly, and when the connection is too slow
+to buffer the next song in time.
+
 ### Smart Crossfade
 
 With **Smart crossfade** on, songs pass into each other the way they end:
@@ -269,10 +304,10 @@ With **Smart crossfade** on, songs pass into each other the way they end:
 - When a song stops at once, the next one starts right after its last sound.
 - The silence at the end of a song and at the start of the next is skipped.
 
-Consecutive songs of an album play unchanged, so live albums and albums mixed
-as a whole stay as they are. So do program episodes, songs inside a longer
-file, and radio. With the auto-stop timer at the end of the song, it plays to
-its end.
+Consecutive songs of an album don't fade into each other, so live albums and
+albums mixed as a whole stay as they are. Neither do program episodes, songs
+inside a longer file, or radio. With the auto-stop timer at the end of the
+song, it plays to its end.
 
 The server measures where the sound of a song starts, fades, and ends together
 with its loudness, when the song is first played or is next in the queue. Songs

@@ -24,6 +24,13 @@ Changes through v0.4.5 are summarized in [v0.4.5](v0.4.5.md).
   one that most of your library has, and an artist doesn't come first just for
   having many songs. This changes infinite mode, the mixes, and the similar
   artists and songs that Subsonic apps show.
+- **Play similar songs** in a song's "…" menu plays the song and keeps adding
+  songs like it. See
+  [Play Similar Songs](../user/playback.md#play-similar-songs).
+- Songs follow each other without the short pause between them, also when they
+  are parts of one file. **Preload next song** in **Settings → Playback** is
+  called **Gapless playback**; your choice is kept. See
+  [Gapless Playback](../user/playback.md#gapless-playback).
 - **Smart crossfade** in **Settings → Playback** starts the next song as the
   current one fades out and skips the silence between songs. A song that stops
   at once is never talked over, and consecutive songs of an album play

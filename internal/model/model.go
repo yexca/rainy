@@ -733,7 +733,7 @@ type LxSource struct {
 const (
 	PlayOriginUnknown = ""      // recorded before origins, by a Subsonic client, or not reported
 	PlayOriginUser    = "user"  // the user played or queued it
-	PlayOriginAuto    = "auto"  // infinite mode added it
+	PlayOriginAuto    = "auto"  // infinite mode or "Play similar songs" added it
 	PlayOriginMix     = "mix"   // the daily or weekly mix
 	PlayOriginPicks   = "picks" // the song picks of the home page
 )

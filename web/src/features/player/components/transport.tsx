@@ -4,6 +4,7 @@ import { useTranslation } from 'react-i18next'
 
 import { cn } from '@/lib/utils'
 
+import { keepsGoing } from '../lib/infinite'
 import { usePlayback, usePlayer } from '../store'
 import { BackwardGlyph, ForwardGlyph, PauseGlyph, PlayGlyph } from './icons'
 import type { PlayerTone } from './scrubber'
@@ -189,11 +190,20 @@ export function RepeatButton({ tone, className }: { tone: PlayerTone; className?
 export function InfiniteButton({ tone, className }: { tone: PlayerTone; className?: string }) {
   const { t } = useTranslation('player')
   const infinite = usePlayer((s) => s.infinite)
+  const similarTo = usePlayer((s) => s.similarTo)
   const repeat = usePlayer((s) => s.repeat)
   const toggleInfinite = usePlayer((s) => s.toggleInfinite)
-  const label = infinite ? (repeat === 'off' ? t('infinite.on') : t('infinite.paused')) : t('infinite.off')
+  const stopSimilar = usePlayer((s) => s.stopSimilar)
+  const active = keepsGoing({ infinite, similarTo })
+  const label = !active
+    ? t('infinite.off')
+    : repeat !== 'off'
+      ? t('infinite.paused')
+      : similarTo
+        ? t('queue.similarTo', { title: similarTo.title })
+        : t('infinite.on')
   return (
-    <ModeToggle tone={tone} active={infinite} onClick={toggleInfinite} aria-label={t('infinite.label')} title={label} className={className}>
+    <ModeToggle tone={tone} active={active} onClick={active && !infinite ? stopSimilar : toggleInfinite} aria-label={t('infinite.label')} title={label} className={className}>
       <InfinityIcon className="size-[18px]" strokeWidth={2} />
     </ModeToggle>
   )

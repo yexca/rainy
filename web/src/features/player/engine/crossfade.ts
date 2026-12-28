@@ -1,6 +1,7 @@
 /**
  * The song that ends in a smart crossfade (`lib/transition.ts`): its element plays on, quieter and
- * quieter, while the engine's primary element already plays the next one.
+ * quieter, while the engine's primary element already plays the next one. Gapless playback
+ * (`gapless.ts`) lets it play on at its own level for its last moments.
  */
 import type { SoundSpan } from '@/lib/api/types'
 
@@ -24,12 +25,21 @@ export interface Entrance {
   start: number
   /** While the entry before fades out for this long (seconds); absent: that one is done. */
   fade?: number
+  /** It does not get quieter meanwhile. */
+  level?: boolean
+}
+
+/**
+ * Whether the song on `el` has to end before the next one starts: "At the end of this song" lets it end,
+ * and AirPlay plays one element at a time.
+ */
+export function endsAlone(el: HTMLAudioElement): boolean {
+  return useStopTimer.getState().sleep?.kind === 'track' || playsOnAirPlay(el)
 }
 
 /**
  * How `entry`, playing on `el`, passes into the next entry; `null`: the next one starts when its file
- * ends. `sound` returns what the server measured of a file. "At the end of this song" lets it end, and
- * AirPlay plays one element at a time.
+ * ends. `sound` returns what the server measured of a file.
  */
 export function transitionFrom(
   entry: PlayableTrack | undefined,
@@ -38,7 +48,7 @@ export function transitionFrom(
 ): Transition | null {
   const next = nextOf(usePlayer.getState())
   if (!entry || !next || !usePlaybackPrefs.getState().smartCrossfade || !canControlVolume()) return null
-  if (useStopTimer.getState().sleep?.kind === 'track' || playsOnAirPlay(el)) return null
+  if (endsAlone(el)) return null
   return planTransition(entry, sound(entry.id), next, sound(next.id), usePlayback.getState().duration)
 }
 
@@ -48,6 +58,7 @@ interface Tail {
   normalization: number
   startedAt: number
   seconds: number
+  level: boolean
   timer: ReturnType<typeof setInterval>
 }
 
@@ -67,14 +78,15 @@ export class Crossfade {
     return this.tail !== null
   }
 
-  /** Let `el` play on for `seconds`, fading out. */
-  start(el: HTMLAudioElement, seconds: number, normalization: number): void {
+  /** Let `el` play on for `seconds`, fading out unless it keeps its `level`. */
+  start(el: HTMLAudioElement, seconds: number, normalization: number, level = false): void {
     this.stop()
     this.tail = {
       el,
       normalization,
       startedAt: performance.now(),
       seconds: Math.max(seconds, MIN_SECONDS),
+      level,
       timer: setInterval(() => this.update(), STEP_MS),
     }
     this.update()
@@ -85,7 +97,7 @@ export class Crossfade {
     if (!tail) return
     const progress = (performance.now() - tail.startedAt) / 1000 / tail.seconds
     if (progress >= 1 || tail.el.ended) this.stop()
-    else tail.el.volume = this.gain(tail.normalization) * fadeOutGain(progress)
+    else tail.el.volume = this.gain(tail.normalization) * (tail.level ? 1 : fadeOutGain(progress))
   }
 
   /** End the fade now. */

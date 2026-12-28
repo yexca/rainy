@@ -1,7 +1,7 @@
 // Package recommend picks songs for a user from their own library and listening history:
-// mixes that continue a queue (the web player's infinite mode), a daily and a weekly mix, and
-// the song shelves of the home page (docs/architecture/contract.md §5.18). It only reads local
-// data; nothing leaves the server.
+// mixes that continue a queue (the web player's infinite mode and similar songs), a daily and a
+// weekly mix, and the song shelves of the home page (docs/architecture/contract.md §5.18). It only
+// reads local data; nothing leaves the server.
 package recommend
 
 import (
@@ -54,11 +54,13 @@ func New(st *store.Store) *Service {
 func (s *Service) KeepMixesInMemory() { s.daily, s.weekly = newMemoryRows(), newMemoryRows() }
 
 // MixQuery asks for songs that follow the seed tracks (the songs just played, newest last).
-// Exclude lists tracks that must not be picked (the queue); the seeds are never picked.
+// Exclude lists tracks that must not be picked (the queue); the seeds are never picked. Similar
+// asks for songs like the seeds only: others fill up a mix that these leave short.
 type MixQuery struct {
 	Seeds   []string
 	Exclude []string
 	Limit   int // DefaultMixSize when 0, at most MaxMixSize
+	Similar bool
 }
 
 // Mix returns songs that suit the seeds: by the same artists, songs the user plays or lists
@@ -66,7 +68,8 @@ type MixQuery struct {
 // same genres, then anything, favoring songs the user starred, rated highly or plays often,
 // avoiding songs played in the last day and songs rated one star, with at most two songs per
 // artist when the library allows. Without usable seeds the user's top artists of the last 90
-// days act as seeds.
+// days act as seeds. With Similar, songs from anywhere in the library come only after every song
+// with something in common with the seeds, however much the user likes them.
 func (s *Service) Mix(ctx context.Context, userID string, q MixQuery) ([]model.Track, error) {
 	return s.mix(ctx, userID, q, nil)
 }
@@ -124,7 +127,10 @@ func (s *Service) mix(ctx context.Context, userID string, q MixQuery, likes *tas
 		{weight: 1.0, q: store.CandidateQuery{ArtistIDs: artists, Limit: sample}, narrow: true},
 		{weight: 0.8, q: store.CandidateQuery{ArtistIDs: similar, Limit: sample}, narrow: true},
 		{weight: 0.55, q: store.CandidateQuery{GenreIDs: genres, Limit: sample}, narrow: true},
-		{weight: 0.25, q: store.CandidateQuery{Limit: 2 * limit}},
+	}
+	anything := source{weight: 0.25, q: store.CandidateQuery{Limit: 2 * limit}}
+	if !q.Similar {
+		sources = append(sources, anything)
 	}
 	if err := p.load(ctx, userID, sources); err != nil {
 		return nil, err
@@ -138,8 +144,14 @@ func (s *Service) mix(ctx context.Context, userID string, q MixQuery, likes *tas
 	for _, c := range together {
 		p.add("", togetherWeight(c.Strength), []store.Candidate{c.Candidate})
 	}
-	ids := p.spread(p.pick(limit, 2))
-	return s.tracks(ctx, userID, ids)
+	ids := p.pick(limit, 2)
+	if q.Similar && len(ids) < limit {
+		if err := p.load(ctx, userID, []source{anything}); err != nil {
+			return nil, err
+		}
+		ids = append(ids, p.pick(limit-len(ids), 2)...)
+	}
+	return s.tracks(ctx, userID, p.spread(ids))
 }
 
 // togetherSpan is how far back plays count for songs played together with a seed.

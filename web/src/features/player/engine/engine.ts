@@ -2,8 +2,9 @@
  * The audio engine (docs/architecture/contract.md §9.4): drives two `HTMLAudioElement`s from the player store.
  *
  * - The *primary* element plays the current entry. ~20 s before it ends, the *spare* element
- *   buffers the next entry; on `ended` the two are swapped for near-gapless playback. (On iOS
- *   only one element is used: WebKit requires a user gesture per element.)
+ *   buffers the next entry; the two are swapped just before the file ends, so that the next one is
+ *   heard right after it (`gapless.ts`), or on `ended`. (On iOS only one element is used: WebKit
+ *   requires a user gesture per element.)
  * - With the smart crossfade the swap comes earlier: the next entry starts under the fade-out of
  *   the current one, whose element plays on for that long (`crossfade.ts`, `lib/transition.ts`).
  * - Loading is lazy: while paused, changing tracks only updates the UI; the stream is loaded
@@ -14,7 +15,7 @@
  *   `offset` when seeking outside what is buffered.
  * - A segment entry (`PlayableTrack.segment`) plays `start`–`end` of its file: published times
  *   are relative to `start`, and reaching `end` ends the entry. The next song of the same file
- *   seeks the loaded element instead of reloading it.
+ *   seeks the loaded element instead of reloading it, or just plays on when it starts there.
  * - An entry that fails to play is skipped, but an unreachable server is waited for with the entry
  *   unloaded and its position kept (`recovery.ts`).
  * - Also: Media Session, scrobbling, ReplayGain (tags, else measured loudness), queue persistence
@@ -26,7 +27,7 @@ import { announceStop } from '../components/stop-toast'
 import { canControlVolume, supportsAirPlay } from '../lib/audio-support'
 import { noteListening, onSkipped } from '../lib/play-outcome'
 import { RESUME_MIN_SECONDS } from '../lib/program-resume'
-import { planStream, type StreamPlan } from '../lib/stream'
+import { planStream } from '../lib/stream'
 import type { Transition } from '../lib/transition'
 import { usePlaybackPrefs, type PlaybackPrefsState } from '../prefs'
 import { entryKey, usePlayback, usePlayer, type PlayerState } from '../store'
@@ -44,9 +45,14 @@ import {
   newAudioElement,
   nextOf,
   onLeavePage,
+  queueChanged,
+  runsOn,
   savePositionNow,
   saveQueueNow,
+  unloadElement,
+  type Loaded,
 } from './engine-state'
+import { Gapless } from './gapless'
 import { installKeyboardShortcuts } from './keyboard'
 import {
   setMediaSessionHandlers,
@@ -67,12 +73,6 @@ import { EngineVolume } from './volume'
 const PRELOAD_BEFORE_END = 20
 /** Minimum interval between local position saves while playing (ms). */
 const POSITION_SAVE_INTERVAL = 1000
-
-interface Loaded {
-  entry: PlayableTrack
-  key: string
-  plan: StreamPlan
-}
 
 export class PlayerEngine {
   private readonly els: [HTMLAudioElement, HTMLAudioElement]
@@ -100,6 +100,7 @@ export class PlayerEngine {
     (normalization) => this.volume.gain(normalization),
     (el) => this.unload(el),
   )
+  private readonly gapless = new Gapless()
   /** How the entry starts that `onEnded` moves on to. */
   private entrance: Entrance | null = null
   private lastPositionSave = 0
@@ -212,12 +213,7 @@ export class PlayerEngine {
   // -------------------------------------------------------------------------------------------
 
   private onPlayerChange(state: PlayerState, prev: PlayerState): void {
-    if (
-      state.queue !== prev.queue ||
-      state.index !== prev.index ||
-      state.shuffle !== prev.shuffle ||
-      state.originalQueue !== prev.originalQueue
-    ) {
+    if (queueChanged(state, prev)) {
       this.scheduleLocalSave()
       this.sync.schedule()
     }
@@ -399,6 +395,13 @@ export class PlayerEngine {
     this.swappedFrom = null
     this.pendingSeek = null
     const current = this.el
+    if (autoplay && startAt === 0 && this.loaded && !current.paused && runsOn(this.loaded, this.filePosition(), entry, plan)) {
+      if (pre) this.unload(this.spare)
+      this.loaded = { ...this.loaded, entry, key }
+      this.publishTimes()
+      this.onPlaying()
+      return
+    }
     if (
       entry.segment &&
       !plan.transcoded &&
@@ -410,14 +413,15 @@ export class PlayerEngine {
       if (pre) this.unload(this.spare)
       current.currentTime = fileStart
     } else if (this.dual && pre && pre.key === key && pre.plan.url === plan.url && !entry.segment) {
-      // Near-gapless: the spare element already buffered this entry.
+      // The spare element already buffered this entry.
       const old = this.el
       this.primary = 1 - this.primary
-      if (entrance?.fade !== undefined) this.crossfade.start(old, entrance.fade, this.volume.normalization)
+      if (entrance?.fade !== undefined) this.crossfade.start(old, entrance.fade, this.volume.normalization, entrance.level)
       else this.unload(old)
       this.swappedFrom = old
       if (seekTo > 0 && this.el.readyState >= HTMLMediaElement.HAVE_METADATA) this.el.currentTime = seekTo
       else if (seekTo > 0) this.pendingSeek = seekTo
+      else if (autoplay) this.gapless.starts(this.el)
     } else {
       if (pre) this.unload(this.spare)
       current.preload = 'auto'
@@ -468,11 +472,7 @@ export class PlayerEngine {
 
   private unload(el: HTMLAudioElement): void {
     if (el === this.el) this.cue.clear()
-    el.pause()
-    if (el.hasAttribute('src')) {
-      el.removeAttribute('src')
-      el.load()
-    }
+    unloadElement(el)
   }
 
   private dropPreload(): void {
@@ -572,15 +572,10 @@ export class PlayerEngine {
       }
       this.publishTimes()
     })
-    on('progress', () => {
-      if (primary()) usePlayback.getState().update({ buffered: this.bufferedTime() })
-    })
-    on('waiting', () => {
-      if (primary() && usePlayer.getState().isPlaying) usePlayback.getState().update({ buffering: true })
-    })
-    on('canplay', () => {
-      if (primary()) usePlayback.getState().update({ buffering: false })
-    })
+    const update = usePlayback.getState().update
+    on('progress', () => primary() && update({ buffered: this.bufferedTime() }))
+    on('waiting', () => primary() && usePlayer.getState().isPlaying && update({ buffering: true }))
+    on('canplay', () => primary() && update({ buffering: false }))
     on('playing', () => primary() && this.onPlaying())
     on('pause', () => primary() && this.onPause())
     on('seeked', () => {
@@ -641,17 +636,22 @@ export class PlayerEngine {
   }
 
   /**
-   * The playing song reached the point where the next one starts under its end: move on. Until the
-   * next song is buffered it is asked again with each `timeupdate`, at the latest when the file ends.
+   * The playing song reached the point where the next one starts, under its end or to be heard right
+   * after it: move on. Until the next song is buffered it is asked again with each `timeupdate`, at
+   * the latest when the file ends.
    */
-  private checkCrossfade(): boolean {
-    if (!this.loaded || this.el.paused || this.crossfade.active) return false
-    const transition = this.transition()
-    if (!transition?.cue) return false
-    if (!this.cue.due(transition.cue.at - this.filePosition(), this.el.playbackRate, () => this.checkCrossfade())) return false
+  private checkTransition(): boolean {
+    const loaded = this.loaded
     const next = nextOf(usePlayer.getState())
-    if (!next || !this.preload.ready(next, this.spare, transition.start)) return false
-    this.onEnded({ start: transition.start, fade: Math.max(0, transition.cue.end - this.filePosition()) })
+    if (!this.dual || !loaded || !next || this.el.paused || this.crossfade.active) return false
+    const transition = this.transition()
+    const cue = transition?.cue
+    const start = transition?.start ?? 0
+    const remaining = cue ? cue.at - this.filePosition() : this.gapless.remaining(loaded.entry, next, this.el, loaded.plan.offset)
+    if (remaining === null) return false
+    if (!this.cue.due(remaining, this.el.playbackRate, () => this.checkTransition(), !cue)) return false
+    if (!this.preload.ready(next, this.spare, start)) return false
+    this.onEnded(cue ? { start, fade: Math.max(0, cue.end - this.filePosition()) } : this.gapless.entrance(start))
     return true
   }
 
@@ -666,7 +666,8 @@ export class PlayerEngine {
     noteListening(this.loaded?.entry, this.scrobbler.listenedSeconds)
     this.programs.tick(time, playing)
     this.crossfade.update()
-    if (!playing || this.checkCrossfade()) return
+    if (playing) this.gapless.observe(this.el)
+    if (!playing || this.checkTransition()) return
     this.maybePreload(time)
     this.sync.tick()
     const now = Date.now()

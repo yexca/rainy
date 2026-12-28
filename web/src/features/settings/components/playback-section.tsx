@@ -97,12 +97,12 @@ export function PlaybackSection() {
         />
       </SettingsRow>
       <SettingsRow
-        label={t('playback.preload')}
-        description={isIOS ? t('playback.preloadUnsupported') : t('playback.preloadHint')}
-        htmlFor="settings-preload"
+        label={t('playback.gapless')}
+        description={isIOS ? t('playback.gaplessUnsupported') : t('playback.gaplessHint')}
+        htmlFor="settings-gapless"
       >
         <Switch
-          id="settings-preload"
+          id="settings-gapless"
           checked={preloadNext && !isIOS}
           disabled={isIOS}
           onCheckedChange={(checked) => setPrefs({ preloadNext: checked })}

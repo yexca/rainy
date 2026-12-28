@@ -26,7 +26,7 @@ export type PlayableTrack = Track & {
   streamUrlOverride?: string
   /** Live stream: no duration, no seeking, no scrobbling. */
   isRadio?: boolean
-  /** Added by infinite mode (shown as a suggestion; "Add to queue" goes before these). */
+  /** Added by infinite mode or "Play similar songs" (shown as a suggestion; "Add to queue" goes before these). */
   autoAdded?: boolean
   /**
    * A song inside the track's file (segment contract): the engine plays only `start`–`end` of

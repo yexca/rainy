@@ -1,18 +1,19 @@
 /**
- * Infinite mode (docs/architecture/contract.md §9.2): while it is on and repeat is off, asks
- * `/api/recommend/mix` for songs like the ones playing whenever two or fewer are left, and
- * appends them as `autoAdded` entries. A request that failed or found nothing is not repeated
- * until the queue changes.
+ * Infinite mode and "Play similar songs" (docs/architecture/contract.md §9.2): while one is on and
+ * repeat is off, asks `/api/recommend/mix` for songs like the ones playing, or like the chosen one,
+ * whenever two or fewer are left, and appends them as `autoAdded` entries. A request that failed or
+ * found nothing is not repeated until the queue changes.
  */
 import { api } from '@/lib/api/endpoints'
 
-import { mixExclude, mixSeeds, needsRefill, refillKey, REFILL_SIZE } from '../lib/infinite'
+import { keepsGoing, mixRequest, needsRefill, refillKey, type SimilarTo } from '../lib/infinite'
 import { outcomeOf } from '../lib/play-outcome'
 import { entryKey, usePlayer, type PlayerState } from '../store'
 
 export class InfiniteRefill {
   private lastKey = ''
   private inFlight: AbortController | null = null
+  private similarTo: SimilarTo | null = null
   private unsubscribe: (() => void) | null = null
 
   start(): void {
@@ -33,10 +34,9 @@ export class InfiniteRefill {
   }
 
   private check(state: PlayerState): void {
-    if (!state.infinite) {
-      this.reset()
-      return
-    }
+    // A request for other songs than are wanted now is of no use.
+    if (state.similarTo !== this.similarTo || !keepsGoing(state)) this.reset()
+    this.similarTo = state.similarTo
     if (!needsRefill(state)) return
     const key = refillKey(state.queue, state.index)
     if (this.inFlight || key === this.lastKey) return
@@ -48,10 +48,7 @@ export class InfiniteRefill {
     const ctrl = new AbortController()
     this.inFlight = ctrl
     try {
-      const tracks = await api.recommend.mix(
-        { seeds: mixSeeds(state.queue, state.index, outcomeOf), exclude: mixExclude(state.queue), limit: REFILL_SIZE },
-        { signal: ctrl.signal },
-      )
+      const tracks = await api.recommend.mix(mixRequest(state, outcomeOf), { signal: ctrl.signal })
       const now = usePlayer.getState()
       // Skip when the queue was replaced meanwhile (its first entry is another entry).
       const same = now.queue.length > 0 && entryKey(now.queue[0]) === entryKey(state.queue[0])

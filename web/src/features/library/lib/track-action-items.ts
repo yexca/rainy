@@ -1,10 +1,10 @@
 import { useQueryClient } from '@tanstack/react-query'
-import { Disc3, Download, ListEnd, ListMinus, ListMusic, ListPlus, ListStart, Star, StarOff, Tags } from 'lucide-react'
+import { Disc3, Download, Infinity as InfinityIcon, ListEnd, ListMinus, ListMusic, ListPlus, ListStart, Star, StarOff, Tags } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 import { useLocation, useNavigate } from 'react-router'
 import { toast } from 'sonner'
 
-import { usePlayer } from '@/features/player/store'
+import { usePlayer, type PlayableTrack } from '@/features/player/store'
 import { useAuth } from '@/hooks/use-auth'
 import { api } from '@/lib/api/endpoints'
 import type { PlaylistDetail, Track } from '@/lib/api/types'
@@ -42,7 +42,7 @@ export function useTrackActionGroups(tracks: readonly Track[], context?: TrackAc
   if (tracks.length === 0) return []
   const list = [...tracks]
   const ids = list.map((track) => track.id)
-  const first = list[0]
+  const first: PlayableTrack = list[0]
   const single = list.length === 1
   const albumId = list.every((track) => track.albumId === first.albumId) ? first.albumId : ''
   // Several tracks: every artist when they all have the same ones, else only a shared first artist.
@@ -95,6 +95,19 @@ export function useTrackActionGroups(tracks: readonly Track[], context?: TrackAc
           toast(t('common:toast.addedToQueue', { count: usePlayer.getState().addToQueue(list) }))
         },
       },
+      ...(single && !first.program && !first.segment
+        ? [
+            {
+              key: 'playSimilar',
+              label: t('common:actions.playSimilar'),
+              icon: InfinityIcon,
+              onSelect: () => {
+                usePlayer.getState().playSimilar(first)
+                toast(t('common:toast.playingSimilar', { title: first.title }))
+              },
+            },
+          ]
+        : []),
     ],
     [
       {

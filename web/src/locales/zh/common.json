@@ -57,6 +57,7 @@
     "shuffle": "随机播放",
     "playNext": "下一首播放",
     "addToQueue": "添加到播放队列",
+    "playSimilar": "播放相似歌曲",
     "addToPlaylist": "添加到歌单…",
     "goToAlbum": "前往专辑",
     "goToArtist": "前往艺人",
@@ -208,6 +209,7 @@
   "toast": {
     "playingNext_other": "将在下一首播放 {{count}} 首歌曲",
     "addedToQueue_other": "已将 {{count}} 首歌曲添加到播放队列",
+    "playingSimilar": "正在播放与“{{title}}”相似的歌曲",
     "addedToPlaylist": "已添加到「{{name}}」",
     "removedFromPlaylist": "已从歌单中移除",
     "favorited": "已收藏",
