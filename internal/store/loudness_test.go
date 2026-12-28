@@ -21,10 +21,11 @@ func TestTrackLoudness(t *testing.T) {
 	if got, _ := s.GetTrack(ctx, tr.ID, ""); got.MeasuredGain != nil || got.MeasuredPeak != nil {
 		t.Fatalf("unmeasured track has %v %v", got.MeasuredGain, got.MeasuredPeak)
 	}
+	want := model.Loudness{Gain: -7.5, Peak: 0.9, Sound: model.SoundSpan{Start: 0.5, Rise: 2.25, Fall: 170, End: 178.1}}
 	if err := s.SetTrackLoudness(ctx, tr.ID, 4000, 1000, model.Loudness{Gain: -3, Peak: 0.5}); err != nil {
 		t.Fatal(err)
 	}
-	if err := s.SetTrackLoudness(ctx, tr.ID, 4000, 1000, model.Loudness{Gain: -7.5, Peak: 0.9}); err != nil {
+	if err := s.SetTrackLoudness(ctx, tr.ID, 4000, 1000, want); err != nil {
 		t.Fatal(err)
 	}
 	if err := s.SetTrackLoudness(ctx, "unknown", 1, 1, model.Loudness{}); err != nil {
@@ -33,7 +34,7 @@ func TestTrackLoudness(t *testing.T) {
 	if err := s.UpsertTracks(ctx, []model.Track{tr}); err != nil {
 		t.Fatal(err)
 	}
-	if l, err := s.TrackLoudness(ctx, tr.ID, 4000, 1000); err != nil || l != (model.Loudness{Gain: -7.5, Peak: 0.9}) {
+	if l, err := s.TrackLoudness(ctx, tr.ID, 4000, 1000); err != nil || l != want {
 		t.Fatalf("TrackLoudness = %+v, %v", l, err)
 	}
 	if _, err := s.TrackLoudness(ctx, tr.ID, 4000, 2000); !errors.Is(err, store.ErrNotFound) {

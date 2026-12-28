@@ -76,7 +76,9 @@ rather than owning a Drawer of its own.
 One audio element plays the current track while a second one buffers the next
 track about 20 seconds before the end; the two swap when the track ends. On
 iOS a single element plays everything, because WebKit requires a user gesture
-per element. Streams load lazily: while paused, changing tracks only updates
+per element. With the smart crossfade the next track starts earlier, under the
+fade-out of the current one, where the server measured the sound of both to
+start, fade, and end. Streams load lazily: while paused, changing tracks only updates
 the UI. Media Session exposes metadata and transport controls to lock screens,
 headsets, and car displays. The streaming quality setting chooses between
 original files and transcoded streams.

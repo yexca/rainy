@@ -543,8 +543,20 @@ type PlayQueue struct {
 // Loudness is how loud a track's file was measured, in the terms of ReplayGain tags: Gain (dB)
 // brings it to -18 LUFS (0 for silence), and Peak is its true peak (1 = full scale).
 type Loudness struct {
-	Gain float64 `db:"gain" json:"gain"`
-	Peak float64 `db:"peak" json:"peak"`
+	Gain  float64   `db:"gain" json:"gain"`
+	Peak  float64   `db:"peak" json:"peak"`
+	Sound SoundSpan `db:"sound" json:"sound,omitzero"` // zero when only the loudness is known
+}
+
+// SoundSpan is where the sound of a file lies, in seconds from its start: silence ends at Start,
+// the file is near its opening level from Rise and near its closing level until Fall, and only
+// silence follows End. Rise is well after Start in a file that fades in, and Fall well before
+// End in one that fades out. In a silent file all four are its duration.
+type SoundSpan struct {
+	Start float64 `db:"start" json:"start"`
+	Rise  float64 `db:"rise" json:"rise"`
+	Fall  float64 `db:"fall" json:"fall"`
+	End   float64 `db:"end" json:"end"`
 }
 
 // Segment is one song inside a track's file (a track of its sidecar .cue sheet). Position is

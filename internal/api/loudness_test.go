@@ -18,7 +18,7 @@ func TestNativeLoudness(t *testing.T) {
 
 	if _, err := exec.LookPath("ffmpeg"); err == nil {
 		l := nativeJSON[model.Loudness](t, e.do("GET", "/loudness/"+e.id("tone"), e.bobTok, nil), 200)
-		if l.Gain == 0 || l.Peak <= 0 {
+		if l.Gain == 0 || l.Peak <= 0 || l.Sound.End <= l.Sound.Start {
 			t.Fatalf("tone %+v", l)
 		}
 		// The fixture mp3 is random bytes.

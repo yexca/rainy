@@ -1,7 +1,7 @@
 /**
  * Client-side playback preferences (persisted in localStorage, per browser): streaming quality,
- * transcode format, ReplayGain, next-track preloading, lyric translations and the queue filters
- * (long songs, instrumental versions).
+ * transcode format, ReplayGain, next-track preloading, the smart crossfade, lyric translations and
+ * the queue filters (long songs, instrumental versions).
  * Edited on the settings page (translations also from the lyrics view), read by the audio engine,
  * lyrics and the player store.
  */
@@ -25,6 +25,8 @@ export interface PlaybackPrefs {
   replayGain: ReplayGainMode
   /** Buffer the next track ~20 s before the current one ends (near-gapless playback). */
   preloadNext: boolean
+  /** Start the next track under the fade-out of the current one, without the silence between them (`lib/transition.ts`). */
+  smartCrossfade: boolean
   /** Show the translation under bilingual lyric lines. */
   lyricsTranslation: boolean
   /** Leave songs of `longTrackMinutes` or more out when songs are queued (`lib/long-tracks.ts`). */
@@ -45,6 +47,7 @@ export const DEFAULT_PLAYBACK_PREFS: PlaybackPrefs = {
   format: 'mp3',
   replayGain: 'off',
   preloadNext: true,
+  smartCrossfade: false,
   lyricsTranslation: true,
   skipLongTracks: true,
   longTrackMinutes: DEFAULT_LONG_TRACK_MINUTES,
@@ -64,6 +67,7 @@ function sanitize(input: Partial<PlaybackPrefs> | undefined): PlaybackPrefs {
       ? (p.replayGain as ReplayGainMode)
       : DEFAULT_PLAYBACK_PREFS.replayGain,
     preloadNext: typeof p.preloadNext === 'boolean' ? p.preloadNext : DEFAULT_PLAYBACK_PREFS.preloadNext,
+    smartCrossfade: typeof p.smartCrossfade === 'boolean' ? p.smartCrossfade : DEFAULT_PLAYBACK_PREFS.smartCrossfade,
     lyricsTranslation:
       typeof p.lyricsTranslation === 'boolean' ? p.lyricsTranslation : DEFAULT_PLAYBACK_PREFS.lyricsTranslation,
     skipLongTracks: typeof p.skipLongTracks === 'boolean' ? p.skipLongTracks : DEFAULT_PLAYBACK_PREFS.skipLongTracks,
@@ -94,6 +98,7 @@ export const usePlaybackPrefs = create<PlaybackPrefsState>()(
         format: s.format,
         replayGain: s.replayGain,
         preloadNext: s.preloadNext,
+        smartCrossfade: s.smartCrossfade,
         lyricsTranslation: s.lyricsTranslation,
         skipLongTracks: s.skipLongTracks,
         longTrackMinutes: s.longTrackMinutes,

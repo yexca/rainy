@@ -1,15 +1,17 @@
 /**
  * Volume of the audio engine: the slider, normalization (ReplayGain tags, else loudness the server
- * measures) and the auto-stop fade, applied to the playing element.
+ * measures) and the auto-stop fade, applied to the playing element. It also keeps what the server
+ * measured of the songs for the smart crossfade.
  */
 import { isApiError } from '@/lib/api/client'
 import { api } from '@/lib/api/endpoints'
-import type { Loudness } from '@/lib/api/types'
+import type { Loudness, SoundSpan } from '@/lib/api/types'
 import { isDemo } from '@/lib/demo'
 
 import { canControlVolume } from '../lib/audio-support'
 import { LoudnessLookup } from '../lib/loudness'
 import { hasReplayGain, replayGainFactor, sliderToGain } from '../lib/replay-gain'
+import { canTransition } from '../lib/transition'
 import { usePlaybackPrefs } from '../prefs'
 import { usePlayer } from '../store'
 import { useStopTimer } from '../stop-timer'
@@ -29,8 +31,9 @@ function loudnessRetryDelay(error: unknown): number | undefined {
 }
 
 export class EngineVolume {
-  /** Normalization factor in effect, and the timer moving it to a new one. */
-  private normalization = 1
+  /** Normalization factor in effect. */
+  normalization = 1
+  /** The timer moving it to a new one. */
   private gainRamp: ReturnType<typeof setInterval> | undefined
   private readonly element: () => HTMLAudioElement
   private readonly loudness: LoudnessLookup<Loudness>
@@ -70,22 +73,34 @@ export class EngineVolume {
 
   /** Set the playing element's volume from the slider, the normalization in effect and the fade. */
   update(): void {
-    const gain = sliderToGain(usePlayer.getState().volume) * this.normalization * useStopTimer.getState().fade
-    this.element().volume = Math.min(1, Math.max(0, gain))
+    this.element().volume = this.gain(this.normalization)
+  }
+
+  /** The element volume of a song with this normalization factor, from the slider and the fade. */
+  gain(normalization: number): number {
+    const gain = sliderToGain(usePlayer.getState().volume) * normalization * useStopTimer.getState().fade
+    return Math.min(1, Math.max(0, gain))
+  }
+
+  /** Where the sound of a song's file starts and ends, once it is measured. */
+  sound(id: string): SoundSpan | undefined {
+    return this.loudness.get(id)?.sound
   }
 
   /**
-   * While playing normalized, learn the loudness of `entries` (the current and the next file) that
-   * have no tags. While paused nothing new is asked for, and a request for a file that left them stops.
+   * While playing, learn the loudness of `entries` (the current and the next file): with
+   * normalization of those without tags, with the smart crossfade of every song. While paused
+   * nothing new is asked for, and a request for a file that left them stops.
    */
   request(entries: readonly (PlayableTrack | undefined)[], playing: boolean): void {
-    if (usePlaybackPrefs.getState().replayGain === 'off' || !canControlVolume() || isDemo()) {
+    const { replayGain, smartCrossfade } = usePlaybackPrefs.getState()
+    if (!canControlVolume() || isDemo()) {
       this.loudness.want([])
       return
     }
     const ids = entries
       .filter((e): e is PlayableTrack => e !== undefined)
-      .filter((e) => !e.isRadio && !hasReplayGain(e))
+      .filter((e) => !e.isRadio && ((replayGain !== 'off' && !hasReplayGain(e)) || (smartCrossfade && canTransition(e))))
       .map((e) => e.id)
     if (playing) this.loudness.want(ids)
     else this.loudness.keep(ids)

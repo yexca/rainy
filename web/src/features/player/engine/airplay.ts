@@ -3,6 +3,7 @@ import { create } from 'zustand'
 
 export interface WebKitAudioElement extends HTMLAudioElement {
   webkitShowPlaybackTargetPicker?: () => void
+  webkitCurrentPlaybackTargetIsWireless?: boolean
 }
 
 /** AirPlay availability (Safari). */
@@ -19,6 +20,11 @@ export function showAirPlayPicker(): void {
 export function setAirPlayPicker(picker: () => void, active: boolean): void {
   if (active) activePicker = picker
   else if (activePicker === picker) activePicker = null
+}
+
+/** Whether an element plays on an AirPlay device, which plays one element at a time. */
+export function playsOnAirPlay(el: HTMLAudioElement): boolean {
+  return (el as WebKitAudioElement).webkitCurrentPlaybackTargetIsWireless === true
 }
 
 /** Follow an element's AirPlay availability events. */

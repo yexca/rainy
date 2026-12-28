@@ -4,6 +4,8 @@
  * - The *primary* element plays the current entry. ~20 s before it ends, the *spare* element
  *   buffers the next entry; on `ended` the two are swapped for near-gapless playback. (On iOS
  *   only one element is used: WebKit requires a user gesture per element.)
+ * - With the smart crossfade the swap comes earlier: the next entry starts under the fade-out of
+ *   the current one, whose element plays on for that long (`crossfade.ts`, `lib/transition.ts`).
  * - Loading is lazy: while paused, changing tracks only updates the UI; the stream is loaded
  *   when playback starts (so restoring a queue or skipping while paused costs nothing).
  * - Everything reacts synchronously to store changes (zustand `subscribe`), so `play()` runs
@@ -25,12 +27,26 @@ import { canControlVolume, supportsAirPlay } from '../lib/audio-support'
 import { noteListening, onSkipped } from '../lib/play-outcome'
 import { RESUME_MIN_SECONDS } from '../lib/program-resume'
 import { planStream, type StreamPlan } from '../lib/stream'
+import type { Transition } from '../lib/transition'
 import { usePlaybackPrefs, type PlaybackPrefsState } from '../prefs'
 import { entryKey, usePlayback, usePlayer, type PlayerState } from '../store'
 import { useStopTimer } from '../stop-timer'
 import { fileTime, type PlayableTrack } from '../types'
 import { setAirPlayPicker, useAirPlay, watchAirPlay, type WebKitAudioElement } from './airplay'
-import { bufferedEnd, currentOf, inRanges, mediaSessionHandlers, newAudioElement, savePositionNow, saveQueueNow } from './engine-state'
+import { Crossfade, transitionFrom, type Entrance } from './crossfade'
+import { Cue } from './cue'
+import {
+  bufferedEnd,
+  currentOf,
+  entryDuration,
+  inRanges,
+  mediaSessionHandlers,
+  newAudioElement,
+  nextOf,
+  onLeavePage,
+  savePositionNow,
+  saveQueueNow,
+} from './engine-state'
 import { installKeyboardShortcuts } from './keyboard'
 import {
   setMediaSessionHandlers,
@@ -38,6 +54,7 @@ import {
   setMediaSessionPlaybackState,
   setMediaSessionPosition,
 } from './media-session'
+import { Preload } from './preload'
 import { ProgramResume } from './program-resume'
 import { QueueSync } from './queue-sync'
 import { PlaybackRecovery } from './recovery'
@@ -50,10 +67,6 @@ import { EngineVolume } from './volume'
 const PRELOAD_BEFORE_END = 20
 /** Minimum interval between local position saves while playing (ms). */
 const POSITION_SAVE_INTERVAL = 1000
-/** A segment ends this close to its end (s): `timeupdate` fires only every ~250 ms. */
-const SEGMENT_END_SLACK = 0.05
-/** Within this many seconds of a segment's end a timer ends it precisely. */
-const SEGMENT_TIMER_WINDOW = 1.5
 
 interface Loaded {
   entry: PlayableTrack
@@ -65,9 +78,7 @@ export class PlayerEngine {
   private readonly els: [HTMLAudioElement, HTMLAudioElement]
   private primary = 0
   private loaded: Loaded | null = null
-  private preloaded: { key: string; plan: StreamPlan } | null = null
-  /** The entry whose preload failed: it is not preloaded again, only loaded when its turn comes. */
-  private preloadFailed: string | null = null
+  private readonly preload = new Preload()
   /** Element we swapped away from (fallback if the new one may not autoplay). */
   private swappedFrom: HTMLAudioElement | null = null
   private readonly dual = !isIOS
@@ -77,14 +88,20 @@ export class PlayerEngine {
   private readonly recovery = new PlaybackRecovery(() => this.playFromPosition())
   /** Element-relative position to apply once metadata is available. */
   private pendingSeek: number | null = null
-  /** Ends the current segment entry on time (see checkSegmentEnd). */
-  private segmentTimer: ReturnType<typeof setTimeout> | undefined
+  /** The end of the current segment entry, or the start of the crossfade to the next entry. */
+  private readonly cue = new Cue()
   private readonly volume = new EngineVolume(
     () => this.el,
     (id) => {
       if (this.loaded?.entry.id === id) this.applyVolume(true)
     },
   )
+  private readonly crossfade = new Crossfade(
+    (normalization) => this.volume.gain(normalization),
+    (el) => this.unload(el),
+  )
+  /** How the entry starts that `onEnded` moves on to. */
+  private entrance: Entrance | null = null
   private lastPositionSave = 0
   private saveQueued = false
   private disposed = false
@@ -124,25 +141,16 @@ export class PlayerEngine {
       // The auto-stop timer's fade-out before it stops playback.
       useStopTimer.subscribe((state, prev) => {
         if (state.fade !== prev.fade && canControlVolume()) this.volume.update()
+        this.crossfade.update()
       }),
       usePlayback.getState().registerSeekHandler((time) => this.onSeek(time)),
       installKeyboardShortcuts(),
+      onLeavePage(() => {
+        savePositionNow()
+        this.programs.flush(true)
+        void this.sync.flush(true)
+      }),
     )
-
-    const onPageHide = () => {
-      savePositionNow()
-      this.programs.flush(true)
-      void this.sync.flush(true)
-    }
-    const onVisibility = () => {
-      if (document.visibilityState === 'hidden') onPageHide()
-    }
-    window.addEventListener('pagehide', onPageHide)
-    document.addEventListener('visibilitychange', onVisibility)
-    this.cleanups.push(() => {
-      window.removeEventListener('pagehide', onPageHide)
-      document.removeEventListener('visibilitychange', onVisibility)
-    })
 
     setMediaSessionHandlers(mediaSessionHandlers)
     useAirPlay.setState({ available: supportsAirPlay() })
@@ -162,6 +170,7 @@ export class PlayerEngine {
     this.recovery.cancel()
     this.recovery.dismissNotice()
     this.volume.dispose()
+    this.crossfade.stop()
     savePositionNow()
     this.programs.flush()
     for (const fn of this.cleanups.splice(0)) fn()
@@ -171,7 +180,7 @@ export class PlayerEngine {
       el.remove()
     }
     this.loaded = null
-    this.preloaded = null
+    this.preload.take()
     if (usePlayer.getState().isPlaying) usePlayer.setState({ isPlaying: false })
     usePlayback.getState().update({ buffering: false })
     setMediaSessionHandlers(null)
@@ -236,11 +245,9 @@ export class PlayerEngine {
   }
 
   private onPrefsChange(prefs: PlaybackPrefsState, prev: PlaybackPrefsState): void {
-    if (prefs.replayGain !== prev.replayGain) {
-      this.applyVolume(true)
-      this.requestLoudness()
-    }
-    if (!prefs.preloadNext && prev.preloadNext) this.dropPreload()
+    if (prefs.replayGain !== prev.replayGain) this.applyVolume(true)
+    if (prefs.replayGain !== prev.replayGain || prefs.smartCrossfade !== prev.smartCrossfade) this.requestLoudness()
+    if (!prefs.preloadNext && !prefs.smartCrossfade) this.dropPreload()
     // Quality / format changes apply from the next load; a stale preload is re-planned then.
   }
 
@@ -248,12 +255,13 @@ export class PlayerEngine {
     this.recovery.cancel()
     if (!playing) this.recovery.dismissNotice()
     this.pendingSeek = null
+    if (this.entrance?.fade === undefined) this.crossfade.stop()
     this.scrobbler.reset(current)
     const resumeAt = this.programs.enter(current)
     if (!current) {
       for (const el of this.els) this.unload(el)
       this.loaded = null
-      this.preloaded = null
+      this.preload.take()
       usePlayback.getState().update({ currentTime: 0, duration: 0, buffered: 0, buffering: false })
       setMediaSessionMetadata(undefined)
       setMediaSessionPlaybackState('none')
@@ -267,7 +275,7 @@ export class PlayerEngine {
       // play() must run inside the user's gesture (iOS), so a program episode starts at once too:
       // where it is known to resume, else at the start, moving to its bookmark when that arrives
       // (resumeProgram).
-      const start = current.program ? (this.programs.startHint(current) ?? 0) : 0
+      const start = current.program ? (this.programs.startHint(current) ?? 0) : (this.entrance?.start ?? 0)
       this.programStart = current.program ? { key: entryKey(current), at: start } : null
       if (start > 0) usePlayback.getState().update({ currentTime: start })
       this.load(current, start, true)
@@ -341,6 +349,8 @@ export class PlayerEngine {
 
   private suspend(): void {
     const loaded = this.loaded
+    this.cue.clear()
+    this.crossfade.stop()
     this.recovery.dismissNotice()
     if (this.recovery.cancel()) {
       // Nothing is loaded; the next play starts at the position kept.
@@ -369,7 +379,9 @@ export class PlayerEngine {
   // -------------------------------------------------------------------------------------------
 
   private load(entry: PlayableTrack, startAt: number, autoplay: boolean): void {
-    this.clearSegmentTimer()
+    this.cue.clear()
+    const entrance = this.entrance
+    if (entrance?.fade === undefined) this.crossfade.stop()
     const fileStart = fileTime(entry, startAt)
     const plan = planStream(entry, usePlaybackPrefs.getState(), fileStart)
     const key = entryKey(entry)
@@ -381,9 +393,9 @@ export class PlayerEngine {
       return
     }
 
-    const pre = this.preloaded
-    this.preloaded = null
-    this.preloadFailed = null
+    // A transcoded stream starts there by itself.
+    const seekTo = plan.transcoded || plan.live ? 0 : fileStart
+    const pre = this.preload.take()
     this.swappedFrom = null
     this.pendingSeek = null
     const current = this.el
@@ -397,18 +409,20 @@ export class PlayerEngine {
       // Another song of the file that is already loaded: seek instead of reloading.
       if (pre) this.unload(this.spare)
       current.currentTime = fileStart
-    } else if (this.dual && pre && pre.key === key && pre.plan.url === plan.url && startAt < 0.5 && !entry.segment) {
+    } else if (this.dual && pre && pre.key === key && pre.plan.url === plan.url && !entry.segment) {
       // Near-gapless: the spare element already buffered this entry.
       const old = this.el
       this.primary = 1 - this.primary
-      this.unload(old)
+      if (entrance?.fade !== undefined) this.crossfade.start(old, entrance.fade, this.volume.normalization)
+      else this.unload(old)
       this.swappedFrom = old
+      if (seekTo > 0 && this.el.readyState >= HTMLMediaElement.HAVE_METADATA) this.el.currentTime = seekTo
+      else if (seekTo > 0) this.pendingSeek = seekTo
     } else {
       if (pre) this.unload(this.spare)
-      const el = this.el
-      el.preload = 'auto'
-      el.src = plan.url
-      if (!plan.transcoded && !plan.live && fileStart > 0.5) this.pendingSeek = fileStart
+      current.preload = 'auto'
+      current.src = plan.url
+      if (seekTo > 0.5) this.pendingSeek = seekTo
     }
 
     this.loaded = { entry, key, plan }
@@ -421,6 +435,8 @@ export class PlayerEngine {
   private playElement(): void {
     const el = this.el
     const key = this.loaded?.key
+    // Safari only lets an element start without a click once it was loaded during one.
+    if (this.dual && !this.spare.hasAttribute('src')) this.spare.load()
     const promise = el.play()
     promise.catch((error: unknown) => {
       if (this.disposed || el !== this.el || this.loaded?.key !== key) return // superseded
@@ -431,10 +447,12 @@ export class PlayerEngine {
         if (fallback && this.loaded) {
           // The swapped-in element may not start without a gesture: reuse the one that could.
           this.swappedFrom = null
-          const { plan } = this.loaded
+          this.crossfade.release()
+          const { entry, plan } = this.loaded
           this.unload(el)
           this.primary = this.els.indexOf(fallback)
           fallback.src = plan.url
+          if (!plan.transcoded && !plan.live) this.pendingSeek = fileTime(entry, usePlayback.getState().currentTime)
           this.applyVolume()
           this.playElement()
           return
@@ -449,7 +467,7 @@ export class PlayerEngine {
   }
 
   private unload(el: HTMLAudioElement): void {
-    if (el === this.el) this.clearSegmentTimer()
+    if (el === this.el) this.cue.clear()
     el.pause()
     if (el.hasAttribute('src')) {
       el.removeAttribute('src')
@@ -458,37 +476,27 @@ export class PlayerEngine {
   }
 
   private dropPreload(): void {
-    if (!this.preloaded) return
-    this.preloaded = null
-    this.unload(this.spare)
-  }
-
-  private nextEntry(): PlayableTrack | undefined {
-    const { queue, index, repeat } = usePlayer.getState()
-    if (index < 0 || repeat === 'one') return undefined
-    if (index + 1 < queue.length) return queue[index + 1]
-    if (repeat === 'all' && queue.length > 1) return queue[0]
-    return undefined
+    if (this.preload.take()) this.unload(this.spare)
   }
 
   private maybePreload(time: number): void {
     const prefs = usePlaybackPrefs.getState()
     const loaded = this.loaded
-    if (!this.dual || !prefs.preloadNext || !loaded || loaded.plan.live) return
-    const { duration } = usePlayback.getState()
-    if (!(duration > 0) || duration - time > PRELOAD_BEFORE_END) return
-    const next = this.nextEntry()
+    // The spare element is still in use while the entry before fades out.
+    if (!this.dual || this.crossfade.active || !loaded || loaded.plan.live) return
+    if (!prefs.preloadNext && !prefs.smartCrossfade) return
+    const transition = this.transition()
+    const end = transition?.cue?.at ?? usePlayback.getState().duration
+    if (!(end > 0) || end - time > PRELOAD_BEFORE_END) return
+    const next = nextOf(usePlayer.getState())
     // A segment starts mid-file: it seeks when its turn comes (load).
     if (!next || next.isRadio || next.segment) return
-    const key = entryKey(next)
-    if (key === loaded.key || key === this.preloadFailed) return
-    const plan = planStream(next, prefs, 0)
-    if (!plan.url || (this.preloaded?.key === key && this.preloaded.plan.url === plan.url)) return
-    const spare = this.spare
-    spare.preload = 'auto'
-    spare.src = plan.url
-    spare.load()
-    this.preloaded = { key, plan }
+    if (entryKey(next) !== loaded.key) this.preload.start(next, this.spare, transition?.start)
+  }
+
+  /** How the current entry passes into the next one with the smart crossfade. */
+  private transition(): Transition | null {
+    return this.dual ? transitionFrom(this.loaded?.entry, this.el, (id) => this.volume.sound(id)) : null
   }
 
   /** Volume and normalization; with `ramp`, a playing element moves to a new factor smoothly. */
@@ -496,10 +504,10 @@ export class PlayerEngine {
     this.volume.apply(this.els, this.loaded?.entry ?? currentOf(usePlayer.getState()), ramp)
   }
 
-  /** While playing normalized, learn the loudness of the current and the next untagged file. */
+  /** While playing, learn the loudness and the sound span of the current and the next file where they are needed. */
   private requestLoudness(): void {
     const state = usePlayer.getState()
-    this.volume.request([currentOf(state), this.nextEntry()], state.isPlaying)
+    this.volume.request([currentOf(state), nextOf(state)], state.isPlaying)
   }
 
   // -------------------------------------------------------------------------------------------
@@ -507,7 +515,8 @@ export class PlayerEngine {
   // -------------------------------------------------------------------------------------------
 
   private onSeek(time: number): void {
-    this.clearSegmentTimer()
+    this.cue.clear()
+    this.crossfade.stop()
     this.scrobbler.onSeek(time)
     this.programs.stopped(time)
     this.sync.scheduleSeek()
@@ -584,9 +593,9 @@ export class PlayerEngine {
     on('error', () => {
       if (this.disposed) return
       if (el !== this.el) {
-        // Preloading failed: load normally when the time comes.
-        this.preloadFailed = this.preloaded?.key ?? null
-        this.preloaded = null
+        // The song that fades out, or the preload of the next: that one loads when its time comes.
+        if (this.crossfade.active) this.crossfade.stop()
+        else this.preload.fail()
         return
       }
       this.onError(el)
@@ -616,46 +625,34 @@ export class PlayerEngine {
     const loaded = this.loaded
     if (!loaded) return
     const el = this.el
-    let duration: number
-    if (loaded.plan.live) duration = 0
-    else if (loaded.entry.segment) duration = loaded.entry.duration
-    else if (loaded.plan.transcoded) {
-      duration = loaded.entry.duration > 0 ? loaded.entry.duration : loaded.plan.offset + (Number.isFinite(el.duration) ? el.duration : 0)
-    } else {
-      duration = Number.isFinite(el.duration) && el.duration > 0 ? el.duration : loaded.entry.duration
-    }
+    const duration = entryDuration(loaded.entry, loaded.plan, el)
     usePlayback.getState().update({ duration, buffered: this.bufferedTime() })
     if (!el.paused) setMediaSessionPosition(this.position(), duration)
   }
 
-  private clearSegmentTimer(): void {
-    clearTimeout(this.segmentTimer)
-    this.segmentTimer = undefined
-  }
-
-  /**
-   * A playing segment entry reached its end: end the entry. `timeupdate` alone would overshoot
-   * by up to ~250 ms into the next talk, so near the end a timer fires on time.
-   */
+  /** A playing segment entry reached its end: end the entry before the next talk starts. */
   private checkSegmentEnd(): boolean {
     const loaded = this.loaded
     const segment = loaded?.entry.segment
     if (!loaded || !segment || this.el.paused) return false
-    const remaining = segment.end - this.filePosition()
-    if (remaining <= SEGMENT_END_SLACK) {
-      this.clearSegmentTimer()
-      this.onEnded()
-      return true
-    }
-    if (remaining < SEGMENT_TIMER_WINDOW && this.segmentTimer === undefined) {
-      const key = loaded.key
-      const rate = this.el.playbackRate > 0 ? this.el.playbackRate : 1
-      this.segmentTimer = setTimeout(() => {
-        this.segmentTimer = undefined
-        if (!this.disposed && this.loaded?.key === key) this.checkSegmentEnd()
-      }, (remaining * 1000) / rate)
-    }
-    return false
+    if (!this.cue.due(segment.end - this.filePosition(), this.el.playbackRate, () => this.checkSegmentEnd())) return false
+    this.onEnded()
+    return true
+  }
+
+  /**
+   * The playing song reached the point where the next one starts under its end: move on. Until the
+   * next song is buffered it is asked again with each `timeupdate`, at the latest when the file ends.
+   */
+  private checkCrossfade(): boolean {
+    if (!this.loaded || this.el.paused || this.crossfade.active) return false
+    const transition = this.transition()
+    if (!transition?.cue) return false
+    if (!this.cue.due(transition.cue.at - this.filePosition(), this.el.playbackRate, () => this.checkCrossfade())) return false
+    const next = nextOf(usePlayer.getState())
+    if (!next || !this.preload.ready(next, this.spare, transition.start)) return false
+    this.onEnded({ start: transition.start, fade: Math.max(0, transition.cue.end - this.filePosition()) })
+    return true
   }
 
   private onTimeUpdate(): void {
@@ -668,7 +665,8 @@ export class PlayerEngine {
     this.scrobbler.onTime(time, playing)
     noteListening(this.loaded?.entry, this.scrobbler.listenedSeconds)
     this.programs.tick(time, playing)
-    if (!playing) return
+    this.crossfade.update()
+    if (!playing || this.checkCrossfade()) return
     this.maybePreload(time)
     this.sync.tick()
     const now = Date.now()
@@ -704,13 +702,20 @@ export class PlayerEngine {
     if (usePlayer.getState().isPlaying) usePlayer.getState().pause()
   }
 
-  private onEnded(): void {
-    this.clearSegmentTimer()
+  private onEnded(entrance?: Entrance): void {
+    this.cue.clear()
     const before = this.currentKey
+    // A song whose file ends without a crossfade is still followed without the next one's silence.
+    const start = this.transition()?.start ?? 0
     this.programs.finished()
     // "At the end of this song": the next entry loads paused.
     const stop = stopsAtTrackEnd()
-    usePlayer.getState().onTrackEnded(stop)
+    this.entrance = entrance ?? { start }
+    try {
+      usePlayer.getState().onTrackEnded(stop)
+    } finally {
+      this.entrance = null
+    }
     if (stop) announceStop('sleep')
     if (this.disposed || this.currentKey !== before) return
     // Same entry again (repeat one, or repeat all with a single entry): replay it.

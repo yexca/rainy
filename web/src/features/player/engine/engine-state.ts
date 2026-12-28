@@ -8,11 +8,19 @@ import { authQueryKey, queryClient } from '@/lib/query-client'
 import { savePosition, saveQueue } from '../lib/queue-storage'
 import { usePlayback, usePlayer, type PlayerState } from '../store'
 import { useStopTimer } from '../stop-timer'
+import type { StreamPlan } from '../lib/stream'
 import type { PlayableTrack } from '../types'
 import type { MediaSessionHandlers } from './media-session'
 
 export function currentOf(state: PlayerState): PlayableTrack | undefined {
   return state.index >= 0 ? state.queue[state.index] : undefined
+}
+
+/** The entry that follows the current one by itself. */
+export function nextOf({ queue, index, repeat }: PlayerState): PlayableTrack | undefined {
+  if (index < 0 || repeat === 'one') return undefined
+  if (index + 1 < queue.length) return queue[index + 1]
+  return repeat === 'all' && queue.length > 1 ? queue[0] : undefined
 }
 
 export function currentUserId(): string {
@@ -44,6 +52,29 @@ export function newAudioElement(): HTMLAudioElement {
   el.setAttribute('x-webkit-airplay', 'allow')
   el.crossOrigin = null
   return el
+}
+
+/** The length of an entry (seconds, 0 = live): of its part of the file, else as its element or the library knows it. */
+export function entryDuration(entry: PlayableTrack, plan: StreamPlan, el: HTMLAudioElement): number {
+  if (plan.live) return 0
+  if (entry.segment) return entry.duration
+  const known = Number.isFinite(el.duration) && el.duration > 0
+  // A transcoded stream does not tell its length.
+  if (plan.transcoded) return entry.duration > 0 ? entry.duration : plan.offset + (known ? el.duration : 0)
+  return known ? el.duration : entry.duration
+}
+
+/** Calls `leave` when the page is hidden or closed. Returns the unsubscribe. */
+export function onLeavePage(leave: () => void): () => void {
+  const onVisibility = () => {
+    if (document.visibilityState === 'hidden') leave()
+  }
+  window.addEventListener('pagehide', leave)
+  document.addEventListener('visibilitychange', onVisibility)
+  return () => {
+    window.removeEventListener('pagehide', leave)
+    document.removeEventListener('visibilitychange', onVisibility)
+  }
 }
 
 /** Save the queue in this browser for the signed-in user. */

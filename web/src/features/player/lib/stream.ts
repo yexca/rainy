@@ -41,6 +41,8 @@ export function isLossless(track: Pick<PlayableTrack, 'suffix' | 'codec' | 'bitD
 
 /** Transcode fallback bit rate when the original codec is unplayable in "original" mode. */
 const FALLBACK_BITRATE = 320
+/** A transcoded stream starts at 0 rather than less than this into the track (seconds). */
+const MIN_OFFSET = 0.1
 
 export function planStream(track: PlayableTrack, prefs: Pick<PlaybackPrefs, 'quality' | 'format'>, startAt = 0): StreamPlan {
   if (track.isRadio) {
@@ -57,7 +59,7 @@ export function planStream(track: PlayableTrack, prefs: Pick<PlaybackPrefs, 'qua
     return { url: api.streamUrl(track.id, { format: 'raw' }), transcoded: false, live: false, offset: 0 }
   }
   const format = playableFormat(prefs.format)
-  const offset = startAt > 0.5 ? startAt : 0
+  const offset = startAt >= MIN_OFFSET ? startAt : 0
   return {
     url: api.streamUrl(track.id, { format, bitrate, offset }),
     transcoded: true,

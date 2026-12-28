@@ -150,7 +150,13 @@ export type LyricsPriority = 'lrc' | 'embedded'
 export interface Lyrics { synced: boolean; lines: LyricsLine[]; source: 'lrc' | 'embedded' | 'none'; raw: string; offset: number; lang: string }
 
 /** Measured loudness of a track's file, in ReplayGain terms: dB to -18 LUFS, and the true peak (1 = full scale). */
-export interface Loudness { gain: number; peak: number }
+export interface Loudness { gain: number; peak: number; sound?: SoundSpan }
+
+/**
+ * Where the sound of a file lies (seconds): silence until `start`, near its opening level from `rise`, near its closing
+ * level until `fall`, silence after `end`. In a silent file all four are its duration.
+ */
+export interface SoundSpan { start: number; rise: number; fall: number; end: number }
 
 export type StarType = 'track' | 'album' | 'artist'
 

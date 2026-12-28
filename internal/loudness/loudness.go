@@ -1,5 +1,6 @@
-// Package loudness measures how loud a track's file is, for players that even out the
-// loudness of files without ReplayGain tags (docs/architecture/contract.md §5.22). A file is
+// Package loudness measures how loud a track's file is and where its sound starts, fades and
+// ends, for players that even out the loudness of files without ReplayGain tags or let one song
+// pass into the next (docs/architecture/contract.md §5.22). A file is
 // measured when it is first asked for and the result is kept until the file changes.
 package loudness
 
@@ -81,7 +82,7 @@ func (s *Service) Track(ctx context.Context, t *model.Track, abs string) (model.
 	if err != nil {
 		return model.Loudness{}, err
 	}
-	if l, err := s.known(ctx, v); !errors.Is(err, store.ErrNotFound) {
+	if l, err := s.known(ctx, v); !errors.Is(err, errUnmeasured) {
 		return l, err
 	}
 	wait := time.NewTimer(slotWait)
@@ -95,10 +96,22 @@ func (s *Service) Track(ctx context.Context, t *model.Track, abs string) (model.
 		return model.Loudness{}, ctx.Err()
 	}
 	// Whoever held the slot may have measured this file.
-	if l, err := s.known(ctx, v); !errors.Is(err, store.ErrNotFound) {
+	l, err := s.known(ctx, v)
+	if !errors.Is(err, errUnmeasured) {
 		return l, err
 	}
+	l, err = s.measureFile(ctx, v, abs)
+	if errors.Is(err, ErrUnavailable) {
+		// Known by its loudness alone, the file still is.
+		if old, oldErr := s.st.TrackLoudness(ctx, v.trackID, v.size, v.mtime); oldErr == nil {
+			return old, nil
+		}
+	}
+	return l, err
+}
 
+// measureFile measures and stores version v of the file at abs.
+func (s *Service) measureFile(ctx context.Context, v fileVersion, abs string) (model.Loudness, error) {
 	mctx, cancel := context.WithTimeout(ctx, measureTimeout)
 	defer cancel()
 	m, err := s.measure(mctx, abs)
@@ -109,30 +122,40 @@ func (s *Service) Track(ctx context.Context, t *model.Track, abs string) (model.
 		return model.Loudness{}, fmt.Errorf("%w: %w", ErrUnavailable, err)
 	case err != nil:
 		s.remember(v)
-		slog.Warn("loudness: measurement failed", "track", t.ID, "err", err)
+		slog.Warn("loudness: measurement failed", "track", v.trackID, "err", err)
 		return model.Loudness{}, fmt.Errorf("%w: %w", ErrUnavailable, err)
 	}
-	if after, err := version(t.ID, abs); err != nil || after != v {
+	if after, err := version(v.trackID, abs); err != nil || after != v {
 		return model.Loudness{}, fmt.Errorf("%w: the file changed during the measurement", ErrUnavailable)
 	}
-	l := model.Loudness{Peak: m.Peak}
+	l := model.Loudness{Peak: m.Peak, Sound: m.Sound}
 	if m.Integrated > transcode.SilenceLUFS {
 		l.Gain = math.Round((ReferenceLUFS-m.Integrated)*100) / 100
 	}
 	if err := s.st.SetTrackLoudness(ctx, v.trackID, v.size, v.mtime, l); err != nil {
-		return model.Loudness{}, fmt.Errorf("saving the loudness of %s: %w", t.ID, err)
+		return model.Loudness{}, fmt.Errorf("saving the loudness of %s: %w", v.trackID, err)
 	}
 	return l, nil
 }
 
+// errUnmeasured means a file can be measured and was not yet, or not completely.
+var errUnmeasured = errors.New("loudness: not measured")
+
 // known returns the stored loudness of v, ErrUnavailable when it is not to be measured, or
-// store.ErrNotFound when it can be.
+// errUnmeasured when it is. A row without the sound span, which earlier versions of Rainy did
+// not measure, counts only where the file is not measured again.
 func (s *Service) known(ctx context.Context, v fileVersion) (model.Loudness, error) {
 	l, err := s.st.TrackLoudness(ctx, v.trackID, v.size, v.mtime)
-	if errors.Is(err, store.ErrNotFound) && (s.readOnly || s.failedRecently(v)) {
+	final := s.readOnly || s.failedRecently(v)
+	switch {
+	case err == nil && (final || l.Sound.End > 0):
+		return l, nil
+	case err != nil && !errors.Is(err, store.ErrNotFound):
+		return model.Loudness{}, err
+	case final:
 		return model.Loudness{}, ErrUnavailable
 	}
-	return l, err
+	return model.Loudness{}, errUnmeasured
 }
 
 func (s *Service) failedRecently(v fileVersion) bool {

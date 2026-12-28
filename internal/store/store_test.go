@@ -979,8 +979,10 @@ func TestDefaultArtistSeparatorsMigration(t *testing.T) {
 		d := dbtest.New(t)
 		for _, stmt := range []string{
 			`DROP TABLE artist_aliases`, `DROP TABLE track_skips`, `ALTER TABLE play_history DROP COLUMN origin`,
+			`ALTER TABLE track_loudness DROP COLUMN sound_start`, `ALTER TABLE track_loudness DROP COLUMN sound_rise`,
+			`ALTER TABLE track_loudness DROP COLUMN sound_fall`, `ALTER TABLE track_loudness DROP COLUMN sound_end`,
 			`ALTER TABLE tracks DROP COLUMN search_readings`, `ALTER TABLE albums DROP COLUMN search_readings`, `ALTER TABLE artists DROP COLUMN search_readings`,
-			`DELETE FROM schema_migrations WHERE version IN ('0021_default_artist_separators', '0022_artist_aliases', '0023_play_origin_and_skips', '0024_search_readings')`,
+			`DELETE FROM schema_migrations WHERE version IN ('0021_default_artist_separators', '0022_artist_aliases', '0023_play_origin_and_skips', '0024_search_readings', '0025_track_sound_span')`,
 			`INSERT INTO settings (key, value) VALUES ('artistSeparators', '` + tc.stored + `')`,
 		} {
 			if _, err := d.W.ExecContext(ctx, stmt); err != nil {

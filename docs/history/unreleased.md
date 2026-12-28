@@ -1,10 +1,11 @@
 # Unreleased
 
 > [!IMPORTANT]
-> This release adds two database migrations (`0023_play_origin_and_skips` and
-> `0024_search_readings`). Back up the application-state directory (`/config`)
-> before upgrading. The first start also prepares your library for pinyin and
-> romaji search, which takes a few seconds for a large library. Earlier
+> This release adds three database migrations (`0023_play_origin_and_skips`,
+> `0024_search_readings`, and `0025_track_sound_span`). Back up the
+> application-state directory (`/config`) before upgrading. The first start
+> also prepares your library for pinyin and romaji search, which takes a few
+> seconds for a large library. Earlier
 > plays are kept, but they don't say whether you or Rainy chose the song: they
 > count in full for your favorite artists and genres, and those from the web
 > app don't count for songs that go together.
@@ -23,6 +24,11 @@ Changes through v0.4.5 are summarized in [v0.4.5](v0.4.5.md).
   one that most of your library has, and an artist doesn't come first just for
   having many songs. This changes infinite mode, the mixes, and the similar
   artists and songs that Subsonic apps show.
+- **Smart crossfade** in **Settings → Playback** starts the next song as the
+  current one fades out and skips the silence between songs. A song that stops
+  at once is never talked over, and consecutive songs of an album play
+  unchanged. It is off by default and not available on iPhone and iPad. See
+  [Smart crossfade](../user/playback.md#smart-crossfade).
 - An artist's page ends with **Similar artists** from your library. They and
   the similar artists in Subsonic apps leave out "Various Artists" and songs
   without an artist.

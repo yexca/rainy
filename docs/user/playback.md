@@ -239,6 +239,7 @@ only.
 | Conversion format | MP3, AAC, or Opus (Opus is replaced by AAC or MP3 where the browser cannot play it) |
 | Volume normalization | Off, Song, or Album. Uses ReplayGain tags or, for a song without them, the loudness the server measures. Not available on iPhone and iPad, where the system controls volume |
 | Preload next song | Buffers the next song for near-gapless playback. Not available on iPhone and iPad |
+| Smart crossfade | Off by default. Starts the next song as the current one fades out; see [Smart crossfade](#smart-crossfade). Not available on iPhone and iPad |
 | Skip long songs | On by default. Leaves songs of the chosen length (1–600 minutes, 10 by default) or longer out of the queue and out of infinite mode's suggestions |
 | Skip instrumental versions | On by default. Leaves songs marked Instrumental, Off Vocal, Karaoke, 伴奏, and the like in their title out of the queue and out of infinite mode's suggestions |
 
@@ -257,6 +258,26 @@ ffmpeg, which the Docker image includes; without it the original file is sent.
 
 When a song counts as played is described in
 [What Counts as a Play](listening.md#what-counts-as-a-play).
+
+### Smart Crossfade
+
+With **Smart crossfade** on, songs pass into each other the way they end:
+
+- When a song fades out, the next one starts once it is about half as loud,
+  and both play together until the first is silent, for up to 8 seconds.
+  A next song that fades in starts a little earlier.
+- When a song stops at once, the next one starts right after its last sound.
+- The silence at the end of a song and at the start of the next is skipped.
+
+Consecutive songs of an album play unchanged, so live albums and albums mixed
+as a whole stay as they are. So do program episodes, songs inside a longer
+file, and radio. With the auto-stop timer at the end of the song, it plays to
+its end.
+
+The server measures where the sound of a song starts, fades, and ends together
+with its loudness, when the song is first played or is next in the queue. Songs
+that are not measured yet follow each other as without the setting, and so do
+all songs on a demo server or without ffmpeg. Over AirPlay it has no effect.
 
 ## Internet Radio
 

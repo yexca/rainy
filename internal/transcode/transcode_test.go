@@ -184,6 +184,12 @@ func TestUnavailable(t *testing.T) {
 // writeWAV writes a mono 16-bit PCM sine wave of the given length.
 func writeWAV(t *testing.T, path string, seconds float64) {
 	t.Helper()
+	writeTone(t, path, seconds, func(float64) float64 { return 1 })
+}
+
+// writeTone writes a 440 Hz tone whose amplitude at each second is level (0–1).
+func writeTone(t *testing.T, path string, seconds float64, level func(second float64) float64) {
+	t.Helper()
 	const rate = 44100
 	n := int(seconds * rate)
 	var buf bytes.Buffer
@@ -201,7 +207,7 @@ func writeWAV(t *testing.T, path string, seconds float64) {
 	buf.WriteString("data")
 	_ = binary.Write(&buf, le, uint32(n*2))
 	for i := range n {
-		_ = binary.Write(&buf, le, int16(8000*math.Sin(2*math.Pi*440*float64(i)/rate)))
+		_ = binary.Write(&buf, le, int16(8000*level(float64(i)/rate)*math.Sin(2*math.Pi*440*float64(i)/rate)))
 	}
 	if err := os.WriteFile(path, buf.Bytes(), 0o644); err != nil {
 		t.Fatal(err)

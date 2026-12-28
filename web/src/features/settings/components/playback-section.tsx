@@ -33,6 +33,7 @@ export function PlaybackSection() {
   const format = usePlaybackPrefs((s) => s.format)
   const replayGain = usePlaybackPrefs((s) => s.replayGain)
   const preloadNext = usePlaybackPrefs((s) => s.preloadNext)
+  const smartCrossfade = usePlaybackPrefs((s) => s.smartCrossfade)
   const lyricsTranslation = usePlaybackPrefs((s) => s.lyricsTranslation)
   const skipLongTracks = usePlaybackPrefs((s) => s.skipLongTracks)
   const longTrackMinutes = usePlaybackPrefs((s) => s.longTrackMinutes)
@@ -45,6 +46,7 @@ export function PlaybackSection() {
   const setAway = useStopTimer((s) => s.setIdle)
   const setAwayMinutes = useStopTimer((s) => s.setIdleMinutes)
   const volumeControl = canControlVolume()
+  const crossfadeSupported = volumeControl && !isIOS
   const opusSupported = canPlayFormat('opus')
 
   const qualityHint =
@@ -104,6 +106,18 @@ export function PlaybackSection() {
           checked={preloadNext && !isIOS}
           disabled={isIOS}
           onCheckedChange={(checked) => setPrefs({ preloadNext: checked })}
+        />
+      </SettingsRow>
+      <SettingsRow
+        label={t('playback.crossfade')}
+        description={crossfadeSupported ? t('playback.crossfadeHint') : t('playback.crossfadeUnsupported')}
+        htmlFor="settings-crossfade"
+      >
+        <Switch
+          id="settings-crossfade"
+          checked={smartCrossfade && crossfadeSupported}
+          disabled={!crossfadeSupported}
+          onCheckedChange={(checked) => setPrefs({ smartCrossfade: checked })}
         />
       </SettingsRow>
       <SettingsRow label={t('playback.infinite')} description={t('playback.infiniteHint')} htmlFor="settings-infinite">

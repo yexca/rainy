@@ -10,12 +10,15 @@ import (
 	"strconv"
 	"strings"
 	"time"
+
+	"rainy/internal/model"
 )
 
 // Loudness is the EBU R 128 measurement of a file's first audio stream.
 type Loudness struct {
 	Integrated float64 // LUFS; SilenceLUFS for silence
 	Peak       float64 // true peak, 1 = full scale
+	Sound      model.SoundSpan
 }
 
 // SilenceLUFS is the measurement floor: nothing in the file passed the R 128 gate.
@@ -25,7 +28,8 @@ const SilenceLUFS = -70
 var errNoSummary = errors.New("no loudness summary")
 
 // LoudnessArgs returns the ffmpeg arguments that measure inputPath: the audio is decoded once
-// and discarded, and the summary is printed to stderr.
+// and discarded, the summary is printed to stderr, and the momentary loudness of each frame
+// to stdout (momentary reads it).
 func LoudnessArgs(inputPath string) []string {
 	return []string{
 		"-hide_banner", "-nostats", "-loglevel", "info", "-nostdin",
@@ -33,7 +37,7 @@ func LoudnessArgs(inputPath string) []string {
 		"-protocol_whitelist", "file", "-i", inputURL(inputPath),
 		"-map", "0:a:0", "-vn", "-sn", "-dn",
 		// framelog=verbose keeps the per-frame lines out of the info log.
-		"-af", "ebur128=peak=true:framelog=verbose",
+		"-af", "ebur128=peak=true:framelog=verbose:metadata=1,ametadata=mode=print:key=" + momentaryKey + ":file=-",
 		"-f", "null", "-",
 	}
 }
@@ -49,6 +53,8 @@ func (s *Service) Loudness(ctx context.Context, inputPath string) (Loudness, err
 	cmd.WaitDelay = 5 * time.Second
 	stderr := &tailBuffer{limit: stderrLimit}
 	cmd.Stderr = stderr
+	frames := &momentary{}
+	cmd.Stdout = frames
 	if err := cmd.Run(); err != nil {
 		if ctx.Err() != nil {
 			return Loudness{}, ctx.Err()
@@ -59,6 +65,7 @@ func (s *Service) Loudness(ctx context.Context, inputPath string) (Loudness, err
 	if !ok {
 		return Loudness{}, fmt.Errorf("transcode: measuring loudness: %w", errNoSummary)
 	}
+	l.Sound = soundSpan(frames.values, l.Integrated)
 	return l, nil
 }
 

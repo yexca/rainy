@@ -49,8 +49,8 @@ are documented in [Database](../operations/database.md#backups).
 | `tags` | TagLib wrapper for reading and writing tags and pictures, the read-only ffprobe fallback, and mojibake repair |
 | `scanner` | Library walks, scheduling, targeted rescans, and the library lock |
 | `artwork` | Cover resolution, resizing, and the disk cache |
-| `transcode`, `lyrics` | ffmpeg streaming and loudness measurement, and LRC parsing |
-| `loudness` | On-demand loudness of files without ReplayGain tags, stored per file version |
+| `transcode`, `lyrics` | ffmpeg streaming, loudness and sound-span measurement, and LRC parsing |
+| `loudness` | On-demand loudness and sound span of files, stored per file version |
 | `manage` | Tag editing, covers, lyrics, rename, upload, trash, the library doctor, and the edit log |
 | `metasearch` | Opt-in online metadata lookup for the tag editor, and the cover proxy for its providers' image hosts |
 | `ytdlp` | Opt-in downloads from YouTube, bilibili, and SoundCloud: the yt-dlp binary (install, update), encrypted sign-in cookies, the bilibili QR sign-in and its renewal, and yt-dlp runs |
