@@ -40,6 +40,9 @@ export function playbackMime(track: Pick<PlayableTrack, 'suffix' | 'codec' | 'co
     case 'alac':
       if (codec.includes('alac') || suffix === 'alac') return 'audio/mp4; codecs="alac"'
       if (codec.includes('flac')) return 'audio/mp4; codecs="flac"'
+      if (codec.includes('opus')) return 'audio/mp4; codecs="opus"'
+      if (codec.includes('eac3')) return 'audio/mp4; codecs="ec-3"'
+      if (codec.includes('ac3')) return 'audio/mp4; codecs="ac-3"'
       return 'audio/mp4; codecs="mp4a.40.2"'
     case 'aac':
       return 'audio/aac'

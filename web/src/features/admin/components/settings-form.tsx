@@ -1,7 +1,7 @@
 import { zodResolver } from '@hookform/resolvers/zod'
-import { useMutation, useQueryClient } from '@tanstack/react-query'
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { CornerDownRight, RotateCcw } from 'lucide-react'
-import { useState, type ReactNode } from 'react'
+import { useDeferredValue, useState, type ReactNode } from 'react'
 import { Controller, useForm, useWatch } from 'react-hook-form'
 import { useTranslation } from 'react-i18next'
 import { toast } from 'sonner'
@@ -24,7 +24,6 @@ import { queryKeys } from '@/lib/query-keys'
 import { RENAME_TOKENS } from '@/lib/rename-tokens'
 import { cn } from '@/lib/utils'
 
-import { renderRenamePattern } from '../lib/rename-preview'
 import { CoverFilesInput } from './cover-files-input'
 
 const BITRATES = [96, 128, 160, 192, 256, 320] as const
@@ -94,16 +93,18 @@ export function SettingsForm({ initial }: { initial: Settings }) {
   const sample = {
     title: t('settings.renameSample.title'),
     artist: t('settings.renameSample.artist'),
-    albumartist: t('settings.renameSample.artist'),
     album: t('settings.renameSample.album'),
     genre: t('settings.renameSample.genre'),
     composer: t('settings.renameSample.composer'),
-    track: 1,
-    disc: 1,
-    year: 2024,
-    multiDisc: false,
   }
-  const preview = renderRenamePattern(renamePattern, sample, 'flac')
+  const pattern = useDeferredValue(renamePattern.trim())
+  const { data: preview } = useQuery({
+    queryKey: adminKeys.renamePreview(pattern, sample),
+    enabled: pattern.length > 0,
+    queryFn: ({ signal }) => api.admin.settings.renamePreview({ pattern, sample }, { signal }),
+    placeholderData: (prev) => prev,
+    staleTime: Infinity,
+  })
 
   return (
     <form onSubmit={handleSubmit((v) => save.mutate(v))} className="grid gap-8" noValidate>
@@ -259,11 +260,11 @@ export function SettingsForm({ initial }: { initial: Settings }) {
                 <RotateCcw />
               </Button>
             </div>
-            {preview ? (
+            {pattern && preview?.path ? (
               <p className="flex items-start gap-1.5 text-xs text-muted-foreground" aria-live="polite">
                 <CornerDownRight className="mt-px size-3.5 shrink-0" strokeWidth={1.75} aria-hidden />
                 <span className="sr-only">{t('settings.renamePreview')}</span>
-                <span className="min-w-0 font-mono break-all text-foreground/80">{preview}</span>
+                <span className="min-w-0 font-mono break-all text-foreground/80">{preview.path}</span>
               </p>
             ) : null}
             <p className="flex flex-wrap gap-1">

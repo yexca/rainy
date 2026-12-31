@@ -1,0 +1,26 @@
+[
+  {
+    "id": "07a46ef9829b5b5206e80c",
+    "name": "Electronic",
+    "songCount": 1,
+    "albumCount": 1
+  },
+  {
+    "id": "dbe29e1b65c92d2f804359",
+    "name": "Indie",
+    "songCount": 3,
+    "albumCount": 2
+  },
+  {
+    "id": "a6c802e5d08847175e4d3e",
+    "name": "Jazz",
+    "songCount": 1,
+    "albumCount": 1
+  },
+  {
+    "id": "489857695bb7c4681ce82e",
+    "name": "Pop",
+    "songCount": 3,
+    "albumCount": 2
+  }
+]

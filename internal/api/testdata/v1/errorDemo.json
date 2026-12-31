@@ -1,0 +1,6 @@
+{
+  "error": {
+    "code": "demo_read_only",
+    "message": "this is a read-only demo"
+  }
+}

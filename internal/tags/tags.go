@@ -190,8 +190,11 @@ func ReadProperties(path string) (*Properties, error) {
 		return nil, fmt.Errorf("reading properties of %s: no audio stream: %w", filepath.Base(path), ErrUnsupported)
 	}
 	format, inner := taglibFormatCodec(f.Format(), p.Codec)
-	if f.Format() == taglib.FormatWAV || f.Format() == taglib.FormatAIFF {
+	switch {
+	case f.Format() == taglib.FormatWAV || f.Format() == taglib.FormatAIFF:
 		inner = pcmContainerCodec(path, f.Format())
+	case f.Format() == taglib.FormatMP4 && inner == "":
+		inner = mp4Codec(path)
 	}
 	out := &Properties{
 		Format:     format,

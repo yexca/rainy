@@ -95,7 +95,7 @@ func TestParseWords(t *testing.T) {
 
 func TestParseOffset(t *testing.T) {
 	l := Parse("[offset:+500]\n[00:01.00]a\n[00:00.20]b\n")
-	if l.Offset != 500 || !reflect.DeepEqual(l.Lines, []Line{{Start: 0, Text: "b"}, {Start: 500, Text: "a"}}) {
+	if l.Offset != 500 || !reflect.DeepEqual(l.Lines, []Line{{Start: 0, Text: "b", early: 300}, {Start: 500, Text: "a"}}) {
 		t.Fatalf("%+v", l)
 	}
 	l = Parse("[offset:-250]\n[00:01.00]a")

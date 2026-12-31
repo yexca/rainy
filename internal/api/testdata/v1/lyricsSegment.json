@@ -1,0 +1,27 @@
+{
+  "synced": true,
+  "lines": [
+    {
+      "start": 0,
+      "text": "first line",
+      "lang": "",
+      "translations": []
+    },
+    {
+      "start": 0,
+      "text": "echo",
+      "lang": "",
+      "translations": []
+    },
+    {
+      "start": 1000,
+      "text": "echo",
+      "lang": "",
+      "translations": []
+    }
+  ],
+  "source": "lrc",
+  "raw": "",
+  "offset": 0,
+  "lang": ""
+}

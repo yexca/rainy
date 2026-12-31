@@ -57,6 +57,7 @@ type App struct {
 	Recommend   *recommend.Service
 	Scrobble    *scrobble.Service
 	StartedAt   time.Time
+	ServerID    string
 	DevUserID   string
 	DemoUserID  string
 	DemoCredits *demo.Credits
@@ -111,6 +112,10 @@ func build(ctx context.Context, cfg *config.Config, d *db.DB) (*App, error) {
 	}
 	tags.SetFFmpeg(cfg.FFmpegPath)
 	st := store.New(d)
+	serverID, err := loadServerID(ctx, st)
+	if err != nil {
+		return nil, err
+	}
 	if err := st.RefreshSearch(ctx); err != nil {
 		slog.Warn("refreshing the search index at startup", "err", err)
 	}
@@ -131,6 +136,7 @@ func build(ctx context.Context, cfg *config.Config, d *db.DB) (*App, error) {
 		Manage:     manage.New(st, sc, art, bus, cfg),
 		Metadata:   metasearch.New(nil),
 		StartedAt:  time.Now(),
+		ServerID:   serverID,
 	}
 	a.Ytdlp = ytdlp.New(ytdlp.Options{
 		Dir: cfg.YtdlpDir(), TmpDir: cfg.TmpDir(), BinaryPath: cfg.YtdlpPath, FFmpegPath: cfg.FFmpegPath,
@@ -264,6 +270,18 @@ func pathsOverlap(a, b string) bool {
 	}
 	a, b = canonical(a), canonical(b)
 	return util.IsWithin(a, b) || util.IsWithin(b, a)
+}
+
+func loadServerID(ctx context.Context, st *store.Store) (string, error) {
+	id, err := st.GetValue(ctx, store.ValueServerID)
+	if err != nil || id != "" {
+		return id, err
+	}
+	id = util.NewID()
+	if err := st.SetValue(ctx, store.ValueServerID, id); err != nil {
+		return "", fmt.Errorf("saving the server id: %w", err)
+	}
+	return id, nil
 }
 
 func (a *App) DefaultSettings() model.Settings {

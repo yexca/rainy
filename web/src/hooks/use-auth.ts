@@ -79,6 +79,7 @@ function useSetSignedIn() {
     }
     queryClient.setQueryData<AuthStatus>(authQueryKey, (old) => ({
       initialized: true,
+      serverId: old?.serverId ?? '',
       version: old?.version ?? '',
       apiRevision: old?.apiRevision ?? 0,
       user,
@@ -119,6 +120,7 @@ export function useLogout() {
       clearUserSessionState(queryClient)
       queryClient.setQueryData<AuthStatus>(authQueryKey, (old) => ({
         initialized: old?.initialized ?? true,
+        serverId: old?.serverId ?? '',
         version: old?.version ?? '',
         apiRevision: old?.apiRevision ?? 0,
         user: null,

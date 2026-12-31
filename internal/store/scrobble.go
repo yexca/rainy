@@ -187,6 +187,7 @@ func (s *Store) CountQueuedScrobbles(ctx context.Context, userID, service string
 const (
 	ValueLastfmAppKey     = "lastfm.apiKey"
 	ValueLastfmSigningEnc = "lastfm.secretEnc"
+	ValueServerID         = "server.id"
 	valueSearchVersion    = "search.version"
 )
 

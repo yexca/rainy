@@ -1,0 +1,42 @@
+{
+  "contact": "copyright@example.com",
+  "credits": {
+    "changes": "",
+    "albums": [
+      {
+        "title": "Blue Skies",
+        "artist": "The Rainy Days",
+        "year": 0,
+        "tracks": 0,
+        "license": {
+          "name": "CC0 1.0",
+          "url": ""
+        },
+        "sources": [
+          {
+            "name": "Example Archive",
+            "url": "https://archive.example.org/blue-skies"
+          }
+        ],
+        "note": ""
+      }
+    ],
+    "images": [
+      {
+        "subject": "The Rainy Days",
+        "author": "Ann Example",
+        "license": {
+          "name": "CC0 1.0",
+          "url": ""
+        },
+        "sources": [
+          {
+            "name": "Example Archive",
+            "url": "https://archive.example.org/rainy-days"
+          }
+        ],
+        "note": ""
+      }
+    ]
+  }
+}

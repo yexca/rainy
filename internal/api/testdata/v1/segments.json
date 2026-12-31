@@ -1,0 +1,18 @@
+[
+  {
+    "position": 1,
+    "startMs": 0,
+    "endMs": 1500,
+    "title": "Low",
+    "artist": "Sine Wave",
+    "instrumental": false
+  },
+  {
+    "position": 2,
+    "startMs": 1500,
+    "endMs": 3000,
+    "title": "High (Instrumental)",
+    "artist": "",
+    "instrumental": true
+  }
+]

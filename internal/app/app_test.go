@@ -46,11 +46,12 @@ func TestNewCreatesNoLibrary(t *testing.T) {
 	if a.Scanner.Status().Phase != "idle" {
 		t.Fatal("scanner status")
 	}
+	serverID := a.ServerID
 	if err := a.Close(); err != nil {
 		t.Fatal(err)
 	}
 
-	// Re-opening keeps the key, and the scan defaults follow the configuration.
+	// Re-opening keeps the key and the server id, and the scan defaults follow the configuration.
 	key1, _ := os.ReadFile(cfg.SecretKeyPath())
 	cfg.ScanInterval = 30 * time.Minute
 	cfg.ScanOnStart = true
@@ -62,6 +63,9 @@ func TestNewCreatesNoLibrary(t *testing.T) {
 	key2, _ := os.ReadFile(cfg.SecretKeyPath())
 	if string(key1) != string(key2) {
 		t.Fatal("secret key changed")
+	}
+	if serverID == "" || a.ServerID != serverID {
+		t.Fatalf("server id %q, then %q", serverID, a.ServerID)
 	}
 	if libs, _ := a.Store.ListLibraries(ctx); len(libs) != 0 {
 		t.Fatal("library created")

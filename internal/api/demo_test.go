@@ -23,7 +23,9 @@ import (
 )
 
 const testCredits = `{"albums":[{"title":"Blue Skies","artist":"The Rainy Days","license":{"name":"CC0 1.0"},
-  "sources":[{"name":"Example Archive","url":"https://archive.example.org/blue-skies"}]}]}`
+  "sources":[{"name":"Example Archive","url":"https://archive.example.org/blue-skies"}]}],
+  "images":[{"subject":"The Rainy Days","author":"Ann Example","license":{"name":"CC0 1.0"},
+  "sources":[{"name":"Example Archive","url":"https://archive.example.org/rainy-days"}]}]}`
 
 // demoEnv is an app in RAINY_MODE=demo with an administrator "owner" and a session of its
 // own, which demo mode must ignore.
@@ -151,6 +153,11 @@ func TestDemoServesTheDemoAccount(t *testing.T) {
 	}
 	if w := e.do(http.MethodPost, "/recommend/next", `{"queue":[],"current":-1}`); w.Code != http.StatusOK {
 		t.Fatalf("next: %d %s", w.Code, w.Body.String())
+	}
+	for _, path := range []string{"/admin/settings/rename-preview", "/admin/settings/split-preview"} {
+		if w := e.do(http.MethodPost, path, `{}`); w.Code != http.StatusOK {
+			t.Fatalf("%s: %d %s", path, w.Code, w.Body.String())
+		}
 	}
 }
 

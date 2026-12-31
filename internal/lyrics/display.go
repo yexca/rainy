@@ -43,6 +43,7 @@ func (l *Lyrics) Segment(startMs, endMs int64) *Lyrics {
 		if line.Start < startMs-segmentLeadMs || line.Start >= endMs {
 			continue
 		}
+		line.early += max(startMs-line.Start, 0)
 		line.Start = shift(line.Start)
 		line.Words = slices.Clone(line.Words)
 		for i := range line.Words {
@@ -62,9 +63,10 @@ func (l *Lyrics) Segment(startMs, endMs int64) *Lyrics {
 
 func (l *Lyrics) Display() *Display {
 	lines := make([]DisplayLine, 0, len(l.Lines))
-	for _, line := range l.Lines {
+	for i, line := range l.Lines {
 		text := strings.TrimFunc(line.Text, isBlank)
-		if n := len(lines); l.Synced && n > 0 && lines[n-1].Start == line.Start && lines[n-1].Text != "" {
+		together := i > 0 && l.Lines[i-1].Start == line.Start && l.Lines[i-1].early == line.early
+		if n := len(lines); l.Synced && together && lines[n-1].Text != "" {
 			prev := &lines[n-1]
 			known := func(t Translation) bool { return t.Text == text }
 			if text != "" && text != prev.Text && !slices.ContainsFunc(prev.Translations, known) {

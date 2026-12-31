@@ -36,7 +36,7 @@ func TestNativeAuthSetupAndStatus(t *testing.T) {
 	serve := func(req *http.Request) *httptest.ResponseRecorder { return nativeServe(t, h, req) }
 
 	st := nativeJSON[authStatusResponse](t, serve(nativeRequest(t, "GET", "/auth/status", "", nil)), 200)
-	if st.Initialized || st.User != nil || st.Version == "" {
+	if st.Initialized || st.User != nil || st.Version == "" || st.ServerID == "" || st.ServerID != a.ServerID {
 		t.Fatalf("status before setup: %+v", st)
 	}
 	// Protected routes need a user.

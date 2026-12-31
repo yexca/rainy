@@ -1,0 +1,54 @@
+{
+  "synced": true,
+  "lines": [
+    {
+      "start": 500,
+      "text": "Rain on the window",
+      "lang": "",
+      "translations": [
+        {
+          "text": "窗上的雨",
+          "lang": "zh"
+        }
+      ],
+      "words": [
+        {
+          "start": 500,
+          "end": 900,
+          "text": "Rain "
+        },
+        {
+          "start": 900,
+          "end": 1300,
+          "text": "on the "
+        },
+        {
+          "start": 1300,
+          "end": 1800,
+          "text": "window"
+        }
+      ]
+    },
+    {
+      "start": 2000,
+      "text": "Hold my hand",
+      "lang": "",
+      "translations": [
+        {
+          "text": "牵着我的手",
+          "lang": "zh"
+        }
+      ]
+    },
+    {
+      "start": 4000,
+      "text": "La la la",
+      "lang": "",
+      "translations": []
+    }
+  ],
+  "source": "lrc",
+  "raw": "[ti:Rain One]\n[00:00.50]\u003c00:00.50\u003eRain \u003c00:00.90\u003eon the \u003c00:01.30\u003ewindow\u003c00:01.80\u003e\n[00:00.50]窗上的雨\n[00:02.00]Hold my hand\n[00:02.00]牵着我的手\n[00:04.00]La la la\n",
+  "offset": 0,
+  "lang": ""
+}

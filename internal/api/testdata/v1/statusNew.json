@@ -1,0 +1,11 @@
+{
+  "initialized": false,
+  "user": null,
+  "serverId": "example-server",
+  "version": "dev",
+  "apiRevision": 1,
+  "demo": false,
+  "mayDownload": false,
+  "transcodeFormats": [],
+  "loudness": false
+}

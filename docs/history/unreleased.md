@@ -54,6 +54,9 @@ Changes through v0.4.5 are summarized in [v0.4.5](v0.4.5.md).
   apps that support version 2 of the `songLyrics` extension get the word times.
   Times in square brackets between the words no longer show up in the text. See
   [Lyrics](../user/playback.md#lyrics).
+- The lyrics of a song that is part of a larger file don't show the last line of
+  the song before it as the translation of the first line. The same could
+  happen with lyrics that have an `[offset:]`.
 - Rainy remembers the songs you skip early in the web app and suggests them
   a little less until you play them through. Skips are stored on the server
   for 180 days and are not plays: your report, play counts, and scrobbles
@@ -115,6 +118,9 @@ Changes through v0.4.5 are summarized in [v0.4.5](v0.4.5.md).
 - FLAC in an Ogg file is labelled `FLAC` with its bit depth and sample rate,
   like any other FLAC file. It used to be labelled `OGG`. WMA Lossless files
   also show both instead of a bitrate.
+- FLAC, Opus, AC-3, and E-AC-3 in an `.m4a` or `.mp4` file are labelled as what
+  they are instead of `MP4`, and only FLAC counts as lossless. The next scan
+  corrects songs that are already in the library.
 
 </details>
 
@@ -130,6 +136,11 @@ Changes through v0.4.5 are summarized in [v0.4.5](v0.4.5.md).
 - A `.lrc` file that is a symbolic link no longer marks a song as having
   lyrics that then can't be shown. Such files are also left out of album
   downloads. The next scan corrects songs that are already marked.
+- The examples below the rename pattern in **Admin → Settings** and the artist
+  splitting rules in **Maintenance → Groups** come from the server, so they show
+  what a rename or a scan really does.
+- After a confirmation dialog closes, the keyboard focus is back on the button
+  or menu that opened it.
 
 </details>
 
@@ -170,6 +181,10 @@ Changes through v0.4.5 are summarized in [v0.4.5](v0.4.5.md).
 - `/api/v1` is a stable API for Rainy's apps: what it offers stays, and
   `apiRevision` in `GET /api/v1/auth/status` tells what a server can do. See
   [Compatibility](../architecture/native-api.md#compatibility).
+- `serverId` in the same response is the same at every address of a server, so
+  an app can tell that a home and a public address lead to the same one.
+- The answers of every endpoint come as
+  [samples](../architecture/native-api.md#samples) for the tests of apps.
 - It refuses values that it doesn't understand instead of ignoring them, and
   asks for `ageMs` and `ifVersion` with changes to the queue, bookmarks, and
   the songs of a playlist, so that no device overwrites a later change.

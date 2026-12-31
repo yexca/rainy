@@ -67,6 +67,7 @@ test('a lossless file is labelled with its bit depth and sample rate, whatever f
   assert.equal(trackQuality(track('a', { ...cd, suffix: 'm4a', codec: 'mp4/alac' })), 'ALAC 16/44.1')
 
   assert.equal(trackQuality(track('a', { suffix: 'm4a', codec: 'mp4/aac', bitDepth: 16 })), 'AAC 256 kbps')
+  assert.equal(trackQuality(track('a', { suffix: 'm4a', codec: 'mp4/ac3', bitDepth: 16 })), 'AC3 256 kbps')
   assert.equal(trackQuality(track('a', { suffix: 'ogg', codec: 'ogg/vorbis' })), 'OGG 256 kbps')
   assert.equal(formatQuality([track('a', { suffix: 'ogg', codec: 'ogg/vorbis' })]), 'OGG · 256 kbps')
 })

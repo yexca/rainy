@@ -1,0 +1,32 @@
+{
+  "entries": [
+    {
+      "line": 2,
+      "path": "The Rainy Days/Blue Skies/CD1/01 Rain One.flac",
+      "status": "matched",
+      "trackId": "track-rain-one"
+    },
+    {
+      "line": 3,
+      "path": "The Rainy Days/Blue Skies/99 Nothing.mp3",
+      "status": "missing",
+      "trackId": ""
+    },
+    {
+      "line": 4,
+      "path": "https://stream.example.com/live",
+      "status": "invalid",
+      "trackId": ""
+    }
+  ],
+  "libraries": [
+    {
+      "id": 1,
+      "name": "music"
+    },
+    {
+      "id": 2,
+      "name": "talks"
+    }
+  ]
+}

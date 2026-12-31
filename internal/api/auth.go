@@ -54,6 +54,7 @@ func (a *API) routesAuth(r routes) {
 type authStatusResponse struct {
 	Initialized      bool        `json:"initialized"`
 	User             *model.User `json:"user"`
+	ServerID         string      `json:"serverId"`
 	Version          string      `json:"version"`
 	APIRevision      int         `json:"apiRevision"`
 	Demo             bool        `json:"demo"`
@@ -70,8 +71,8 @@ func (a *API) authStatus(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	u := userFrom(r)
-	st := authStatusResponse{Initialized: n > 0, User: u, Version: buildinfo.Version, APIRevision: apiRevision, Demo: a.demo(),
-		TranscodeFormats: []string{}}
+	st := authStatusResponse{Initialized: n > 0, User: u, ServerID: a.app.ServerID, Version: buildinfo.Version, APIRevision: apiRevision,
+		Demo: a.demo(), TranscodeFormats: []string{}}
 	if u != nil {
 		st.MayDownload = u.MayDownload(a.app.Settings(ctx))
 		st.Loudness = a.app.Loudness.CanMeasure()

@@ -10,7 +10,7 @@ export interface User {
 }
 export interface LibraryFolder { libraryId: number; path: string }
 export interface AuthStatus {
-  initialized: boolean; user: User | null; version: string; apiRevision: number; demo: boolean; mayDownload: boolean
+  initialized: boolean; user: User | null; serverId: string; version: string; apiRevision: number; demo: boolean; mayDownload: boolean
   transcodeFormats: string[]; loudness: boolean
 }
 /** `name` is `''` when neither the client nor its user agent named the device. */
@@ -140,6 +140,8 @@ export interface Placement {
   organize: boolean; renamePattern: string
   review: boolean
 }
+export interface RenameSample { title: string; artist: string; album: string; genre: string; composer: string }
+export interface SplitSample { value: string; artistSeparators: string; artistSplitExceptions: string }
 export interface RenamePlan { trackId: string; from: string; to: string; status: 'ok' | 'unchanged' | 'conflict' | 'invalid'; message?: string }
 export interface FolderEntry { name: string; path: string; trackCount: number; hasSubfolders: boolean }
 export interface FileEntry { name: string; path: string; size: number; mtime: number; isAudio: boolean; isImage: boolean; trackId: string | null; track: Track | null }

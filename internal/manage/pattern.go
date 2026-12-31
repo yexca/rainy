@@ -305,6 +305,15 @@ func truncateBytes(s string, n int) string {
 	return s[:n]
 }
 
+// PreviewPath returns the path that a song with the values v gets.
+func PreviewPath(pattern string, v Values, ext string) (string, error) {
+	p, err := ParsePattern(pattern)
+	if err != nil {
+		return "", err
+	}
+	return renderPath(p, v, ext)
+}
+
 func renderPath(p *Pattern, v Values, ext string) (string, error) {
 	rel, err := p.Render(v, ext)
 	if err != nil {

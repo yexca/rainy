@@ -36,6 +36,7 @@ type Line struct {
 	Start int64
 	Text  string
 	Words []Word
+	early int64 // ms before Start that the line begins, where Start is held at 0
 }
 
 type Word struct {
@@ -248,6 +249,7 @@ func Parse(text string) *Lyrics {
 		sort.SliceStable(timed, func(i, j int) bool { return timed[i].Start < timed[j].Start })
 		for i := range timed {
 			line := &timed[i]
+			line.early = max(l.Offset-line.Start, 0)
 			line.Start = max(line.Start-l.Offset, 0)
 			if !byWord {
 				line.Words = nil

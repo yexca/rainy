@@ -62,7 +62,9 @@ Conventions:
   areas. Never modify `testdata/music` in place.
 - Subsonic responses are compared against golden files in
   `internal/subsonic/testdata/`. Review golden-file diffs as carefully as code:
-  they are what third-party clients see.
+  they are what third-party clients see. The same holds for the
+  [samples of v1](../architecture/native-api.md#samples) in
+  `internal/api/testdata/v1/`, which the mobile apps test against.
 - `internal/model` and `internal/app` contain contract tests that lock the
   JSON field names to the TypeScript contract. Update the contract and the
   test together when a field is intentionally added.

@@ -1,0 +1,19 @@
+{
+  "id": "user-listener",
+  "username": "listener",
+  "displayName": "Listener",
+  "email": "listener@example.com",
+  "isAdmin": false,
+  "canManage": false,
+  "canDownload": true,
+  "restrictLibraries": false,
+  "libraryIds": [],
+  "libraryFolders": [],
+  "hasApiKey": false,
+  "twoFactor": false,
+  "hasAppPassword": false,
+  "createdAt": 1781524800000,
+  "updatedAt": 1781524800000,
+  "lastLoginAt": 1781524800000,
+  "lastSeenAt": 1781524800000
+}

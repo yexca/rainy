@@ -814,7 +814,8 @@ DeleteScrobbles(ctx, ids []int64) error; DeferScrobbles(ctx, ids []int64, next i
 PurgeScrobblesBefore(ctx, service string, before int64) (int64, error); CountQueuedScrobbles(ctx, userID, service) (int, error)
 GetValue(ctx, key) (string, error); SetValue(ctx, key, value string) error // settings rows outside model.Settings ("" deletes), so
                                      // GET /api/admin/settings never returns them:
-                                     // ValueLastfmAppKey "lastfm.apiKey", ValueLastfmSigningEnc "lastfm.secretEnc" (encrypted)
+                                     // ValueLastfmAppKey "lastfm.apiKey", ValueLastfmSigningEnc "lastfm.secretEnc" (encrypted),
+                                     // ValueServerID "server.id" (App.ServerID)
 
 // Playlists (tracks join non-missing tracks only; create / set / append silently drop unknown track ids)
 PreviewPlaylistImport(ctx, text, baseDir string, libraryID int64) (*PlaylistImportPreview, error) // §7.4; read-only indexed-path matching
@@ -1164,7 +1165,7 @@ type Metadata struct {
 type ReadOptions struct { FixEncoding bool /*repair mojibake in text fields (not Raw)*/; HashPicture bool /*set PictureHash (scans)*/ }
 type Picture struct { Type, Description, MimeType string } // json: type description mimeType
 type Properties struct { Format, InnerCodec, Codec string; Duration float64; Bitrate, SampleRate, BitDepth, Channels int; Pictures []Picture }
-    // Codec is the label tracks show: "mp3", "flac", "mp4/aac", "ogg/opus", "wav/pcm", … (container/inner codec); Bitrate in kbit/s
+    // Codec is the label tracks show: "mp3", "flac", "mp4/aac", "ogg/opus", "wav/pcm", … (container/inner codec; a codec in MP4 that TagLib does not name is read from its sample entry); Bitrate in kbit/s
 func SetFFmpeg(ffmpeg string)                                // enables the ffprobe/ffmpeg read fallback (app.New passes RAINY_FFMPEG_PATH); a missing binary leaves it off
 func Read(path string, opt ReadOptions) (*Metadata, error) // tags + properties; ffprobe fallback when enabled
 func ReadRaw(path string) (map[string][]string, error)
@@ -1276,9 +1277,9 @@ both old and new paths on renames. Scans stop promptly when their context is can
 
 Behaviour: walk each library (skip `util.IsHiddenOrSystem` names, dirs containing a `.rainyignore`
 file, and, with a warning, names containing a `\`, which library paths treat as a separator), audio files only; quick scan
-re-reads only when size/mtime differ, the track is missing, or it has an embedded
+re-reads only when size/mtime differ, the track is missing, it has an embedded
 picture without a `cover_hash` (when nothing else differs, only the hash is written with `SetCoverHashes`, and the track does
-not count as updated); a `.lrc` file that came or went changes only the lyrics flag; full scan
+not count as updated), or its codec is a bare `mp4`, as earlier versions stored for a codec that TagLib does not name; a `.lrc` file that came or went changes only the lyrics flag; full scan
 re-reads everything and writes the tracks that differ. A file that cannot be read counts as an error and leaves its track,
 if it has one, as it is. Worker pool (NumCPU) reads tags; single writer upserts in batches of 200.
 Links (symlinks, Windows junctions) are followed only while `util.ResolveLinks` places them inside the library root,
@@ -1546,7 +1547,8 @@ time, or when it is sung at several times (`[…][…]text`). No line has any un
 only end the lines are not word timing.
 
 `Display` finds the translations; Subsonic gets the lines as `Parse` returns them. In synced lyrics, a line with the start
-of the line before it is a translation of that line, unless that line has no text; a text the line already has is dropped. Then a line
+of the line before it is a translation of that line, unless that line has no text; a text the line already has is dropped. Lines that only
+share the start 0 because a segment or a positive `[offset:]` holds them there are not translations of each other. Then a line
 without a translation that holds an original and its Chinese translation is split: at the last run of Chinese words
 (`Hold my hand 牵着我的手`), at Chinese in brackets that ends the line (`待ってよ「等一下」`), or, for an original without Han and
 kana, where the Chinese begins (`사랑해我爱你`). This needs at least 2 lines that split, and 60 % of the candidates: the lines with
@@ -1620,6 +1622,7 @@ type App struct {
     Transcoder *transcode.Service; Loudness *loudness.Service; Manage *manage.Service; Metadata *metasearch.Service; Ytdlp *ytdlp.Service
     Online *lxmusic.Service; Listening *listening.Service; Recommend *recommend.Service; Scrobble *scrobble.Service
     StartedAt time.Time
+    ServerID string // random, made at the first start and kept in the database (ValueServerID), so it moves with a copy of it
     DevUserID string // the RAINY_MODE=development account; "" in production
     DemoUserID string // the RAINY_MODE=demo account (Auth.EnsureDemoUser); "" otherwise
     DemoCredits *demo.Credits // <data>/credits.json in demo mode (demo.LoadCredits, §5.21); nil otherwise
@@ -2497,7 +2500,7 @@ the span: then the file is measured again, and the stored measurement stands whe
   when only attempts in flight fill the limit (`writeErr` sets it from `Error.RetryAfter` or `auth.RetryError`).
   In demo mode `demoReadOnly` (`internal/api/demo.go`) answers `403 demo_read_only` before routing for every method
   but GET, HEAD and OPTIONS, except the read-only POSTs `/recommend/next`, `/playlists/import/preview` (both with and
-  without `/v1`), `/recommend/mix` and `/manage/rename/preview`, and for the outbound GETs `/manage/metadata/{search,lyrics,cover}` and
+  without `/v1`), `/recommend/mix`, `/manage/rename/preview` and `/admin/settings/{rename,split}-preview`, and for the outbound GETs `/manage/metadata/{search,lyrics,cover}` and
   `/manage/online/{search,cover}`; `/admin/system`, `/admin/libraries`, `/admin/users`, `/admin/sources`,
   `/admin/scrobbling` and `/admin/scan` leave out host paths, email addresses, source links, the Last.fm API key and
   the scan's `lastError` (`errors` still counts it, and `failures` keeps its library-relative entries), and `writable` of a
@@ -2530,7 +2533,7 @@ the span: then the file is measured again, and the stored measurement stands whe
 ### 7.1 Auth & me
 | Method | Path | Body | Response |
 |---|---|---|---|
-| GET | `/api/v1/auth/status` (public) | | `{initialized:boolean, user:User|null, version:string, apiRevision:number, demo:boolean, mayDownload:boolean, transcodeFormats:string[], loudness:boolean}` (`apiRevision`: what v1 can do, [Compatibility](native-api.md#compatibility); `transcodeFormats`: the `format` values this server can convert to, `[]` without ffmpeg; `loudness`: files are measured on request, false without ffmpeg and in demo mode, where only stored measurements are answered (§5.22); both `[]` and false without a user; `demo`: RAINY_MODE=demo; `mayDownload`: §7.5 downloads are served to this user now, false without a user; the web app shows download actions only then, while `user.canDownload` is the stored role) |
+| GET | `/api/v1/auth/status` (public) | | `{initialized:boolean, user:User|null, serverId:string, version:string, apiRevision:number, demo:boolean, mayDownload:boolean, transcodeFormats:string[], loudness:boolean}` (`serverId`: the same at every address of this server, [Compatibility](native-api.md#compatibility); `apiRevision`: what v1 can do, [Compatibility](native-api.md#compatibility); `transcodeFormats`: the `format` values this server can convert to, `[]` without ffmpeg; `loudness`: files are measured on request, false without ffmpeg and in demo mode, where only stored measurements are answered (§5.22); both `[]` and false without a user; `demo`: RAINY_MODE=demo; `mayDownload`: §7.5 downloads are served to this user now, false without a user; the web app shows download actions only then, while `user.canDownload` is the stored role) |
 | GET | `/api/v1/demo` | | `DemoInfo` `{contact, credits}` (`RAINY_DEMO_CONTACT`, `App.DemoCredits`); `404 not_found` unless RAINY_MODE=demo |
 | POST | `/api/v1/auth/setup` (public, only when 0 users) | `{username,password,setupCode}` | 201 `User` (+cookie) — creates admin and ends the setup code, deleting its file (App.EndSetup, §5.12); 400 invalid username or password (checked first, so it spends no attempt); 403 once set up; 401 `setup_code_invalid` for a missing or wrong code; 429 `rate_limited` after too many wrong codes from the client IP |
 | POST | `/api/v1/auth/login` (public) | `{username,password,code?}` | `User` (+cookie); 401 wrong credentials, 429 locked (§5.5). `code` is ignored without two-factor sign-in; with it on: 401 `totp_required` for a correct password without `code`, 401 `totp_invalid` for a wrong or reused code, 429 `rate_limited` while the user's wrong-code budget is spent (§5.5) |
@@ -2859,6 +2862,8 @@ removed (never the library root).
 | POST | `/api/admin/scan` | `{full?:boolean, libraryId?:number}` | 202 `ScanStatus` (409 if running) |
 | GET | `/api/admin/settings` | | `Settings` |
 | PUT | `/api/admin/settings` | partial `Settings` | `Settings` (400 for unknown keys or wrong types; `scanInterval` is `0` or ≥ `1m`, stored normalized; updates apply one at a time, each merged over the settings the previous one stored) |
+| POST | `/api/admin/settings/rename-preview` | `{pattern, sample: RenameSample}` | `{path}`: where the pattern puts the sample as track 1 of 2024 in FLAC, `''` for an invalid pattern |
+| POST | `/api/admin/settings/split-preview` | `SplitSample` | `{artists: string[]}`: the names that scans make of the value with these settings (§5.8) |
 | GET | `/api/admin/stats` | | `LibraryStats` |
 | GET | `/api/admin/system` | | `SystemInfo` |
 | POST | `/api/admin/cache/clear` | | `{freed:number}` |
@@ -2945,7 +2950,7 @@ export interface User {
 }
 export interface LibraryFolder { libraryId: number; path: string } // path: never the root
 export interface AuthStatus {
-  initialized: boolean; user: User | null; version: string; apiRevision: number; demo: boolean; mayDownload: boolean
+  initialized: boolean; user: User | null; serverId: string; version: string; apiRevision: number; demo: boolean; mayDownload: boolean
   transcodeFormats: string[]; loudness: boolean
 }
 export interface TokenSignIn { token: string; expiresAt: number; user: User } // POST /api/v1/auth/token
@@ -3097,6 +3102,8 @@ export interface TagEdit { trackId: string; tags: TagMap }
 export interface ItemError { trackId: string; path: string; error: string }
 export interface BatchResult { updated: Track[]; errors: ItemError[]; untagged?: string[] /*imports: new tracks without an artist or album tag*/ }
 export interface Placement { organize: boolean; renamePattern: string; review: boolean /*settings.reviewDownloads*/ }
+export interface RenameSample { title: string; artist: string; album: string; genre: string; composer: string }
+export interface SplitSample { value: string; artistSeparators: string; artistSplitExceptions: string }
 export interface RenamePlan { trackId: string; from: string; to: string; status: 'ok' | 'unchanged' | 'conflict' | 'invalid'; message?: string }
 export interface FolderEntry { name: string; path: string; trackCount: number; hasSubfolders: boolean }
 export interface FileEntry { name: string; path: string; size: number; mtime: number; isAudio: boolean; isImage: boolean; trackId: string | null; track: Track | null }

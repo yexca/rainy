@@ -47,6 +47,8 @@ func (a *API) routesAdmin(r chi.Router) {
 	r.Post("/scan", a.adminStartScan)
 	r.Get("/settings", a.adminGetSettings)
 	r.Put("/settings", a.adminPutSettings)
+	r.Post("/settings/rename-preview", a.adminRenamePreview)
+	r.Post("/settings/split-preview", a.adminSplitPreview)
 	r.Get("/stats", a.adminStats)
 	r.Get("/system", a.adminSystem)
 	r.Post("/cache/clear", a.adminClearCache)
@@ -849,6 +851,51 @@ func (a *API) adminPutSettings(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	writeJSON(w, http.StatusOK, saved)
+}
+
+type renamePreviewBody struct {
+	Pattern string `json:"pattern"`
+	Sample  struct {
+		Title    string `json:"title"`
+		Artist   string `json:"artist"`
+		Album    string `json:"album"`
+		Genre    string `json:"genre"`
+		Composer string `json:"composer"`
+	} `json:"sample"`
+}
+
+func (a *API) adminRenamePreview(w http.ResponseWriter, r *http.Request) {
+	var body renamePreviewBody
+	if err := decodeJSON(w, r, &body); err != nil {
+		writeErr(w, r, err)
+		return
+	}
+	s := body.Sample
+	path, err := manage.PreviewPath(strings.TrimSpace(body.Pattern), manage.Values{
+		Title: s.Title, Artist: s.Artist, AlbumArtist: s.Artist, Album: s.Album, Genre: s.Genre, Composer: s.Composer,
+		Track: 1, Disc: 1, Year: 2024,
+	}, "flac")
+	if err != nil {
+		path = "" // most patterns are invalid while they are typed
+	}
+	writeJSON(w, http.StatusOK, map[string]string{"path": path})
+}
+
+type splitPreviewBody struct {
+	Value                 string `json:"value"`
+	ArtistSeparators      string `json:"artistSeparators"`
+	ArtistSplitExceptions string `json:"artistSplitExceptions"`
+}
+
+func (a *API) adminSplitPreview(w http.ResponseWriter, r *http.Request) {
+	var body splitPreviewBody
+	if err := decodeJSONLimit(w, r, &body, 64<<10); err != nil {
+		writeErr(w, r, err)
+		return
+	}
+	rules := model.Settings{ArtistSeparators: body.ArtistSeparators, ArtistSplitExceptions: body.ArtistSplitExceptions}
+	artists := util.SplitArtists([]string{body.Value}, rules.ArtistSeparatorList(), rules.ArtistSplitExceptionList())
+	writeJSON(w, http.StatusOK, map[string][]string{"artists": artists})
 }
 
 func (a *API) adminStats(w http.ResponseWriter, r *http.Request) {

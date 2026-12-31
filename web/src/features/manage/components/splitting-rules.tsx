@@ -1,6 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { CornerDownRight } from 'lucide-react'
-import { useState, type FormEvent } from 'react'
+import { useDeferredValue, useState, type FormEvent } from 'react'
 import { useTranslation } from 'react-i18next'
 import { toast } from 'sonner'
 
@@ -16,7 +16,7 @@ import { api } from '@/lib/api/endpoints'
 import type { Settings } from '@/lib/api/types'
 import { errorMessage } from '@/lib/errors'
 
-import { splitArtists, splitSample } from '../lib/artist-split'
+import { splitSample } from '../lib/split-sample'
 
 type Rules = Pick<Settings, 'artistSeparators' | 'artistSplitExceptions'>
 
@@ -37,7 +37,16 @@ function RulesForm({ initial }: { initial: Rules }) {
   const [rescan, setRescan] = useState(false)
   const dirty = separators !== saved.artistSeparators || keptWhole !== saved.artistSplitExceptions
   const sample = splitSample(separators, keptWhole)
-  const parts = splitArtists(sample, separators, keptWhole)
+  const artistSeparators = useDeferredValue(separators)
+  const artistSplitExceptions = useDeferredValue(keptWhole)
+  const split = { value: splitSample(artistSeparators, artistSplitExceptions), artistSeparators, artistSplitExceptions }
+  const preview = useQuery({
+    queryKey: adminKeys.splitPreview(split),
+    queryFn: ({ signal }) => api.admin.settings.splitPreview(split, { signal }),
+    placeholderData: (prev) => prev,
+    staleTime: Infinity,
+  })
+  const parts = preview.data?.artists ?? []
 
   const save = useMutation({
     mutationFn: () => {

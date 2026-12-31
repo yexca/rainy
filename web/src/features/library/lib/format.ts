@@ -24,7 +24,7 @@ export function formatLabel(suffix: string, codec: string): string {
   if (['m4a', 'm4b', 'mp4'].includes(lower)) {
     if (c.includes('alac')) return 'ALAC'
     if (c.includes('aac') || !c) return 'AAC'
-    return codec.toUpperCase()
+    return c.slice(c.lastIndexOf('/') + 1).toUpperCase()
   }
   return lower.toUpperCase()
 }

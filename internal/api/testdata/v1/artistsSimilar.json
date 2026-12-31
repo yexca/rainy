@@ -1,0 +1,19 @@
+[
+  {
+    "id": "ed907e0cacfadb483ac4c3",
+    "name": "Northern Echo",
+    "sortName": "northern echo",
+    "indexKey": "N",
+    "albumCount": 1,
+    "songCount": 2,
+    "mbzArtistId": "",
+    "createdAt": 1772884800000,
+    "updatedAt": 1781524800000,
+    "starredAt": null,
+    "rating": 0,
+    "playCount": 4,
+    "playedAt": 1778068800000,
+    "starred": false,
+    "coverArt": "ar-ed907e0cacfadb483ac4c3_mqf5v9c0"
+  }
+]

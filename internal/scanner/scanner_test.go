@@ -1170,3 +1170,23 @@ func TestEmptiedLargeDirIsTreatedAsOffline(t *testing.T) {
 		t.Fatalf("mount point removed: %+v", st)
 	}
 }
+
+// Earlier versions stored "mp4" for a codec that TagLib does not name, such as FLAC; a quick scan reads such files again.
+func TestQuickScanNamesCodecs(t *testing.T) {
+	e := newEnv(t)
+	e.run(false)
+	m4a := "テスト歌手1/テストアルバム1/01 テストアルバム1.m4a"
+	id := e.byPath(m4a).ID
+	if _, err := e.st.DB().W.ExecContext(e.ctx, `UPDATE tracks SET codec = 'mp4' WHERE id = ?`, id); err != nil {
+		t.Fatal(err)
+	}
+	if st := e.run(false); counts(st) != [4]int{0, 1, 0, 0} || st.Errors != 0 {
+		t.Errorf("scan: %+v", st)
+	}
+	if tr := e.byPath(m4a); tr.ID != id || tr.Codec != "mp4/aac" {
+		t.Errorf("track %s with codec %q, want %s with mp4/aac", tr.ID, tr.Codec, id)
+	}
+	if st := e.run(false); counts(st) != [4]int{} {
+		t.Errorf("next scan: %+v", st)
+	}
+}

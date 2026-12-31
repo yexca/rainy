@@ -1,0 +1,20 @@
+{
+  "results": [
+    {
+      "id": "play-1",
+      "result": "played"
+    },
+    {
+      "id": "play-2",
+      "result": "skipped"
+    },
+    {
+      "id": "play-3",
+      "result": "none"
+    },
+    {
+      "id": "play-4",
+      "result": "notFound"
+    }
+  ]
+}

@@ -1,0 +1,9 @@
+retry: 5000
+: connected
+
+event: nowPlaying
+data: [{"userId":"user-listener","username":"listener","trackId":"track-rain-one","player":"Example phone","since":1781524860000}]
+
+event: library
+data: {"reason":"scan"}
+

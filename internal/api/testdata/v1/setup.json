@@ -1,0 +1,19 @@
+{
+  "id": "sAiBWkg4dlSnt5gzsAXRnd",
+  "username": "admin",
+  "displayName": "",
+  "email": "",
+  "isAdmin": true,
+  "canManage": true,
+  "canDownload": true,
+  "restrictLibraries": false,
+  "libraryIds": [],
+  "libraryFolders": [],
+  "hasApiKey": false,
+  "twoFactor": false,
+  "hasAppPassword": false,
+  "createdAt": 1781524800000,
+  "updatedAt": 1781524800000,
+  "lastLoginAt": 1781524800000,
+  "lastSeenAt": 1781524800000
+}

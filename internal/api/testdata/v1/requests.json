@@ -1,0 +1,675 @@
+[
+  {
+    "request": "GET /api/v1/auth/status",
+    "status": 200,
+    "answer": "statusNew.json"
+  },
+  {
+    "request": "POST /api/v1/auth/setup",
+    "body": {
+      "password": "example-password",
+      "setupCode": "ABCD-EFGH-JKLM",
+      "username": "admin"
+    },
+    "status": 201,
+    "answer": "setup.json"
+  },
+  {
+    "request": "GET /api/v1/demo",
+    "status": 200,
+    "answer": "demo.json"
+  },
+  {
+    "request": "PUT /api/v1/me",
+    "body": {
+      "displayName": "Visitor"
+    },
+    "status": 403,
+    "answer": "errorDemo.json"
+  },
+  {
+    "request": "GET /api/v1/me",
+    "status": 200,
+    "answer": "meRestricted.json"
+  },
+  {
+    "request": "GET /api/v1/auth/status",
+    "status": 200,
+    "answer": "statusSignedOut.json"
+  },
+  {
+    "request": "GET /api/v1/me",
+    "status": 401,
+    "answer": "errorUnauthorized.json"
+  },
+  {
+    "request": "POST /api/v1/auth/login",
+    "body": {
+      "password": "example-password",
+      "username": "listener"
+    },
+    "status": 200,
+    "answer": "signIn.json"
+  },
+  {
+    "request": "POST /api/v1/auth/token",
+    "body": {
+      "device": "Example phone",
+      "password": "example-password",
+      "username": "listener"
+    },
+    "status": 201,
+    "answer": "token.json"
+  },
+  {
+    "request": "GET /api/v1/auth/status",
+    "status": 200,
+    "answer": "status.json"
+  },
+  {
+    "request": "GET /api/v1/me",
+    "status": 200,
+    "answer": "me.json"
+  },
+  {
+    "request": "GET /api/v1/home?reshuffle=true",
+    "status": 200,
+    "answer": "home.json"
+  },
+  {
+    "request": "GET /api/v1/albums?sort=year&order=desc&programs=include",
+    "status": 200,
+    "answer": "albums.json"
+  },
+  {
+    "request": "GET /api/v1/albums/e4767703180573114b7fcc",
+    "status": 200,
+    "answer": "album.json"
+  },
+  {
+    "request": "GET /api/v1/albums/016b6db393d3bc6a7d54dc",
+    "status": 200,
+    "answer": "albumProgram.json"
+  },
+  {
+    "request": "GET /api/v1/artists?all=true&sort=name",
+    "status": 200,
+    "answer": "artists.json"
+  },
+  {
+    "request": "GET /api/v1/artists/index?all=true",
+    "status": 200,
+    "answer": "artistIndex.json"
+  },
+  {
+    "request": "GET /api/v1/artists/86422198b5f6f2f7959989",
+    "status": 200,
+    "answer": "artist.json"
+  },
+  {
+    "request": "GET /api/v1/artists/03054a3fbab92a8b3d0c86",
+    "status": 200,
+    "answer": "artistMember.json"
+  },
+  {
+    "request": "GET /api/v1/artists/860899647e75d8354aa4b6",
+    "status": 200,
+    "answer": "artistProgram.json"
+  },
+  {
+    "request": "GET /api/v1/artists/ed907e0cacfadb483ac4c3",
+    "status": 200,
+    "answer": "artistMerged.json"
+  },
+  {
+    "request": "GET /api/v1/artists/86422198b5f6f2f7959989/similar?limit=5",
+    "status": 200,
+    "answer": "artistsSimilar.json"
+  },
+  {
+    "request": "GET /api/v1/tracks?sort=title&limit=3",
+    "status": 200,
+    "answer": "tracks.json"
+  },
+  {
+    "request": "GET /api/v1/tracks/track-rain-one",
+    "status": 200,
+    "answer": "track.json"
+  },
+  {
+    "request": "GET /api/v1/tracks/track-tone/segments",
+    "status": 200,
+    "answer": "segments.json"
+  },
+  {
+    "request": "GET /api/v1/genres",
+    "status": 200,
+    "answer": "genres.json"
+  },
+  {
+    "request": "GET /api/v1/years",
+    "status": 200,
+    "answer": "years.json"
+  },
+  {
+    "request": "GET /api/v1/search?q=rain&artists=3&albums=3&tracks=3",
+    "status": 200,
+    "answer": "search.json"
+  },
+  {
+    "request": "GET /api/v1/starred",
+    "status": 200,
+    "answer": "starred.json"
+  },
+  {
+    "request": "GET /api/v1/random?size=10&genre=Pop",
+    "status": 200,
+    "answer": "random.json"
+  },
+  {
+    "request": "GET /api/v1/recent-tracks?limit=2",
+    "status": 200,
+    "answer": "recentTracks.json"
+  },
+  {
+    "request": "GET /api/v1/programs",
+    "status": 200,
+    "answer": "programs.json"
+  },
+  {
+    "request": "GET /api/v1/lyrics/track-rain-one",
+    "status": 200,
+    "answer": "lyrics.json"
+  },
+  {
+    "request": "GET /api/v1/lyrics/track-tone?segment=2",
+    "status": 200,
+    "answer": "lyricsSegment.json"
+  },
+  {
+    "request": "GET /api/v1/loudness/track-tone?sound=true",
+    "status": 200,
+    "answer": "loudness.json"
+  },
+  {
+    "request": "GET /api/v1/listening/report?period=7d&tz=Asia/Tokyo&limit=3",
+    "status": 200,
+    "answer": "report.json"
+  },
+  {
+    "request": "GET /api/v1/listening/history?period=2026-06&tz=Asia/Tokyo&limit=2",
+    "status": 200,
+    "answer": "history.json"
+  },
+  {
+    "request": "GET /api/v1/recommend/daily?tz=Asia/Tokyo",
+    "status": 200,
+    "answer": "daily.json"
+  },
+  {
+    "request": "GET /api/v1/recommend/weekly?tz=Asia/Tokyo",
+    "status": 200,
+    "answer": "weekly.json"
+  },
+  {
+    "request": "GET /api/v1/recommend/picks",
+    "status": 200,
+    "answer": "picks.json"
+  },
+  {
+    "request": "GET /api/v1/albums?limit=0",
+    "status": 400,
+    "answer": "errorBadRequest.json"
+  },
+  {
+    "request": "GET /api/v1/tracks/unknown",
+    "status": 404,
+    "answer": "errorNotFound.json"
+  },
+  {
+    "request": "GET /api/v1/cover/al-e4767703180573114b7fcc_mqf5v9c2?size=300",
+    "status": 200,
+    "contentType": "image/png"
+  },
+  {
+    "request": "GET /api/v1/cover/al-e4767703180573114b7fcc_mqf5v9c2/colors",
+    "status": 200,
+    "answer": "coverColors.json"
+  },
+  {
+    "request": "GET /api/v1/stream/track-tone",
+    "status": 200,
+    "contentType": "audio/wav"
+  },
+  {
+    "request": "HEAD /api/v1/stream/track-tone",
+    "status": 200,
+    "contentType": "audio/wav"
+  },
+  {
+    "request": "GET /api/v1/download/track-tone",
+    "status": 200,
+    "contentType": "audio/wav"
+  },
+  {
+    "request": "HEAD /api/v1/download/track-tone",
+    "status": 200,
+    "contentType": "audio/wav"
+  },
+  {
+    "request": "GET /api/v1/download/album/e4767703180573114b7fcc",
+    "status": 200,
+    "contentType": "application/zip"
+  },
+  {
+    "request": "POST /api/v1/now-playing",
+    "body": {
+      "player": "Example phone",
+      "trackId": "track-rain-one"
+    },
+    "status": 204
+  },
+  {
+    "request": "GET /api/v1/events",
+    "status": 200,
+    "answer": "events.txt",
+    "contentType": "text/event-stream; charset=utf-8"
+  },
+  {
+    "request": "POST /api/v1/plays",
+    "body": {
+      "player": "Example phone",
+      "plays": [
+        {
+          "end": "finished",
+          "id": "play-1",
+          "listened": 185.4,
+          "origin": "user",
+          "startedAt": 1781524560000,
+          "trackId": "track-rain-one"
+        },
+        {
+          "end": "next",
+          "id": "play-2",
+          "listened": 4.5,
+          "origin": "user",
+          "startedAt": 1781524560000,
+          "trackId": "track-umbrella"
+        },
+        {
+          "end": "other",
+          "id": "play-3",
+          "listened": 12,
+          "origin": "user",
+          "startedAt": 1781524560000,
+          "trackId": "track-umbrella"
+        },
+        {
+          "end": "finished",
+          "id": "play-4",
+          "listened": 60,
+          "origin": "user",
+          "startedAt": 1781524560000,
+          "trackId": "unknown"
+        }
+      ]
+    },
+    "status": 200,
+    "answer": "plays.json"
+  },
+  {
+    "request": "POST /api/v1/recommend/next",
+    "body": {
+      "current": 1,
+      "filter": {
+        "instrumentals": true,
+        "minutes": 10
+      },
+      "limit": 20,
+      "queue": [
+        {
+          "end": "finished",
+          "listened": 185.4,
+          "origin": "user",
+          "trackId": "track-rain-one"
+        },
+        {
+          "origin": "auto",
+          "trackId": "track-umbrella"
+        }
+      ],
+      "similarTo": "track-rain-one"
+    },
+    "status": 200,
+    "answer": "next.json"
+  },
+  {
+    "request": "PUT /api/v1/queue",
+    "body": {
+      "ageMs": 2000,
+      "currentId": "track-tone",
+      "currentIndex": 2,
+      "player": "Example phone",
+      "positionMs": 1800,
+      "segments": [
+        0,
+        1,
+        2
+      ],
+      "trackIds": [
+        "track-rain-one",
+        "track-tone",
+        "track-tone"
+      ]
+    },
+    "status": 204
+  },
+  {
+    "request": "GET /api/v1/queue",
+    "status": 200,
+    "answer": "queue.json"
+  },
+  {
+    "request": "GET /api/v1/bookmarks?trackIds=track-talk-1,track-rain-one",
+    "status": 200,
+    "answer": "bookmarks.json"
+  },
+  {
+    "request": "PUT /api/v1/bookmarks/track-talk-1",
+    "body": {
+      "ageMs": 0,
+      "positionMs": 900000
+    },
+    "status": 200,
+    "answer": "bookmark.json"
+  },
+  {
+    "request": "PUT /api/v1/bookmarks/track-talk-1",
+    "body": {
+      "ageMs": 60000,
+      "positionMs": 700000
+    },
+    "status": 409,
+    "answer": "errorOutdated.json"
+  },
+  {
+    "request": "DELETE /api/v1/bookmarks/track-talk-1?ageMs=0",
+    "status": 204
+  },
+  {
+    "request": "POST /api/v1/star",
+    "body": {
+      "ids": [
+        "78d18b67a772b35cbc3c2c"
+      ],
+      "starred": true,
+      "type": "album"
+    },
+    "status": 204
+  },
+  {
+    "request": "POST /api/v1/rating",
+    "body": {
+      "id": "78d18b67a772b35cbc3c2c",
+      "rating": 4,
+      "type": "album"
+    },
+    "status": 204
+  },
+  {
+    "request": "POST /api/v1/playlists",
+    "body": {
+      "comment": "For the way home",
+      "name": "Rainy evening",
+      "public": true,
+      "trackIds": [
+        "track-rain-one",
+        "track-tone"
+      ]
+    },
+    "status": 201,
+    "answer": "playlistCreated.json"
+  },
+  {
+    "request": "POST /api/v1/playlists/Qtnyb4ZbqIddgD4Hds99IV/tracks",
+    "body": {
+      "trackIds": [
+        "track-umbrella",
+        "track-umbrella"
+      ]
+    },
+    "status": 200,
+    "answer": "playlistAppended.json"
+  },
+  {
+    "request": "GET /api/v1/playlists/Qtnyb4ZbqIddgD4Hds99IV",
+    "status": 200,
+    "answer": "playlist.json"
+  },
+  {
+    "request": "PUT /api/v1/playlists/Qtnyb4ZbqIddgD4Hds99IV/tracks",
+    "body": {
+      "ifVersion": "bed63b34cb9616d07b7bcae6528f8bd4",
+      "trackIds": [
+        "track-umbrella",
+        "track-rain-one",
+        "track-tone",
+        "track-umbrella"
+      ]
+    },
+    "status": 200,
+    "answer": "playlistReordered.json"
+  },
+  {
+    "request": "DELETE /api/v1/playlists/Qtnyb4ZbqIddgD4Hds99IV/tracks",
+    "body": {
+      "ifVersion": "f8f0790c6174ab61e42c1449b37714f5",
+      "positions": [
+        0,
+        3
+      ]
+    },
+    "status": 200,
+    "answer": "playlistRemoved.json"
+  },
+  {
+    "request": "PUT /api/v1/playlists/Qtnyb4ZbqIddgD4Hds99IV",
+    "body": {
+      "comment": "",
+      "name": "Rainy night",
+      "public": false
+    },
+    "status": 200,
+    "answer": "playlistUpdated.json"
+  },
+  {
+    "request": "GET /api/v1/playlists",
+    "status": 200,
+    "answer": "playlists.json"
+  },
+  {
+    "request": "GET /api/v1/playlists/Qtnyb4ZbqIddgD4Hds99IV/export",
+    "status": 200,
+    "contentType": "application/vnd.apple.mpegurl; charset=utf-8"
+  },
+  {
+    "request": "POST /api/v1/playlists/import/preview",
+    "body": {
+      "baseDir": "The Rainy Days",
+      "libraryId": 1,
+      "text": "#EXTM3U\nBlue Skies/CD1/01 Rain One.flac\nBlue Skies/99 Nothing.mp3\nhttps://stream.example.com/live\n"
+    },
+    "status": 200,
+    "answer": "playlistImport.json"
+  },
+  {
+    "request": "DELETE /api/v1/playlists/Qtnyb4ZbqIddgD4Hds99IV",
+    "status": 204
+  },
+  {
+    "request": "POST /api/v1/radios",
+    "body": {
+      "homepageUrl": "https://radio.example.com",
+      "name": "Example FM",
+      "streamUrl": "https://stream.example.com/live"
+    },
+    "status": 201,
+    "answer": "radioCreated.json"
+  },
+  {
+    "request": "PUT /api/v1/radios/t0cWC7YW13u0zXZmYVe4AM",
+    "body": {
+      "homepageUrl": "https://radio.example.com",
+      "name": "Example FM 2",
+      "streamUrl": "https://stream.example.com/live"
+    },
+    "status": 200,
+    "answer": "radio.json"
+  },
+  {
+    "request": "GET /api/v1/radios",
+    "status": 200,
+    "answer": "radios.json"
+  },
+  {
+    "request": "DELETE /api/v1/radios/t0cWC7YW13u0zXZmYVe4AM",
+    "status": 403,
+    "answer": "errorForbidden.json"
+  },
+  {
+    "request": "DELETE /api/v1/radios/t0cWC7YW13u0zXZmYVe4AM",
+    "status": 204
+  },
+  {
+    "request": "POST /api/v1/me/scrobbling/lastfm/auth",
+    "body": {
+      "callback": "https://rainy.example.com/linked"
+    },
+    "status": 200,
+    "answer": "lastfmAuth.json"
+  },
+  {
+    "request": "POST /api/v1/me/scrobbling/lastfm",
+    "body": {
+      "state": "xgVFPcwU6KvrFvjuPZ7yzG",
+      "token": "example-token"
+    },
+    "status": 200,
+    "answer": "scrobblingLinked.json"
+  },
+  {
+    "request": "POST /api/v1/me/scrobbling/listenbrainz",
+    "body": {
+      "token": "example-token"
+    },
+    "status": 200,
+    "answer": "scrobblingLinkedListenBrainz.json"
+  },
+  {
+    "request": "PUT /api/v1/me/scrobbling/listenbrainz",
+    "body": {
+      "enabled": false
+    },
+    "status": 200,
+    "answer": "scrobblingUpdated.json"
+  },
+  {
+    "request": "GET /api/v1/me/scrobbling",
+    "status": 200,
+    "answer": "scrobbling.json"
+  },
+  {
+    "request": "DELETE /api/v1/me/scrobbling/lastfm",
+    "status": 204
+  },
+  {
+    "request": "GET /api/v1/me/sessions",
+    "status": 200,
+    "answer": "sessions.json"
+  },
+  {
+    "request": "DELETE /api/v1/me/sessions/c1c4e8b5a2f64dc79462f40a19310a25",
+    "status": 204
+  },
+  {
+    "request": "DELETE /api/v1/me/sessions",
+    "status": 204
+  },
+  {
+    "request": "PUT /api/v1/me",
+    "body": {
+      "displayName": "Rainy Listener",
+      "email": ""
+    },
+    "status": 200,
+    "answer": "meUpdated.json"
+  },
+  {
+    "request": "POST /api/v1/me/apikey",
+    "status": 200,
+    "answer": "apiKey.json"
+  },
+  {
+    "request": "DELETE /api/v1/me/apikey",
+    "status": 204
+  },
+  {
+    "request": "POST /api/v1/me/totp/setup",
+    "status": 200,
+    "answer": "totpSetup.json"
+  },
+  {
+    "request": "DELETE /api/v1/me/totp/setup",
+    "status": 204
+  },
+  {
+    "request": "PUT /api/v1/me/totp",
+    "body": {
+      "code": "405810",
+      "password": "example-password"
+    },
+    "status": 200,
+    "answer": "totpEnabled.json"
+  },
+  {
+    "request": "POST /api/v1/me/app-password",
+    "status": 200,
+    "answer": "appPassword.json"
+  },
+  {
+    "request": "GET /api/v1/me",
+    "status": 200,
+    "answer": "meTwoFactor.json"
+  },
+  {
+    "request": "POST /api/v1/auth/token",
+    "body": {
+      "device": "Example tablet",
+      "password": "example-password",
+      "username": "listener"
+    },
+    "status": 401,
+    "answer": "errorTotpRequired.json"
+  },
+  {
+    "request": "DELETE /api/v1/me/totp",
+    "body": {
+      "code": "210758",
+      "password": "example-password"
+    },
+    "status": 200,
+    "answer": "totpDisabled.json"
+  },
+  {
+    "request": "PUT /api/v1/me/password",
+    "body": {
+      "currentPassword": "example-password",
+      "newPassword": "example-new-password"
+    },
+    "status": 204
+  },
+  {
+    "request": "POST /api/v1/auth/logout",
+    "status": 204
+  }
+]

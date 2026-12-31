@@ -1,0 +1,26 @@
+{
+  "id": "user-guest",
+  "username": "guest",
+  "displayName": "",
+  "email": "",
+  "isAdmin": false,
+  "canManage": false,
+  "canDownload": false,
+  "restrictLibraries": true,
+  "libraryIds": [
+    2
+  ],
+  "libraryFolders": [
+    {
+      "libraryId": 1,
+      "path": "Sine Wave"
+    }
+  ],
+  "hasApiKey": false,
+  "twoFactor": false,
+  "hasAppPassword": false,
+  "createdAt": 1781524800000,
+  "updatedAt": 1781524800000,
+  "lastLoginAt": 0,
+  "lastSeenAt": 0
+}

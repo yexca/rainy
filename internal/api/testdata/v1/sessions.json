@@ -1,0 +1,20 @@
+[
+  {
+    "id": "bdfbbbc582923d4101593bb4d783a5aa",
+    "name": "Example phone",
+    "ip": "192.0.2.1",
+    "createdAt": 1781524800000,
+    "lastSeenAt": 1781524860000,
+    "expiresAt": 1784116860000,
+    "current": true
+  },
+  {
+    "id": "c1c4e8b5a2f64dc79462f40a19310a25",
+    "name": "Firefox · Windows",
+    "ip": "192.0.2.1",
+    "createdAt": 1781524800000,
+    "lastSeenAt": 1781524800000,
+    "expiresAt": 1784116800000,
+    "current": false
+  }
+]

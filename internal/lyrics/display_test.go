@@ -161,7 +161,7 @@ func TestSegment(t *testing.T) {
 		{Start: 20_000, Text: "after"},
 	}}
 	want := &Lyrics{Synced: true, Source: SourceLRC, Offset: 5, Lang: "ja", Lines: []Line{
-		{Start: 0, Text: "lead", Words: []Word{{0, 0, "le"}, {0, 500, "ad"}}},
+		{Start: 0, Text: "lead", Words: []Word{{0, 0, "le"}, {0, 500, "ad"}}, early: 2000},
 		{Start: 500, Text: "first", Words: []Word{{500, -1, "first"}}},
 		{Start: 9_999, Text: "last"},
 	}}
@@ -178,4 +178,27 @@ func TestSegment(t *testing.T) {
 	if got := Parse("one\ntwo").Segment(0, 10_000); !reflect.DeepEqual(got, none) {
 		t.Errorf("segment of plain lyrics: %+v", got)
 	}
+}
+
+// Lines that start at different times are no translations of each other, also when the start of a segment or a positive
+// [offset:] moves both to 0.
+func TestDisplayKeepsLinesHeldAtTheStartApart(t *testing.T) {
+	check := func(name string, l *Lyrics, want ...string) {
+		t.Helper()
+		var got []string
+		for _, line := range l.Display().Lines {
+			text := line.Text
+			for _, tr := range line.Translations {
+				text += " = " + tr.Text
+			}
+			got = append(got, text)
+		}
+		if !reflect.DeepEqual(got, want) {
+			t.Errorf("%s: %q, want %q", name, got, want)
+		}
+	}
+	album := Parse("[00:58.50]Good night\n[00:58.50]晚安\n[00:59.20]Bye\n[01:00.00]Good morning\n[01:00.00]早安\n[01:05.00]Hello")
+	check("a segment", album.Segment(60_000, 120_000), "Good night = 晚安", "Bye", "Good morning = 早安", "Hello")
+	check("an offset", Parse("[offset:2000]\n[00:00.50]Title\n[00:01.50]Good morning\n[00:01.50]早安\n[00:02.00]Hello"),
+		"Title", "Good morning = 早安", "Hello")
 }

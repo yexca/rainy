@@ -1,0 +1,19 @@
+{
+  "id": "user-listener",
+  "username": "listener",
+  "displayName": "Rainy Listener",
+  "email": "",
+  "isAdmin": false,
+  "canManage": false,
+  "canDownload": true,
+  "restrictLibraries": false,
+  "libraryIds": [],
+  "libraryFolders": [],
+  "hasApiKey": false,
+  "twoFactor": true,
+  "hasAppPassword": true,
+  "createdAt": 1781524800000,
+  "updatedAt": 1781524920000,
+  "lastLoginAt": 1781524800000,
+  "lastSeenAt": 1781524920000
+}

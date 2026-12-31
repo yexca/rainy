@@ -37,6 +37,7 @@ type trackState struct {
 	SegmentsSig   string  `db:"segments_sig"`
 	HasCover      bool    `db:"has_cover"`
 	CoverHash     string  `db:"cover_hash"`
+	Codec         string  `db:"codec"`
 	ArtistIDs     string  `db:"artist_ids"`
 	Trashed       bool    `db:"trashed"`
 }
@@ -44,6 +45,11 @@ type trackState struct {
 func (st *trackState) unhashedCover() bool {
 	return st.HasCover && st.CoverHash == ""
 }
+
+// Earlier versions stored "mp4" for a codec in MP4 that TagLib does not name.
+func (st *trackState) unnamedCodec() bool { return st.Codec == "mp4" }
+
+func (st *trackState) outdated() bool { return st.unhashedCover() || st.unnamedCodec() }
 
 func (st *trackState) fileState() *trackState {
 	if st != nil && st.Missing && st.Trashed {
@@ -53,7 +59,7 @@ func (st *trackState) fileState() *trackState {
 }
 
 const trackStateCols = `id, path, size, mtime, missing, has_lrc, title, duration, album_id, artist_id, album_artist_id, segments_sig,
-	has_cover, cover_hash,
+	has_cover, cover_hash, codec,
 	COALESCE((SELECT group_concat(artist_id) FROM track_artists WHERE track_id = tracks.id), '') AS artist_ids,
 	EXISTS(SELECT 1 FROM trash WHERE track_id = tracks.id) AS trashed`
 
@@ -208,7 +214,7 @@ func (ls *libScan) scan(ctx context.Context, sub string) (*scanResult, error) {
 		seen[f.rel] = true
 		st := stored[f.rel].fileState()
 		switch {
-		case st == nil, ls.full, st.Missing, st.Size != f.size, st.Mtime != f.mtime, st.unhashedCover():
+		case st == nil, ls.full, st.Missing, st.Size != f.size, st.Mtime != f.mtime, st.outdated():
 			jobs = append(jobs, readJob{f: f, state: st})
 		case st.HasLrc != f.hasLrc:
 			st.HasLrc = f.hasLrc
@@ -536,7 +542,7 @@ func (ls *libScan) read(ctx context.Context, j readJob) readResult {
 	}
 	if j.state != nil {
 		r.track.ID = j.state.ID
-		if (ls.full || j.state.unhashedCover()) && !j.state.Missing {
+		if (ls.full || j.state.outdated()) && !j.state.Missing {
 			old, err := ls.s.st.GetTrack(ctx, j.state.ID, "")
 			if err == nil && sameContent(old, &r.track) {
 				r.unchanged = old.CoverHash == r.track.CoverHash

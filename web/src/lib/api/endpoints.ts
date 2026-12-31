@@ -65,6 +65,7 @@ import type {
   RadioStation,
   RelinkCandidate,
   RenamePlan,
+  RenameSample,
   SavedPlaylist,
   ScanStatus,
   ScrobbleAccount,
@@ -73,6 +74,7 @@ import type {
   SearchResult,
   SessionInfo,
   Settings,
+  SplitSample,
   SongPicks,
   StagedConflictPolicy,
   StagedImportResult,
@@ -588,6 +590,10 @@ export const api = {
     settings: {
       get: (opts?: CallOptions) => request<Settings>('/admin/settings', opts),
       update: (body: Partial<Settings>) => request<Settings>('/admin/settings', { method: 'PUT', body }),
+      renamePreview: (body: { pattern: string; sample: RenameSample }, opts?: CallOptions) =>
+        request<{ path: string }>('/admin/settings/rename-preview', { ...opts, method: 'POST', body }),
+      splitPreview: (body: SplitSample, opts?: CallOptions) =>
+        request<{ artists: string[] }>('/admin/settings/split-preview', { ...opts, method: 'POST', body }),
     },
     stats: (opts?: CallOptions) => request<LibraryStats>('/admin/stats', opts),
     system: (opts?: CallOptions) => request<SystemInfo>('/admin/system', opts),

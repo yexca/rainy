@@ -1,0 +1,165 @@
+{
+  "items": [
+    {
+      "id": "016b6db393d3bc6a7d54dc",
+      "libraryId": 1,
+      "name": "Weather Talk",
+      "sortName": "weather talk",
+      "artist": "Weather Talk",
+      "artistId": "860899647e75d8354aa4b6",
+      "year": 2026,
+      "releaseDate": "2026-05-04",
+      "genre": "",
+      "compilation": false,
+      "songCount": 2,
+      "discCount": 1,
+      "duration": 3550,
+      "size": 42600000,
+      "mbzAlbumId": "",
+      "createdAt": 1777896000000,
+      "updatedAt": 1781524800000,
+      "starredAt": null,
+      "rating": 0,
+      "playCount": 1,
+      "playedAt": 1781352000000,
+      "program": true,
+      "artists": [
+        {
+          "id": "860899647e75d8354aa4b6",
+          "name": "Weather Talk"
+        }
+      ],
+      "starred": false,
+      "coverArt": "al-016b6db393d3bc6a7d54dc_mqf5v9c0"
+    },
+    {
+      "id": "78d18b67a772b35cbc3c2c",
+      "libraryId": 1,
+      "name": "Hits",
+      "sortName": "hits",
+      "artist": "Various Artists",
+      "artistId": "1820429c300583eac65f69",
+      "year": 2024,
+      "releaseDate": "2024-03-08",
+      "genre": "Pop",
+      "compilation": true,
+      "songCount": 2,
+      "discCount": 1,
+      "duration": 370,
+      "size": 14800000,
+      "mbzAlbumId": "",
+      "createdAt": 1773748800000,
+      "updatedAt": 1781524800000,
+      "starredAt": null,
+      "rating": 0,
+      "playCount": 3,
+      "playedAt": 1780488000000,
+      "program": false,
+      "artists": [
+        {
+          "id": "1820429c300583eac65f69",
+          "name": "Various Artists"
+        }
+      ],
+      "starred": false,
+      "coverArt": "al-78d18b67a772b35cbc3c2c_mqf5v9c0"
+    },
+    {
+      "id": "a65f84834129058dec5bfa",
+      "libraryId": 1,
+      "name": "Fjord",
+      "sortName": "fjord",
+      "artist": "Northern Echo",
+      "artistId": "ed907e0cacfadb483ac4c3",
+      "year": 2021,
+      "releaseDate": "2021-11",
+      "genre": "Indie",
+      "compilation": false,
+      "songCount": 2,
+      "discCount": 1,
+      "duration": 450,
+      "size": 14400000,
+      "mbzAlbumId": "",
+      "createdAt": 1772884800000,
+      "updatedAt": 1781524800000,
+      "starredAt": null,
+      "rating": 0,
+      "playCount": 4,
+      "playedAt": 1778068800000,
+      "program": false,
+      "artists": [
+        {
+          "id": "ed907e0cacfadb483ac4c3",
+          "name": "Northern Echo"
+        }
+      ],
+      "starred": false,
+      "coverArt": "al-a65f84834129058dec5bfa_mqf5v9c0"
+    },
+    {
+      "id": "e4767703180573114b7fcc",
+      "libraryId": 1,
+      "name": "Blue Skies",
+      "sortName": "blue skies",
+      "artist": "The Rainy Days",
+      "artistId": "86422198b5f6f2f7959989",
+      "year": 2020,
+      "releaseDate": "2020-05-01",
+      "genre": "Pop; Indie",
+      "compilation": false,
+      "songCount": 2,
+      "discCount": 2,
+      "duration": 385.4,
+      "size": 40629375,
+      "mbzAlbumId": "22222222-2222-4222-8222-222222222222",
+      "createdAt": 1781265600000,
+      "updatedAt": 1781524800002,
+      "starredAt": 1781524800000,
+      "rating": 0,
+      "playCount": 15,
+      "playedAt": 1781438400000,
+      "program": false,
+      "artists": [
+        {
+          "id": "86422198b5f6f2f7959989",
+          "name": "The Rainy Days"
+        }
+      ],
+      "starred": true,
+      "coverArt": "al-e4767703180573114b7fcc_mqf5v9c2"
+    },
+    {
+      "id": "25fed50e2f583a02265db7",
+      "libraryId": 1,
+      "name": "Tones",
+      "sortName": "tones",
+      "artist": "Sine Wave",
+      "artistId": "03054a3fbab92a8b3d0c86",
+      "year": 2019,
+      "releaseDate": "",
+      "genre": "Electronic",
+      "compilation": false,
+      "songCount": 1,
+      "discCount": 1,
+      "duration": 3,
+      "size": 132000,
+      "mbzAlbumId": "",
+      "createdAt": 1764244800000,
+      "updatedAt": 1781524800000,
+      "starredAt": null,
+      "rating": 0,
+      "playCount": 0,
+      "playedAt": 0,
+      "program": false,
+      "artists": [
+        {
+          "id": "03054a3fbab92a8b3d0c86",
+          "name": "Sine Wave"
+        }
+      ],
+      "starred": false,
+      "coverArt": "al-25fed50e2f583a02265db7_mqf5v9c0"
+    }
+  ],
+  "total": 5
+}

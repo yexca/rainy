@@ -29,6 +29,13 @@ it.
   an addition, because a server ignores parameters and fields it does not know.
 - `transcodeFormats` and `loudness` in the same response tell what the server's
   tools can do, which depends on the installation and not on the revision.
+- `serverId` in the same response is a random id that a server gets at its
+  first start and keeps. It is the same at every address of a server, so an
+  app can tell before it signs in or sends a token that a home and a public
+  address lead to the same one. It is public and proves nothing: another
+  server can send the same id, so a token still belongs only on HTTPS or a
+  trusted network. A restored or copied application-state directory keeps the
+  id.
 - v1 refuses with `400` a value that it does not understand, instead of
   guessing ([contract §7](contract.md#7-native-api-api--json-contract)), so a
   mistake shows during development and a value can get a meaning later.
@@ -40,6 +47,32 @@ v1, put the new lines under a new `revision` in that file and raise
 `apiRevision` in `internal/api/v1.go`; the test prints the lines and the
 checksum. The last revision can still change until a release contains it. An
 addition to a response has no line of its own: note it there as a `#` comment.
+
+## Samples
+
+[`internal/api/testdata/v1`](../../internal/api/testdata/v1) shows what every
+endpoint of v1 takes and answers, recorded from a server with a small made-up
+library. An app copies the folder into its own tests and decodes each file, so
+a mismatch shows without a running server.
+
+- Each `.json` file is one complete answer. `error*.json` are error answers,
+  and `events.txt` is the start of the event stream.
+- `requests.json` lists the requests in the order they were made, with the
+  body, the status, and the file of the answer (`answer`). An answer that is
+  not JSON, such as audio, has a `contentType` instead. v1 accepted every
+  body there that has a success status, so an app can compare them with what
+  it sends.
+- Ids and times are the same in every recording. A list in random order is
+  sorted by id, and secrets are placeholders such as `example-token`.
+
+`TestV1Samples` makes the requests again and fails when an answer differs, when
+an endpoint has no request, and with a clear message when an answer lacks a
+field or a type that it had. After an addition to v1, write the samples again
+and review the difference:
+
+```sh
+go test ./internal/api -run TestV1Samples -update
+```
 
 ## Authentication
 
@@ -163,7 +196,7 @@ private playlist answers `404`.
 
 Change the Go handler, `web/src/lib/api/types.ts`, `endpoints.ts`, and the
 contract in the same change; an addition to v1 also follows
-[Compatibility](#compatibility). A route of v1 declares every parameter and the
+[Compatibility](#compatibility) and updates the [samples](#samples). A route of v1 declares every parameter and the
 body it takes, as [contract §5.12](contract.md#512-app--server) describes.
 `internal/model/contract_test.go` and
 `internal/app/contract_test.go` lock the Go JSON field names to the field

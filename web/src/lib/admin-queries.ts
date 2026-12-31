@@ -1,6 +1,7 @@
 import { queryOptions } from '@tanstack/react-query'
 
 import { api } from '@/lib/api/endpoints'
+import type { RenameSample, SplitSample } from '@/lib/api/types'
 import { queryKeys } from '@/lib/query-keys'
 
 export const adminKeys = {
@@ -10,6 +11,8 @@ export const adminKeys = {
   libraryFolders: ['admin', 'library-folders'] as const,
   scan: ['admin', 'scan'] as const,
   settings: ['admin', 'settings'] as const,
+  renamePreview: (pattern: string, sample: RenameSample) => ['admin', 'rename-preview', pattern, sample] as const,
+  splitPreview: (sample: SplitSample) => ['admin', 'split-preview', sample] as const,
   stats: ['admin', 'stats'] as const,
   system: ['admin', 'system'] as const,
   ytdlp: ['admin', 'ytdlp'] as const,

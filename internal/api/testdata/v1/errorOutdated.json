@@ -1,0 +1,6 @@
+{
+  "error": {
+    "code": "outdated",
+    "message": "something newer is stored; read it again"
+  }
+}

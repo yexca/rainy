@@ -9,7 +9,7 @@ var losslessSuffixes = map[string]bool{
 
 var (
 	losslessCodecs = []string{"flac", "alac", "pcm", "wav", "aiff", "ape", "monkey", "wavpack", "tta", "dsd", "lossless"}
-	lossyCodecs    = []string{"aac", "mp3", "mpeg", "vorbis", "opus", "speex", "musepack", "mpc", "wma", "asf"}
+	lossyCodecs    = []string{"aac", "mp3", "mpeg", "vorbis", "opus", "speex", "musepack", "mpc", "wma", "asf", "mp4"}
 )
 
 func IsLossless(suffix, codec string, bitDepth int) bool {

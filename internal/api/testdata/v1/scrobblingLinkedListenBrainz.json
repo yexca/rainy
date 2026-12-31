@@ -1,0 +1,13 @@
+{
+  "service": "listenbrainz",
+  "available": true,
+  "linked": true,
+  "needsRelink": false,
+  "username": "listener",
+  "enabled": true,
+  "queued": 0,
+  "lastError": "",
+  "lastErrorAt": 0,
+  "lastSentAt": 0,
+  "linkedAt": 1781524860000
+}
