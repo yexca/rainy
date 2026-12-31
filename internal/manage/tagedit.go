@@ -533,9 +533,6 @@ func writeEmbeddedLyrics(abs, text string) (old string, changed bool, err error)
 
 func writeSidecarLyrics(abs, text string) (old string, changed bool, err error) {
 	lrc := findSidecar(abs)
-	if lrc != "" && !isRegularFile(lrc) {
-		return "", false, fmt.Errorf("%w: the lyrics file %s is not a regular file (symlink?)", store.ErrConflict, filepath.Base(lrc))
-	}
 	if lrc != "" {
 		b, err := os.ReadFile(lrc)
 		if err != nil {

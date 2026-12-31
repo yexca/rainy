@@ -187,7 +187,7 @@ func TestSaveFolderImageReplacesCaseVariants(t *testing.T) {
 }
 
 // A sidecar .lrc that is a symlink must never be read or written through: it could point
-// anywhere outside the library.
+// anywhere outside the library. Saving lyrics replaces the link with a file.
 func TestSidecarSymlinkNotFollowed(t *testing.T) {
 	e := newEnv(t)
 	rel := "Synthetic Artist 4/Synthetic Album 4/01 Synthetic Track 13.ogg"
@@ -196,7 +196,8 @@ func TestSidecarSymlinkNotFollowed(t *testing.T) {
 	if err := os.WriteFile(outside, []byte("secret"), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	if err := os.Symlink(outside, e.abs("Synthetic Artist 4/Synthetic Album 4/01 Synthetic Track 13.lrc")); err != nil {
+	lrc := e.abs("Synthetic Artist 4/Synthetic Album 4/01 Synthetic Track 13.lrc")
+	if err := os.Symlink(outside, lrc); err != nil {
 		t.Skipf("symlinks unavailable: %v", err)
 	}
 	if requireTagsOK(e.abs(rel)) {
@@ -208,8 +209,11 @@ func TestSidecarSymlinkNotFollowed(t *testing.T) {
 			t.Fatalf("symlinked sidecar content exposed: %q", *tt.Lrc)
 		}
 	}
-	if _, err := e.svc.SetLyrics(e.ctx, e.user, tr.ID, "[00:01.00]pwned", "lrc"); err == nil {
-		t.Fatal("writing through a symlinked sidecar must fail")
+	if _, err := e.svc.SetLyrics(e.ctx, e.user, tr.ID, "[00:01.00]new\n", "lrc"); err != nil {
+		t.Fatal(err)
+	}
+	if !isRegularFile(lrc) || string(mustRead(t, lrc)) != "[00:01.00]new\n" {
+		t.Fatal("the link was not replaced with a file of the new lyrics")
 	}
 	if b := mustRead(t, outside); string(b) != "secret" {
 		t.Fatalf("file outside the library modified: %q", b)
@@ -217,11 +221,15 @@ func TestSidecarSymlinkNotFollowed(t *testing.T) {
 	// A dangling symlink must not be used to create a file outside the library either.
 	target := filepath.Join(t.TempDir(), "created.lrc")
 	rel2 := "Synthetic Artist 4/Synthetic Album 4/02 Synthetic Track 14.ogg"
-	if err := os.Symlink(target, e.abs("Synthetic Artist 4/Synthetic Album 4/02 Synthetic Track 14.lrc")); err != nil {
+	lrc2 := e.abs("Synthetic Artist 4/Synthetic Album 4/02 Synthetic Track 14.lrc")
+	if err := os.Symlink(target, lrc2); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := e.svc.SetLyrics(e.ctx, e.user, e.track(rel2).ID, "hello", "lrc"); err == nil {
-		t.Fatal("writing through a dangling symlink must fail")
+	if _, err := e.svc.SetLyrics(e.ctx, e.user, e.track(rel2).ID, "hello", "lrc"); err != nil {
+		t.Fatal(err)
+	}
+	if !isRegularFile(lrc2) || string(mustRead(t, lrc2)) != "hello\n" {
+		t.Fatal("the dangling link was not replaced with a file of the new lyrics")
 	}
 	if exists(target) {
 		t.Fatal("file created outside the library")

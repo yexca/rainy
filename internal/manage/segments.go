@@ -53,9 +53,6 @@ func (s *Service) SetSegments(ctx context.Context, u *model.User, id string, seg
 	sheet := findSidecarExt(abs, ".cue")
 	var oldText string
 	if sheet != "" {
-		if !isRegularFile(sheet) {
-			return nil, fmt.Errorf("%w: the cue sheet %s is not a regular file (symlink?)", store.ErrConflict, filepath.Base(sheet))
-		}
 		if oldText, err = scanner.ReadCue(sheet); err != nil {
 			return nil, fsErr(t.Path, err)
 		}
