@@ -159,7 +159,8 @@ file** (the sidecar beside the audio file) to view and edit each source
 independently, or move lyrics between them. When both exist, the tab marks
 which file is active under the server's **Lyrics priority** setting and warns
 when the source being edited is shadowed by the other. Saving empty text
-removes lyrics from that source.
+removes lyrics from that source. A changed `.lrc` file is saved as UTF-8,
+whatever its encoding was.
 
 ### Bilingual Lyrics
 

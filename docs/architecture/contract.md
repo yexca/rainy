@@ -2551,8 +2551,8 @@ wherever an import or `/folders` takes one: scans skip those folders, and they m
 library's. `/folders`, its files and its rescan use the first library when `libraryId` is 0 or left out.
 
 Tag, lyrics and song edits that change nothing write and log nothing. `embedded` lyrics are the `LYRICS` tag; removing
-them clears `UNSYNCEDLYRICS` too. `lrc` is a UTF-8 file named like the audio file (`TrackTags.lrc` reads one that is not
-UTF-8 as GB18030). Lyrics and songs of a track whose file is missing are `409`, so no sidecar is left without its audio file.
+them clears `UNSYNCEDLYRICS` too. `lrc` is a UTF-8 file named like the audio file (`TrackTags.lrc` reads one in another
+encoding with `lyrics.DecodeText`, as playback does, and a changed text is written as UTF-8). Lyrics and songs of a track whose file is missing are `409`, so no sidecar is left without its audio file.
 
 The `/metadata/search`, `/lyrics`, and `/cover` endpoints answer `403 forbidden` while
 `settings.onlineMetadata` is off (the default) and send nothing outside the server; invalid input

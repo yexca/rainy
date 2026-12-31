@@ -10,6 +10,11 @@ import (
 	"syscall"
 	"testing"
 
+	"golang.org/x/text/encoding"
+	"golang.org/x/text/encoding/japanese"
+	"golang.org/x/text/encoding/traditionalchinese"
+	"golang.org/x/text/encoding/unicode"
+
 	"rainy/internal/model"
 	"rainy/internal/store"
 	"rainy/internal/tags"
@@ -176,6 +181,65 @@ func TestSetLyricsSidecarAndEmbedded(t *testing.T) {
 	raw, _ = tags.ReadRaw(e.abs(rel))
 	if len(raw["LYRICS"]) != 0 {
 		t.Fatalf("embedded lyrics not removed: %v", raw["LYRICS"])
+	}
+}
+
+// Text read in the wrong encoding would replace the lyrics with garbled text at the next save.
+func TestSidecarLyricsKeepTheirTextInEveryEncoding(t *testing.T) {
+	const rel = "示例歌手1/测试专辑2 (2019)/03 测试歌曲7"
+	for _, c := range []struct {
+		name string
+		enc  encoding.Encoding
+		text string
+	}{
+		{"Big5", traditionalchinese.Big5, "[00:01.00]這是一首合成的測試歌曲\n[00:05.00]下雨的時候慢慢地走\n"},
+		{"Shift-JIS", japanese.ShiftJIS, "[00:01.00]これはテストの歌です\n[00:05.00]雨上がりの空\n"},
+		{"UTF-16", unicode.UTF16(unicode.LittleEndian, unicode.UseBOM), "[00:01.00]测试歌词\n[00:05.00]第二行\n"},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			e := newEnv(t)
+			tr := e.track(rel + ".flac")
+			requireTags(t, e.abs(rel+".flac"))
+			lrc := e.abs(rel + ".lrc")
+			raw, err := c.enc.NewEncoder().String(c.text)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if err := os.WriteFile(lrc, []byte(raw), 0o644); err != nil {
+				t.Fatal(err)
+			}
+			tt, err := e.svc.TrackTags(e.ctx, tr.ID, e.user.ID)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if tt.Lrc == nil {
+				t.Fatal("lyrics file not read")
+			}
+			if *tt.Lrc != c.text {
+				t.Errorf("read %q, want %q", *tt.Lrc, c.text)
+			}
+			if _, err := e.svc.SetLyrics(e.ctx, e.user, tr.ID, c.text, "lrc"); err != nil {
+				t.Fatal(err)
+			}
+			if got := string(mustRead(t, lrc)); got != raw || len(e.logActions(tr.ID)) != 0 {
+				t.Fatalf("saving the same text rewrote the file: %q", got)
+			}
+			edited := c.text + "[00:09.00]new line\n"
+			if _, err := e.svc.SetLyrics(e.ctx, e.user, tr.ID, edited, "lrc"); err != nil {
+				t.Fatal(err)
+			}
+			if got := string(mustRead(t, lrc)); got != edited {
+				t.Fatalf("saved %q, want %q", got, edited)
+			}
+			entries, _, err := e.st.ListEditLog(e.ctx, tr.ID, 0, 10)
+			if err != nil || len(entries) != 1 {
+				t.Fatalf("edit log %+v, %v", entries, err)
+			}
+			var d struct{ Changes map[string]Change }
+			if err := json.Unmarshal(entries[0].Details, &d); err != nil || !slices.Equal(d.Changes["LYRICS"].Old, []string{c.text}) {
+				t.Fatalf("logged %+v, %v", d, err)
+			}
+		})
 	}
 }
 

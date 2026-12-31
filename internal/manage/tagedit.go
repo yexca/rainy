@@ -1,7 +1,6 @@
 package manage
 
 import (
-	"bytes"
 	"context"
 	"errors"
 	"fmt"
@@ -15,8 +14,7 @@ import (
 	"strings"
 	"unicode/utf8"
 
-	"golang.org/x/text/encoding/simplifiedchinese"
-
+	"rainy/internal/lyrics"
 	"rainy/internal/model"
 	"rainy/internal/store"
 	"rainy/internal/tags"
@@ -114,7 +112,7 @@ func (s *Service) TrackTags(ctx context.Context, id, userID string) (*TrackTags,
 	}
 	if lrc := findSidecar(abs); lrc != "" && isRegularFile(lrc) {
 		if b, err := os.ReadFile(lrc); err == nil {
-			text := decodeText(b)
+			text := lyrics.DecodeText(b)
 			out.Lrc = &text
 			out.LrcFile = filepath.Base(lrc)
 			out.LrcShared = sidecarShared(abs)
@@ -143,17 +141,6 @@ func (s *Service) Picture(ctx context.Context, id string) ([]byte, string, error
 		return nil, "", store.ErrNotFound
 	}
 	return pic, http.DetectContentType(pic), nil
-}
-
-func decodeText(b []byte) string {
-	b = bytes.TrimPrefix(b, []byte{0xEF, 0xBB, 0xBF})
-	if utf8.Valid(b) {
-		return string(b)
-	}
-	if out, err := simplifiedchinese.GB18030.NewDecoder().Bytes(b); err == nil && utf8.Valid(out) {
-		return string(out)
-	}
-	return strings.ToValidUTF8(string(b), "�")
 }
 
 func cloneTags(m map[string][]string) TagMap {
@@ -554,7 +541,7 @@ func writeSidecarLyrics(abs, text string) (old string, changed bool, err error) 
 		if err != nil {
 			return "", false, err
 		}
-		old = strings.ReplaceAll(decodeText(b), "\r\n", "\n")
+		old = strings.ReplaceAll(lyrics.DecodeText(b), "\r\n", "\n")
 	}
 	switch {
 	case text == "" && lrc == "":

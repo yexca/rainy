@@ -83,5 +83,8 @@ Changes through v0.4.5 are summarized in [v0.4.5](v0.4.5.md).
 - **Preview & fix all** in **Maintenance → Doctor → Encoding** fixes every
   track with garbled tags. It used to say that there was nothing to fix. See
   [Fixing Garbled Tags](../user/library.md#fixing-garbled-tags).
+- The tag editor reads `.lrc` files in Big5, Shift-JIS, and UTF-16 correctly.
+  It used to show garbled text, and saving an edit replaced the lyrics with
+  it. See [Lyrics](../user/management.md#lyrics).
 
 </details>
