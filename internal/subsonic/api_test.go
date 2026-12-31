@@ -418,6 +418,10 @@ func TestPlaylists(t *testing.T) {
 	if n := length(t, jpath(t, f.ok("getPlaylists", f.adminParams(), "username", "alice"), "playlists", "playlist")); n != 1 {
 		t.Fatalf("admin view of alice: %d", n)
 	}
+	// Usernames ignore case, as they do at sign-in.
+	if n := length(t, jpath(t, f.ok("getPlaylists", p, "username", "ALICE"), "playlists", "playlist")); n != 1 {
+		t.Fatalf("alice sees %d playlists as ALICE", n)
+	}
 	if code := f.failCode("getPlaylists", creds("bob", "bobpass"), "username", "alice"); code != codeNotAuthorized {
 		t.Fatalf("bob listing alice: %d", code)
 	}

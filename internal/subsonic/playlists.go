@@ -2,6 +2,7 @@ package subsonic
 
 import (
 	"strconv"
+	"strings"
 
 	"rainy/internal/model"
 	"rainy/internal/store"
@@ -9,7 +10,7 @@ import (
 
 func (a *API) getPlaylists(q *request) (*Response, error) {
 	userID := q.user.ID
-	if name := q.str("username"); name != "" && name != q.user.Username {
+	if name := q.str("username"); name != "" && !strings.EqualFold(name, q.user.Username) {
 		if !q.user.IsAdmin {
 			return nil, errForbidden()
 		}

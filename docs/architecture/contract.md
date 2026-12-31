@@ -2214,8 +2214,8 @@ the span: then the file is measured again, and the stored measurement stands whe
   `getPodcastEpisode` and `getVideoInfo` answer error 70; podcast, share and chat mutations and `jukeboxControl` answer
   error 0 "… is not supported by this server".
 - Permissions: `startScan`, radio station writes, `getUsers` and changes to other users are admin-only (`getUser`
-  and `changePassword` work on your own account); admins may pass `username` to `getPlaylists` for that user's own playlists,
-  private ones included; only the owner or an admin modifies a playlist (error 50, or 70 when it is not visible to the
+  and `changePassword` work on your own account); admins may pass another `username` to `getPlaylists` for that user's own playlists,
+  private ones included; a `username` matches whatever its case, as at sign-in; only the owner or an admin modifies a playlist (error 50, or 70 when it is not visible to the
   caller). `download` needs download permission (admin or `canDownload`) while
   `settings.enableDownloads` is on, which applies to everyone, administrators included (`User.MayDownload`, §7.5);
   the `downloadRole` of `getUser(s)` reports that same decision for the user. While `settings.enableDownloads` is off

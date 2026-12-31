@@ -91,3 +91,11 @@ Changes through v0.4.5 are summarized in [v0.4.5](v0.4.5.md).
   downloads. The next scan corrects songs that are already marked.
 
 </details>
+
+<details>
+<summary><strong>Subsonic Clients</strong></summary>
+
+- Apps that send your username in another case than your account has, such as
+  `Alice` for `alice`, can list your playlists.
+
+</details>
