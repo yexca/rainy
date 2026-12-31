@@ -121,7 +121,7 @@ func (s *Scanner) RescanFiles(ctx context.Context, libraryID int64, relPaths []s
 		}
 		present = append(present, &item{
 			f: fileInfo{rel: rel, abs: abs, size: fi.Size(), mtime: fi.ModTime().UnixMilli(),
-				hasLrc: fileExists(base+".lrc") || fileExists(base+".LRC"), cue: cue},
+				hasLrc: isPlainFile(base+".lrc") || isPlainFile(base+".LRC"), cue: cue},
 			state: states[rel].fileState(),
 		})
 	}
@@ -366,8 +366,8 @@ func (s *Scanner) statesForPaths(ctx context.Context, libraryID int64, paths []s
 	return out, nil
 }
 
-func fileExists(p string) bool {
-	fi, err := os.Stat(p)
+func isPlainFile(p string) bool {
+	fi, err := os.Lstat(p)
 	return err == nil && fi.Mode().IsRegular()
 }
 

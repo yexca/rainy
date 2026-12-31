@@ -1439,7 +1439,8 @@ tag is plain text: blank lines around it are dropped and runs of them become one
 `[offset:]` is already applied to the times of lines and words (`Offset` is informational only); a positive one makes
 them earlier. In synced lyrics,
 untimed lines following a timed line take its time (translations), unless that line has no text (a break).
-A `.lrc` file that is itself a link is ignored, wherever it leads.
+A `.lrc` file that is itself a link is ignored, wherever it leads: it is not read, does not set `Track.hasLrc`, and is
+not part of an album download.
 
 Word stamps inside a timed line, `<mm:ss.xx>` or bracketed `[mm:ss.xx]` (with a fraction, else it is text), leave the
 text and become `Line.Words`. A stamp times the text up to the next one, text before the first starts with the line,

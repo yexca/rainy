@@ -159,8 +159,8 @@ lists names that contain the typed letters themselves first.
   album that has no other album artist; an artist that only has
   collaborations or appears only as a member or guest shows a placeholder.
 - **Lyrics** come from a `.lrc` file with the same name as the audio file
-  (UTF-8, UTF-16, GBK, Big5, or Shift-JIS) and from the embedded `LYRICS` or
-  `UNSYNCEDLYRICS` tag. When both exist, **Lyrics priority** in
+  (UTF-8, UTF-16, GBK, Big5, or Shift-JIS; a symbolic link is ignored) and
+  from the embedded `LYRICS` or `UNSYNCEDLYRICS` tag. When both exist, **Lyrics priority** in
   **Admin → Settings** decides which plays first (the `.lrc` file by default).
 - **Songs inside a file**, such as the songs of a recorded live stream or the
   tracks of a CD kept as one file, come from a `.cue` sheet with the same name

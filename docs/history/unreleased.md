@@ -86,5 +86,8 @@ Changes through v0.4.5 are summarized in [v0.4.5](v0.4.5.md).
 - The tag editor reads `.lrc` files in Big5, Shift-JIS, and UTF-16 correctly.
   It used to show garbled text, and saving an edit replaced the lyrics with
   it. See [Lyrics](../user/management.md#lyrics).
+- A `.lrc` file that is a symbolic link no longer marks a song as having
+  lyrics that then can't be shown. Such files are also left out of album
+  downloads. The next scan corrects songs that are already marked.
 
 </details>

@@ -225,7 +225,7 @@ func (w *walker) dir(ctx context.Context, abs, real, rel string, isStart bool) e
 		}
 		switch ext := path.Ext(e.Name()); {
 		case ext == ".lrc" || ext == ".LRC":
-			lrc[e.Name()] = true
+			lrc[e.Name()] = e.Type().IsRegular()
 		case strings.EqualFold(ext, ".cue"):
 			if util.IsLink(e.Type()) && !w.inside(real, e.Name()) {
 				continue

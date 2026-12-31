@@ -972,6 +972,49 @@ func TestLinksIndexedOnlyInsideLibrary(t *testing.T) {
 	}
 }
 
+// Only a regular .lrc file is read as lyrics, so nothing else may set the lyrics flag.
+func TestLrcThatIsNotAFileIsNoLyrics(t *testing.T) {
+	const dir = "Synthetic Artist 4/Synthetic Album 4/"
+	t.Run("folder", func(t *testing.T) {
+		e := newEnv(t)
+		if err := os.Mkdir(e.abs(dir+"01 Synthetic Track 13.lrc"), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		e.run(false)
+		if e.byPath(dir + "01 Synthetic Track 13.ogg").HasLrc {
+			t.Error("a folder counts as lyrics")
+		}
+	})
+	t.Run("link", func(t *testing.T) {
+		e := newEnv(t)
+		song := dir + "01 Synthetic Track 13.ogg"
+		lrc := e.abs(dir + "01 Synthetic Track 13.lrc")
+		if err := os.WriteFile(lrc, []byte("[00:01.00]line\n"), 0o644); err != nil {
+			t.Fatal(err)
+		}
+		e.run(false)
+		if !e.byPath(song).HasLrc {
+			t.Fatal("lyrics file not found")
+		}
+		if err := os.Rename(lrc, e.abs(dir+"words.lrc")); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.Symlink("words.lrc", lrc); err != nil {
+			t.Skipf("symlinks unavailable: %v", err)
+		}
+		e.run(false)
+		if e.byPath(song).HasLrc {
+			t.Error("a scan counts a link as lyrics")
+		}
+		if _, err := e.sc.RescanFiles(e.ctx, e.lib.ID, []string{song}); err != nil {
+			t.Fatal(err)
+		}
+		if e.byPath(song).HasLrc {
+			t.Error("a rescan of the song counts a link as lyrics")
+		}
+	})
+}
+
 // A moved file must take over the id of the track that just vanished, not that of an old,
 // already-missing copy of the same song (whose row carries stale annotations): otherwise
 // the live track's plays, stars and playlist entries end up on a missing row.
