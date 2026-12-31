@@ -2,6 +2,7 @@
 
 import * as React from "react"
 import { PopupSurfaceContext } from "@/hooks/use-popup-surface"
+import { useReturnFocus } from "@/hooks/use-return-focus"
 import { cn } from "@/lib/utils"
 import { XIcon } from "lucide-react"
 import { Dialog as SheetPrimitive } from "radix-ui"
@@ -54,6 +55,7 @@ function SheetContent({
   side?: "top" | "right" | "bottom" | "left"
   showCloseButton?: boolean
 }) {
+  const returnFocus = useReturnFocus(props)
   return (
     <PopupSurfaceContext value={null}>
       <SheetPortal>
@@ -73,6 +75,7 @@ function SheetContent({
             className
           )}
           {...props}
+          {...returnFocus}
         >
           {children}
           {showCloseButton && (

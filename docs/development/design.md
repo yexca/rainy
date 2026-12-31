@@ -326,6 +326,11 @@ Full-page empty, error, and status states stay centered.
   outline. The press keeps focus where it was, and Escape pulses the same way
   while a request holds the dialog, whose close button is disabled
   (`held` in `components/ui`, `dismissible` on `ResponsiveDialog`).
+- An open dialog, sheet, or drawer keeps the keyboard focus and gives it back
+  to the control that opened it, also when state opens it instead of a trigger
+  (`useReturnFocus`, applied in `components/ui`). A drawer focuses its panel
+  unless a field in it has `autoFocus`. With a coarse pointer a text field does
+  not get the focus back, since that would open the on-screen keyboard.
 - Menus, selects and popovers are modal: a press outside closes them and
   does nothing else, so it never plays, opens or changes what is underneath.
   A mouse opens a menu as it presses; a touch or pen opens it on the tap

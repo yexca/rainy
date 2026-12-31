@@ -52,15 +52,13 @@ function AlertDialogContent({
   size = "default",
   held = false,
   onEscapeKeyDown,
-  onOpenAutoFocus,
-  onCloseAutoFocus,
   ...props
 }: React.ComponentProps<typeof AlertDialogPrimitive.Content> & {
   size?: "default" | "sm"
   held?: boolean
 }) {
   const panelRef = React.useRef<HTMLDivElement>(null)
-  const returnFocus = useReturnFocus(panelRef)
+  const returnFocus = useReturnFocus(props)
   return (
     <PopupSurfaceContext value={null}>
       <AlertDialogPortal>
@@ -77,15 +75,8 @@ function AlertDialogContent({
             className
           )}
           onEscapeKeyDown={held ? (event) => holdEscape(event, panelRef.current) : onEscapeKeyDown}
-          onOpenAutoFocus={(event) => {
-            returnFocus.remember()
-            onOpenAutoFocus?.(event)
-          }}
-          onCloseAutoFocus={(event) => {
-            onCloseAutoFocus?.(event)
-            returnFocus.restore(event)
-          }}
           {...props}
+          {...returnFocus}
         />
       </AlertDialogPortal>
     </PopupSurfaceContext>

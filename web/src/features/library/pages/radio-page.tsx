@@ -244,7 +244,10 @@ function StationRow({
 
 function StationDialog({ editing, onClose }: { editing: Editing; onClose: () => void }) {
   const { t } = useTranslation('library')
-  const station = editing?.mode === 'edit' ? editing.station : undefined
+  // Kept while the dialog closes: an empty form in its place would take the focus and open the on-screen keyboard.
+  const [last, setLast] = useState(editing)
+  if (editing !== null && editing !== last) setLast(editing)
+  const station = last?.mode === 'edit' ? last.station : undefined
   return (
     <ResponsiveDialog
       open={editing !== null}

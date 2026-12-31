@@ -1,39 +1,56 @@
-import { useEffect, useRef, type RefObject } from 'react'
+import { useRef, type FocusEvent, type FocusEventHandler } from 'react'
 
-// Radix gives focus back to a dialog's trigger, and a dialog opened by state has none.
-export function useReturnFocus(panel: RefObject<HTMLElement | null>) {
+interface PanelFocusProps {
+  onFocus?: FocusEventHandler<HTMLDivElement>
+  onBlur?: FocusEventHandler<HTMLDivElement>
+  onCloseAutoFocus?: (event: Event) => void
+}
+
+// A layer is appended to <body> when it opens, so the layers above a panel come after it.
+function isBehind(panel: HTMLElement, target: EventTarget | null): target is HTMLElement {
+  return target instanceof HTMLElement && (panel.compareDocumentPosition(target) & Node.DOCUMENT_POSITION_PRECEDING) !== 0
+}
+
+// Giving the focus back to a text field would bring up the on-screen keyboard, so the dialog around it takes the focus.
+function opensKeyboard(element: HTMLElement): boolean {
+  return element.matches(':read-write') && window.matchMedia('(pointer: coarse)').matches
+}
+
+// Radix gives focus back to a panel's trigger, and a panel opened by state has none.
+export function useReturnFocus({ onFocus, onBlur, onCloseAutoFocus }: PanelFocusProps): Required<PanelFocusProps> {
   const openers = useRef<HTMLElement[]>([])
-  const stopRef = useRef<(() => void) | null>(null)
-  useEffect(() => () => stopRef.current?.(), [])
 
   return {
-    remember() {
-      openers.current = []
-      const note = (target: EventTarget | null) => {
-        if (target instanceof HTMLElement && target !== document.body && !panel.current?.contains(target)) openers.current.push(target)
-      }
-      note(document.activeElement)
-      // A menu whose item opened the dialog goes away and only then focuses its own trigger. The dialog takes the focus back
-      // before the trigger has it, so the trigger is only seen as the target of the focus that leaves the dialog.
-      const onFocusIn = (event: FocusEvent) => note(event.target)
-      const onFocusOut = (event: FocusEvent) => note(event.relatedTarget)
-      document.addEventListener('focusin', onFocusIn)
-      document.addEventListener('focusout', onFocusOut)
-      stopRef.current?.()
-      stopRef.current = () => {
-        document.removeEventListener('focusin', onFocusIn)
-        document.removeEventListener('focusout', onFocusOut)
-      }
+    onFocus(event: FocusEvent<HTMLDivElement>) {
+      onFocus?.(event)
+      const panel = event.currentTarget
+      const from = event.relatedTarget
+      // React's `autoFocus` skips `onOpenAutoFocus`, so the opener is read from the first focus that enters the panel.
+      if (!panel.contains(event.target) || !(from instanceof HTMLElement) || panel.contains(from)) return
+      if (openers.current.length === 0 || isBehind(panel, from)) openers.current.push(from)
     },
-    restore(event: Event) {
-      stopRef.current?.()
-      if (event.defaultPrevented) return
-      event.preventDefault()
-      for (const opener of openers.current.reverse()) {
-        opener.focus({ preventScroll: true })
-        if (document.activeElement === opener) break
-      }
+    onBlur(event: FocusEvent<HTMLDivElement>) {
+      onBlur?.(event)
+      const panel = event.currentTarget
+      const to = event.relatedTarget
+      if (!panel.contains(event.target) || !isBehind(panel, to)) return
+      // A menu whose item opened the panel goes away and only then focuses its own trigger. Radix does not hold the
+      // focus of an `autoFocus` field, and it selects the text of the others.
+      openers.current.push(to)
+      event.target.focus({ preventScroll: true })
+    },
+    onCloseAutoFocus(event: Event) {
+      onCloseAutoFocus?.(event)
+      const candidates = openers.current.reverse()
       openers.current = []
+      if (event.defaultPrevented) return
+      for (const opener of candidates) {
+        const target = opensKeyboard(opener) ? opener.closest<HTMLElement>('[role="dialog"]') : opener
+        target?.focus({ preventScroll: true })
+        if (!target || document.activeElement !== target) continue
+        event.preventDefault()
+        return
+      }
     },
   }
 }

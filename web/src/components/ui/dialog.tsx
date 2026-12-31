@@ -1,5 +1,6 @@
 import * as React from "react"
 import { PopupSurfaceContext } from "@/hooks/use-popup-surface"
+import { useReturnFocus } from "@/hooks/use-return-focus"
 import { holdEscape, holdPress, keepFocus } from "@/lib/held-dialog"
 import { cn } from "@/lib/utils"
 import { XIcon } from "lucide-react"
@@ -60,6 +61,7 @@ function DialogContent({
   held?: boolean
 }) {
   const panelRef = React.useRef<HTMLDivElement>(null)
+  const returnFocus = useReturnFocus(props)
   return (
     <PopupSurfaceContext value={null}>
       <DialogPortal data-slot="dialog-portal">
@@ -77,6 +79,7 @@ function DialogContent({
           onInteractOutside={held ? (event) => event.preventDefault() : onInteractOutside}
           onEscapeKeyDown={held ? (event) => holdEscape(event, panelRef.current) : onEscapeKeyDown}
           {...props}
+          {...returnFocus}
         >
           {children}
           {showCloseButton && (

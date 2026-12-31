@@ -103,6 +103,9 @@ Changes through v0.4.5 are summarized in [v0.4.5](v0.4.5.md).
   and the page shows the latest list. Editing a playlist's details saves only
   what you changed. See
   [Editing Playlists](../user/library.md#editing-playlists).
+- The keyboard focus stays inside an open dialog, side panel, or bottom sheet,
+  and is back on the button or menu that opened it after it closes. It used to
+  move to the page behind or get lost.
 
 </details>
 
@@ -139,8 +142,6 @@ Changes through v0.4.5 are summarized in [v0.4.5](v0.4.5.md).
 - The examples below the rename pattern in **Admin → Settings** and the artist
   splitting rules in **Maintenance → Groups** come from the server, so they show
   what a rename or a scan really does.
-- After a confirmation dialog closes, the keyboard focus is back on the button
-  or menu that opened it.
 
 </details>
 
