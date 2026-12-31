@@ -1,0 +1,301 @@
+# What /api/v1 takes, by the apiRevision that added it. TestV1Manifest checks this list; the rules are in
+# docs/architecture/native-api.md#compatibility.
+#
+# GET /x ?name=value     a value that a parameter accepts
+# GET /x ?name integer   a parameter with its type and range
+# PUT /x .name string    a field of the JSON body
+
+revision 1 6171a092806f
+GET /auth/status
+POST /auth/setup
+POST /auth/setup .username string
+POST /auth/setup .password string
+POST /auth/setup .code string
+POST /auth/setup .setupCode string
+POST /auth/login
+POST /auth/login .username string
+POST /auth/login .password string
+POST /auth/login .code string
+POST /auth/token
+POST /auth/token .username string
+POST /auth/token .password string
+POST /auth/token .code string
+POST /auth/token .device string
+POST /auth/logout
+GET /me
+PUT /me
+PUT /me .displayName string
+PUT /me .email string
+PUT /me/password
+PUT /me/password .currentPassword string
+PUT /me/password .newPassword string
+POST /me/apikey
+DELETE /me/apikey
+GET /me/sessions
+DELETE /me/sessions
+DELETE /me/sessions/{id}
+POST /me/totp/setup
+DELETE /me/totp/setup
+PUT /me/totp
+PUT /me/totp .password string
+PUT /me/totp .code string
+DELETE /me/totp
+DELETE /me/totp .password string
+DELETE /me/totp .code string
+POST /me/app-password
+GET /home
+GET /home ?reshuffle boolean
+GET /albums
+GET /albums ?q string
+GET /albums ?artistId string
+GET /albums ?genre string
+GET /albums ?libraryId integer 1..
+GET /albums ?fromYear integer 1..9999
+GET /albums ?toYear integer 1..9999
+GET /albums ?starred boolean
+GET /albums ?programs=include
+GET /albums ?programs=only
+GET /albums ?sort=artist
+GET /albums ?sort=duration
+GET /albums ?sort=frequent
+GET /albums ?sort=name
+GET /albums ?sort=played
+GET /albums ?sort=random
+GET /albums ?sort=rating
+GET /albums ?sort=recent
+GET /albums ?sort=songCount
+GET /albums ?sort=starred
+GET /albums ?sort=year
+GET /albums ?order=asc
+GET /albums ?order=desc
+GET /albums ?seed integer 1..4294967295
+GET /albums ?offset integer 0..2147483647
+GET /albums ?limit integer 1..1000
+GET /albums/{id}
+GET /artists
+GET /artists ?q string
+GET /artists ?libraryId integer 1..
+GET /artists ?all boolean
+GET /artists ?starred boolean
+GET /artists ?programs=include
+GET /artists ?sort=albumCount
+GET /artists ?sort=frequent
+GET /artists ?sort=name
+GET /artists ?sort=played
+GET /artists ?sort=random
+GET /artists ?sort=rating
+GET /artists ?sort=recent
+GET /artists ?sort=songCount
+GET /artists ?sort=starred
+GET /artists ?order=asc
+GET /artists ?order=desc
+GET /artists ?seed integer 1..4294967295
+GET /artists ?offset integer 0..2147483647
+GET /artists ?limit integer 1..1000
+GET /artists/index
+GET /artists/index ?q string
+GET /artists/index ?libraryId integer 1..
+GET /artists/index ?all boolean
+GET /artists/index ?starred boolean
+GET /artists/index ?programs=include
+GET /artists/index ?order=asc
+GET /artists/index ?order=desc
+GET /artists/{id}
+GET /artists/{id}/similar
+GET /artists/{id}/similar ?limit integer 1..50
+GET /tracks
+GET /tracks ?q string
+GET /tracks ?albumId string
+GET /tracks ?artistId string
+GET /tracks ?genre string
+GET /tracks ?libraryId integer 1..
+GET /tracks ?dir string
+GET /tracks ?dirPrefix string
+GET /tracks ?fromYear integer 1..9999
+GET /tracks ?toYear integer 1..9999
+GET /tracks ?starred boolean
+GET /tracks ?missing=include
+GET /tracks ?missing=only
+GET /tracks ?ids list of at most 1000
+GET /tracks ?programs=include
+GET /tracks ?programs=only
+GET /tracks ?sort=album
+GET /tracks ?sort=albumArtist
+GET /tracks ?sort=artist
+GET /tracks ?sort=bitrate
+GET /tracks ?sort=duration
+GET /tracks ?sort=frequent
+GET /tracks ?sort=path
+GET /tracks ?sort=played
+GET /tracks ?sort=random
+GET /tracks ?sort=rating
+GET /tracks ?sort=recent
+GET /tracks ?sort=size
+GET /tracks ?sort=starred
+GET /tracks ?sort=suffix
+GET /tracks ?sort=title
+GET /tracks ?sort=track
+GET /tracks ?sort=updated
+GET /tracks ?sort=year
+GET /tracks ?order=asc
+GET /tracks ?order=desc
+GET /tracks ?seed integer 1..4294967295
+GET /tracks ?offset integer 0..2147483647
+GET /tracks ?limit integer 1..1000
+GET /tracks/{id}
+GET /tracks/{id}/segments
+GET /genres
+GET /years
+GET /search
+GET /search ?q string
+GET /search ?libraryId integer 1..
+GET /search ?artists integer 0..500
+GET /search ?albums integer 0..500
+GET /search ?tracks integer 0..500
+GET /starred
+GET /random
+GET /random ?size integer 1..500
+GET /random ?genre string
+GET /random ?fromYear integer 1..9999
+GET /random ?toYear integer 1..9999
+GET /recent-tracks
+GET /recent-tracks ?limit integer 1..500
+POST /star
+POST /star .type string
+POST /star .ids[] string
+POST /star .starred boolean
+POST /rating
+POST /rating .type string
+POST /rating .id string
+POST /rating .rating integer
+POST /plays
+POST /plays .player string
+POST /plays .plays[]
+POST /plays .plays[].id string
+POST /plays .plays[].trackId string
+POST /plays .plays[].startedAt integer
+POST /plays .plays[].listened number
+POST /plays .plays[].end string
+POST /plays .plays[].origin string
+POST /now-playing
+POST /now-playing .trackId string
+POST /now-playing .player string
+GET /playlists
+POST /playlists
+POST /playlists .name string
+POST /playlists .comment string
+POST /playlists .public boolean
+POST /playlists .trackIds[] string
+POST /playlists/import/preview
+POST /playlists/import/preview .text string
+POST /playlists/import/preview .baseDir string
+POST /playlists/import/preview .libraryId integer
+GET /playlists/{id}/export
+GET /playlists/{id}
+PUT /playlists/{id}
+PUT /playlists/{id} .name string
+PUT /playlists/{id} .comment string
+PUT /playlists/{id} .public boolean
+DELETE /playlists/{id}
+POST /playlists/{id}/tracks
+POST /playlists/{id}/tracks .trackIds[] string
+PUT /playlists/{id}/tracks
+PUT /playlists/{id}/tracks .trackIds[] string
+PUT /playlists/{id}/tracks .ifVersion string required
+DELETE /playlists/{id}/tracks
+DELETE /playlists/{id}/tracks .positions[] integer
+DELETE /playlists/{id}/tracks .ifVersion string required
+GET /queue
+PUT /queue
+PUT /queue .trackIds[] string
+PUT /queue .currentId string
+PUT /queue .positionMs integer
+PUT /queue .currentIndex integer
+PUT /queue .segments[] integer
+PUT /queue .player string
+PUT /queue .ageMs integer required
+GET /stream/{trackId}
+GET /stream/{trackId} ?format=raw
+GET /stream/{trackId} ?format=mp3
+GET /stream/{trackId} ?format=opus
+GET /stream/{trackId} ?format=aac
+GET /stream/{trackId} ?bitrate integer 32..320
+GET /stream/{trackId} ?offset number 0..2147483647
+HEAD /stream/{trackId}
+HEAD /stream/{trackId} ?format=raw
+HEAD /stream/{trackId} ?format=mp3
+HEAD /stream/{trackId} ?format=opus
+HEAD /stream/{trackId} ?format=aac
+HEAD /stream/{trackId} ?bitrate integer 32..320
+HEAD /stream/{trackId} ?offset number 0..2147483647
+GET /download/{trackId}
+HEAD /download/{trackId}
+GET /download/album/{albumId}
+GET /cover/{coverArtId}
+GET /cover/{coverArtId} ?size integer 0..2147483647
+GET /cover/{coverArtId}/colors
+GET /lyrics/{trackId}
+GET /lyrics/{trackId} ?segment integer 1..2147483647
+GET /loudness/{trackId}
+GET /loudness/{trackId} ?sound boolean
+GET /radios
+POST /radios
+POST /radios .name string
+POST /radios .streamUrl string
+POST /radios .homepageUrl string
+PUT /radios/{id}
+PUT /radios/{id} .name string
+PUT /radios/{id} .streamUrl string
+PUT /radios/{id} .homepageUrl string
+DELETE /radios/{id}
+GET /events
+GET /listening/report
+GET /listening/report ?period period
+GET /listening/report ?from integer 0..
+GET /listening/report ?to integer 0..
+GET /listening/report ?tz timezone
+GET /listening/report ?limit integer 1..50
+GET /listening/history
+GET /listening/history ?period period
+GET /listening/history ?from integer 0..
+GET /listening/history ?to integer 0..
+GET /listening/history ?tz timezone
+GET /listening/history ?offset integer 0..2147483647
+GET /listening/history ?limit integer 1..500
+GET /me/scrobbling
+POST /me/scrobbling/lastfm/auth
+POST /me/scrobbling/lastfm/auth .callback string
+POST /me/scrobbling/lastfm
+POST /me/scrobbling/lastfm .token string
+POST /me/scrobbling/lastfm .state string
+POST /me/scrobbling/listenbrainz
+POST /me/scrobbling/listenbrainz .token string
+PUT /me/scrobbling/{service}
+PUT /me/scrobbling/{service} .enabled boolean required
+DELETE /me/scrobbling/{service}
+POST /recommend/next
+POST /recommend/next .queue[]
+POST /recommend/next .queue[].trackId string
+POST /recommend/next .queue[].origin string
+POST /recommend/next .queue[].listened number
+POST /recommend/next .queue[].end string
+POST /recommend/next .current integer required
+POST /recommend/next .similarTo string
+POST /recommend/next .limit integer
+POST /recommend/next .filter
+POST /recommend/next .filter.instrumentals boolean
+POST /recommend/next .filter.minutes integer
+GET /recommend/daily
+GET /recommend/daily ?tz timezone
+GET /recommend/weekly
+GET /recommend/weekly ?tz timezone
+GET /recommend/picks
+GET /programs
+GET /bookmarks
+GET /bookmarks ?trackIds list of at most 1000
+PUT /bookmarks/{trackId}
+PUT /bookmarks/{trackId} .positionMs integer required
+PUT /bookmarks/{trackId} .ageMs integer required
+DELETE /bookmarks/{trackId}
+DELETE /bookmarks/{trackId} ?ageMs integer 0.. required
+GET /demo

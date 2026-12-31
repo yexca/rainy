@@ -20,8 +20,11 @@ not supported.
   through that proxy.
 - Pass `X-Forwarded-Proto` so Rainy marks the session cookie `Secure`. Rainy
   reads this header only with `RAINY_TRUST_PROXY=true`.
-- Do not buffer `/api/events`. It is a long-lived server-sent event stream for
-  scan progress and live updates; buffering freezes progress bars.
+- Do not add an `Authorization: Bearer` header; see
+  [Sessions and Rate Limiting](security.md#sessions-and-rate-limiting).
+- Do not buffer `/api/v1/events`. It is a long-lived server-sent event stream
+  for scan progress and live updates; buffering freezes progress bars. Pages
+  and apps from before `/api/v1` read the same stream at `/api/events`.
 - Raise the request body limit for uploads. The web app sends one file per
   request, and Rainy accepts files up to 2 GiB.
 - Allow long read timeouts for streaming and transcoding.
@@ -51,7 +54,7 @@ server {
     }
 
     # Server-sent events: never buffer
-    location /api/events {
+    location ~ ^/api/(v1/)?events$ {
         proxy_pass http://127.0.0.1:7650;
         proxy_http_version 1.1;
         proxy_set_header Host              $host;
@@ -67,7 +70,10 @@ server {
 ```
 
 Rainy also sends `X-Accel-Buffering: no` on the event stream, which disables
-nginx buffering for that response even without the dedicated `location`.
+nginx buffering for that response even without the dedicated `location`, and a
+keep-alive every 25 seconds, which is within nginx's default read timeout. A
+configuration whose `location` names only `/api/events` therefore works for
+`/api/v1/events` too.
 
 ## Caddy
 

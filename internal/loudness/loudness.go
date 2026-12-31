@@ -40,10 +40,11 @@ type Options struct {
 }
 
 type Service struct {
-	st       *store.Store
-	measure  func(ctx context.Context, path string) (transcode.Loudness, error)
-	readOnly bool
-	slot     chan struct{}
+	st        *store.Store
+	measure   func(ctx context.Context, path string) (transcode.Loudness, error)
+	available func() bool
+	readOnly  bool
+	slot      chan struct{}
 
 	mu     sync.Mutex
 	failed map[fileVersion]time.Time
@@ -56,10 +57,13 @@ type fileVersion struct {
 
 func New(o Options) *Service {
 	return &Service{
-		st: o.Store, measure: o.Transcoder.Loudness, readOnly: o.ReadOnly,
+		st: o.Store, measure: o.Transcoder.Loudness, available: o.Transcoder.Available, readOnly: o.ReadOnly,
 		slot: make(chan struct{}, 1), failed: map[fileVersion]time.Time{},
 	}
 }
+
+// CanMeasure reports whether a file without a stored measurement can get one.
+func (s *Service) CanMeasure() bool { return !s.readOnly && s.available() }
 
 func (s *Service) Track(ctx context.Context, t *model.Track, abs string, sound bool) (model.Loudness, error) {
 	v, err := version(t.ID, abs)

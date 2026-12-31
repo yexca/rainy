@@ -4,19 +4,15 @@ import (
 	"net/http"
 	"strings"
 
-	"github.com/go-chi/chi/v5"
-
 	"rainy/internal/model"
 	"rainy/internal/store"
 )
 
 const defaultPlayer = store.WebPlayer
 
-func (a *API) routesAnnotations(r chi.Router) {
-	r.Post("/star", a.annStar)
-	r.Post("/rating", a.annRating)
-	r.Post("/scrobble", a.annScrobble)
-	r.Post("/skip", a.annSkip)
+func (a *API) routesAnnotations(r routes) {
+	r.post("/star", a.annStar, takes[starBody]())
+	r.post("/rating", a.annRating, takes[ratingBody]())
 }
 
 func validStarType(t string) bool { return t == "track" || t == "album" || t == "artist" }

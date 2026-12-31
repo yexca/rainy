@@ -107,6 +107,13 @@ code. If you lose your authenticator and no other administrator can help,
 turn it off from the host with `rainy user reset-totp <username>`
 ([Security](../operations/security.md#two-factor-sign-in)).
 
+**Signed-in devices** in **Settings → Account** shows where your account is
+signed in: each browser and app with the address and time of the sign-in and
+when it was last used. **Log out** beside a device ends its access at once,
+for example after you lose a phone, and **Log out all other devices** ends
+every one except the one you are using. Subsonic apps are not listed; see
+[Clients](clients.md#lost-devices).
+
 ## 5. Add More Libraries (Optional)
 
 A library is a music folder inside the container. To add another one, mount it

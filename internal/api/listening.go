@@ -2,6 +2,7 @@ package api
 
 import (
 	"errors"
+	"math"
 	"net/http"
 	"strings"
 
@@ -12,15 +13,35 @@ import (
 	"rainy/internal/scrobble"
 )
 
-func (a *API) routesListening(r chi.Router) {
-	r.Get("/listening/report", a.listeningReport)
-	r.Get("/listening/history", a.listeningHistory)
-	r.Get("/me/scrobbling", a.scrobblingStatus)
-	r.Post("/me/scrobbling/lastfm/auth", a.scrobblingLastfmAuth)
-	r.Post("/me/scrobbling/lastfm", a.scrobblingLastfmLink)
-	r.Post("/me/scrobbling/listenbrainz", a.scrobblingListenBrainzLink)
-	r.Put("/me/scrobbling/{service}", a.scrobblingUpdate)
-	r.Delete("/me/scrobbling/{service}", a.scrobblingUnlink)
+const maxHistoryLimit = 500
+
+func (a *API) routesListening(r routes) {
+	span := inputs{period("period"), integer("from", 0, math.MaxInt64), integer("to", 0, math.MaxInt64), timeZone("tz")}
+	r.get("/listening/report", a.listeningReport, span, integer("limit", 1, listening.MaxLimit))
+	r.get("/listening/history", a.listeningHistory, span, paging(maxHistoryLimit))
+	r.get("/me/scrobbling", a.scrobblingStatus)
+	r.post("/me/scrobbling/lastfm/auth", a.scrobblingLastfmAuth, takes[lastfmAuthBody]())
+	r.post("/me/scrobbling/lastfm", a.scrobblingLastfmLink, takes[lastfmLinkBody]())
+	r.post("/me/scrobbling/listenbrainz", a.scrobblingListenBrainzLink, takes[listenBrainzBody]())
+	r.put("/me/scrobbling/{service}", a.scrobblingUpdate, takes[scrobblingBody]())
+	r.delete("/me/scrobbling/{service}", a.scrobblingUnlink)
+}
+
+type lastfmAuthBody struct {
+	Callback string `json:"callback"`
+}
+
+type lastfmLinkBody struct {
+	Token string `json:"token"`
+	State string `json:"state"`
+}
+
+type listenBrainzBody struct {
+	Token string `json:"token"`
+}
+
+type scrobblingBody struct {
+	Enabled *bool `json:"enabled" v1:"required"`
 }
 
 func listeningQuery(r *http.Request) (listening.Query, error) {
@@ -60,7 +81,7 @@ func (a *API) listeningReport(w http.ResponseWriter, r *http.Request) {
 }
 
 func (a *API) listeningHistory(w http.ResponseWriter, r *http.Request) {
-	offset, limit, _, _ := pageParams(r, 50, 500)
+	offset, limit, _, _ := pageParams(r, defaultPageLimit, maxHistoryLimit)
 	q, err := listeningQuery(r)
 	if err != nil {
 		writeErr(w, r, err)
@@ -109,9 +130,7 @@ func (a *API) scrobblingStatus(w http.ResponseWriter, r *http.Request) {
 }
 
 func (a *API) scrobblingLastfmAuth(w http.ResponseWriter, r *http.Request) {
-	var body struct {
-		Callback string `json:"callback"`
-	}
+	var body lastfmAuthBody
 	if err := decodeJSON(w, r, &body); err != nil {
 		writeErr(w, r, err)
 		return
@@ -131,10 +150,7 @@ func (a *API) scrobblingLastfmAuth(w http.ResponseWriter, r *http.Request) {
 }
 
 func (a *API) scrobblingLastfmLink(w http.ResponseWriter, r *http.Request) {
-	var body struct {
-		Token string `json:"token"`
-		State string `json:"state"`
-	}
+	var body lastfmLinkBody
 	if err := decodeJSON(w, r, &body); err != nil {
 		writeErr(w, r, err)
 		return
@@ -148,9 +164,7 @@ func (a *API) scrobblingLastfmLink(w http.ResponseWriter, r *http.Request) {
 }
 
 func (a *API) scrobblingListenBrainzLink(w http.ResponseWriter, r *http.Request) {
-	var body struct {
-		Token string `json:"token"`
-	}
+	var body listenBrainzBody
 	if err := decodeJSON(w, r, &body); err != nil {
 		writeErr(w, r, err)
 		return
@@ -164,9 +178,7 @@ func (a *API) scrobblingListenBrainzLink(w http.ResponseWriter, r *http.Request)
 }
 
 func (a *API) scrobblingUpdate(w http.ResponseWriter, r *http.Request) {
-	var body struct {
-		Enabled *bool `json:"enabled"`
-	}
+	var body scrobblingBody
 	if err := decodeJSON(w, r, &body); err != nil {
 		writeErr(w, r, err)
 		return

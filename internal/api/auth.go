@@ -10,11 +10,10 @@ import (
 	"time"
 	"unicode/utf8"
 
-	"github.com/go-chi/chi/v5"
-
 	"rainy/internal/auth"
 	"rainy/internal/buildinfo"
 	"rainy/internal/model"
+	"rainy/internal/transcode"
 )
 
 const (
@@ -33,33 +32,34 @@ func newPasswordChangeLimiter(now func() time.Time) *auth.Limiter {
 	return auth.NewLimiter(5, 15*time.Minute, 15*time.Minute, now)
 }
 
-func (a *API) routesAuth(r chi.Router) {
-	r.Get("/auth/status", a.authStatus)
-	r.Post("/auth/setup", a.authSetup)
-	r.Post("/auth/login", a.authLogin)
-	r.Post("/auth/logout", a.authLogout)
+func (a *API) routesAuth(r routes) {
+	r.get("/auth/status", a.authStatus)
+	r.post("/auth/setup", a.authSetup, takes[setupBody]())
+	r.post("/auth/login", a.authLogin, takes[loginBody]())
+	r.post("/auth/logout", a.authLogout)
 
-	r.Group(func(r chi.Router) {
-		r.Use(auth.RequireUser)
-		r.Get("/me", a.meGet)
-		r.Put("/me", a.meUpdate)
-		r.Put("/me/password", a.meChangePassword)
-		r.Post("/me/apikey", a.meCreateAPIKey)
-		r.Delete("/me/apikey", a.meDeleteAPIKey)
-		r.Post("/me/totp/setup", a.meStartTOTP)
-		r.Delete("/me/totp/setup", a.meCancelTOTP)
-		r.Put("/me/totp", a.meEnableTOTP)
-		r.Delete("/me/totp", a.meDisableTOTP)
-		r.Post("/me/app-password", a.meNewAppPassword)
-	})
+	user := r.with(auth.RequireUser)
+	user.get("/me", a.meGet)
+	user.put("/me", a.meUpdate, takes[meUpdateBody]())
+	user.put("/me/password", a.meChangePassword, takes[changePasswordBody]())
+	user.post("/me/apikey", a.meCreateAPIKey)
+	user.delete("/me/apikey", a.meDeleteAPIKey)
+	user.post("/me/totp/setup", a.meStartTOTP)
+	user.delete("/me/totp/setup", a.meCancelTOTP)
+	user.put("/me/totp", a.meEnableTOTP, takes[totpBody]())
+	user.delete("/me/totp", a.meDisableTOTP, takes[totpBody]())
+	user.post("/me/app-password", a.meNewAppPassword)
 }
 
 type authStatusResponse struct {
-	Initialized bool        `json:"initialized"`
-	User        *model.User `json:"user"`
-	Version     string      `json:"version"`
-	Demo        bool        `json:"demo"`
-	MayDownload bool        `json:"mayDownload"`
+	Initialized      bool        `json:"initialized"`
+	User             *model.User `json:"user"`
+	Version          string      `json:"version"`
+	APIRevision      int         `json:"apiRevision"`
+	Demo             bool        `json:"demo"`
+	MayDownload      bool        `json:"mayDownload"`
+	TranscodeFormats []string    `json:"transcodeFormats"`
+	Loudness         bool        `json:"loudness"`
 }
 
 func (a *API) authStatus(w http.ResponseWriter, r *http.Request) {
@@ -70,10 +70,16 @@ func (a *API) authStatus(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	u := userFrom(r)
-	writeJSON(w, http.StatusOK, authStatusResponse{
-		Initialized: n > 0, User: u, Version: buildinfo.Version, Demo: a.demo(),
-		MayDownload: u != nil && u.MayDownload(a.app.Settings(ctx)),
-	})
+	st := authStatusResponse{Initialized: n > 0, User: u, Version: buildinfo.Version, APIRevision: apiRevision, Demo: a.demo(),
+		TranscodeFormats: []string{}}
+	if u != nil {
+		st.MayDownload = u.MayDownload(a.app.Settings(ctx))
+		st.Loudness = a.app.Loudness.CanMeasure()
+		if a.app.Transcoder.Available() {
+			st.TranscodeFormats = transcode.Formats()
+		}
+	}
+	writeJSON(w, http.StatusOK, st)
 }
 
 type loginBody struct {
@@ -129,7 +135,7 @@ func (a *API) authSetup(w http.ResponseWriter, r *http.Request) {
 	if err := a.app.Auth.CheckSetupCode(body.SetupCode, auth.ClientIP(r)); err != nil {
 		switch {
 		case errors.Is(err, auth.ErrRateLimited):
-			err = newError(http.StatusTooManyRequests, CodeRateLimited, "too many wrong setup codes; try again later")
+			err = rateLimited(retryAfter(err), "too many wrong setup codes; try again later")
 		case errors.Is(err, auth.ErrSetupCodeInvalid):
 			err = newError(http.StatusUnauthorized, CodeSetupCodeInvalid, "the setup code is not valid; use the latest one from setup-code.txt in the data folder or the server log")
 		}
@@ -167,29 +173,34 @@ func (a *API) authLogin(w http.ResponseWriter, r *http.Request) {
 	}
 	token, u, err := a.app.Auth.LoginWithCode(r.Context(), body.Username, body.Password, body.Code, r.UserAgent(), auth.ClientIP(r))
 	if err != nil {
-		switch {
-		case errors.Is(err, auth.ErrInvalidCredentials):
-			err = newError(http.StatusUnauthorized, CodeUnauthorized, "wrong username or password")
-		case errors.Is(err, auth.ErrTOTPRequired):
-			err = newError(http.StatusUnauthorized, CodeTOTPRequired, "enter the code from your authenticator app")
-		case errors.Is(err, auth.ErrTOTPInvalid):
-			err = newError(http.StatusUnauthorized, CodeTOTPInvalid, "the code is not valid")
-		}
-		writeErr(w, r, err)
+		writeErr(w, r, signInError(err))
 		return
 	}
 	auth.SetSessionCookie(w, r, token, a.app.Auth.SessionTTL())
 	writeJSON(w, http.StatusOK, u)
 }
 
-func (a *API) authLogout(w http.ResponseWriter, r *http.Request) {
-	if token, _ := auth.RequestToken(r); token != "" {
-		if err := a.app.Auth.Logout(r.Context(), token); err != nil {
-			writeErr(w, r, err)
-			return
-		}
+func signInError(err error) error {
+	switch {
+	case errors.Is(err, auth.ErrInvalidCredentials):
+		return newError(http.StatusUnauthorized, CodeUnauthorized, "wrong username or password")
+	case errors.Is(err, auth.ErrTOTPRequired):
+		return newError(http.StatusUnauthorized, CodeTOTPRequired, "enter the code from your authenticator app")
+	case errors.Is(err, auth.ErrTOTPInvalid):
+		return newError(http.StatusUnauthorized, CodeTOTPInvalid, "the code is not valid")
 	}
-	auth.ClearSessionCookie(w, r)
+	return err
+}
+
+func (a *API) authLogout(w http.ResponseWriter, r *http.Request) {
+	token, bearer := auth.RequestToken(r)
+	if err := a.app.Auth.Logout(r.Context(), token); err != nil {
+		writeErr(w, r, err)
+		return
+	}
+	if !bearer {
+		auth.ClearSessionCookie(w, r)
+	}
 	writeNoContent(w)
 }
 
@@ -277,7 +288,7 @@ func (a *API) meChangePassword(w http.ResponseWriter, r *http.Request) {
 	}
 	// A stolen session must not be able to guess the current password.
 	if !passwordChangeLimiter.Acquire(u.ID) {
-		writeErr(w, r, newError(http.StatusTooManyRequests, CodeRateLimited, "too many wrong passwords; try again later"))
+		writeErr(w, r, rateLimited(passwordChangeLimiter.RetryAfter(u.ID), "too many wrong passwords; try again later"))
 		return
 	}
 	if !a.app.Auth.CheckPassword(u, body.CurrentPassword) {
@@ -292,11 +303,7 @@ func (a *API) meChangePassword(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, r, err)
 		return
 	}
-	keepHash := ""
-	if token, _ := auth.RequestToken(r); token != "" {
-		keepHash = auth.HashToken(token)
-	}
-	if err := a.app.Store.DeleteOtherUserSessions(ctx, u.ID, keepHash); err != nil {
+	if err := a.endOtherSessions(r, u.ID); err != nil {
 		slog.Warn("auth: revoking other sessions after password change", "user", u.ID, "err", err)
 	}
 	if err := a.app.Auth.RevokeAPIKey(ctx, u.ID); err != nil {

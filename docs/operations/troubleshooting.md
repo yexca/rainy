@@ -88,8 +88,9 @@ A permission error means `PUID:PGID` cannot read the file.
 
 ## Scan Progress Does Not Move
 
-A reverse proxy is buffering `/api/events`. Disable buffering for that path;
-see [Reverse proxy](reverse-proxy.md).
+A reverse proxy is buffering `/api/v1/events`. Disable buffering for that path;
+a rule for `/api/events` alone does not cover it in a proxy other than nginx.
+See [Reverse proxy](reverse-proxy.md).
 
 ## Uploads Fail Through the Proxy
 

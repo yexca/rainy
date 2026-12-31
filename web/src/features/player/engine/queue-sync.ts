@@ -8,6 +8,8 @@ import { fileTime } from '../types'
 import { entriesChanged } from './engine-state'
 import { PLAYER_NAME } from './play-outbox'
 
+type QueuePayload = Omit<SaveQueueInput, 'ageMs' | 'player'>
+
 const DEBOUNCE_MS = 10_000
 const PLAYING_INTERVAL_MS = 30_000
 
@@ -117,7 +119,7 @@ export class QueueSync {
     this.enabled = false
   }
 
-  private payload(): SaveQueueInput | null {
+  private payload(): QueuePayload | null {
     const { queue, index } = usePlayer.getState()
     const current = index >= 0 ? queue[index] : undefined
     if (current?.isRadio) return null
@@ -131,7 +133,7 @@ export class QueueSync {
     }
   }
 
-  private serialize(body: SaveQueueInput | null): string {
+  private serialize(body: QueuePayload | null): string {
     if (!body) return ''
     return JSON.stringify({ ...body, positionMs: Math.round(body.positionMs / 5000) })
   }

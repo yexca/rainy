@@ -90,7 +90,7 @@ title already identify the version.
 uses the `v<major>.<minor>.<patch>` format. The Makefile and the Docker build
 inject it into `internal/buildinfo.Version` through `-ldflags` (release
 builds pass the tag itself), and `rainy version`, the Subsonic
-`serverVersion`, `GET /api/auth/status`, and the admin system page all report
+`serverVersion`, `GET /api/v1/auth/status`, and the admin system page all report
 it. Image tags drop the leading `v` (`v0.1.0` becomes `0.1.0`).
 
 ## Releasing

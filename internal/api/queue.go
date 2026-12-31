@@ -2,9 +2,8 @@ package api
 
 import (
 	"net/http"
+	"slices"
 	"strings"
-
-	"github.com/go-chi/chi/v5"
 
 	"rainy/internal/model"
 )
@@ -13,9 +12,9 @@ const maxQueueTracks = 10000
 
 const queueChangedBy = "web"
 
-func (a *API) routesQueue(r chi.Router) {
-	r.Get("/queue", a.queueGet)
-	r.Put("/queue", a.queuePut)
+func (a *API) routesQueue(r routes) {
+	r.get("/queue", a.queueGet)
+	r.put("/queue", a.queuePut, takes[queueBody]())
 }
 
 type queueResponse struct {
@@ -52,14 +51,30 @@ type queueBody struct {
 	CurrentIndex *int     `json:"currentIndex"`
 	Segments     []int    `json:"segments"`
 	Player       string   `json:"player"`
-	AgeMs        int64    `json:"ageMs"`
+	AgeMs        *int64   `json:"ageMs" v1:"required"`
 }
 
-func checkAge(ageMs int64) error {
-	if ageMs < 0 {
-		return badRequest("ageMs must be a non-negative number")
+// check refuses what the old /api takes for something else.
+func (b *queueBody) check() error {
+	switch {
+	case b.PositionMs < 0:
+		return badRequest("positionMs must be a non-negative number")
+	case b.CurrentIndex != nil && (*b.CurrentIndex < -1 || *b.CurrentIndex >= len(b.TrackIDs)):
+		return badRequest("currentIndex must be a position in trackIds, or -1 for none")
+	case slices.ContainsFunc(b.Segments, func(position int) bool { return position < 0 }):
+		return badRequest("segments must hold positions from 1, or 0 for the whole track")
 	}
 	return nil
+}
+
+func ageOf(ageMs *int64) (int64, error) {
+	if ageMs == nil {
+		return 0, nil
+	}
+	if *ageMs < 0 {
+		return 0, badRequest("ageMs must be a non-negative number")
+	}
+	return *ageMs, nil
 }
 
 func (a *API) queuePut(w http.ResponseWriter, r *http.Request) {
@@ -72,7 +87,11 @@ func (a *API) queuePut(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, r, badRequest("the queue may hold at most %d tracks", maxQueueTracks))
 		return
 	}
-	if err := checkAge(body.AgeMs); err != nil {
+	ageMs, err := ageOf(body.AgeMs)
+	if err == nil && isV1(r) {
+		err = body.check()
+	}
+	if err != nil {
 		writeErr(w, r, err)
 		return
 	}
@@ -109,7 +128,7 @@ func (a *API) queuePut(w http.ResponseWriter, r *http.Request) {
 	}
 	q := &model.PlayQueue{TrackIDs: ids, Segments: segs, CurrentID: body.CurrentID, PositionMs: body.PositionMs, ChangedBy: player,
 		CurrentIndex: index}
-	if err := a.app.Store.SavePlayQueue(r.Context(), userFrom(r).ID, q, body.AgeMs); err != nil {
+	if err := a.app.Store.SavePlayQueue(r.Context(), userFrom(r).ID, q, ageMs); err != nil {
 		writeErr(w, r, err)
 		return
 	}

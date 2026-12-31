@@ -28,12 +28,15 @@ const (
 
 const (
 	MinBitRate     = 32
+	MaxBitRate     = 320
 	DefaultBitRate = 192
 )
 
 // libopus rejects more than 256 kbps for mono, and channel counts from tags are not reliable
 // enough to decide per file.
-var maxBitRate = map[string]int{FormatMP3: 320, FormatOpus: 256, FormatAAC: 320}
+var maxBitRate = map[string]int{FormatMP3: MaxBitRate, FormatOpus: 256, FormatAAC: MaxBitRate}
+
+func Formats() []string { return []string{FormatMP3, FormatOpus, FormatAAC} }
 
 var ErrUnavailable = errors.New("transcode: ffmpeg is not available")
 
@@ -128,7 +131,7 @@ func ClampBitRate(format string, kbps int) int {
 	}
 	hi, ok := maxBitRate[format]
 	if !ok {
-		hi = 320
+		hi = MaxBitRate
 	}
 	return min(max(kbps, MinBitRate), hi)
 }

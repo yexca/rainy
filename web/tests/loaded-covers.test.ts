@@ -5,8 +5,8 @@ import { describe, it } from 'node:test'
 import { coverStandIn, forgetCover, isCoverLoaded, rememberCover } from '../src/lib/loaded-covers.ts'
 
 const image = (size: number, x2 = size * 2) => ({
-  src: `/api/cover/c?size=${size}`,
-  srcSet: `/api/cover/c?size=${size} 1x, /api/cover/c?size=${x2} 2x`,
+  src: `/api/v1/cover/c?size=${size}`,
+  srcSet: `/api/v1/cover/c?size=${size} 1x, /api/v1/cover/c?size=${x2} 2x`,
 })
 
 describe('loaded covers', () => {

@@ -7,6 +7,14 @@ import (
 
 const maxLimiterEntries = 10000
 
+type RetryError struct {
+	Err   error
+	After time.Duration
+}
+
+func (e *RetryError) Error() string { return e.Err.Error() }
+func (e *RetryError) Unwrap() error { return e.Err }
+
 type Limiter struct {
 	mu        sync.Mutex
 	now       func() time.Time
@@ -62,6 +70,19 @@ func (l *Limiter) Acquire(keys ...string) bool {
 		e.inflight++
 	}
 	return true
+}
+
+func (l *Limiter) RetryAfter(keys ...string) time.Duration {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	now := l.now()
+	wait := time.Second
+	for _, key := range keys {
+		if e := l.entries[key]; e != nil {
+			wait = max(wait, e.lockedUntil.Sub(now))
+		}
+	}
+	return wait
 }
 
 func (l *Limiter) Finish(failed bool, keys ...string) {

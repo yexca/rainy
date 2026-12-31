@@ -5,8 +5,6 @@ import (
 	"strings"
 	"unicode/utf8"
 
-	"github.com/go-chi/chi/v5"
-
 	"rainy/internal/events"
 	"rainy/internal/model"
 	"rainy/internal/nowplaying"
@@ -18,9 +16,9 @@ const (
 	maxPlayer      = 64 // bytes
 )
 
-func (a *API) routesPlays(r chi.Router) {
-	r.Post("/plays", a.reportPlays)
-	r.Post("/now-playing", a.reportNowPlaying)
+func (a *API) routesPlays(r routes) {
+	r.post("/plays", a.reportPlays, takes[playsRequest]())
+	r.post("/now-playing", a.reportNowPlaying, takes[nowPlayingRequest]())
 }
 
 type playReport struct {
@@ -87,7 +85,9 @@ func (a *API) reportPlays(w http.ResponseWriter, r *http.Request) {
 		err = badRequest("plays must hold 1 to %d plays", maxPlayReports)
 	}
 	for i := 0; err == nil && i < len(req.Plays); i++ {
-		err = req.Plays[i].validate()
+		if err = req.Plays[i].validate(); err == nil && isV1(r) && req.Plays[i].StartedAt < 0 {
+			err = badRequest("startedAt must be a time in unix milliseconds, or 0 for now")
+		}
 	}
 	if err != nil {
 		writeErr(w, r, err)

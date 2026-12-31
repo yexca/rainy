@@ -22,7 +22,8 @@ affected paths, so the index always follows the disk.
 - [Backend](backend.md): Go packages, dependency rules, and concurrency.
 - [Frontend](frontend.md): the React app, routing, state, and PWA.
 - [Data model](data-model.md): tables, identifiers, and derived data.
-- [Native API](native-api.md): the `/api` JSON API used by the web app.
+- [Native API](native-api.md): the `/api` JSON API of the web app and the
+  mobile apps, and what stays compatible in `/api/v1`.
 - [Subsonic](subsonic.md): the `/rest` Subsonic and OpenSubsonic API.
 - [Library management](library-management.md): how file mutations stay safe.
 
@@ -58,7 +59,7 @@ Browser (web app / PWA)            Subsonic and OpenSubsonic clients
 ```
 
 One process serves the embedded web app, both APIs, and background scans.
-Server-sent events on `/api/events` push scan progress, library changes, and
+Server-sent events on `/api/v1/events` push scan progress, library changes, and
 "now playing" updates to open browsers. There are no external services.
 
 The server sends outbound requests only from four opt-in features, each off

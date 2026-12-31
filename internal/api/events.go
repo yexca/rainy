@@ -10,8 +10,6 @@ import (
 	"sync"
 	"time"
 
-	"github.com/go-chi/chi/v5"
-
 	"rainy/internal/auth"
 	"rainy/internal/events"
 	"rainy/internal/model"
@@ -25,6 +23,8 @@ var sseKeepAlive = 25 * time.Second
 const sseWriteTimeout = 30 * time.Second
 
 const sseRetryMs = 5000
+
+const sseRetryAfter = 30 * time.Second
 
 const (
 	maxSSEGlobal = 128
@@ -66,11 +66,8 @@ func (l *sseLimiter) acquire(key string) (release func(), ok bool) {
 	}, true
 }
 
-func (a *API) routesEvents(r chi.Router) {
-	lim := newSSELimiter()
-	r.Get("/events", func(w http.ResponseWriter, r *http.Request) {
-		a.eventsStream(w, r, lim)
-	})
+func (a *API) routesEvents(r routes) {
+	r.get("/events", a.eventsStream)
 }
 
 func writeSSE(w io.Writer, e events.Event) error {
@@ -82,20 +79,20 @@ func writeSSE(w io.Writer, e events.Event) error {
 	return err
 }
 
-func (a *API) eventsStream(w http.ResponseWriter, r *http.Request, lim *sseLimiter) {
+func (a *API) eventsStream(w http.ResponseWriter, r *http.Request) {
 	u := userFrom(r)
 	limitKey := "user:" + u.ID
 	if a.demo() {
 		limitKey = "ip:" + auth.ClientIP(r)
 	}
-	release, ok := lim.acquire(limitKey)
+	release, ok := a.streams.acquire(limitKey)
 	if !ok {
-		writeErr(w, r, newError(http.StatusTooManyRequests, CodeRateLimited, "too many open event streams"))
+		writeErr(w, r, rateLimited(sseRetryAfter, "too many open event streams"))
 		return
 	}
 	defer release()
 
-	token, fromCookie := auth.RequestToken(r)
+	token, bearer := auth.RequestToken(r)
 	rc := http.NewResponseController(w)
 	ch, unsubscribe := a.app.Bus.Subscribe()
 	defer unsubscribe()
@@ -129,7 +126,7 @@ func (a *API) eventsStream(w http.ResponseWriter, r *http.Request, lim *sseLimit
 		var err error
 		if token != "" {
 			fresh, err = a.app.Auth.SessionUser(baseCtx, token)
-			if err != nil && !fromCookie {
+			if err != nil && bearer {
 				fresh, err = a.app.Auth.UserByAPIKey(baseCtx, token)
 			}
 		} else {

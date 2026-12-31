@@ -1,6 +1,7 @@
 package api
 
 import (
+	"math"
 	"net/http"
 	"strconv"
 
@@ -13,21 +14,24 @@ import (
 
 const maxBookmarkIDs = maxIDsPerRequest
 
-func (a *API) routesPrograms(r chi.Router) {
-	r.Get("/programs", a.programShows)
-	r.Get("/bookmarks", a.bookmarkList)
-	r.Put("/bookmarks/{trackId}", a.bookmarkSet)
-	r.Delete("/bookmarks/{trackId}", a.bookmarkDelete)
+func (a *API) routesPrograms(r routes) {
+	r.get("/programs", a.programShows)
+	r.get("/bookmarks", a.bookmarkList, list("trackIds", maxBookmarkIDs))
+	r.put("/bookmarks/{trackId}", a.bookmarkSet, takes[bookmarkBody]())
+	r.delete("/bookmarks/{trackId}", a.bookmarkDelete, integer("ageMs", 0, math.MaxInt64).need())
 }
 
 func browsePrograms(r *http.Request, narrowed bool, sort string) string {
-	if narrowed {
-		return store.ProgramsAll
+	asked := r.URL.Query().Get("programs")
+	if asked == "" || !isV1(r) { // the old /api does not listen to it here
+		if narrowed {
+			return store.ProgramsAll
+		}
+		if sort == "random" {
+			return store.ProgramsExclude
+		}
 	}
-	if sort == "random" {
-		return store.ProgramsExclude
-	}
-	switch r.URL.Query().Get("programs") {
+	switch asked {
 	case "include":
 		return store.ProgramsAll
 	case "only":
@@ -51,7 +55,11 @@ func (a *API) bookmarkList(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, r, badRequest("at most %d track ids per request", maxBookmarkIDs))
 		return
 	}
-	bms, err := a.app.Store.TrackBookmarks(r.Context(), userFrom(r).ID, ids)
+	read := func() ([]model.Bookmark, error) { return a.app.Store.TrackBookmarks(r.Context(), userFrom(r).ID, ids) }
+	if len(ids) == 0 && isV1(r) {
+		read = func() ([]model.Bookmark, error) { return a.app.Store.ReadableBookmarks(r.Context(), userFrom(r).ID) }
+	}
+	bms, err := read()
 	if err != nil {
 		writeErr(w, r, err)
 		return
@@ -59,11 +67,13 @@ func (a *API) bookmarkList(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, nonNil(bms))
 }
 
+type bookmarkBody struct {
+	PositionMs *int64 `json:"positionMs" v1:"required"`
+	AgeMs      *int64 `json:"ageMs" v1:"required"`
+}
+
 func (a *API) bookmarkSet(w http.ResponseWriter, r *http.Request) {
-	var body struct {
-		PositionMs *int64 `json:"positionMs"`
-		AgeMs      int64  `json:"ageMs"`
-	}
+	var body bookmarkBody
 	if err := decodeJSON(w, r, &body); err != nil {
 		writeErr(w, r, err)
 		return
@@ -72,7 +82,8 @@ func (a *API) bookmarkSet(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, r, badRequest("positionMs must be a non-negative number"))
 		return
 	}
-	if err := checkAge(body.AgeMs); err != nil {
+	ageMs, err := ageOf(body.AgeMs)
+	if err != nil {
 		writeErr(w, r, err)
 		return
 	}
@@ -81,7 +92,7 @@ func (a *API) bookmarkSet(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, r, err)
 		return
 	}
-	b, err := a.app.Store.SetBookmarkPosition(ctx, uid, id, *body.PositionMs, body.AgeMs)
+	b, err := a.app.Store.SetBookmarkPosition(ctx, uid, id, *body.PositionMs, ageMs)
 	if err != nil {
 		writeErr(w, r, err)
 		return

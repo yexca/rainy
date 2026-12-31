@@ -29,8 +29,9 @@ Rainy currently includes:
 - A scanner that indexes libraries by tags, detects moved files, repairs
   legacy-encoded tags when reading, and runs on a schedule, at startup, or on
   demand.
-- The native JSON API (`/api`) used by the web app, and a Subsonic API 1.16.1
-  implementation with OpenSubsonic extensions (`/rest`).
+- The native JSON API (`/api`) of the web app, with a versioned part
+  (`/api/v1`) for other Rainy apps, and a Subsonic API 1.16.1 implementation
+  with OpenSubsonic extensions (`/rest`).
 - Raw streaming with HTTP range support and on-the-fly transcoding through
   ffmpeg.
 - A web player with an iOS-style Now Playing screen, synced and bilingual

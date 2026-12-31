@@ -246,12 +246,14 @@ func (s *Service) NewAppPassword(ctx context.Context, u *model.User) (string, er
 // Callers check the account password first: nobody without it may spend or lock the budget.
 func (s *Service) checkCode(ctx context.Context, u *model.User, code string) error {
 	if !s.codes.acquire(u.ID) {
-		return ErrTOTPLocked
+		return &RetryError{Err: ErrTOTPLocked, After: s.CodeRetryAfter(u.ID)}
 	}
 	err := s.checkTOTP(ctx, u, code)
 	s.codes.finish(u.ID, errors.Is(err, ErrTOTPInvalid), err == nil)
 	return err
 }
+
+func (s *Service) CodeRetryAfter(userID string) time.Duration { return s.codes.retryAfter(userID) }
 
 func (s *Service) checkTOTP(ctx context.Context, u *model.User, code string) error {
 	plain, err := s.crypto.Decrypt(u.TOTPSecretEnc)

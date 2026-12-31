@@ -32,6 +32,7 @@ const { formatQuality, trackQuality } = await vite.ssrLoadModule('/src/features/
 const { radioToTrack } = await vite.ssrLoadModule('/src/features/library/lib/radio.ts')
 const { loadQueue } = await vite.ssrLoadModule('/src/features/player/lib/queue-storage.ts')
 const { planStream } = await vite.ssrLoadModule('/src/features/player/lib/stream.ts')
+const { authQueryKey, queryClient } = await vite.ssrLoadModule('/src/lib/query-client.ts')
 const { usePlayer } = await vite.ssrLoadModule('/src/features/player/store.ts')
 const { usePlaybackPrefs } = await vite.ssrLoadModule('/src/features/player/prefs.ts')
 const { segmentEntry } = await vite.ssrLoadModule('/src/features/player/types.ts')
@@ -41,6 +42,7 @@ Object.defineProperty(globalThis, 'document', { configurable: true, value: { cre
 
 beforeEach(() => {
   data.clear()
+  queryClient.removeQueries({ queryKey: authQueryKey })
   usePlaybackPrefs.setState({ skipInstrumentals: true })
   usePlayer.getState().clearQueue()
 })
@@ -118,4 +120,15 @@ test('entries of a queue saved without the fields count as neither', () => {
   assert.deepEqual(queue.map((t) => planStream(t, { quality: '320', format: 'mp3' }).transcoded), [false, true, false])
   usePlayer.getState().restoreQueue(loaded.snapshot)
   assert.deepEqual(queued(), ['low', 'high', 'inst'])
+})
+
+test('a server that cannot convert is asked for the file as it is', () => {
+  const lossless = track('a', { bitrate: 900, lossless: true })
+  const plan = () => planStream(lossless, { quality: '128', format: 'mp3' }, 42)
+  const server = (transcodeFormats: string[]) => queryClient.setQueryData(authQueryKey, { transcodeFormats })
+  assert.deepEqual([plan().url, plan().offset], ['/api/v1/stream/a?format=mp3&bitrate=128&offset=42', 42])
+  server(['mp3', 'opus', 'aac'])
+  assert.equal(plan().transcoded, true)
+  server([])
+  assert.deepEqual(plan(), { url: '/api/v1/stream/a?format=raw', transcoded: false, live: false, offset: 0 })
 })

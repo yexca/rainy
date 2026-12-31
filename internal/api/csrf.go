@@ -17,8 +17,8 @@ func csrfProtect(devOrigin string) func(http.Handler) http.Handler {
 				next.ServeHTTP(w, r)
 				return
 			}
-			// Only without a session cookie: RequestToken prefers the cookie, which browsers attach on their own.
-			if token, fromCookie := auth.RequestToken(r); token != "" && !fromCookie {
+			// Browsers attach the cookie on their own, never a bearer token.
+			if token, bearer := auth.RequestToken(r); bearer && token != "" {
 				next.ServeHTTP(w, r)
 				return
 			}

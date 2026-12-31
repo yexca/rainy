@@ -5,7 +5,6 @@ import (
 	"errors"
 	"testing"
 	"time"
-	_ "time/tzdata" // the clock changes below on a host without zoneinfo
 
 	"rainy/internal/db/dbtest"
 	"rainy/internal/model"

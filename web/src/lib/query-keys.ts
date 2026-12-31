@@ -1,5 +1,6 @@
 export const queryKeys = {
   auth: ['auth'] as const,
+  sessions: ['sessions'] as const,
   playlists: ['playlists'] as const,
   playlist: (id: string) => ['playlists', id] as const,
   home: ['home'] as const,

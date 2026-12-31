@@ -13,7 +13,7 @@ The precise layout, routes, and cross-feature contracts are in
 
 | Path | Responsibility |
 | --- | --- |
-| `src/lib/api/` | Fetch client, contract types, and one typed function per endpoint |
+| `src/lib/api/` | Fetch client, contract types, and one typed function per endpoint. `apiUrl` puts `/manage` and `/admin` under `/api` and everything else under `/api/v1` |
 | `src/lib/` | Query client and keys, i18n setup, formatting, theme, and other shared helpers |
 | `src/components/`, `src/components/ui/` | Shared components and generated shadcn components |
 | `src/hooks/` | Shared hooks: auth state, server-sent events, theme, and media queries |
@@ -38,7 +38,7 @@ first account exists).
 
 - Server state uses TanStack Query. A `401` from any non-auth call invalidates
   the auth query, which sends the router to the sign-in page.
-- Server-sent events from `/api/events` keep scan progress and library views
+- Server-sent events from `/api/v1/events` keep scan progress and library views
   current; only a running scan is polled as well, on **Admin → Libraries**. A
   `library` event refreshes the queries its reason can affect, and all of them
   when the reason is unknown or the connection was lost
@@ -50,7 +50,7 @@ first account exists).
   on every time update, and progress bars are painted from it without a render.
   The audio engine runs outside React and follows the player store directly, so
   playback never waits for a render.
-- The queue is saved to `localStorage` immediately and to `/api/queue` after a
+- The queue is saved to `localStorage` immediately and to `/api/v1/queue` after a
   short debounce, so a Subsonic client can resume where the browser stopped.
   Seeking while paused schedules a server save as well. A save carries how long
   ago the queue last played or was changed, so a tab left open does not
@@ -66,7 +66,7 @@ positions. Their virtualizer keys, and the queue's keys, keep stable function
 references during scrolling so measurements are reused. Artist browsing loads
 200 artists per page, and other sorts load the next page near the end of the
 visible list. The name view takes its letters, counts, and offsets from
-`/api/artists/index`, so the A–Z rail, letter headers, and scroll height exist
+`/api/v1/artists/index`, so the A–Z rail, letter headers, and scroll height exist
 before the artists load; only the pages around the visible rows are fetched,
 and a letter jump loads from that letter's offset.
 
@@ -91,7 +91,8 @@ fade-out of the current one, where the server measured the sound of both to
 start, fade, and end. Streams load lazily: while paused, changing tracks only updates
 the UI. Media Session exposes metadata and transport controls to lock screens,
 headsets, and car displays. The streaming quality setting chooses between
-original files and transcoded streams.
+original files and transcoded streams; a server without ffmpeg always sends
+the original.
 
 When an entry fails to play, the engine first asks the server whether it is
 there. A file that cannot be played is skipped; while the server is
@@ -101,7 +102,8 @@ the server answers. The rules are under *Playback failures* in
 
 `vite-plugin-pwa` generates the service worker and manifest from
 `web/pwa.config.ts`. The service worker precaches the built app shell and
-caches covers and their colors for offline browsing; streams, downloads, and the
+caches covers and their colors, under `/api/v1/cover` and the older `/api/cover`,
+for offline browsing; streams, downloads, and the
 event stream bypass it entirely. A new version waits for the listener to accept an update
 prompt instead of reloading during playback. Pages, the tag editor, and the
 languages other than English are separate chunks loaded when they are first

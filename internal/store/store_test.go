@@ -759,7 +759,7 @@ func TestPlaylists(t *testing.T) {
 	if !reflect.DeepEqual(trackTitles(tracks), []string{"One", "One", "示例专辑"}) {
 		t.Fatalf("visible %v", trackTitles(tracks))
 	}
-	if _, err := s.RemovePlaylistPositions(ctx, p.ID, []int{1, 99, -1}, nil); err != nil {
+	if _, err := s.RemovePlaylistPositions(ctx, p.ID, []int{1, 99, -1}, nil, false); err != nil {
 		t.Fatal(err)
 	}
 	_ = s.MarkTracksMissing(ctx, []string{ts[1].ID}, false)
@@ -978,6 +978,7 @@ func TestDefaultArtistSeparatorsMigration(t *testing.T) {
 	} {
 		d := dbtest.New(t)
 		for _, stmt := range []string{
+			`ALTER TABLE sessions DROP COLUMN device_name`, `DELETE FROM schema_migrations WHERE version = '0028_session_device'`,
 			`DROP TABLE bookmark_deletions`, `DELETE FROM schema_migrations WHERE version = '0027_bookmark_deletions'`,
 			`DROP TABLE artist_aliases`, `DROP TABLE track_skips`, `ALTER TABLE play_history DROP COLUMN origin`,
 			`DROP TABLE play_reports`, `DROP INDEX idx_play_history_report`, `ALTER TABLE play_history DROP COLUMN report_key`, `ALTER TABLE play_history DROP COLUMN listened`,

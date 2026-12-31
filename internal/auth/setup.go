@@ -59,7 +59,7 @@ func (s *Service) SetupCode() string {
 func (s *Service) CheckSetupCode(code, ip string) error {
 	key := "ip:" + ip
 	if !s.setup.limiter.Acquire(key) {
-		return ErrRateLimited
+		return &RetryError{Err: ErrRateLimited, After: s.setup.limiter.RetryAfter(key)}
 	}
 	if len(code) > maxSetupCodeInput {
 		code = ""

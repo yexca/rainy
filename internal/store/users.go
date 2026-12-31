@@ -234,7 +234,7 @@ func (s *Store) TouchUserSeen(ctx context.Context, id string) error {
 	return err
 }
 
-const sessionCols = `token_hash, user_id, user_agent, ip, created_at, last_seen_at, expires_at`
+const sessionCols = `token_hash, user_id, user_agent, device_name, ip, created_at, last_seen_at, expires_at`
 
 func (s *Store) CreateSession(ctx context.Context, sess *model.Session) error {
 	now := util.NowMs()
@@ -244,8 +244,8 @@ func (s *Store) CreateSession(ctx context.Context, sess *model.Session) error {
 	if sess.LastSeenAt == 0 {
 		sess.LastSeenAt = now
 	}
-	_, err := s.db.W.ExecContext(ctx, `INSERT INTO sessions (`+sessionCols+`) VALUES (?, ?, ?, ?, ?, ?, ?)`,
-		sess.TokenHash, sess.UserID, sess.UserAgent, sess.IP, sess.CreatedAt, sess.LastSeenAt, sess.ExpiresAt)
+	_, err := s.db.W.ExecContext(ctx, `INSERT INTO sessions (`+sessionCols+`) VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
+		sess.TokenHash, sess.UserID, sess.UserAgent, sess.DeviceName, sess.IP, sess.CreatedAt, sess.LastSeenAt, sess.ExpiresAt)
 	if err != nil {
 		return fmt.Errorf("creating session: %w", constraint(err, "session"))
 	}
@@ -258,6 +258,13 @@ func (s *Store) GetSession(ctx context.Context, tokenHash string) (*model.Sessio
 		return nil, notFound(err)
 	}
 	return &sess, nil
+}
+
+func (s *Store) ListUserSessions(ctx context.Context, userID string, now int64) ([]model.Session, error) {
+	sessions := []model.Session{}
+	err := s.db.R.SelectContext(ctx, &sessions, `SELECT `+sessionCols+` FROM sessions
+		WHERE user_id = ? AND expires_at > ? ORDER BY last_seen_at DESC, created_at DESC, token_hash`, userID, now)
+	return sessions, err
 }
 
 func (s *Store) TouchSession(ctx context.Context, tokenHash string, expiresAt int64) error {

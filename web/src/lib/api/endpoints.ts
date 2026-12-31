@@ -71,6 +71,7 @@ import type {
   ScrobbleService,
   ScrobblingAdmin,
   SearchResult,
+  SessionInfo,
   Settings,
   SongPicks,
   StagedConflictPolicy,
@@ -192,7 +193,7 @@ export interface SaveQueueInput {
   positionMs: number
   currentIndex?: number
   segments?: number[]
-  ageMs?: number
+  ageMs: number
   player?: string
 }
 
@@ -308,6 +309,11 @@ export const api = {
       disable: (body: TotpInput) => request<User>('/me/totp', { method: 'DELETE', body }),
     },
     newAppPassword: () => request<AppPassword>('/me/app-password', { method: 'POST' }),
+    sessions: {
+      list: (opts?: CallOptions) => request<SessionInfo[]>('/me/sessions', opts),
+      end: (id: string) => request<void>(`/me/sessions/${seg(id)}`, { method: 'DELETE' }),
+      endOthers: () => request<void>('/me/sessions', { method: 'DELETE' }),
+    },
     scrobbling: {
       get: (opts?: CallOptions) => request<ScrobbleAccount[]>('/me/scrobbling', opts),
       lastfmAuth: (callback: string) =>
@@ -355,9 +361,9 @@ export const api = {
   bookmarks: {
     list: (trackIds: string[], opts?: CallOptions) =>
       request<Bookmark[]>('/bookmarks', { ...opts, query: { trackIds: trackIds.join(',') } }),
-    save: (trackId: string, body: { positionMs: number; ageMs?: number }, opts?: CallOptions) =>
+    save: (trackId: string, body: { positionMs: number; ageMs: number }, opts?: CallOptions) =>
       request<Bookmark>(`/bookmarks/${seg(trackId)}`, { ...opts, method: 'PUT', body }),
-    delete: (trackId: string, params: { ageMs?: number } = {}, opts?: CallOptions) =>
+    delete: (trackId: string, params: { ageMs: number }, opts?: CallOptions) =>
       request<void>(`/bookmarks/${seg(trackId)}`, { ...opts, method: 'DELETE', query: { ...params } }),
   },
 
@@ -396,9 +402,9 @@ export const api = {
     delete: (id: string) => request<void>(`/playlists/${seg(id)}`, { method: 'DELETE' }),
     addTracks: (id: string, trackIds: string[]) =>
       request<SavedPlaylist>(`/playlists/${seg(id)}/tracks`, { method: 'POST', body: { trackIds } }),
-    setTracks: (id: string, trackIds: string[], ifVersion?: string) =>
+    setTracks: (id: string, trackIds: string[], ifVersion: string) =>
       request<SavedPlaylist>(`/playlists/${seg(id)}/tracks`, { method: 'PUT', body: { trackIds, ifVersion } }),
-    removeTracks: (id: string, positions: number[], ifVersion?: string) =>
+    removeTracks: (id: string, positions: number[], ifVersion: string) =>
       request<SavedPlaylist>(`/playlists/${seg(id)}/tracks`, { method: 'DELETE', body: { positions, ifVersion } }),
   },
   queue: {

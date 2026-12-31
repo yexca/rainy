@@ -70,6 +70,25 @@ Web sessions use an HttpOnly, `SameSite=Lax` cookie with a sliding lifetime of
 request arrived over HTTPS or, with `RAINY_TRUST_PROXY=true`, with
 `X-Forwarded-Proto: https`.
 
+Apps that use Rainy's own API sign in with the same password, two-factor code,
+and limits, but hold a session token that they send in an
+`Authorization: Bearer` header. Whoever has the token is signed in as that
+user, so it belongs in the app's protected storage and needs HTTPS outside a
+trusted network. Each such session lasts as long as a web session.
+
+**Settings → Account → Signed-in devices** lists a user's web and app sessions
+with the address and time of the sign-in and the last use. Users can log out
+one device or all others there; it takes effect at once. Rainy stores the name
+an app gives its device and, for browsers, derives one such as
+`Firefox · Windows` from the user agent; either is what the client claims, not
+proof of what it is. Subsonic apps and API keys have no session and are not in
+the list: change the password, or revoke the app password or API key, to shut
+them out.
+
+A reverse proxy must not add an `Authorization: Bearer` header of its own:
+Rainy then uses only that token and ignores the session cookie, so nobody can
+sign in on the web. HTTP Basic authentication at the proxy is fine.
+
 Failed sign-ins are limited in memory: 10 failures within 10 minutes for one
 client address or username lock it for 5 minutes. Subsonic authentication
 allows 20 failures in the same window; failed Subsonic API keys count against

@@ -62,6 +62,19 @@
     "disableTitle": "2 段階認証をオフにしますか？",
     "disableDescription": "サインインはパスワードだけになり、Subsonic アプリもアカウントのパスワードに戻ります。アプリパスワードは無効になります。"
   },
+  "devices": {
+    "title": "サインイン中のデバイス",
+    "current": "このデバイス",
+    "unknown": "不明なデバイス",
+    "signedIn": "サインイン：{{when}}",
+    "lastUsed": "最終使用：{{when}}",
+    "logOut": "ログアウト：{{name}}",
+    "loggedOut": "{{name}} をログアウトしました",
+    "logOutOthers": "ほかのすべてのデバイスをログアウト",
+    "othersTitle": "ほかのすべてのデバイスをログアウトしますか？",
+    "othersDescription": "これらのデバイスでは再度サインインが必要になります。このデバイスはサインインしたままで、Subsonic アプリや API キーを使うものはそのまま使えます。",
+    "othersLoggedOut": "ほかのすべてのデバイスをログアウトしました"
+  },
   "subsonic": {
     "title": "Subsonic アプリ",
     "description": "Subsonic / OpenSubsonic 互換のアプリで音楽を聴けます。",

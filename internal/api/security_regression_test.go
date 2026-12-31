@@ -2,6 +2,7 @@ package api
 
 import (
 	"context"
+	"errors"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -78,7 +79,7 @@ func TestLoginSuccessDoesNotResetIPLimiter(t *testing.T) {
 	if _, _, err := e.app.Auth.Login(t.Context(), "victim", "wrong", "", ip); err != auth.ErrInvalidCredentials {
 		t.Fatalf("10th failure: %v", err)
 	}
-	if _, _, err := e.app.Auth.Login(t.Context(), "alice", "secret-alice", "", ip); err != auth.ErrRateLimited {
+	if _, _, err := e.app.Auth.Login(t.Context(), "alice", "secret-alice", "", ip); !errors.Is(err, auth.ErrRateLimited) {
 		t.Fatalf("expected IP lockout after 10 failures across valid login, got %v", err)
 	}
 	// Oversized usernames are rejected cleanly.

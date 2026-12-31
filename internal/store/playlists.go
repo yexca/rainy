@@ -331,7 +331,8 @@ func (s *Store) AppendPlaylistTracks(ctx context.Context, id string, trackIDs []
 	})
 }
 
-func (s *Store) RemovePlaylistPositions(ctx context.Context, id string, positions []int, ifVersion *string) (*model.Playlist, error) {
+// RemovePlaylistPositions skips positions that the visible list does not have, or refuses them when exact is set.
+func (s *Store) RemovePlaylistPositions(ctx context.Context, id string, positions []int, ifVersion *string, exact bool) (*model.Playlist, error) {
 	return s.savePlaylist(ctx, id, func(tx *sqlx.Tx) error {
 		if err := touchPlaylist(ctx, tx, id); err != nil {
 			return err
@@ -344,6 +345,8 @@ func (s *Store) RemovePlaylistPositions(ctx context.Context, id string, position
 		for _, idx := range positions {
 			if idx >= 0 && idx < len(visible) {
 				remove[visible[idx].Position] = true
+			} else if exact {
+				return fmt.Errorf("%w: positions must be from 0 to %d, the last song", ErrInvalid, len(visible)-1)
 			}
 		}
 		if len(remove) == 0 {

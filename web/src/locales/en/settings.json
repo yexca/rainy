@@ -62,6 +62,19 @@
     "disableTitle": "Turn off two-factor sign-in?",
     "disableDescription": "Signing in will ask only for your password, and Subsonic apps go back to your account password. Your app password stops working."
   },
+  "devices": {
+    "title": "Signed-in devices",
+    "current": "This device",
+    "unknown": "Unknown device",
+    "signedIn": "Signed in {{when}}",
+    "lastUsed": "Last used {{when}}",
+    "logOut": "Log out {{name}}",
+    "loggedOut": "{{name}} was logged out",
+    "logOutOthers": "Log out all other devices",
+    "othersTitle": "Log out all other devices?",
+    "othersDescription": "They have to sign in again. This device stays signed in, and Subsonic apps and anything that uses your API key keep working.",
+    "othersLoggedOut": "All other devices were logged out"
+  },
   "subsonic": {
     "title": "Subsonic apps",
     "description": "Listen with any Subsonic / OpenSubsonic compatible app.",

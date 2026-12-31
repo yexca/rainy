@@ -26,6 +26,7 @@ import { api } from '@/lib/api/endpoints'
 import type { AuthStatus, User } from '@/lib/api/types'
 import { errorMessage } from '@/lib/errors'
 import { authQueryKey } from '@/lib/query-client'
+import { queryKeys } from '@/lib/query-keys'
 
 import { CopyField, SettingsRow, SettingsSection } from './settings-ui'
 
@@ -232,6 +233,7 @@ function CredentialFields({
 
 function EnableDialog({ open, onOpenChange, username }: { open: boolean; onOpenChange: (open: boolean) => void; username: string }) {
   const { t } = useTranslation('settings')
+  const queryClient = useQueryClient()
   const patchUser = usePatchUser()
   const [password, setPassword] = useState('')
   const [code, setCode] = useState('')
@@ -254,6 +256,7 @@ function EnableDialog({ open, onOpenChange, username }: { open: boolean; onOpenC
       setPassword('')
       setCode('')
       patchUser({ twoFactor: true, hasAppPassword: true })
+      void queryClient.invalidateQueries({ queryKey: queryKeys.sessions })
     },
     onError: (error) => {
       const found = fieldErrors(error, t)

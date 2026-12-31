@@ -45,6 +45,7 @@ func TestJSONMatchesTSContract(t *testing.T) {
 	}{
 		{"User", User{}, `id username displayName email isAdmin canManage canDownload restrictLibraries libraryIds libraryFolders hasApiKey twoFactor hasAppPassword
 			createdAt updatedAt lastLoginAt lastSeenAt`, ""},
+		{"SessionInfo", SessionInfo{}, `id name ip createdAt lastSeenAt expiresAt current`, ""},
 		{"Track", Track{}, `id libraryId path dir filename suffix size mtime title album artist albumArtist
 			albumId artistId albumArtistId trackNumber trackTotal discNumber discTotal discSubtitle
 			year date releaseDate originalYear genre genres composer comment hasLrc hasLyrics bpm compilation

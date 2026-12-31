@@ -12,6 +12,7 @@ import (
 	"strconv"
 	"strings"
 	"syscall"
+	"time"
 
 	"rainy/internal/artwork"
 	"rainy/internal/auth"
@@ -38,9 +39,10 @@ const (
 )
 
 type Error struct {
-	Status  int
-	Code    string
-	Message string
+	Status     int
+	Code       string
+	Message    string
+	RetryAfter time.Duration
 }
 
 func (e *Error) Error() string { return e.Message }
@@ -121,7 +123,18 @@ func writeErr(w http.ResponseWriter, r *http.Request, err error) {
 	if status >= 500 && !errors.Is(err, context.Canceled) {
 		slog.Error("api error", "method", r.Method, "path", r.URL.Path, "status", status, "err", err)
 	}
+	if status == http.StatusTooManyRequests {
+		setRetryAfter(w, retryAfter(err))
+	}
 	writeError(w, status, code, msg)
+}
+
+// checkV1Body holds a decoded body to what /api/v1 requires.
+func checkV1Body(r *http.Request, dst any) error {
+	if e, ok := v1Endpoint(r); ok {
+		return e.checkBody(dst)
+	}
+	return nil
 }
 
 func decodeJSON(w http.ResponseWriter, r *http.Request, dst any) error {
@@ -135,7 +148,7 @@ func decodeJSONLimit(w http.ResponseWriter, r *http.Request, dst any, limit int6
 		var mbe *http.MaxBytesError
 		switch {
 		case errors.Is(err, io.EOF):
-			return nil
+			return checkV1Body(r, dst)
 		case errors.As(err, &mbe):
 			return newError(http.StatusRequestEntityTooLarge, CodeBadRequest, "request body too large (max %d bytes)", limit)
 		default:
@@ -145,7 +158,7 @@ func decodeJSONLimit(w http.ResponseWriter, r *http.Request, dst any, limit int6
 	if dec.More() {
 		return badRequest("invalid JSON body: unexpected data after the JSON value")
 	}
-	return nil
+	return checkV1Body(r, dst)
 }
 
 func pageParams(r *http.Request, defaultLimit, maxLimit int) (offset, limit int, sort, order string) {

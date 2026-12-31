@@ -5,19 +5,16 @@ import (
 	"net/http"
 	"strings"
 
-	"github.com/go-chi/chi/v5"
-
 	"rainy/internal/listening"
 	"rainy/internal/model"
 	"rainy/internal/recommend"
 )
 
-func (a *API) routesRecommend(r chi.Router) {
-	r.Post("/recommend/mix", a.recommendMix)
-	r.Post("/recommend/next", a.recommendNext)
-	r.Get("/recommend/daily", a.recommendDaily)
-	r.Get("/recommend/weekly", a.recommendWeekly)
-	r.Get("/recommend/picks", a.recommendPicks)
+func (a *API) routesRecommend(r routes) {
+	r.post("/recommend/next", a.recommendNext, takes[nextRequest]())
+	r.get("/recommend/daily", a.recommendDaily, timeZone("tz"))
+	r.get("/recommend/weekly", a.recommendWeekly, timeZone("tz"))
+	r.get("/recommend/picks", a.recommendPicks)
 }
 
 type mixRequest struct {
@@ -59,9 +56,9 @@ type nextRequest struct {
 		Listened *float64 `json:"listened"`
 		End      string   `json:"end"`
 	} `json:"queue"`
-	Current   *int   `json:"current"`
+	Current   *int   `json:"current" v1:"required"`
 	SimilarTo string `json:"similarTo"`
-	Limit     int    `json:"limit"`
+	Limit     *int   `json:"limit"`
 	Filter    struct {
 		Instrumentals bool `json:"instrumentals"`
 		Minutes       *int `json:"minutes"`
@@ -73,9 +70,12 @@ type nextResponse struct {
 }
 
 func (req *nextRequest) query() (recommend.NextQuery, error) {
-	q := recommend.NextQuery{SimilarTo: req.SimilarTo, Limit: req.Limit, NoInstrumentals: req.Filter.Instrumentals}
+	q := recommend.NextQuery{SimilarTo: req.SimilarTo, NoInstrumentals: req.Filter.Instrumentals}
+	if req.Limit != nil {
+		q.Limit = *req.Limit
+	}
 	n := len(req.Queue)
-	if n > recommend.MaxQueue || req.Limit < 0 || req.Limit > recommend.MaxMixSize {
+	if n > recommend.MaxQueue || q.Limit < 0 || q.Limit > recommend.MaxMixSize {
 		return q, badRequest("at most %d queued tracks and a limit of %d", recommend.MaxQueue, recommend.MaxMixSize)
 	}
 	if req.Current == nil || *req.Current >= n || *req.Current < -1 || (*req.Current == -1 && n > 0) {
@@ -111,6 +111,9 @@ func (a *API) recommendNext(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	q, err := req.query()
+	if err == nil && isV1(r) && req.Limit != nil && *req.Limit == 0 {
+		err = badRequest("limit must be 1 to %d", recommend.MaxMixSize)
+	}
 	if err != nil {
 		writeErr(w, r, err)
 		return

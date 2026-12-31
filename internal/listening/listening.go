@@ -4,8 +4,10 @@ package listening
 import (
 	"context"
 	"errors"
+	"fmt"
 	"sort"
 	"time"
+	_ "time/tzdata" // for a host without zoneinfo, where every zone but UTC would be unknown
 
 	"rainy/internal/model"
 	"rainy/internal/store"
@@ -342,11 +344,16 @@ func ActiveDays(times []store.PlayTime, loc *time.Location) (days, longest int) 
 	return len(keys), longest
 }
 
-func LoadLocation(name string) *time.Location {
-	if name == "" || len(name) > 64 {
-		return time.UTC
+// ParseLocation accepts the names of the time zone database only, not the server's own zone ("Local").
+func ParseLocation(name string) (*time.Location, error) {
+	if name == "" || name == "Local" || len(name) > 64 {
+		return nil, fmt.Errorf("%w: unknown time zone", ErrInvalid)
 	}
-	loc, err := time.LoadLocation(name)
+	return time.LoadLocation(name)
+}
+
+func LoadLocation(name string) *time.Location {
+	loc, err := ParseLocation(name)
 	if err != nil {
 		return time.UTC
 	}

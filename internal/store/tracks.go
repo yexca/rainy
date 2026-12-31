@@ -3,6 +3,8 @@ package store
 import (
 	"context"
 	"fmt"
+	"maps"
+	"slices"
 	"strconv"
 	"strings"
 
@@ -116,6 +118,8 @@ var trackSorts = map[string]sortSpec{
 	"bitrate":     {expr: "t.bitrate"},
 	"suffix":      {expr: "t.suffix", then: []string{"t.path"}},
 }
+
+func TrackSorts() []string { return slices.Sorted(maps.Keys(trackSorts)) }
 
 func (q *TrackQuery) where(ctx context.Context, s *Store) *where {
 	w := &where{}

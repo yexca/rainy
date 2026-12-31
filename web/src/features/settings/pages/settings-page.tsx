@@ -13,6 +13,7 @@ import { SectionTabs } from '@/layouts/section-tabs'
 import { LogoutButton, PasswordSection, ProfileSection } from '../components/account-sections'
 import { AppearanceSection } from '../components/appearance-section'
 import { InstallSection, ShortcutsSection } from '../components/device-sections'
+import { DevicesSection } from '../components/devices-section'
 import { MascotSection } from '../components/mascot-section'
 import { PlaybackSection } from '../components/playback-section'
 import { ScrobblingSection } from '../components/scrobbling-section'
@@ -97,6 +98,7 @@ export default function SettingsPage() {
                 <>
                   <PasswordSection username={user.username} />
                   <TwoFactorSection user={user} />
+                  <DevicesSection />
                   <LogoutButton />
                 </>
               )}

@@ -1,15 +1,22 @@
 # Unreleased
 
 > [!IMPORTANT]
-> This release adds five database migrations (`0023_play_origin_and_skips`,
-> `0024_search_readings`, `0025_track_sound_span`, `0026_play_reports`, and
-> `0027_bookmark_deletions`). Back up the application-state directory
-> (`/config`) before upgrading. The first start also prepares your library for
+> This release adds six database migrations (`0023_play_origin_and_skips`,
+> `0024_search_readings`, `0025_track_sound_span`, `0026_play_reports`,
+> `0027_bookmark_deletions`, and `0028_session_device`). Back up the
+> application-state directory (`/config`) before upgrading. Everyone stays
+> signed in. The first start also prepares your library for
 > pinyin and romaji search, which takes a few seconds for a large library.
 > Earlier plays are kept, but they don't say whether you or Rainy chose the
 > song: they count in full for your favorite artists and genres, and those from
 > the web app don't count for songs that go together. They don't say how long
 > you listened, either.
+>
+> The web app reads its live updates from `/api/v1/events` instead of
+> `/api/events`. An nginx or Synology configuration keeps working as it is. If
+> another reverse proxy has a rule against buffering `/api/events`, add
+> `/api/v1/events` to it, or scan progress may stand still. See
+> [Reverse Proxy](../operations/reverse-proxy.md).
 
 Changes through v0.4.5 are summarized in [v0.4.5](v0.4.5.md).
 
@@ -136,5 +143,42 @@ Changes through v0.4.5 are summarized in [v0.4.5](v0.4.5.md).
   ListenBrainz.
 - Musepack files are converted also for an app that sets a bitrate limit they
   are within. Such an app used to get the original, which few can play.
+
+</details>
+
+<details>
+<summary><strong>Users And Access</strong></summary>
+
+- **Settings → Account** lists your **Signed-in devices** with the address and
+  time of the sign-in and the last use. You can log out one of them, for
+  example a lost phone, or all others at once. See
+  [Getting started](../user/getting-started.md#4-add-people).
+- Apps for Rainy's own API can sign in and get a session of their own, which
+  shows up in that list under the name of the device.
+- A request to Rainy's own API that sends an `Authorization: Bearer` token uses
+  only that token. It used to be ignored when the browser was signed in. A
+  reverse proxy must not add such a header; HTTP Basic is fine. See
+  [Deployment security](../operations/security.md#sessions-and-rate-limiting).
+- When too many attempts lock the sign-in, a password change, or two-factor
+  sign-in, the server says how long to wait (`Retry-After`).
+
+</details>
+
+<details>
+<summary><strong>API For Rainy Apps</strong></summary>
+
+- `/api/v1` is a stable API for Rainy's apps: what it offers stays, and
+  `apiRevision` in `GET /api/v1/auth/status` tells what a server can do. See
+  [Compatibility](../architecture/native-api.md#compatibility).
+- It refuses values that it doesn't understand instead of ignoring them, and
+  asks for `ageMs` and `ifVersion` with changes to the queue, bookmarks, and
+  the songs of a playlist, so that no device overwrites a later change.
+- The same paths without `/v1` keep working as before for pages and installed
+  web apps that are still open during the update. A later version removes
+  them. Scripts should use `/api/v1`, and see
+  [what differs](../architecture/contract.md#710-api-without-a-version).
+- On a server without ffmpeg, the web app plays the original file when a
+  streaming quality limit is set. It used to ask for a converted one, get the
+  original anyway, and lose the place when seeking.
 
 </details>

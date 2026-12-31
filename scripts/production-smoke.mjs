@@ -125,7 +125,7 @@ async function main() {
   const manifest = await fetch(`${base}/manifest.webmanifest`);
   check(manifest.ok, "GET /manifest.webmanifest is served");
 
-  const status = await fetch(`${base}/api/auth/status`).then((r) => r.json());
+  const status = await fetch(`${base}/api/v1/auth/status`).then((r) => r.json());
   check(status.initialized === false, "fresh instance reports initialized=false");
 
   const setupCode = await waitForSetupCode();
@@ -136,7 +136,7 @@ async function main() {
   const username = "smoke-admin";
   const password = `smoke-${process.pid}-${Date.now()}`;
   const postSetup = (code) =>
-    fetch(`${base}/api/auth/setup`, {
+    fetch(`${base}/api/v1/auth/setup`, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ username, password, setupCode: code }),
@@ -145,16 +145,16 @@ async function main() {
   const refusedCode = (await refused.json().catch(() => ({})))?.error?.code;
   check(
     refused.status === 401 && refusedCode === "setup_code_invalid",
-    `POST /api/auth/setup refuses a wrong setup code (HTTP ${refused.status} ${refusedCode})`,
+    `POST /api/v1/auth/setup refuses a wrong setup code (HTTP ${refused.status} ${refusedCode})`,
   );
   const setup = await postSetup(setupCode);
-  check(setup.status === 201, `POST /api/auth/setup creates the admin (HTTP ${setup.status})`);
+  check(setup.status === 201, `POST /api/v1/auth/setup creates the admin (HTTP ${setup.status})`);
   check(setupCodeFile() === "", "setup removes /config/setup-code.txt");
   const cookie = (setup.headers.get("set-cookie") || "").split(";")[0];
   check(cookie.startsWith("rainy_session="), "setup sets the session cookie");
 
-  const me = await fetch(`${base}/api/me`, { headers: { Cookie: cookie } }).then((r) => r.json());
-  check(me.username === username && me.isAdmin === true, "GET /api/me returns the admin");
+  const me = await fetch(`${base}/api/v1/me`, { headers: { Cookie: cookie } }).then((r) => r.json());
+  check(me.username === username && me.isAdmin === true, "GET /api/v1/me returns the admin");
 
   const system = await fetch(`${base}/api/admin/system`, { headers: { Cookie: cookie } }).then((r) => r.json());
   check(system.dataDir === "/config", "application state is stored in /config");
@@ -176,7 +176,7 @@ async function main() {
   let track;
   const scanDeadline = Date.now() + 30000;
   while (Date.now() < scanDeadline && !track) {
-    const page = await fetch(`${base}/api/tracks`, { headers: { Cookie: cookie } }).then((r) => r.json());
+    const page = await fetch(`${base}/api/v1/tracks`, { headers: { Cookie: cookie } }).then((r) => r.json());
     track = page.items?.find((item) => item.path === "Synthetic Smoke Track.wav");
     if (!track) await sleep(250);
   }
@@ -203,11 +203,11 @@ async function main() {
   // Docker may assign a new ephemeral host port after a restart.
   base = containerURL();
   await waitForHealth(base);
-  const restored = await fetch(`${base}/api/me`, { headers: { Cookie: cookie } }).then((r) => r.json());
+  const restored = await fetch(`${base}/api/v1/me`, { headers: { Cookie: cookie } }).then((r) => r.json());
   check(restored.username === username && restored.isAdmin === true, "account and session survive a container restart");
 
-  const anonymous = await fetch(`${base}/api/home`);
-  check(anonymous.status === 401, "GET /api/home without a session is 401");
+  const anonymous = await fetch(`${base}/api/v1/home`);
+  check(anonymous.status === 401, "GET /api/v1/home without a session is 401");
 
   const hexPassword = Buffer.from(password, "utf8").toString("hex");
   const ping = await fetch(

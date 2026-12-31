@@ -135,24 +135,29 @@ func (s *Service) Login(ctx context.Context, username, password, userAgent, ip s
 }
 
 func (s *Service) LoginWithCode(ctx context.Context, username, password, code, userAgent, ip string) (string, *model.User, error) {
+	in, err := s.SignIn(ctx, username, password, code, Device{UserAgent: userAgent, IP: ip})
+	return in.Token, in.User, err
+}
+
+func (s *Service) SignIn(ctx context.Context, username, password, code string, device Device) (SignedIn, error) {
 	username = strings.TrimSpace(username)
-	ipKey := "ip:" + ip
+	ipKey := "ip:" + device.IP
 	userKey := ""
 	if len(username) <= 128 {
 		userKey = "user:" + strings.ToLower(username)
 	}
 	if !s.limiter.Acquire(ipKey, userKey) {
-		return "", nil, ErrRateLimited
+		return SignedIn{}, &RetryError{Err: ErrRateLimited, After: s.limiter.RetryAfter(ipKey, userKey)}
 	}
 	if userKey == "" {
 		s.CheckPassword(&model.User{PasswordEnc: s.dummyEnc}, password)
 		s.limiter.Finish(true, ipKey)
-		return "", nil, ErrInvalidCredentials
+		return SignedIn{}, ErrInvalidCredentials
 	}
 	u, err := s.st.GetUserByUsername(ctx, username)
 	if err != nil && !errors.Is(err, store.ErrNotFound) {
 		s.limiter.Finish(false, ipKey, userKey)
-		return "", nil, err
+		return SignedIn{}, err
 	}
 	if u == nil {
 		// Takes the time of a real check, so the timing does not reveal unknown usernames.
@@ -160,17 +165,17 @@ func (s *Service) LoginWithCode(ctx context.Context, username, password, code, u
 	}
 	if u == nil || !s.CheckPassword(u, password) {
 		s.limiter.Finish(true, ipKey, userKey)
-		return "", nil, ErrInvalidCredentials
+		return SignedIn{}, ErrInvalidCredentials
 	}
 	if u.TOTPSecretEnc != "" {
 		if strings.TrimSpace(code) == "" {
 			s.limiter.Finish(false, ipKey, userKey)
-			return "", nil, ErrTOTPRequired
+			return SignedIn{}, ErrTOTPRequired
 		}
 		if err := s.checkCode(ctx, u, code); err != nil {
 			failed := errors.Is(err, ErrTOTPInvalid)
 			s.limiter.Finish(failed, ipKey, userKey)
-			return "", nil, err
+			return SignedIn{}, err
 		}
 	}
 	s.limiter.Finish(false, ipKey, userKey)
@@ -178,34 +183,41 @@ func (s *Service) LoginWithCode(ctx context.Context, username, password, code, u
 	// between guesses at other accounts.
 	s.limiter.Reset(userKey)
 
-	token, err := s.CreateSession(ctx, u.ID, userAgent, ip)
+	in, err := s.createSession(ctx, u.ID, device)
 	if err != nil {
-		return "", nil, err
+		return SignedIn{}, err
 	}
 	if err := s.st.TouchUserLogin(ctx, u.ID); err != nil {
-		return "", nil, err
+		return SignedIn{}, err
 	}
 	_ = s.st.PurgeExpiredSessions(ctx)
 	if fresh, err := s.st.GetUser(ctx, u.ID); err == nil {
 		u = fresh
 	}
-	return token, u, nil
+	in.User = u
+	return in, nil
 }
 
 func (s *Service) CreateSession(ctx context.Context, userID, userAgent, ip string) (string, error) {
+	in, err := s.createSession(ctx, userID, Device{UserAgent: userAgent, IP: ip})
+	return in.Token, err
+}
+
+func (s *Service) createSession(ctx context.Context, userID string, device Device) (SignedIn, error) {
 	token := NewToken()
 	now := s.now()
-	if len(userAgent) > 512 {
-		userAgent = userAgent[:512]
+	expiresAt := now.Add(s.ttl).UnixMilli()
+	if len(device.UserAgent) > 512 {
+		device.UserAgent = device.UserAgent[:512]
 	}
 	err := s.st.CreateSession(ctx, &model.Session{
-		TokenHash: HashToken(token), UserID: userID, UserAgent: userAgent, IP: ip,
-		CreatedAt: now.UnixMilli(), LastSeenAt: now.UnixMilli(), ExpiresAt: now.Add(s.ttl).UnixMilli(),
+		TokenHash: HashToken(token), UserID: userID, UserAgent: device.UserAgent, DeviceName: device.Name, IP: device.IP,
+		CreatedAt: now.UnixMilli(), LastSeenAt: now.UnixMilli(), ExpiresAt: expiresAt,
 	})
 	if err != nil {
-		return "", err
+		return SignedIn{}, err
 	}
-	return token, nil
+	return SignedIn{Token: token, ExpiresAt: expiresAt}, nil
 }
 
 func (s *Service) Logout(ctx context.Context, token string) error {

@@ -58,6 +58,16 @@ func (g *codeGuard) acquire(userID string) bool {
 	return true
 }
 
+func (g *codeGuard) retryAfter(userID string) time.Duration {
+	g.mu.Lock()
+	defer g.mu.Unlock()
+	wait := time.Second
+	if e := g.entries[userID]; e != nil {
+		wait = max(wait, e.lockedUntil.Sub(g.now()))
+	}
+	return wait
+}
+
 func (g *codeGuard) finish(userID string, wrong, correct bool) {
 	g.mu.Lock()
 	defer g.mu.Unlock()

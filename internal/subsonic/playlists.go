@@ -166,7 +166,7 @@ func (a *API) updatePlaylist(q *request) (*Response, error) {
 		}
 	}
 	if len(remove) > 0 {
-		if _, err := a.app.Store.RemovePlaylistPositions(q.ctx, id, remove, nil); err != nil {
+		if _, err := a.app.Store.RemovePlaylistPositions(q.ctx, id, remove, nil, false); err != nil {
 			return nil, err
 		}
 	}

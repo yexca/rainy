@@ -39,25 +39,26 @@ func UserFrom(ctx context.Context) *model.User {
 	return u
 }
 
-func RequestToken(r *http.Request) (token string, fromCookie bool) {
-	if c, err := r.Cookie(CookieName); err == nil && c.Value != "" {
-		return c.Value, true
+func RequestToken(r *http.Request) (token string, bearer bool) {
+	scheme, credentials, _ := strings.Cut(strings.TrimSpace(r.Header.Get("Authorization")), " ")
+	if strings.EqualFold(scheme, "bearer") {
+		return strings.TrimSpace(credentials), true
 	}
-	if h := r.Header.Get("Authorization"); len(h) > 7 && strings.EqualFold(h[:7], "bearer ") {
-		return strings.TrimSpace(h[7:]), false
+	if c, err := r.Cookie(CookieName); err == nil {
+		return c.Value, false
 	}
 	return "", false
 }
 
 func (s *Service) Middleware(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		token, fromCookie := RequestToken(r)
+		token, bearer := RequestToken(r)
 		if token == "" {
 			next.ServeHTTP(w, r)
 			return
 		}
 		u, touched, err := s.sessionUser(r.Context(), token)
-		if err != nil && !fromCookie {
+		if err != nil && bearer {
 			u, err = s.UserByAPIKey(r.Context(), token)
 		}
 		if err != nil {
@@ -67,7 +68,7 @@ func (s *Service) Middleware(next http.Handler) http.Handler {
 			next.ServeHTTP(w, r)
 			return
 		}
-		if touched && fromCookie {
+		if touched && !bearer {
 			SetSessionCookie(w, r, token, s.ttl)
 		}
 		next.ServeHTTP(w, r.WithContext(WithUser(r.Context(), u)))

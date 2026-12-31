@@ -53,6 +53,13 @@ once. Changing your account password, or an administrator resetting it, also
 revokes it, so create a new one afterwards. An app signed in with the app password cannot change your
 password or manage users; do that in the web app.
 
+## Lost Devices
+
+Subsonic apps send your credentials with every request instead of staying
+signed in, so they are not in **Settings → Account → Signed-in devices**. To
+shut one out, revoke what it uses: make a new app password, regenerate the API
+key, or change your password, which revokes all three.
+
 ## Transcoding
 
 When an app requests a lower bitrate or a specific format, Rainy converts the

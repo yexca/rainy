@@ -25,23 +25,28 @@ const (
 	maxSimilar       = 50
 )
 
-func (a *API) routesLibrary(r chi.Router) {
-	r.Get("/home", a.libHome)
-	r.Get("/albums", a.libAlbums)
-	r.Get("/albums/{id}", a.libAlbum)
-	r.Get("/artists", a.libArtists)
-	r.Get("/artists/index", a.libArtistIndex)
-	r.Get("/artists/{id}", a.libArtist)
-	r.Get("/artists/{id}/similar", a.libSimilarArtists)
-	r.Get("/tracks", a.libTracks)
-	r.Get("/tracks/{id}", a.libTrack)
-	r.Get("/tracks/{id}/segments", a.libTrackSegments)
-	r.Get("/genres", a.libGenres)
-	r.Get("/years", a.libYears)
-	r.Get("/search", a.libSearch)
-	r.Get("/starred", a.libStarred)
-	r.Get("/random", a.libRandom)
-	r.Get("/recent-tracks", a.libRecentTracks)
+func (a *API) routesLibrary(r routes) {
+	r.get("/home", a.libHome, flag("reshuffle"))
+	r.get("/albums", a.libAlbums, text("q"), text("artistId"), text("genre"), libraryID(), years(), flag("starred"),
+		oneOf("programs", "include", "only"), sorting(store.AlbumSorts()), paging(maxPageLimit))
+	r.get("/albums/{id}", a.libAlbum)
+	artistFilters := inputs{text("q"), libraryID(), flag("all"), flag("starred"), oneOf("programs", "include")}
+	r.get("/artists", a.libArtists, artistFilters, sorting(store.ArtistSorts()), paging(maxPageLimit))
+	r.get("/artists/index", a.libArtistIndex, artistFilters, ordering())
+	r.get("/artists/{id}", a.libArtist)
+	r.get("/artists/{id}/similar", a.libSimilarArtists, integer("limit", 1, maxSimilar))
+	r.get("/tracks", a.libTracks, text("q"), text("albumId"), text("artistId"), text("genre"), libraryID(), text("dir"),
+		text("dirPrefix"), years(), flag("starred"), oneOf("missing", "include", "only"), list("ids", maxIDsPerRequest),
+		oneOf("programs", "include", "only"), sorting(store.TrackSorts()), paging(maxPageLimit))
+	r.get("/tracks/{id}", a.libTrack)
+	r.get("/tracks/{id}/segments", a.libTrackSegments)
+	r.get("/genres", a.libGenres)
+	r.get("/years", a.libYears)
+	r.get("/search", a.libSearch, text("q"), libraryID(), integer("artists", 0, maxSearchLimit), integer("albums", 0, maxSearchLimit),
+		integer("tracks", 0, maxSearchLimit))
+	r.get("/starred", a.libStarred)
+	r.get("/random", a.libRandom, integer("size", 1, maxRandomSize), text("genre"), years())
+	r.get("/recent-tracks", a.libRecentTracks, integer("limit", 1, maxRandomSize))
 }
 
 func yearRange(r *http.Request) (from, to int) {
@@ -349,8 +354,12 @@ func (a *API) libTracks(w http.ResponseWriter, r *http.Request) {
 		Offset:    offset,
 		Limit:     limit,
 	}
-	if m := q.Get("missing"); u.CanEdit() && (m == "include" || m == "only") {
+	switch m := q.Get("missing"); {
+	case u.CanEdit() && (m == "include" || m == "only"):
 		tq.Missing = m
+	case m != "" && isV1(r):
+		writeErr(w, r, forbidden("only library managers can list missing tracks"))
+		return
 	}
 	ids := queryList(r, "ids")
 	if q.Has("ids") {

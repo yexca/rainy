@@ -150,7 +150,7 @@ Environment variables (all optional):
 | `RAINY_MODE` | `production` | `production` \| `development` \| `demo`; development: `/api` requests without a valid session or API key are signed in as `RAINY_DEV_USER` (`auth.DevelopmentMiddleware` after `auth.Middleware`; a valid session still wins); `/rest` is unchanged. Local preview only (`docker/dev.yml` defaults to it). demo: read-only showcase, see [Demo mode](../operations/configuration.md#demo-mode) — `/api` uses `auth.DemoMiddleware` instead of `auth.Middleware`, then `demoReadOnly` (§7); `/rest` signs `u=demo` in with any password and refuses write methods (§6); `app.Settings` applies `app.DemoSettings`; `cmd/rainy` scans once at startup and skips `Scanner.Schedule` and `backup.Schedule`; `app.New` refuses to start without a valid `<data>/credits.json` (`demo.LoadCredits`, §5.21) |
 | `RAINY_DEV_USER` | `dev` | development-mode account; `app.New` calls `Auth.EnsureDevelopmentUser`, which creates a missing account as an administrator with a random password and uses an existing one unchanged (`App.DevUserID`) |
 | `RAINY_DEV_HOSTS` | `` | development mode only: comma-separated host names it answers besides `localhost`, `*.localhost` and IP literals (`server` router below); lower-cased, one trailing dot dropped, empty entries skipped; a scheme, port, wildcard or other non-name (labels of 1–63 letters, digits, `-` or `_`, 253 characters in all) stops the server |
-| `RAINY_DEMO_CONTACT` | `` | demo mode's copyright contact, returned by `GET /api/demo` (§7.1): a bare email address or an `http(s)` link without credentials, anything else stops the server; empty = none (demo mode logs a warning) |
+| `RAINY_DEMO_CONTACT` | `` | demo mode's copyright contact, returned by `GET /api/v1/demo` (§7.1): a bare email address or an `http(s)` link without credentials, anything else stops the server; empty = none (demo mode logs a warning) |
 
 Values are trimmed; an empty value counts as unset. Booleans accept `1/0`, `true/false`, `yes/no`,
 `on/off`, `t/f` and `y/n` in any case. Invalid values stop the server with one error per variable.
@@ -181,7 +181,7 @@ Runtime-editable settings live in the `settings` table (see `model.Settings`, §
 ## 5. Backend contracts
 
 ### 5.1 Database
-The schema is the numbered migrations `internal/db/migrations/0001_init.sql` … `0027_bookmark_deletions.sql`; read them,
+The schema is the numbered migrations `internal/db/migrations/0001_init.sql` … `0028_session_device.sql`; read them,
 their column comments are part of this contract. Migrations are embedded, applied in lexical order, each in its own
 transaction, and tracked in `schema_migrations(version TEXT PK, applied_at INTEGER)`. Released migrations are immutable;
 a schema change adds the next number (see [Migrations](../development/migrations.md)).
@@ -196,7 +196,7 @@ with `/`, text columns `NOT NULL DEFAULT ''` unless NULL carries meaning.
 | `users` | `id` | `username` (unique, NOCASE), `password_enc` (AES-256-GCM, reversible for Subsonic token auth), roles, `restrict_libraries`, `api_key_hash` (unique, NULL = none), two-factor sign-in: `totp_secret_enc` (AES-256-GCM; `''` = off), `totp_last_step` (each code works once), `app_password_enc` (AES-256-GCM; the Subsonic password while two-factor sign-in is on) |
 | `user_libraries` | `(user_id, library_id)` | the libraries a user with `restrict_libraries = 1` may read; both sides cascade on delete |
 | `user_folders` | `(user_id, library_id, path)` | the folders (library-relative, never the root) a user with `restrict_libraries = 1` may read besides `user_libraries`: tracks whose `dir` is the folder or lies below it; both sides cascade on delete |
-| `sessions` | `token_hash` | user, user agent, ip, `expires_at` (sliding) |
+| `sessions` | `token_hash` | user, user agent, `device_name` (what the app called its device; `''` = a web sign-in), ip at sign-in, `expires_at` (sliding) |
 | `artists`, `albums` | hash id | aggregates refreshed from tracks (§5.4); `albums.release_date` (`YYYY-MM` or `YYYY-MM-DD` in `albums.year`, or `''`), `albums.cover_path` / `cover_track_id`, `artists.image_path`, `search_text` and `search_readings` |
 | `album_discs` | `(album_id, disc)` | disc art (§5.8): the absolute `path` of the picture of each disc's printed face, `disc` ≥ 1 (tracks without a disc number are disc 1); cascade on album delete |
 | `tracks` | random id | one audio file; `UNIQUE (library_id, path)`; tag, property and sort columns, the effective `album_artist` and the raw `album_artist_tag` (§5.8), `cover_hash` (the embedded picture's hash, indexed; tracks with the same one share a cover-art id, §5.2), `search_text` (`util.NormalizeSearch` of the names, file name and sort tags) and `search_readings` (`util.Readings` of the same), `missing`, `segment_count` and `segments_sig` (size and mtime of the indexed `.cue` and the file's duration) |
@@ -364,7 +364,8 @@ type MergedArtist struct { ArtistMember; Names ArtistAliases } // json: …Artis
 type RadioStation struct { ID, Name, StreamURL, HomepageURL string; CreatedAt, UpdatedAt int64 }
 type EditLogEntry struct { ID int64; UserID, Username, Action, TrackID, Path string; Details json.RawMessage; CreatedAt int64 }
 type TrashEntry struct { ID string; LibraryID int64; OriginalPath, TrashPath string; Size int64; Title, Artist, Album, TrackID, DeletedBy string; DeletedAt int64 }
-type Session struct { TokenHash, UserID, UserAgent, IP string; CreatedAt, LastSeenAt, ExpiresAt int64 }
+type Session struct { TokenHash, UserID, UserAgent, DeviceName, IP string; CreatedAt, LastSeenAt, ExpiresAt int64 }
+type SessionInfo struct { ID, Name, IP string; CreatedAt, LastSeenAt, ExpiresAt int64; Current bool } // one row of GET /api/v1/me/sessions; json like the TS type (§8)
 
 type Settings struct {
     ScanInterval      string `json:"scanInterval"`      // Go duration, "0" = disabled; default from RAINY_SCAN_INTERVAL ("0")
@@ -555,6 +556,7 @@ ClearUserTwoFactor(ctx, id) error // turns it off and removes the app password
 SpendTOTPStep(ctx, id string, step int64) (bool, error) // false when that step or a later one was accepted already
 SetUserAppPassword(ctx, id, appPasswordEnc string) error // ErrNotFound unless two-factor sign-in is on
 CreateSession(ctx, *model.Session) error; GetSession(ctx, tokenHash) (*model.Session, error) // expired ones too: the caller checks ExpiresAt
+ListUserSessions(ctx, userID string, now int64) ([]model.Session, error) // the unexpired ones, last used first
 TouchSession(ctx, tokenHash string, expiresAt int64) error; TouchSessionAt(ctx, tokenHash string, seenAt, expiresAt int64) error
 DeleteSession(ctx, tokenHash) error // no error for an unknown one
 DeleteUserSessions(ctx, userID) error; DeleteOtherUserSessions(ctx, userID, keepTokenHash string) error /*"" keeps none*/; PurgeExpiredSessions(ctx) error
@@ -585,7 +587,8 @@ type TrackQuery struct {
     FromYear, ToYear int /*swapped when From > To*/; Starred bool; Played bool /*play_count > 0*/
     Missing string /*"" exclude missing | "include" | "only"*/
     Programs string /*ProgramsAll "" | ProgramsExclude | ProgramsOnly — program episodes, see below*/
-    Sort string; Order string /*"asc"|"desc"|"" natural*/; Seed uint32 /*for "random", see below*/; Offset, Limit int /*Limit 0 = unlimited*/
+    Sort string /*"title","album","artist","albumArtist","track","year","recent","random","played","frequent","starred","rating","duration","bitrate","size","suffix","path","updated"*/
+    Order string /*"asc"|"desc"|"" natural*/; Seed uint32 /*for "random", see below*/; Offset, Limit int /*Limit 0 = unlimited*/
 }
 // Sort values: "title","artist","album" (album,disc,track),"albumArtist","year","duration","recent"(created_at),
 // "updated","played"(played_at),"frequent"(play_count),"rating","starred"(starred_at),"random","path",
@@ -689,6 +692,7 @@ type AlbumQuery struct {
 // Played + sort "played" / "frequent" = "recently / most played". Sort "year" orders by year, then release_date in the
 // same direction with undated albums last within their year, then sort name; "artist" uses year, release_date, sort name.
 ListAlbums(ctx, AlbumQuery) ([]model.Album, int, error); GetAlbum(ctx, id, userID) (*model.Album, error)
+func AlbumSorts() []string; func ArtistSorts() []string; func TrackSorts() []string // the known Sort values, ordered
 CountAlbums(ctx, AlbumQuery) (int, error) // the ListAlbums total (paging, sort and NoTotal ignored) without listing a page
 AlbumsAppearsOn(ctx, artistID, userID string) ([]model.Album, error) // albums with present tracks linked to the artist as artist
                                          // whose album artists do not include it (compilations, features, a circle's albums),
@@ -830,7 +834,7 @@ SetPlaylistTracks(ctx, id string, trackIDs []string, ifVersion *string) (*model.
                                      // the visible entry they followed (of a song listed twice, the same occurrence; at the end when it was
                                      // removed); entries of purged tracks are dropped
 AppendPlaylistTracks(ctx, id string, trackIDs []string) (*model.Playlist, error)
-RemovePlaylistPositions(ctx, id string, positions []int, ifVersion *string) (*model.Playlist, error) // indexes into the visible list (like Subsonic songIndexToRemove);
+RemovePlaylistPositions(ctx, id string, positions []int, ifVersion *string, exact bool) (*model.Playlist, error) // indexes into the visible list (like Subsonic songIndexToRemove), others skipped or, with exact, ErrInvalid;
                                      // out-of-range ignored; then renumber contiguous
 
 // Queue, bookmarks, radio, settings, edit log, trash, stats
@@ -847,6 +851,7 @@ ListBookmarks(ctx, userID) ([]model.Bookmark, error)
 UpsertBookmark(ctx, userID string, b *model.Bookmark) error // with its comment, as a change made now
 DeleteBookmark(ctx, userID, trackID string, ageMs int64) error // no bookmark: no error; records the deletion; prunes; ErrOutdated like SavePlayQueue
 TrackBookmarks(ctx, userID string, trackIDs []string) ([]model.Bookmark, error) // of readable tracks only, unordered
+ReadableBookmarks(ctx, userID string) ([]model.Bookmark, error) // of every readable track, updated_at DESC
 SetBookmarkPosition(ctx, userID, trackID string, positionMs, ageMs int64) (*model.Bookmark, error) // keeps an existing comment; ErrOutdated like
                                      // SavePlayQueue, also when the bookmark was deleted later
 const BookmarkDeletionKeep = 180 days
@@ -876,7 +881,7 @@ All returned tracks/albums/artists/playlists have computed fields filled:
 - `Track.CoverArt` = `CoverArtID("tr", cover_ref, <first 12 hex digits of cover_hash>)` when `HasCover` and `CoverRef` is set (every track with the same picture shares one id, so clients load it once; the hash versions it), else `CoverArtID("tr", id, updated_at)` if `HasCover`, else `CoverArtID("al", album_id, album.updated_at-or-track.updated_at)`.
 - `Album.CoverArt` = `CoverArtID("al", id, updated_at)`; `Artist.CoverArt` = `CoverArtID("ar", id, updated_at)`;
   `Playlist.CoverArt` = `CoverArtID("pl", id, max(updated_at, albums_updated_at))` (latest version of its albums).
-  A disc's art is `DiscCoverArtID(album_id, disc, album.updated_at)`, set by `GET /api/albums/{id}` (§7).
+  A disc's art is `DiscCoverArtID(album_id, disc, album.updated_at)`, set by `GET /api/v1/albums/{id}` (§7).
   Every bump of the `updated_at` of an album, artist or playlist raises it by at least 1, so its cover-art id changes.
 - `ContentType` = `util.MimeType(suffix)`, `Starred` = `StarredAt != nil`, `HasLyrics` = `lyrics != '' || has_lrc`
   (list queries select `(lyrics != '') AS has_embedded_lyrics` instead of the full text).
@@ -1002,7 +1007,9 @@ func (s *Service) CheckPassword(u *model.User, password string) bool          //
 func (s *Service) ChangePassword(ctx, userID, password string) error          // validates; revokes the app password and clears the
                                                                               // wrong-code budget; sessions and API key are kept
 func (s *Service) Login(ctx, username, password, userAgent, ip string) (token string, u *model.User, err error) // LoginWithCode with no code
-func (s *Service) LoginWithCode(ctx, username, password, code, userAgent, ip string) (token string, u *model.User, err error)
+func (s *Service) LoginWithCode(ctx, username, password, code, userAgent, ip string) (token string, u *model.User, err error) // SignIn without a device name
+type Device struct { Name, UserAgent, IP string }; type SignedIn struct { Token string; ExpiresAt int64; User *model.User }
+func (s *Service) SignIn(ctx, username, password, code string, device Device) (SignedIn, error) // web and app sign-in alike
         // rate limited: ErrRateLimited, ErrInvalidCredentials; with two-factor sign-in on, a correct password without a code
         // is ErrTOTPRequired (not a failure) and a wrong or reused code ErrTOTPInvalid (a failure, and one of the
         // wrong-code budget); ErrTOTPLocked while that budget is spent; the code of a user without it is ignored
@@ -1037,13 +1044,21 @@ func (l *Limiter) Acquire(keys ...string) bool          // false while a key is 
                                                         // "" keys are ignored; true takes a slot that every path releases with Finish
 func (l *Limiter) Finish(failed bool, keys ...string)   // releases the slot; the max-th failure within window locks the key for lockout
 func (l *Limiter) Reset(key string)                     // forgets the key's failures and lock, never its in-flight attempts
+func (l *Limiter) RetryAfter(keys ...string) time.Duration // the longest remaining lock of the keys; 1 s when only in-flight attempts fill the slots
+type RetryError struct { Err error; After time.Duration } // Unwrap: Err. Every ErrRateLimited and ErrTOTPLocked of this package comes in one
+func (s *Service) CodeRetryAfter(userID string) time.Duration // the same for the user's wrong-code budget
 func (s *Service) Logout(ctx, token string) error
+// Signed-in devices (sessions.go)
+func CleanDeviceName(name string) (string, error)       // trimmed, 1–100 characters without control characters (ErrInvalidDevice)
+func SessionID(tokenHash string) string                 // public id: 16 bytes, hex, of a labelled SHA-256 of the hash; neither the token nor its hash follows from it
+func (s *Service) Sessions(ctx, userID, currentHash string) ([]model.SessionInfo, error) // unexpired, last used first; Current = currentHash ("" for none)
+func (s *Service) EndSession(ctx, userID, id string) error // store.ErrNotFound for an unknown or expired one and for another user's
 func (s *Service) SessionUser(ctx, token string) (*model.User, error)         // sliding expiry (touch at most once per minute)
 func (s *Service) GenerateAPIKey(ctx, userID string) (string, error)          // returns plain key once, stores hash
 func (s *Service) RevokeAPIKey(ctx, userID string) error
 func (s *Service) UserByAPIKey(ctx, key string) (*model.User, error)          // this and SessionUser: ErrInvalidCredentials when unknown
-func (s *Service) Middleware(next http.Handler) http.Handler // session cookie, or "Authorization: Bearer <session token or API key>"
-                                     // → ctx user; never rejects; refreshes the cookie when the sliding expiry moves
+func (s *Service) Middleware(next http.Handler) http.Handler // the RequestToken (as a bearer token also an API key) → ctx user;
+                                     // never rejects; refreshes the cookie it used when the sliding expiry moves
 func (s *Service) EnsureDevelopmentUser(ctx, username string) (*model.User, error) // RAINY_MODE=development account (§4)
 func (s *Service) DevelopmentMiddleware(userID string) func(http.Handler) http.Handler // signs anonymous requests in as userID,
                                                                                        // read again each time so role changes apply
@@ -1059,7 +1074,8 @@ func RequireManager(next http.Handler) http.Handler  // 401 if no user, 403 unle
 func RequireAdmin(next http.Handler) http.Handler    // 401 if no user, 403 unless IsAdmin
 func WithUser(ctx context.Context, u *model.User) context.Context // also sets the store library scope of a restricted user
 func UserFrom(ctx context.Context) *model.User
-func RequestToken(r *http.Request) (token string, fromCookie bool) // the session cookie, else the bearer token
+func RequestToken(r *http.Request) (token string, bearer bool) // the one credential of a native API request: with an "Authorization: Bearer"
+                                     // header only its token, even an empty or invalid one, else the session cookie; other schemes are ignored
 func WithTrustedProxy(ctx context.Context) context.Context // set by realIP (§5.12) under RAINY_TRUST_PROXY: X-Forwarded-Proto counts
 func ClientIP(r *http.Request) string // RemoteAddr (realIP rewrites it) without port and zone, IPv4-mapped addresses as IPv4
 func SetSessionCookie(w http.ResponseWriter, r *http.Request, token string, ttl time.Duration) // HttpOnly, SameSite=Lax, Path=/, Secure over TLS or X-Forwarded-Proto=https behind RAINY_TRUST_PROXY
@@ -1069,12 +1085,18 @@ var ErrInvalidCredentials, ErrRateLimited, ErrDecrypt error
 var ErrTOTPRequired, ErrTOTPInvalid, ErrNoEnrollment, ErrTwoFactorOn, ErrTwoFactorOff error
 var ErrTOTPLocked error // errors.Is(ErrTOTPLocked, ErrRateLimited)
 var ErrSetupCodeInvalid error
-var ErrValidation error // wrapped by ErrInvalidUsername, ErrWeakPassword
+var ErrValidation error // wrapped by ErrInvalidUsername, ErrWeakPassword, ErrInvalidDevice
 ```
 Login rate limit: in-memory, per (ip) and per (username, any case): 10 failures / 10 min → locked for 5 min. Unknown
 usernames are compared against a dummy password so the timing does not reveal whether an account exists. A sign-in clears
 the failures of its username, never those of its address: an account of one's own must not reset the count between
-guesses at others. A username over 128 bytes is refused and counts for the address alone.
+guesses at others. A username over 128 bytes is refused and counts for the address alone. The wait a refusal reports covers
+both keys, made-up usernames lock like real ones, and the code step reports its own lock only after the correct password,
+so no wait reveals whether an account exists.
+
+Device names: a session shows its `device_name`, or for a web sign-in the browser and system that `browserName` finds in the
+user agent, as in `Firefox · Windows`: product names, never translated, only the recognized part of the two, and `''` when
+neither is known. The user agent itself never leaves the server.
 
 Every `Limiter` holds at most 10,000 keys, so made-up usernames and addresses cannot fill the memory. A full one drops
 expired keys first, then unlocked ones, then locked ones, but none with an attempt in flight.
@@ -1480,7 +1502,7 @@ func LoudnessArgs(inputPath string) []string               // fixed ffmpeg argum
     // opening and closing levels are the loudest moments of the first and last 10 s of sound (short enough that a quiet ending is
     // not taken for a fade-out of the loud part before it), and Rise and Fall lie 10 LU below them, about half as loud.
     // Accurate to about 0.2 s; sound within the first 0.3 s starts at 0
-func IsFormat(f string) bool; func ClampBitRate(format string, kbps int) int
+func IsFormat(f string) bool; func Formats() []string; func ClampBitRate(format string, kbps int) int
 func ContentType(format string) string   // mp3→audio/mpeg, opus→audio/ogg, aac→audio/aac
 func Suffix(format string) string        // mp3, opus, aac
 func Decide(t *model.Track, requestedFormat string, maxBitRate int, defFormat string, defBitRate int) (format string, bitRate int, transcode bool)
@@ -1613,7 +1635,7 @@ func New(ctx context.Context, cfg *config.Config) (*App, error) // EnsureDirs, o
                                                                  // to Cfg.SetupCodePath (0600, temp file + rename; a failed write is only logged); with users, a leftover file is removed.
                                                                  // `rainy serve` logs Auth.SetupCode after "Rainy is listening" as WARN with a setupCode field
                                                                  // (and file, when written), whatever RAINY_LOG_LEVEL is
-func (a *App) EndSetup() // Auth.EndSetup and removes Cfg.SetupCodePath; POST /api/auth/setup calls it once the administrator exists
+func (a *App) EndSetup() // Auth.EndSetup and removes Cfg.SetupCodePath; POST /api/v1/auth/setup calls it once the administrator exists
 func Migrate(ctx context.Context, cfg *config.Config, d *db.DB) error // backup.BeforeMigrate when cfg.BackupOnUpgrade (§5.19), then d.Migrate
 func (a *App) DefaultSettings() model.Settings                  // model.DefaultSettings(cfg.ScanInterval) with ScanOnStart from cfg.ScanOnStart
 func (a *App) Settings(ctx context.Context) model.Settings       // store.GetSettings with defaults (errors logged → defaults);
@@ -1650,10 +1672,17 @@ Every request logs one line: method, path, status, bytes, duration and client ad
 the credentials of Subsonic clients. `GET` and `HEAD` log at debug, other methods and 4xx answers except 401 and 404 at info,
 5xx at error. A panic is logged with its stack and answers `500 internal` when the response has not started.
 
-`api` package layout: `api.go` (New, Routes: public `/health` and auth routes, one `RequireUser` group for the
-per-area routes, `/manage` behind `RequireManager`, `/admin` behind `RequireAdmin`), `helpers.go`, and per-area files
-that each define `func (a *API) routesX(r chi.Router)`; area functions sharing a group router must not call `r.Use`
-(wrap single routes with `r.With`). `helpers.go` provides `writeJSON`, `writeError`, `writeErr(w, r, err)` (maps
+`api` package layout: `api.go` (New, Routes: public `/health`, `/v1`, the old paths, `/manage` behind `RequireManager`,
+`/admin` behind `RequireAdmin`), `v1.go`, `params.go`, `helpers.go`, and per-area files. Those of v1 define
+`func (a *API) routesX(r routes)`, which `routesShared` runs once for `/api/v1` and once for the old `/api` (§7.10), so both
+have the same handlers. Each route declares what it takes: query parameters (`text`, `flag`, `integer`, `number`, `oneOf`,
+`oneOfAnyCase`, `list`, `timeZone`, `period`; `need()` for a required one) and its JSON body (`takes[T]()`; the tag
+`v1:"required"` marks pointer fields that v1 needs). Only v1 checks the declarations, after the guards and before the
+handler: a bad value never reaches a handler, an undeclared parameter is hidden from it, and a body of another type than
+the declared one fails. The declarations are also what `internal/api/testdata/v1.txt` is compared with
+([Compatibility](native-api.md#compatibility)). A handler asks `isV1(r)` only where the two differ otherwise. An endpoint
+for v1 alone is registered in `routesV1`, one for the old path alone in `routesOld`. The areas of `/manage` and `/admin`
+take a `chi.Router` and must not call `r.Use` on a shared one (wrap single routes with `r.With`). `helpers.go` provides `writeJSON`, `writeError`, `writeErr(w, r, err)` (maps
 errors via `errorFrom`, logs 5xx), `writeNoContent`, `decodeJSON` (≤ 1 MiB; an empty body is not an error),
 `decodeJSONLimit`, `pageParams`, `queryBool/Int/Int64/List`, `userFrom`, `writePage[T]`, `nonNil[T]`, and the error
 type `*api.Error` with `newError`, `badRequest`, `forbidden`, `notFound`. `errorFrom` keeps an `*api.Error` as it is; a store or
@@ -1928,9 +1957,9 @@ Rules:
 ### 5.16 scrobble
 Sends plays, "now playing" and loved tracks to the users' linked Last.fm and ListenBrainz accounts. Nothing is sent for a
 service while its admin setting (`lastfmEnabled`, `listenBrainzEnabled`, both off by default) is off; Last.fm also needs
-the administrator's API key and shared secret. Every play goes through `Report` (native `POST /api/plays`) or `Played`
+the administrator's API key and shared secret. Every play goes through `Report` (native `POST /api/v1/plays`) or `Played`
 (native `POST /api/scrobble` and Subsonic `scrobble` with `submission=true`), "now playing" through `NowPlaying`, and starring / unstarring tracks
-(native `POST /api/star` type `track`, Subsonic `star`/`unstar` song ids) through `Loved`.
+(native `POST /api/v1/star` type `track`, Subsonic `star`/`unstar` song ids) through `Loved`.
 ```go
 func New(o Options) *scrobble.Service // starts the sender (unless o.NoWorker)
 type Options struct { Store *store.Store; Cipher Cipher /* *auth.Crypto */; Settings func(ctx) model.Settings; Client *http.Client
@@ -2006,7 +2035,8 @@ type Query struct { Period string /*a named period below; From and To are then n
     From, To int64 /*unix ms; From 0 = since the first play, To 0 = now*/; Loc *time.Location; Limit int /*≤ 50, default 10*/ }
 func (s *Service) Bounds(q Query) (from, to int64, err error)         // of the period or the free range, 0 as in Query; ErrInvalid: unknown Period, To <= From
 func (s *Service) Report(ctx, userID string, q Query) (*Report, error) // ErrInvalid as Bounds
-func LoadLocation(name string) *time.Location                        // IANA name; "" / unknown → UTC
+func ParseLocation(name string) (*time.Location, error)               // IANA name, also without zoneinfo on the host; "Local" is none
+func LoadLocation(name string) *time.Location                        // the same; "" / unknown → UTC
 func BucketFor(from, to int64) string                                // hour ≤ 3 days, day ≤ 93 days, week ≤ 731 days, else month
 func Timeline(times []store.PlayTime, from, to int64, bucket string, loc *time.Location) []Bucket // times sorted by At; empty buckets
                                                                      // included, at most about 5000
@@ -2295,6 +2325,7 @@ const ReferenceLUFS = -18 // ReplayGain 2.0
 var ErrUnavailable, ErrBusy error // no ffmpeg, a failed measurement or a read-only service; the slot stayed taken for 30 s
 type Options struct { Store *store.Store; Transcoder *transcode.Service; ReadOnly bool /*demo mode: stored measurements only*/ }
 func New(o Options) *Service
+func (s *Service) CanMeasure() bool // ffmpeg is there and the service is not read-only
 func (s *Service) Track(ctx context.Context, t *model.Track, abs string, sound bool) (model.Loudness, error) // missing file → fs.ErrNotExist
 ```
 `Track` answers the stored measurement of the file version on disk (size and mtime), else measures it with
@@ -2451,17 +2482,22 @@ the span: then the file is measured again, and the stored measurement stands whe
 
 ## 7. Native API (`/api`) — JSON contract
 
-- Auth: session cookie `rainy_session` (set by login/setup) or `Authorization: Bearer <token>`;
-  the cookie wins when a request has both. `SameSite=Lax` cookie; all state-changing endpoints are non-GET and refuse
+- Auth: session cookie `rainy_session` (set by login/setup) or `Authorization: Bearer <session token or API key>`. A request
+  with a `Bearer` header uses only that token: an invalid one is an unauthenticated request (`401` on protected endpoints),
+  also when a valid cookie comes with it, and signing out, ending other sessions and re-checking an event stream act on the
+  session of the token. Another scheme, such as the `Basic` header a reverse proxy may pass on, is ignored.
+  `SameSite=Lax` cookie; all state-changing endpoints are non-GET and refuse
   cross-origin requests ([Secure development](../development/security.md#authentication-and-authorization)).
 - JSON responses are `Cache-Control: no-store`.
 - Errors: HTTP status + `{"error":{"code":"<code>","message":"<human text>"}}`, codes:
   `bad_request 400, unauthorized 401, forbidden 403, not_found 404, method_not_allowed 405, conflict 409,
   outdated 409, demo_read_only 403, readonly 409, rate_limited 429, internal 500, not_implemented 501, unavailable 503,
-  totp_required 401, totp_invalid 401 at login and 400 elsewhere, setup_code_invalid 401`.
+  totp_required 401, totp_invalid 401 at sign-in and 400 elsewhere, setup_code_invalid 401`.
+  Every `429` has `Retry-After` in whole seconds, rounded up and at least 1: the longest remaining lock that applies, or 1
+  when only attempts in flight fill the limit (`writeErr` sets it from `Error.RetryAfter` or `auth.RetryError`).
   In demo mode `demoReadOnly` (`internal/api/demo.go`) answers `403 demo_read_only` before routing for every method
-  but GET, HEAD and OPTIONS, except the read-only POSTs `/recommend/mix`, `/recommend/next`, `/manage/rename/preview` and
-  `/playlists/import/preview`, and for the outbound GETs `/manage/metadata/{search,lyrics,cover}` and
+  but GET, HEAD and OPTIONS, except the read-only POSTs `/recommend/next`, `/playlists/import/preview` (both with and
+  without `/v1`), `/recommend/mix` and `/manage/rename/preview`, and for the outbound GETs `/manage/metadata/{search,lyrics,cover}` and
   `/manage/online/{search,cover}`; `/admin/system`, `/admin/libraries`, `/admin/users`, `/admin/sources`,
   `/admin/scrobbling` and `/admin/scan` leave out host paths, email addresses, source links, the Last.fm API key and
   the scan's `lastError` (`errors` still counts it, and `failures` keeps its library-relative entries), and `writable` of a
@@ -2471,96 +2507,110 @@ the span: then the file is measured again, and the stored measurement stands whe
   staged-item and job errors (`ItemError.error`, `StagedItem.error`, `StagedError.error`, `DownloadJob.error`) never
   carry host paths or raw filesystem errors: those become fixed messages and are logged in full.
 - JSON bodies: at most 1 MiB unless an endpoint says otherwise; an empty body counts as `{}`.
+- Paths: `/api/v1` (§7.1–§7.5, §7.8, §7.9) serves every client and only grows
+  ([Compatibility](native-api.md#compatibility)). `/api/manage` (§7.6) and `/api/admin` (§7.7) serve the web app of the
+  same version and may change with every release. `/api/health` answers monitoring. The v1 endpoints also answer without
+  `/v1`, more leniently (§7.10).
+- Values: v1 refuses what it would have to guess. A parameter or field of the endpoint with a value of another type,
+  outside its range or not among its values is `400 bad_request`, with a message that says what is allowed, and nothing is
+  read or changed. Numbers are whole unless noted. `limit` starts at 1 and is refused above the endpoint's maximum;
+  `offset` starts at 0, `libraryId` at 1, and years go from 1 to 9999. `tz` is a name of the IANA time zone database.
+  `order` and `format` ignore case; `sort`, `programs` and `missing` do not. A malformed query string and a parameter given
+  twice (except a list) are `400` as well. An empty parameter and a JSON `null` count as not given. Names that the
+  endpoint does not know are ignored, so a newer client gets an answer from an older server. An id, genre or folder that
+  the library does not have is no error: the list is empty.
 - Lists: `?offset=0&limit=50&sort=<field>&order=asc|desc` → `{"items":[...],"total":N}` (`Page<T>`).
-  limit default 50 (also for 0, a negative or an invalid one), max 1000 (a higher one is lowered to it). With `sort=random` (albums, artists, tracks), `seed=<integer from 1 to 4294967295>` fixes
+  limit default 50, max 1000. The `sort` fields of each list are the `Sort` values of its query in §5.4. With `sort=random` (albums, artists, tracks), `seed=<integer from 1 to 4294967295>` fixes
   the order, so the pages of one seed hold every item once; without it each request draws its own order, whose pages
   overlap. Any other `seed` is `400 bad_request`.
-- Booleans in query strings: `1|true|yes|on`. Lists in query strings are comma-separated, repeated, or both.
+- Booleans in query strings: `1|true|yes|on` and `0|false|no|off`. Lists in query strings are comma-separated, repeated, or both.
 - Creating endpoints answer `201` (setup, playlists, radio stations, admin users, libraries, sources); work started
   in the background answers `202`.
 
 ### 7.1 Auth & me
 | Method | Path | Body | Response |
 |---|---|---|---|
-| GET | `/api/auth/status` (public) | | `{initialized:boolean, user:User|null, version:string, demo:boolean, mayDownload:boolean}` (`demo`: RAINY_MODE=demo; `mayDownload`: §7.5 downloads are served to this user now, false without a user; the web app shows download actions only then, while `user.canDownload` is the stored role) |
-| GET | `/api/demo` | | `DemoInfo` `{contact, credits}` (`RAINY_DEMO_CONTACT`, `App.DemoCredits`); `404 not_found` unless RAINY_MODE=demo |
-| POST | `/api/auth/setup` (public, only when 0 users) | `{username,password,setupCode}` | 201 `User` (+cookie) — creates admin and ends the setup code, deleting its file (App.EndSetup, §5.12); 400 invalid username or password (checked first, so it spends no attempt); 403 once set up; 401 `setup_code_invalid` for a missing or wrong code; 429 `rate_limited` after too many wrong codes from the client IP |
-| POST | `/api/auth/login` (public) | `{username,password,code?}` | `User` (+cookie); 401 wrong credentials, 429 locked (§5.5). `code` is ignored without two-factor sign-in; with it on: 401 `totp_required` for a correct password without `code`, 401 `totp_invalid` for a wrong or reused code, 429 `rate_limited` while the user's wrong-code budget is spent (§5.5) |
-| POST | `/api/auth/logout` (public, so an expired session can clear its cookie) | | 204 |
-| GET | `/api/me` | | `User` |
-| PUT | `/api/me` | `{displayName? (≤ 100), email? (≤ 254, valid address)}` | `User`, read after the save. Only the given fields are written (`SetUserProfile`, under `App.UsersMu`), so a save never changes the user's roles or library access, even one an administrator changed meanwhile |
-| PUT | `/api/me/password` | `{currentPassword,newPassword}` | 204 (ends the user's other sessions and revokes the API key and the app password); 403 wrong current password (not 401, so the client stays signed in), 429 after too many wrong passwords |
-| POST | `/api/me/apikey` | | `{apiKey:string}` (shown once) |
-| DELETE | `/api/me/apikey` | | 204 |
-| POST | `/api/me/totp/setup` | | `TotpSetup` (a new secret held 10 min, replacing an open setup; no other response carries it); 409 while two-factor sign-in is on |
-| DELETE | `/api/me/totp/setup` | | 204 (ends the open setup) |
-| PUT | `/api/me/totp` | `{password,code}` | `{appPassword}` (shown once): turns two-factor sign-in on with the open setup and ends the user's other sessions; 403 wrong password, 400 `totp_invalid`, 409 no open setup (expired, or ended after 5 wrong codes), 429 after too many wrong attempts |
-| DELETE | `/api/me/totp` | `{password,code}` | `User`: turns it off and removes the app password; 403, 400 `totp_invalid`, 409 when off, 429 as above or while the wrong-code budget is spent (§5.5) |
-| POST | `/api/me/app-password` | | `{appPassword}` (shown once; the old one stops working); 409 while two-factor sign-in is off |
+| GET | `/api/v1/auth/status` (public) | | `{initialized:boolean, user:User|null, version:string, apiRevision:number, demo:boolean, mayDownload:boolean, transcodeFormats:string[], loudness:boolean}` (`apiRevision`: what v1 can do, [Compatibility](native-api.md#compatibility); `transcodeFormats`: the `format` values this server can convert to, `[]` without ffmpeg; `loudness`: files are measured on request, false without ffmpeg and in demo mode, where only stored measurements are answered (§5.22); both `[]` and false without a user; `demo`: RAINY_MODE=demo; `mayDownload`: §7.5 downloads are served to this user now, false without a user; the web app shows download actions only then, while `user.canDownload` is the stored role) |
+| GET | `/api/v1/demo` | | `DemoInfo` `{contact, credits}` (`RAINY_DEMO_CONTACT`, `App.DemoCredits`); `404 not_found` unless RAINY_MODE=demo |
+| POST | `/api/v1/auth/setup` (public, only when 0 users) | `{username,password,setupCode}` | 201 `User` (+cookie) — creates admin and ends the setup code, deleting its file (App.EndSetup, §5.12); 400 invalid username or password (checked first, so it spends no attempt); 403 once set up; 401 `setup_code_invalid` for a missing or wrong code; 429 `rate_limited` after too many wrong codes from the client IP |
+| POST | `/api/v1/auth/login` (public) | `{username,password,code?}` | `User` (+cookie); 401 wrong credentials, 429 locked (§5.5). `code` is ignored without two-factor sign-in; with it on: 401 `totp_required` for a correct password without `code`, 401 `totp_invalid` for a wrong or reused code, 429 `rate_limited` while the user's wrong-code budget is spent (§5.5) |
+| POST | `/api/v1/auth/token` (public) | `{username,password,code?,device}` | 201 `TokenSignIn` `{token, expiresAt, user}`: sign-in for apps, which send the token as `Authorization: Bearer`. It never sets a cookie; the web sign-in and setup return only the cookie, never the token. `device` is the name shown in the device list: 1–100 characters after trimming, no control characters, else 400 before a sign-in attempt is spent. Everything else, errors and limits included, is `/api/v1/auth/login`, whose limit it shares |
+| POST | `/api/v1/auth/logout` (public, so an expired session can clear its cookie) | | 204; ends the session the request uses (§7) and clears the cookie unless the request has a `Bearer` header |
+| GET | `/api/v1/me` | | `User` |
+| PUT | `/api/v1/me` | `{displayName? (≤ 100), email? (≤ 254, valid address)}` | `User`, read after the save. Only the given fields are written (`SetUserProfile`, under `App.UsersMu`), so a save never changes the user's roles or library access, even one an administrator changed meanwhile |
+| PUT | `/api/v1/me/password` | `{currentPassword,newPassword}` | 204 (ends the user's other sessions and revokes the API key and the app password); 403 wrong current password (not 401, so the client stays signed in), 429 after too many wrong passwords |
+| GET | `/api/v1/me/sessions` | | `SessionInfo[]`: the user's signed-in devices, last used first, without expired ones; `[]` in demo mode. `name` and `id`: §5.5; `ip` is the address at sign-in; `current` marks the session of the request, none with an API key |
+| DELETE | `/api/v1/me/sessions` | | 204: ends every session but the current one; all of them with an API key |
+| DELETE | `/api/v1/me/sessions/{id}` | | 204; 404 for an unknown, ended or expired session and for another user's. Ending the current one is signing out: it clears the cookie unless the request has a `Bearer` header |
+| POST | `/api/v1/me/apikey` | | `{apiKey:string}` (shown once) |
+| DELETE | `/api/v1/me/apikey` | | 204 |
+| POST | `/api/v1/me/totp/setup` | | `TotpSetup` (a new secret held 10 min, replacing an open setup; no other response carries it); 409 while two-factor sign-in is on |
+| DELETE | `/api/v1/me/totp/setup` | | 204 (ends the open setup) |
+| PUT | `/api/v1/me/totp` | `{password,code}` | `{appPassword}` (shown once): turns two-factor sign-in on with the open setup and ends the user's other sessions; 403 wrong password, 400 `totp_invalid`, 409 no open setup (expired, or ended after 5 wrong codes), 429 after too many wrong attempts |
+| DELETE | `/api/v1/me/totp` | `{password,code}` | `User`: turns it off and removes the app password; 403, 400 `totp_invalid`, 409 when off, 429 as above or while the wrong-code budget is spent (§5.5) |
+| POST | `/api/v1/me/app-password` | | `{appPassword}` (shown once; the old one stops working); 409 while two-factor sign-in is off |
 
 ### 7.2 Library
 | Method | Path | Query | Response |
 |---|---|---|---|
-| GET | `/api/home` | `reshuffle` | `Home` |
-| GET | `/api/albums` | `q, sort, seed, order, offset, limit, artistId, genre, fromYear, toYear, starred, libraryId, programs(include|only)` | `Page<Album>` |
-| GET | `/api/albums/{id}` | | `AlbumDetail` (`Album & {tracks: Track[], discs: number[], discArt: DiscArt[], coverIsDisc: boolean, episodesByDate: boolean, bookmarks: Bookmark[]}`): `tracks` in album order, those of a program show in playing order (`store.OrderEpisodes`, §5.4), `episodesByDate` when that is by date (false for other albums), `bookmarks` this user's bookmarks of a show's episodes (as `/api/bookmarks`, unordered; `[]` for other albums), `discArt` by disc number (`{disc, coverArt}`, a `dc-` cover-art id), `coverIsDisc` when the album has no folder image or embedded picture, so its cover is its lowest disc's art |
-| GET | `/api/artists` | `q, sort, seed, order, offset, limit, all (include non-album artists), starred, libraryId, programs(include)` | `Page<Artist>` |
-| GET | `/api/artists/index` | `q, order, all, starred, libraryId, programs(include)` (as `/api/artists`) | `ArtistLetter[]`: the letters of `/api/artists?sort=name` with the same filters, in list order, each with its count and the offset of its first artist (`ArtistIndex`) |
-| GET | `/api/artists/{id}` | | `ArtistDetail` (`Artist & {albums: Album[], appearsOn: Album[], programs: Album[], topTracks: Track[]}`; albums, appears-on and top tracks leave program shows and episodes out, `topTracks` holds up to 10 songs, the ones this user played most first, then random others; `programs` lists the artist's shows, most recent first, then the shows it appears in, so the page of an artist with nothing else is not empty; `albumCount` and `songCount` count music only, `ArtistMusicCounts`; `members: ArtistMember[]` lists a group's members in the manager's order and `memberOf: ArtistMember[]` the groups the artist is a member of, by name, `ArtistMembers`; `names: ArtistAliases | null` the artist's names when other names are merged into it (an alias id answers with that artist); `groupAlbums: Album[]` the albums of those groups that are in neither `albums` nor `appearsOn`, newest first, `GroupAlbums`) |
-| GET | `/api/artists/{id}/similar` | `limit=12` (max 50) | `Artist[]`: the artists sharing genres with this one (`store.SimilarArtists`, §5.18), best first; empty without any. A request of its own, so the artist page does not wait for it |
-| GET | `/api/tracks` | `q, sort, seed, order, offset, limit, albumId, artistId, genre, starred, fromYear, toYear, libraryId, dir, dirPrefix, missing(include|only), ids(comma), programs(include|only)` | `Page<Track>` |
-| GET | `/api/tracks/{id}` | | `Track` |
-| GET | `/api/tracks/{id}/segments` | | `TrackSegment[]` (the songs inside a readable track's file, from its `.cue` sheet; `[]` without one) |
-| GET | `/api/genres` | | `Genre[]` |
-| GET | `/api/years` | | `Year[]` (`{year, songCount, albumCount}`): the years from 1900 to 2099 that `fromYear` / `toYear` find songs or albums of, newest first; program episodes and shows count, either count may be 0 (`store.ListYears`, §5.4) |
-| GET | `/api/search` | `q, artists=6, albums=12, tracks=30 (each ≤ 500), libraryId` | `SearchResult` (empty lists for a blank `q`) |
-| GET | `/api/starred` | | `{artists: Artist[], albums: Album[], tracks: Track[]}` |
-| GET | `/api/random` | `size=50 (max 500), genre, fromYear, toYear` | `Track[]` |
-| GET | `/api/recent-tracks` | `limit=50 (max 500)` | `Track[]` (this user's play history, newest first, distinct) |
-| GET | `/api/programs` | | `ProgramShow[]`: readable program shows with this user's progress, most recent activity first |
-| GET | `/api/bookmarks` | `trackIds` (comma, ≤ 1000) | `Bookmark[]`: this user's bookmarks of those readable tracks |
-| PUT | `/api/bookmarks/{trackId}` | body `{positionMs ≥ 0, ageMs?}` | `Bookmark` (keeps the comment); 404 for a track the user cannot read; 409 `outdated` when a later position or deletion is stored (§7.4) |
-| DELETE | `/api/bookmarks/{trackId}` | `ageMs?` | 204, also when there is none; 404 for a track the user cannot read; 409 `outdated` when a later position or deletion is stored (§7.4) |
+| GET | `/api/v1/home` | `reshuffle` | `Home` |
+| GET | `/api/v1/albums` | `q, sort, seed, order, offset, limit, artistId, genre, fromYear, toYear, starred, libraryId, programs(include|only)` | `Page<Album>` |
+| GET | `/api/v1/albums/{id}` | | `AlbumDetail` (`Album & {tracks: Track[], discs: number[], discArt: DiscArt[], coverIsDisc: boolean, episodesByDate: boolean, bookmarks: Bookmark[]}`): `tracks` in album order, those of a program show in playing order (`store.OrderEpisodes`, §5.4), `episodesByDate` when that is by date (false for other albums), `bookmarks` this user's bookmarks of a show's episodes (as `/api/v1/bookmarks`, unordered; `[]` for other albums), `discArt` by disc number (`{disc, coverArt}`, a `dc-` cover-art id), `coverIsDisc` when the album has no folder image or embedded picture, so its cover is its lowest disc's art |
+| GET | `/api/v1/artists` | `q, sort, seed, order, offset, limit, all (include non-album artists), starred, libraryId, programs(include)` | `Page<Artist>` |
+| GET | `/api/v1/artists/index` | `q, order, all, starred, libraryId, programs(include)` (as `/api/v1/artists`) | `ArtistLetter[]`: the letters of `/api/v1/artists?sort=name` with the same filters, in list order, each with its count and the offset of its first artist (`ArtistIndex`) |
+| GET | `/api/v1/artists/{id}` | | `ArtistDetail` (`Artist & {albums: Album[], appearsOn: Album[], programs: Album[], topTracks: Track[]}`; albums, appears-on and top tracks leave program shows and episodes out, `topTracks` holds up to 10 songs, the ones this user played most first, then random others; `programs` lists the artist's shows, most recent first, then the shows it appears in, so the page of an artist with nothing else is not empty; `albumCount` and `songCount` count music only, `ArtistMusicCounts`; `members: ArtistMember[]` lists a group's members in the manager's order and `memberOf: ArtistMember[]` the groups the artist is a member of, by name, `ArtistMembers`; `names: ArtistAliases | null` the artist's names when other names are merged into it (an alias id answers with that artist); `groupAlbums: Album[]` the albums of those groups that are in neither `albums` nor `appearsOn`, newest first, `GroupAlbums`) |
+| GET | `/api/v1/artists/{id}/similar` | `limit=12` (1–50) | `Artist[]`: the artists sharing genres with this one (`store.SimilarArtists`, §5.18), best first; empty without any. A request of its own, so the artist page does not wait for it |
+| GET | `/api/v1/tracks` | `q, sort, seed, order, offset, limit, albumId, artistId, genre, starred, fromYear, toYear, libraryId, dir, dirPrefix, missing(include|only), ids(comma), programs(include|only)` | `Page<Track>` |
+| GET | `/api/v1/tracks/{id}` | | `Track` |
+| GET | `/api/v1/tracks/{id}/segments` | | `TrackSegment[]` (the songs inside a readable track's file, from its `.cue` sheet; `[]` without one) |
+| GET | `/api/v1/genres` | | `Genre[]` |
+| GET | `/api/v1/years` | | `Year[]` (`{year, songCount, albumCount}`): the years from 1900 to 2099 that `fromYear` / `toYear` find songs or albums of, newest first; program episodes and shows count, either count may be 0 (`store.ListYears`, §5.4) |
+| GET | `/api/v1/search` | `q, artists=6, albums=12, tracks=30 (each 0–500), libraryId` | `SearchResult` (empty lists for a blank `q`) |
+| GET | `/api/v1/starred` | | `{artists: Artist[], albums: Album[], tracks: Track[]}` |
+| GET | `/api/v1/random` | `size=50 (1–500), genre, fromYear, toYear` | `Track[]` |
+| GET | `/api/v1/recent-tracks` | `limit=50 (1–500)` | `Track[]` (this user's play history, newest first, distinct) |
+| GET | `/api/v1/programs` | | `ProgramShow[]`: readable program shows with this user's progress, most recent activity first |
+| GET | `/api/v1/bookmarks` | `trackIds?` (comma, ≤ 1000) | `Bookmark[]`: this user's bookmarks of those readable tracks, unordered; without `trackIds` those of every readable track, the latest change first (`store.ReadableBookmarks`) |
+| PUT | `/api/v1/bookmarks/{trackId}` | body `{positionMs ≥ 0, ageMs ≥ 0}` | `Bookmark` (keeps the comment); 404 for a track the user cannot read; 409 `outdated` when a later position or deletion is stored (§7.4) |
+| DELETE | `/api/v1/bookmarks/{trackId}` | `ageMs` (≥ 0) | 204, also when there is none; 404 for a track the user cannot read; 409 `outdated` when a later position or deletion is stored (§7.4) |
 
 `Home` = `{recentlyAdded: Album[12], recentlyPlayed: Album[12], random: Album[12], stats: {tracks,albums,artists}}`; program shows and episodes stay out of the shelves and totals. `recentlyAdded` holds the newest albums whose `createdAt` lies within the last 14 days (none when nothing was added in that time); `stats.albums` counts every album. `random` (Discover) is a random pick the server keeps in memory per user for an hour (`discoverTTL`) and reads again on each request, so stars and names are current; it picks again when the hour is up, with `reshuffle=1`, when an album of the pick is gone or no longer readable, when a pick shorter than 12 no longer covers every album, and after a restart.
-Tracks in `/api/tracks` include `missing` only when requested; `missing` filter parameters are only
-honoured for managers. `ids` takes at most 1000 ids; without `sort` the result keeps their order.
+Tracks in `/api/v1/tracks` include missing ones only when requested with `missing`, which is `403` for a listener who is
+no manager. `ids` takes at most 1000 ids; without `sort` the result keeps their order.
 
-Program episodes and shows (`program: true`, §5.4) are left out of the home shelves and totals, `/api/random`, an
-artist's albums and top songs, recommendations (§7.9), and `/api/albums`, `/api/artists` and `/api/tracks`
+Program episodes and shows (`program: true`, §5.4) are left out of the home shelves and totals, `/api/v1/random`, an
+artist's albums and top songs, recommendations (§7.9), and `/api/v1/albums`, `/api/v1/artists` and `/api/v1/tracks`
 unless the request asks with `programs=include` (or `only`, for albums and tracks) or narrows the list: `ids`,
-`albumId`, `dir`, `dirPrefix` or `starred` include them. `sort=random` leaves them out unless the list is
-narrowed. Bookmarks are shared with Subsonic `getBookmarks`.
+`albumId`, `dir`, `dirPrefix` or `starred` include them. A given `programs` decides also for a narrowed or random list.
+Bookmarks are shared with Subsonic `getBookmarks`.
 
 ### 7.3 Annotations
 | Method | Path | Body | Response |
 |---|---|---|---|
-| POST | `/api/star` | `{type:'track'|'album'|'artist', ids:string[], starred:boolean}` | 204 |
-| POST | `/api/rating` | `{type, id, rating:0-5}` | 204 |
-| POST | `/api/plays` | `{player: string (1–64 bytes), plays: PlayReport[] (1–100)}` | `PlayResults`, in the order of `plays`: what each was, `played`, `skipped`, `none`, or `notFound` for a song that is gone or outside the user's libraries (`scrobble.Report`, §5.16). A player gives every play an `id` (1–64 characters) of its own and may report it again, with the same `id`, when it gets no answer or the song went on. `startedAt` ≤ 0 or in the future = now; `end` absent = it goes on or nobody knows; 400, with nothing recorded, for a missing or negative `listened`, a missing `trackId` or `id`, and unknown `end` or `origin` values |
-| POST | `/api/now-playing` | `{trackId, player: string (1–64 bytes)}` | 204 (now playing + `scrobble.NowPlaying`; 404 unknown track) |
-| POST | `/api/scrobble` | `{trackId, submission:boolean, time?:number /*ms, 0 = now*/, player?:string /*default "web"*/, origin?:PlayOrigin}` | 204 (`origin` of a completed play is stored with it, a missing or unknown one as unknown; submission → `scrobble.Played`, else now playing + `scrobble.NowPlaying`; starring tracks → `scrobble.Loved`, §5.16) |
-| POST | `/api/skip` | `{trackId}` | 204 (`store.RecordSkip`: a client that judges skips itself; no play, never sent to a scrobbling service; ignored for program episodes) |
+| POST | `/api/v1/star` | `{type:'track'|'album'|'artist', ids:string[], starred:boolean}` | 204 |
+| POST | `/api/v1/rating` | `{type, id, rating:0-5}` | 204 |
+| POST | `/api/v1/plays` | `{player: string (1–64 bytes), plays: PlayReport[] (1–100)}` | `PlayResults`, in the order of `plays`: what each was, `played`, `skipped`, `none`, or `notFound` for a song that is gone or outside the user's libraries (`scrobble.Report`, §5.16). A player gives every play an `id` (1–64 characters) of its own and may report it again, with the same `id`, when it gets no answer or the song went on. `startedAt` 0 or in the future = now; `end` absent = it goes on or nobody knows; 400, with nothing recorded, for a missing or negative `listened`, a negative `startedAt`, a missing `trackId` or `id`, and unknown `end` or `origin` values |
+| POST | `/api/v1/now-playing` | `{trackId, player: string (1–64 bytes)}` | 204 (now playing + `scrobble.NowPlaying`; 404 unknown track) |
 
 Star and rating requests reject unknown item ids with `404` and leave annotations unchanged.
 
 ### 7.4 Playlists & queue & radio
 | Method | Path | Body | Response |
 |---|---|---|---|
-| GET | `/api/playlists` | | `Playlist[]` (own + public) |
-| POST | `/api/playlists` | `{name (≤ 200), comment? (≤ 2000), public?, trackIds? (≤ 10000)}` | 201 `SavedPlaylist` (`Playlist & {version: string}`) |
-| POST | `/api/playlists/import/preview` | `{text, baseDir?, libraryId?}` | `PlaylistImportPreview`; reads the index without creating a playlist |
-| GET | `/api/playlists/{id}/export` | | UTF-8 M3U8 attachment; same visibility as the playlist |
-| GET | `/api/playlists/{id}` | | `PlaylistDetail` (`SavedPlaylist & {tracks: Track[], readonly: boolean}`) |
-| PUT | `/api/playlists/{id}` | `{name?, comment?, public?}` (a field left out keeps what is stored) | `SavedPlaylist` |
-| DELETE | `/api/playlists/{id}` | | 204 |
-| POST | `/api/playlists/{id}/tracks` | `{trackIds}` (append) | `SavedPlaylist`; `400` when the playlist would exceed 10000 entries (`store.MaxPlaylistTracks`; create and replace too, except a replace that does not grow a larger playlist) |
-| PUT | `/api/playlists/{id}/tracks` | `{trackIds, ifVersion?}` (replace the visible order, `store.SetPlaylistTracks`) | `SavedPlaylist`; 409 `outdated` when the version differs |
-| DELETE | `/api/playlists/{id}/tracks` | `{positions:number[], ifVersion?}` (indexes into the visible list) | `SavedPlaylist`; 409 `outdated` when the version differs |
-| GET | `/api/queue` | | `{trackIds, segments, currentId, currentIndex, positionMs, changedBy, updatedAt, tracks: Track[]}` (`tracks` without missing ones; `segments` and `currentIndex` index the unfiltered `trackIds`, −1 when absent; `positionMs` is the position in the current track's file, also when it plays a segment) |
-| PUT | `/api/queue` | `{trackIds (≤ 10000), currentId, positionMs, currentIndex?, segments?, ageMs?, player? (≤ 64 bytes)}` (`currentIndex` picks which copy of a song queued twice is current; `segments` holds one segment position per id, 0 = the whole track, else `400`; `positionMs` is a position in the file, so Subsonic clients resume the right place; `player` names the device or app for `changedBy`, `web` when it is left out or blank) | 204; 409 `outdated` when a later change is stored |
-| GET | `/api/radios` | | `RadioStation[]` |
-| POST/PUT/DELETE | `/api/radios`, `/api/radios/{id}` (admin) | `{name (≤ 200), streamUrl, homepageUrl?}` (absolute `http(s)` links, ≤ 2048 bytes) | 201 / 200 `RadioStation`, 204 |
+| GET | `/api/v1/playlists` | | `Playlist[]` (own + public) |
+| POST | `/api/v1/playlists` | `{name (≤ 200), comment? (≤ 2000), public?, trackIds? (≤ 10000)}` | 201 `SavedPlaylist` (`Playlist & {version: string}`) |
+| POST | `/api/v1/playlists/import/preview` | `{text, baseDir?, libraryId?}` | `PlaylistImportPreview`; reads the index without creating a playlist |
+| GET | `/api/v1/playlists/{id}/export` | | UTF-8 M3U8 attachment; same visibility as the playlist |
+| GET | `/api/v1/playlists/{id}` | | `PlaylistDetail` (`SavedPlaylist & {tracks: Track[], readonly: boolean}`) |
+| PUT | `/api/v1/playlists/{id}` | `{name?, comment?, public?}` (a field left out keeps what is stored) | `SavedPlaylist` |
+| DELETE | `/api/v1/playlists/{id}` | | 204 |
+| POST | `/api/v1/playlists/{id}/tracks` | `{trackIds}` (append) | `SavedPlaylist`; `400` when the playlist would exceed 10000 entries (`store.MaxPlaylistTracks`; create and replace too, except a replace that does not grow a larger playlist) |
+| PUT | `/api/v1/playlists/{id}/tracks` | `{trackIds, ifVersion}` (replace the visible order, `store.SetPlaylistTracks`) | `SavedPlaylist`; 409 `outdated` when the version differs |
+| DELETE | `/api/v1/playlists/{id}/tracks` | `{positions:number[], ifVersion}` (indexes into the visible list) | `SavedPlaylist`; 409 `outdated` when the version differs, else 400 for a position that the list does not have |
+| GET | `/api/v1/queue` | | `{trackIds, segments, currentId, currentIndex, positionMs, changedBy, updatedAt, tracks: Track[]}` (`tracks` without missing ones; `segments` and `currentIndex` index the unfiltered `trackIds`, −1 when absent; `positionMs` is the position in the current track's file, also when it plays a segment) |
+| PUT | `/api/v1/queue` | `{trackIds (≤ 10000), currentId, positionMs (≥ 0), currentIndex?, segments?, ageMs (≥ 0), player? (≤ 64 bytes)}` (`currentIndex` picks which copy of a song queued twice is current, −1 = none, else an index into `trackIds`; `segments` holds one segment position per id, 0 = the whole track, else `400`; `positionMs` is a position in the file, so Subsonic clients resume the right place; `player` names the device or app for `changedBy`, `web` when it is left out or blank) | 204; 409 `outdated` when a later change is stored |
+| GET | `/api/v1/radios` | | `RadioStation[]` |
+| POST/PUT/DELETE | `/api/v1/radios`, `/api/v1/radios/{id}` (admin) | `{name (≤ 200), streamUrl, homepageUrl?}` (absolute `http(s)` links, ≤ 2048 bytes) | 201 / 200 `RadioStation`, 204 |
 
 Only the owner (or an admin) may modify a playlist; others get 403. Someone else's private playlist, its cover included, is 404 for
 everyone but an admin.
@@ -2570,16 +2620,16 @@ user made the change (played, moved, edited the queue), so that a client which w
 overwrite what another did since; the server's clock decides, and the clocks of the clients play no part. The change is
 dated `ageMs` before the request arrived, which is also the stored `updatedAt`. When something later is stored, the
 request is answered `409 outdated` and changes nothing; a change of the same time or later is stored. For a bookmark the
-latest deletion counts too, also one made while there was none. `ageMs` 0 or left out means just now and is always
+latest deletion counts too, also one made while there was none. `ageMs` 0 means just now and is always
 stored, as is every Subsonic write. A stored time in the future (the server's clock was set back) counts as now. A
 negative or fractional `ageMs` is `400`. A client works out `ageMs` when it sends, so a retry reports the same moment.
 
 **Playlist versions**: `version` is an opaque string for the tracks a user sees in a playlist and their order. Another
 order, an added or removed song, and a file that goes missing or comes back change it; the name, comment and visibility
-do not. `GET /api/playlists/{id}` and every write that answers with the playlist carry it, the list of playlists does
+do not. `GET /api/v1/playlists/{id}` and every write that answers with the playlist carry it, the list of playlists does
 not. A write with `ifVersion` is refused with `409 outdated`, and changes nothing, unless the playlist still has that
-version, so positions never hit another song and a new order never drops one added since; without `ifVersion` nothing is
-checked. After a replace or removal with `ifVersion`, the answered `version` belongs to the list the client made. An
+version, so positions never hit another song and a new order never drops one added since. An empty `ifVersion` is no
+list's version. After a replace or removal, the answered `version` belongs to the list the client made. An
 answer to an append or to new details may include changes that the client has not seen, so its `version` must not be
 paired with an older list. An `outdated` answer does not carry the latest content; the client reads it again.
 
@@ -2606,18 +2656,18 @@ download permission. Paths that cannot be represented safely in M3U cause an err
 ### 7.5 Media
 | Method | Path | Query | Response |
 |---|---|---|---|
-| GET, HEAD | `/api/stream/{trackId}` | `format=raw|mp3|opus|aac, bitrate, offset` (seconds) | audio. raw → `http.ServeContent` (Range); transcode → chunked with `X-Content-Duration`; `503` with `Retry-After` when `transcode.ErrBusy` |
-| GET, HEAD | `/api/download/{trackId}` | | file (attachment) |
-| GET | `/api/download/album/{albumId}` | | streamed, uncompressed zip: an `Artist - Album/` folder with the tracks, their `.lrc` sidecars, the `.cue` sheets of tracks with segments, the folder image and the disc art (at its place among the tracks); names are made safe as in the rename pattern (§7.6), a name used twice gets ` (2)`, and files not on disk are left out (`404` when none is there) |
-| GET | `/api/cover/{coverArtId}` | `size` (snapped up to 64/128/256/512/1024/2048; 0 = original) | image. `Cache-Control: private, max-age=31536000, immutable` when id has `_<version>`, else `private, no-cache`; ETag; `nosniff` and a sandbox CSP; `404` when none |
-| GET | `/api/cover/{coverArtId}/colors` | | `CoverColors` (§5.9), or `null` for a cover with nothing to see (fully transparent). Access, `Cache-Control`, validators and `404` as for the cover |
-| GET | `/api/lyrics/{trackId}` | `segment` (position from 1, as in `/api/tracks/{id}/segments`): only the lines of that segment, timed from its start | `Lyrics` (§5.10), with source `none` when there are none; `400` for a malformed position, `404` for one the track does not have |
-| GET | `/api/loudness/{trackId}` | `sound=true`: also measure a file whose stored loudness has no `sound` | `Loudness` of the track's file, measured on the first request (§5.22); `503` when it is unavailable or (with `Retry-After`) another file is being measured |
-| GET | `/api/events` | | `text/event-stream`: `retry: 5000`, then `event: scan|library|nowPlaying` + `data: <json>` blocks, starting with the current now-playing list; `scan` goes to administrators only (without `lastError` in demo mode); `: ping` every 25 s, when the session or API key is checked again (also before an event once the last check is 5 s old) and a revoked one ends the stream, as does a client that reads nothing for 30 s; `nowPlaying` leaves out tracks the user cannot read; at most 16 streams per user (per IP in demo mode) and 128 in all, `429` beyond |
+| GET, HEAD | `/api/v1/stream/{trackId}` | `format=raw|mp3|opus|aac, bitrate` (32–320, a ceiling; Opus stops at 256)`, offset` (seconds, may have decimals) | audio. raw → `http.ServeContent` (Range); transcode → chunked with `X-Content-Duration`; `503` with `Retry-After` when `transcode.ErrBusy`; `503 unavailable` when the asked `format` needs a transcode and there is no ffmpeg |
+| GET, HEAD | `/api/v1/download/{trackId}` | | file (attachment) |
+| GET | `/api/v1/download/album/{albumId}` | | streamed, uncompressed zip: an `Artist - Album/` folder with the tracks, their `.lrc` sidecars, the `.cue` sheets of tracks with segments, the folder image and the disc art (at its place among the tracks); names are made safe as in the rename pattern (§7.6), a name used twice gets ` (2)`, and files not on disk are left out (`404` when none is there) |
+| GET | `/api/v1/cover/{coverArtId}` | `size` (snapped up to 64/128/256/512/1024/2048; 0 = original) | image. `Cache-Control: private, max-age=31536000, immutable` when id has `_<version>`, else `private, no-cache`; ETag; `nosniff` and a sandbox CSP; `404` when none |
+| GET | `/api/v1/cover/{coverArtId}/colors` | | `CoverColors` (§5.9), or `null` for a cover with nothing to see (fully transparent). Access, `Cache-Control`, validators and `404` as for the cover |
+| GET | `/api/v1/lyrics/{trackId}` | `segment` (position from 1, as in `/api/v1/tracks/{id}/segments`): only the lines of that segment, timed from its start | `Lyrics` (§5.10), with source `none` when there are none; `400` for a malformed position, `404` for one the track does not have |
+| GET | `/api/v1/loudness/{trackId}` | `sound=true`: also measure a file whose stored loudness has no `sound` | `Loudness` of the track's file, measured on the first request (§5.22); `503` when it is unavailable or (with `Retry-After`) another file is being measured |
+| GET | `/api/v1/events` | | `text/event-stream`: `retry: 5000`, then `event: scan|library|nowPlaying` + `data: <json>` blocks, starting with the current now-playing list; `scan` goes to administrators only (without `lastError` in demo mode); `: ping` every 25 s, when the session or API key is checked again (also before an event once the last check is 5 s old) and a revoked one ends the stream, as does a client that reads nothing for 30 s; `nowPlaying` leaves out tracks the user cannot read; at most 16 streams per user (per IP in demo mode) and 128 in all, `429` with `Retry-After: 30` beyond |
 
 Streaming uses `transcode.Decide` with the server's transcode settings; a requested format the file already has is
-still transcoded when `offset > 0` (only a transcode can start at an offset). Without ffmpeg the original file is
-served. Downloads (single files and album zips) need download permission (admin or `canDownload`) while
+still transcoded when `offset > 0` (only a transcode can start at an offset). Without ffmpeg, a request that names no
+`format`, `raw` or a format that the file already has gets the original file, whatever its `bitrate`. Downloads (single files and album zips) need download permission (admin or `canDownload`) while
 `settings.enableDownloads` is on, which applies to everyone, administrators included (`User.MayDownload`, which
 `/auth/status` reports as `mayDownload`); otherwise 403.
 
@@ -2796,9 +2846,9 @@ removed (never the library root).
 |---|---|---|---|
 | GET | `/api/admin/users` | | `User[]` |
 | POST | `/api/admin/users` | `{username,password,displayName?,email?,isAdmin?,canManage?,canDownload?,restrictLibraries?,libraryIds?,libraryFolders?}` | 201 `User` (400 for an unknown library or an invalid folder; `libraryFolders` are `{libraryId, path}` with library-relative paths, browsed with `GET /api/manage/folders`; admins and managers are never restricted) |
-| PUT | `/api/admin/users/{id}` | same fields optional + `password?` | `User` (403 when removing your own admin role or setting your own `password`, which needs the current one through `PUT /api/me/password`; another user's new password revokes their app password and API key and signs them out everywhere) |
+| PUT | `/api/admin/users/{id}` | same fields optional + `password?` | `User` (403 when removing your own admin role or setting your own `password`, which needs the current one through `PUT /api/v1/me/password`; another user's new password revokes their app password and API key and signs them out everywhere) |
 | DELETE | `/api/admin/users/{id}` | | 204 (403 for your own account) |
-| DELETE | `/api/admin/users/{id}/totp` | | `User`: turns another user's two-factor sign-in off and removes their app password (recovery for a lost authenticator); 403 for your own account, which needs `DELETE /api/me/totp` (or `rainy user reset-totp` on the host) |
+| DELETE | `/api/admin/users/{id}/totp` | | `User`: turns another user's two-factor sign-in off and removes their app password (recovery for a lost authenticator); 403 for your own account, which needs `DELETE /api/v1/me/totp` (or `rainy user reset-totp` on the host) |
 | GET | `/api/admin/libraries` | | `LibraryInfo[]` (active and removed libraries, by id; `removedAt` tells them apart) |
 | POST | `/api/admin/libraries` | `{name, path, program?}` | 201 `LibraryInfo` (path must be an existing dir; 400 when it overlaps the data dir, 409 when it overlaps another active library; `program` makes it a program library, §5.4) and a quick scan of it, which is skipped while another scan runs. Overlaps are compared with symbolic links resolved, and in any letter case on Windows. The path of a removed library restores that library instead: 200 `LibraryInfo` with the same id, the submitted name and program flag, and a scan |
 | PUT | `/api/admin/libraries/{id}` | `{name?, path?, program?}` | `LibraryInfo` (same path rules; an omitted field keeps its value; 409 for a removed library) |
@@ -2840,23 +2890,45 @@ Automatic fallback or one fixed source is chosen with `PUT /api/admin/settings` 
 ### 7.8 Listening & scrobbling (any user; only their own data)
 | Method | Path | Body / Query | Response |
 |---|---|---|---|
-| GET | `/api/listening/report` | `period?` (`7d`, `30d`, `90d`, `12m`, `all`, `YYYY`, `YYYY-MM`; §5.17) or `from?, to?` (unix ms; 0 = since the first play / now), `tz?` (IANA; else UTC), `limit?` (≤ 50, default 10) | `ListeningReport` (400 for an unknown `period`, `period` with `from` or `to`, or `to <= from`) |
-| GET | `/api/listening/history` | `period?` or `from?, to?`, `tz?` (as above; `tz` matters only with `period`), `offset, limit` (default 50, ≤ 500) | `Page<Play>` (newest first; 400 as above) |
-| GET | `/api/me/scrobbling` | | `ScrobbleAccount[]` (Last.fm, ListenBrainz) |
-| POST | `/api/me/scrobbling/lastfm/auth` | `{callback}` (absolute http(s) link Last.fm sends the browser back to, on the `Origin` of the request when it names one) | `{url}` to open (403 while `lastfmEnabled` is off, 409 without an API account, 400 bad callback) |
-| POST | `/api/me/scrobbling/lastfm` | `{token, state}` (from the callback) | `ScrobbleAccount` (400 unknown / expired state or a token Last.fm refuses, 503 unreachable) |
-| POST | `/api/me/scrobbling/listenbrainz` | `{token}` | `ScrobbleAccount` (403 while off, 400 invalid token, 503 unreachable) |
-| PUT | `/api/me/scrobbling/{service}` | `{enabled}` (pausing drops the waiting plays) | `ScrobbleAccount` (404 not linked) |
-| DELETE | `/api/me/scrobbling/{service}` | | 204 (forgets the account and its waiting plays) |
+| GET | `/api/v1/listening/report` | `period?` (`7d`, `30d`, `90d`, `12m`, `all`, `YYYY`, `YYYY-MM`; §5.17) or `from?, to?` (unix ms; 0 = since the first play / now), `tz?` (IANA; else UTC), `limit?` (1–50, default 10) | `ListeningReport` (400 for an unknown `period`, `period` with `from` or `to`, or `to <= from`) |
+| GET | `/api/v1/listening/history` | `period?` or `from?, to?`, `tz?` (as above; `tz` matters only with `period`), `offset, limit` (default 50, 1–500) | `Page<Play>` (newest first; 400 as above) |
+| GET | `/api/v1/me/scrobbling` | | `ScrobbleAccount[]` (Last.fm, ListenBrainz) |
+| POST | `/api/v1/me/scrobbling/lastfm/auth` | `{callback}` (absolute http(s) link Last.fm sends the browser back to, on the `Origin` of the request when it names one) | `{url}` to open (403 while `lastfmEnabled` is off, 409 without an API account, 400 bad callback) |
+| POST | `/api/v1/me/scrobbling/lastfm` | `{token, state}` (from the callback) | `ScrobbleAccount` (400 unknown / expired state or a token Last.fm refuses, 503 unreachable) |
+| POST | `/api/v1/me/scrobbling/listenbrainz` | `{token}` | `ScrobbleAccount` (403 while off, 400 invalid token, 503 unreachable) |
+| PUT | `/api/v1/me/scrobbling/{service}` | `{enabled}` (pausing drops the waiting plays) | `ScrobbleAccount` (404 not linked) |
+| DELETE | `/api/v1/me/scrobbling/{service}` | | 204 (forgets the account and its waiting plays) |
 
 ### 7.9 Recommendations (any user; only their own data)
 | Method | Path | Body / Query | Response |
 |---|---|---|---|
+| POST | `/api/v1/recommend/next` | `NextInput`: the queue (≤ 500, in playing order; `listened` absent = unknown, 0 for songs passed over), `current` (index of the current song, −1 for an empty queue), `similarTo` ("Play similar songs"), `limit` (1–50, default 10), `filter` (`instrumentals: true` leaves them out, `minutes` 1–600: shorter songs only) | `{tracks: Track[]}` (`recommend.Next`, §5.18; stores nothing; 400 beyond the limits and for unknown `end` or `origin` values) |
+| GET | `/api/v1/recommend/daily` | `tz?` (IANA; the day the mix belongs to) | `DailyMix` (made and stored on the first request of the day) |
+| GET | `/api/v1/recommend/weekly` | `tz?` (IANA; the week, Monday to Sunday, the mix belongs to) | `WeeklyMix` (made and stored on the first request of the week) |
+| GET | `/api/v1/recommend/picks` | | `SongPicks` (§5.18; every shelf but `onRepeat` is picked anew on every request) |
+
+### 7.10 `/api` without a version
+The endpoints of §7.1–§7.5, §7.8 and §7.9, except `/auth/token` and `/me/sessions`, also answer under `/api/…`, with the
+same handlers, so that a page or an installed web app from before v1 works through an update. New clients use v1; a later
+release drops these paths (`routesOld` in `internal/api/v1.go`). They forgive what v1 refuses:
+
+- An unknown value counts as not given, and a number outside its range as the default or the nearest allowed one.
+  `limit` above the maximum is lowered to it, and of a parameter given twice the first counts. `bitrate` is a ceiling of
+  any height. An unknown `tz` is UTC. Only an unknown `period` and an invalid `seed` are `400` here too.
+- `ageMs` left out is 0, and without `ifVersion` nothing is checked.
+- `PUT /queue` takes a negative `positionMs` or segment as 0 and ignores a `currentIndex` outside the list. Removing from
+  a playlist skips positions that it does not have. A negative `startedAt` is now, and `limit` 0 of `/recommend/next` 10.
+- `programs` does nothing on a narrowed or random list, and `missing` nothing for a listener.
+- An empty `ids` is an empty list, and `/bookmarks` without `trackIds` answers `[]`.
+- `/stream` answers with the original file when there is no ffmpeg, whatever `format` was asked for.
+
+These endpoints exist only here:
+
+| Method | Path | Body | Response |
+|---|---|---|---|
+| POST | `/api/scrobble` | `{trackId, submission:boolean, time?:number /*ms, 0 = now*/, player?:string /*default "web"*/, origin?:PlayOrigin}` | 204 (`origin` of a completed play is stored with it, a missing or unknown one as unknown; submission → `scrobble.Played`, else now playing + `scrobble.NowPlaying`; starring tracks → `scrobble.Loved`, §5.16) |
+| POST | `/api/skip` | `{trackId}` | 204 (`store.RecordSkip`: a client that judges skips itself; no play, never sent to a scrobbling service; ignored for program episodes) |
 | POST | `/api/recommend/mix` | `{seeds: string[] (≤ 10, newest last), exclude?: string[] (≤ 1000), limit?: number (≤ 50, default 10), similar?: boolean (songs like the seeds only, while there are any)}` | `Track[]` (§5.18; 400 beyond the limits) |
-| POST | `/api/recommend/next` | `NextInput`: the queue (≤ 500, in playing order; `listened` absent = unknown, 0 for songs passed over), `current` (index of the current song, −1 for an empty queue), `similarTo` ("Play similar songs"), `limit` (≤ 50, default 10), `filter` (`instrumentals: true` leaves them out, `minutes` 1–600: shorter songs only) | `{tracks: Track[]}` (`recommend.Next`, §5.18; stores nothing; 400 beyond the limits and for unknown `end` or `origin` values) |
-| GET | `/api/recommend/daily` | `tz?` (IANA; the day the mix belongs to) | `DailyMix` (made and stored on the first request of the day) |
-| GET | `/api/recommend/weekly` | `tz?` (IANA; the week, Monday to Sunday, the mix belongs to) | `WeeklyMix` (made and stored on the first request of the week) |
-| GET | `/api/recommend/picks` | | `SongPicks` (§5.18; every shelf but `onRepeat` is picked anew on every request) |
 
 ## 8. TypeScript contract (`web/src/lib/api/types.ts`)
 
@@ -2872,12 +2944,17 @@ export interface User {
   createdAt: number; updatedAt: number; lastLoginAt: number; lastSeenAt: number
 }
 export interface LibraryFolder { libraryId: number; path: string } // path: never the root
-export interface AuthStatus { initialized: boolean; user: User | null; version: string; demo: boolean; mayDownload: boolean }
+export interface AuthStatus {
+  initialized: boolean; user: User | null; version: string; apiRevision: number; demo: boolean; mayDownload: boolean
+  transcodeFormats: string[]; loudness: boolean
+}
+export interface TokenSignIn { token: string; expiresAt: number; user: User } // POST /api/v1/auth/token
+export interface SessionInfo { id: string; name: string /*'' unknown*/; ip: string; createdAt: number; lastSeenAt: number; expiresAt: number; current: boolean }
 export interface DemoLink { name: string; url: string } // license url may be ''
 export interface DemoAlbumCredit { title: string; artist: string; year: number; tracks: number; license: DemoLink; sources: DemoLink[]; note: string }
 export interface DemoImageCredit { subject: string; author: string; license: DemoLink; sources: DemoLink[]; note: string }
 export interface DemoCredits { changes: string; albums: DemoAlbumCredit[]; images: DemoImageCredit[] }
-export interface DemoInfo { contact: string; credits: DemoCredits } // GET /api/demo
+export interface DemoInfo { contact: string; credits: DemoCredits } // GET /api/v1/demo
 
 export interface Track {
   id: string; libraryId: number; path: string; dir: string; filename: string; suffix: string
@@ -2899,7 +2976,7 @@ export interface Track {
   coverArt: string; contentType: string
   /** In a program folder (computed by the server): a spoken-word episode, kept out of mixes and random picks. */
   program: boolean
-  /** Songs the sidecar `.cue` sheet marks inside the file (`GET /api/tracks/{id}/segments`). */
+  /** Songs the sidecar `.cue` sheet marks inside the file (`GET /api/v1/tracks/{id}/segments`). */
   segmentCount: number
   /** Every artist of the multi-valued ARTIST tag in order (`artist` joins them for display); `artistId` is the first. */
   artists: ArtistRef[]
@@ -2927,7 +3004,7 @@ export interface Album {
 export interface DiscArt { disc: number; coverArt: string }
 /** As in CSS `oklch()`: `l` 0–1, `h` in degrees from 0 up to 360. */
 export interface Oklch { l: number; c: number; h: number }
-/** `GET /api/cover/{coverArtId}/colors`; `vivid` is `null` for a grey cover, `glow` a 4 × 4 grid row by row. */
+/** `GET /api/v1/cover/{coverArtId}/colors`; `vivid` is `null` for a grey cover, `glow` a 4 × 4 grid row by row. */
 export interface CoverColors { main: Oklch; vivid: Oklch | null; glow: Oklch[] }
 export interface AlbumDetail extends Album {
   /** In album order; a program show's in playing order. */
@@ -2941,7 +3018,7 @@ export interface AlbumDetail extends Album {
   /** The user's saved positions in a program show's episodes; `[]` for other albums. */
   bookmarks: Bookmark[]
 }
-/** GET /api/programs: a program show with the user's progress; `played` excludes bookmarked episodes. */
+/** GET /api/v1/programs: a program show with the user's progress; `played` excludes bookmarked episodes. */
 export interface ProgramShow extends Album {
   episodes: number; played: number; inProgress: number; latestEpisodeAt: number; activityAt: number
 }
@@ -2953,7 +3030,7 @@ export interface Artist {
   starred: boolean; starredAt: number | null; rating: number; playCount: number; playedAt: number
   coverArt: string
 }
-export interface ArtistLetter { key: string; count: number; offset: number } // GET /api/artists/index
+export interface ArtistLetter { key: string; count: number; offset: number } // GET /api/v1/artists/index
 export interface ArtistMember extends Artist { hasPage: boolean } // without hasPage only id and name are set
 export interface ArtistGroup extends ArtistMember { members: ArtistMember[] } // GET /api/manage/artist-groups
 export interface ArtistAliases { name: string; aliases: string[]; display: string }
@@ -2963,7 +3040,7 @@ export interface ArtistDetail extends Artist {
   members: ArtistMember[]; memberOf: ArtistMember[]; names: ArtistAliases | null
 }
 export interface Genre { id: string; name: string; songCount: number; albumCount: number }
-/** GET /api/years: songs by their own year, albums by the album's; either count may be 0. */
+/** GET /api/v1/years: songs by their own year, albums by the album's; either count may be 0. */
 export interface Year { year: number; songCount: number; albumCount: number }
 export interface SearchResult { artists: Artist[]; albums: Album[]; tracks: Track[] }
 /** Home shelves (≤ 12 albums each, program shows left out); `recentlyAdded` holds only albums added in the last 14 days; `random` stays for an hour unless `api.home({ reshuffle: true })`. */
@@ -3244,8 +3321,8 @@ web/src/
 | Path | Page | Feature |
 |---|---|---|
 | `/login`, `/setup` | auth pages (no shell). Sign-in shows the code field only once the server answers `totp_required`, then sends username, password and code together and returns to the page that asked for it (`redirectTarget` in `@/lib/navigation`: a path of this site only, else Home); setup goes to `/login` when someone else finished it first | auth |
-| `/welcome` | Demo welcome notice (no shell, `AuthLayout` + `AuthCard`): software not a service, openly licensed music, read-only, the copyright contact; Music credits dialog; Enter the demo (disabled while `GET /api/demo` loads) → `acceptDemoNotice()` and back to the page asked for; when `/api/demo` failed the notice shows an error with retry and entering is `acceptDemoNotice(false)` (this page load only, not stored). Demo servers only (`DemoOnly`) | demo |
-| `/demo` | About this demo: the notice, Subsonic sign-in (`demo`, any password), privacy, and the music credits (`GET /api/demo`); in the account menu on demo servers only (`DemoOnly`), in place of Log out | demo |
+| `/welcome` | Demo welcome notice (no shell, `AuthLayout` + `AuthCard`): software not a service, openly licensed music, read-only, the copyright contact; Music credits dialog; Enter the demo (disabled while `GET /api/v1/demo` loads) → `acceptDemoNotice()` and back to the page asked for; when `/api/v1/demo` failed the notice shows an error with retry and entering is `acceptDemoNotice(false)` (this page load only, not stored). Demo servers only (`DemoOnly`) | demo |
+| `/demo` | About this demo: the notice, Subsonic sign-in (`demo`, any password), privacy, and the music credits (`GET /api/v1/demo`); in the account menu on demo servers only (`DemoOnly`), in place of Log out | demo |
 | `/` | Home | library |
 | `/search` | Search | library |
 | `/library` | Mobile library hub (list of sections; below 768px Radio is left out while it has a tab, see §9.3 Layout) | library |
@@ -3260,7 +3337,7 @@ web/src/
 | `/listening` | Listening report (overview + history; `?range=7d|30d|90d|12m|all|m<YYYY-MM>|y<year>&tab=history`) | library |
 | `/daily` | Daily mix (today's songs, play / shuffle) | library |
 | `/weekly` | Weekly mix (this week's songs, play / shuffle) | library |
-| `/settings`, `/settings/:tab` | User settings as route tabs: Account (`/settings`: profile, password, two-factor sign-in, log out), `appearance` (+ mascot), `playback` (+ keyboard shortcuts, except on touch-only devices), `apps` (Subsonic apps; install app: the browser's prompt or the iOS steps, absent where neither applies or once installed), `scrobbling`. A demo server leaves out the profile form, password, two-factor sign-in, log out and API keys. `/settings/:tab#<section>` scrolls to the section, `/settings#<section>` redirects to the section's tab, `#about` to `/about`, an unknown tab to `/settings` | settings |
+| `/settings`, `/settings/:tab` | User settings as route tabs: Account (`/settings`: profile, password, two-factor sign-in, signed-in devices, log out), `appearance` (+ mascot), `playback` (+ keyboard shortcuts, except on touch-only devices), `apps` (Subsonic apps; install app: the browser's prompt or the iOS steps, absent where neither applies or once installed), `scrobbling`. A demo server leaves out the profile form, password, two-factor sign-in, signed-in devices, log out and API keys. `/settings/:tab#<section>` scrolls to the section, `/settings#<section>` redirects to the section's tab, `#about` to `/about`, an unknown tab to `/settings` | settings |
 | `/settings/lastfm` | Last.fm sign-in callback (links the account, then back to `/settings/scrobbling`) | settings |
 | `/about` | About Rainy as an album page: version, links to the release notes, source code, and issue tracker; the version ranges as a track list, newest first, with the AI models used in each as featured artists; credits (reference projects, technologies with **Show all**, Subsonic compatibility); usage notice and license (linked from the sidebar footer and the account menu) | settings |
 | `/manage/sections` | Manage list (`MANAGE_HOME`): the manager sections the role can see, opened by the phone Manage tab | manage |
@@ -3457,7 +3534,7 @@ features only through the player store, types and dock and the shell slots liste
 - Aesthetic: calm, modern, Apple-Music-inspired minimalism. Lots of whitespace, big artwork, restrained colour; the accent is used sparingly (play buttons, active nav, progress).
 - shadcn style `new-york`, CSS variables. Light + dark (follows system, user override). Style presets (`lib/theme-styles.ts` `STYLES`, `<html data-style>`, persisted as `rainy.style`, default `apple`): `anthropic` (base tokens in `index.css`: warm paper surfaces, terracotta `--primary`, radius `0.625rem`, Segoe UI / system Latin faces, serif `h1`), `openai` (neutral, an ink `--primary` — near-black in light, near-white in dark —, `0.5rem`, Inter Variable; `[data-slot="button"]` is a pill), `apple` (cool grey, blue, `0.875rem`, system font), `google-md` (blue-tinted, Material blue, `0.875rem`, Roboto when installed); each sets `--background`…`--ring` (taken from the style's design source, see [Design](../development/design.md#theme)), `--radius`, `--app-font-latin` (CJK fallbacks follow in `--app-font` = Tailwind `font-sans`) and `--app-font-heading` for light and dark; the sidebar tokens follow `--card`/`--accent`/`--border`. `useTheme()` exposes `style`/`setStyle`; a theme, style or colour changed in one tab applies in the others; `STYLE_PREVIEWS` holds each style's page backgrounds (`<meta name="theme-color">`, mirrored in the `index.html` pre-paint script and `pwa.config.ts` for the default). A style is also a layout and a starting colour: `STYLE_CHROME` maps it to a chrome layout (`header` | `sidebar`, `<html data-chrome>`, set by `applyTheme`; `apple` and `openai` → `sidebar`), `STYLE_QUICK_ACTIONS` to how Spotlight search shows in the chrome (`icon` | `field` | `none`; `openai` and `google-md` → `field`, `apple` → `none`) and `STYLE_RAIL` to the collapsed sidebar (`icons` | `labels`; `google-md` → `labels`), see Layout below; `STYLE_DEFAULT_ACCENT` the colour it starts with (`cover`, immersive mode, for `apple`; `original` elsewhere). Colours selectable in settings (`ACCENTS` = `cover` (immersive mode, below), `original` (the style's own accent), `blue`, `green`, `purple`, `pink`, `orange`; CSS vars `--primary`/`--primary-foreground`/`--ring`; persisted as `rainy.accent` and read by `storedAccent(saved, legacy, style, current)`: `parseAccent` reads the values `RETIRED_ACCENTS` lists as their hue, and unset or unknown values take `STYLE_DEFAULT_ACCENT[style]`; `storeAccent` also writes `rainy.accent.model` = `'2'` (`current`) and removes the legacy `rainy.immersive` key. Without the marker a saved colour is read the old way once and stored again (`accentNeedsMigration`): while `rainy.immersive` is set, `'1'` reads as `cover` and `'0'` keeps the saved highlight (`original` for none); unset, a colour saved under a style that starts with `cover` (`apple`, immersive by default then) reads as `cover`; `setStyle` also sets the colour to `accentForStyle(saved, from, to)`: the old style's starting colour becomes the new style's, a colour the user picked against it stays): each style offers the hues of its design source, `STYLE_ACCENTS[style]` holding their light and dark `primary`/`foreground` (`styleAccents(style)`: `anthropic` original, blue, green; `openai` original, blue, purple, orange; `apple` original, purple, pink, orange; `google-md` original, green, purple, orange), matching the `:root[data-style][data-accent]` / `:root.dark[data-style][data-accent]` rules in `index.css` (sources in `theme-styles.ts`). `useTheme().accent` carries `resolveAccent(saved, style)`: a hue the style lacks shows as `original` while the saved value stays (`useTheme().savedAccent`; the style cards preview `accentForStyle(saved, current, card)` resolved for each style), and `cover` stays `cover`; `<html data-accent>` carries `accentAttribute` of it, `original` for `cover` (the cover's tokens replace it once applied; the `index.html` pre-paint script mirrors the offered lists, the retired mapping and that old-colour reading, and paints `original` for anything else). An `@media (prefers-contrast: more)` block in `index.css` swaps in higher-contrast values for `apple`, `openai` and `anthropic` (light rules `:root:not(.dark)[…]`). Pickers (`AccentPicker`, labelled `accent.label`) list `accentChoices(style)` — `cover`, a thin divider, then `styleAccents(style)` — and draw each swatch as an `accent-swatch` utility from `swatchStyle(accentSwatch(accent, style), wheel)`, so it shows the current theme's colour and its check mark the on-colour; `cover` is a colour wheel (`IMMERSIVE_SWATCH`, labelled `accent.cover`), and Settings → Appearance shows `appearance.immersiveHint` under the label while it is chosen (`appearance.accentHint` otherwise).
 - The artist page (`pages/artist-page.tsx`) shows, each only when it has something: top songs, releases, members, groups, programs and, last, a `HorizontalShelf` of similar artists. Below 1024px it shows 5 top songs until Show all, above all of them in two or three columns read downwards. The releases are one grid, newest first (undated ones last in their year), filtered by pills (`lib/artist-releases.ts`, unit-tested; kept in `?releases=`): All, Albums (chosen by default), Group albums, Appears on and Compilations, each only when it has releases, and All only next to two others; the artist's own and group albums stay under theirs when tagged as compilations, such as a best-of. The counts leave program shows out; an artist with nothing else shows their number. A member or group without songs the user can see is no link. The address of a name merged into another artist (§7.2) changes to that artist's. The shelf has its own query (`similarArtistsQuery`, `['artists', id, 'similar']`), so the page does not wait for it, and stays away when it fails.
-- Cover colours (`lib/cover-theme.ts`): one pipeline for everything a cover colours. Its seeds are the `main` and `vivid` colours of the cover, which the server extracts (`GET /api/cover/{coverArtId}/colors`, §5.9; `coverSeedsQuery` / `useCoverSeeds` in `hooks/use-cover-seeds.ts`, cached per cover under `['cover-seeds', coverArt]`); the web app reads no pixels. A cover whose colours fail to load (an item without artwork) caches `null` seeds like a cover with nothing to see, so the colours on screen stay instead of an earlier cover's; since the request may also have failed on a passing network error, `null` seeds and the neutral Now Playing palette made from them are stale after a minute (`MISSING_COVER_STALE_TIME`) and requested again when next used. The player takes its tone from them (`playerTone`: the main colour, or the vivid one for a mostly grey cover that has one): `nowPlayingPalette(seeds)` is the Now Playing gradient (top at OKLCH lightness 0.36–0.5, chroma ≤ 0.16 and kept at ≥ 4.5:1 against white text; bottom at 0.55× that lightness) and `nowPlayingTint(seeds)` the phone mini player tint (below). Immersive mode (below) uses them through `coverTheme(seeds, siteDark)`, which derives the tokens (`--background`, `--foreground`, `--card`, `--popover`, `--secondary`, `--muted(-foreground)`, `--accent`, `--border`, `--input`, and `--primary`/`--primary-foreground`/`--ring` unless the cover is greyscale), whether the app renders dark, and the backdrop fields. A dark app theme always gets a deep page; a light theme gets a pale tint, or a deep page for dark covers. Text tokens keep ≥ 4.5:1 contrast. With any colour but `cover` the app takes nothing from a cover (the player still does): album, playlist and artist pages (`<Page {...useCoverTheme(coverArt)}>`, which then only sets the page's classes) keep the style's own tokens like every other page, and there is no separate album colours setting.
+- Cover colours (`lib/cover-theme.ts`): one pipeline for everything a cover colours. Its seeds are the `main` and `vivid` colours of the cover, which the server extracts (`GET /api/v1/cover/{coverArtId}/colors`, §5.9; `coverSeedsQuery` / `useCoverSeeds` in `hooks/use-cover-seeds.ts`, cached per cover under `['cover-seeds', coverArt]`); the web app reads no pixels. A cover whose colours fail to load (an item without artwork) caches `null` seeds like a cover with nothing to see, so the colours on screen stay instead of an earlier cover's; since the request may also have failed on a passing network error, `null` seeds and the neutral Now Playing palette made from them are stale after a minute (`MISSING_COVER_STALE_TIME`) and requested again when next used. The player takes its tone from them (`playerTone`: the main colour, or the vivid one for a mostly grey cover that has one): `nowPlayingPalette(seeds)` is the Now Playing gradient (top at OKLCH lightness 0.36–0.5, chroma ≤ 0.16 and kept at ≥ 4.5:1 against white text; bottom at 0.55× that lightness) and `nowPlayingTint(seeds)` the phone mini player tint (below). Immersive mode (below) uses them through `coverTheme(seeds, siteDark)`, which derives the tokens (`--background`, `--foreground`, `--card`, `--popover`, `--secondary`, `--muted(-foreground)`, `--accent`, `--border`, `--input`, and `--primary`/`--primary-foreground`/`--ring` unless the cover is greyscale), whether the app renders dark, and the backdrop fields. A dark app theme always gets a deep page; a light theme gets a pale tint, or a deep page for dark covers. Text tokens keep ≥ 4.5:1 contrast. With any colour but `cover` the app takes nothing from a cover (the player still does): album, playlist and artist pages (`<Page {...useCoverTheme(coverArt)}>`, which then only sets the page's classes) keep the style's own tokens like every other page, and there is no separate album colours setting.
 - Immersive mode (the `cover` colour; `useTheme().immersive` = `accent === 'cover'`, `useImmersive()`; chosen with `setAccent`, on by default for `apple`, see above): the whole app takes on the cover colours, the highlight (`--primary`/`--primary-foreground`/`--ring`) included (the style's `original` without a cover or for a greyscale one). Cover pages publish their cover (`useCoverTheme(coverArt, loading)` sets `usePageCover`; while the page query is pending the cover on screen stays, and a page that unmounts lets go of its cover after the commit, so the next cover page takes over without the colours passing through the playing track's or the user's theme; album cards prefetch `coverSeedsQuery(coverArt)` with the album on hover or press); `<ImmersiveTheme/>` (`features/library/components/immersive-theme.tsx`, mounted in the app shell) takes that cover, else the playing track's (`useCurrentTrack`), and hands `coverTheme(seeds, resolvedTheme === 'dark')` to `useTheme().setOverride`, which `applyTheme` sets inline on `<html>` (tokens, `.dark`, colour scheme, background, `<meta name="theme-color">`) and removes again when there is no cover or the mode is off; the previous cover's colours stay while the next one's load. When one override replaces another, `applyTheme` glides the tokens (`morphColors` in `lib/theme-morph.ts`): the override's properties are registered as inherited `<color>` custom properties (`CSS.registerProperty`, when an override is first painted), `<html>` transitions them inline (700ms, `cubic-bezier(0.4, 0, 0.2, 1)`) while a temporary rule holds every other element's transitions (except elements that only move or fade: `data-chrome-motion`, vaul drawers and overlays, sonner toasts, and the `transition-transform` and `transition-opacity` utilities, so drawers, toasts and press effects keep animating), and `<html>`'s background is `var(--background)`, so it follows; nothing is captured, so the page keeps scrolling, loading and taking presses during the change, and a next override retargets the running glide. Turning the mode on or off, a style change, a background tab, reduced motion or a browser without `CSS.registerProperty` changes the colours at once. `resolvedTheme` stays the user's choice. The picture-in-picture lyrics window copies the inline style. Backdrop: `coverTheme` also returns `backdrop`, three hex colour fields (the main colour's hue, the vivid one's — a neighbouring hue without one — and one on the other side, a step lighter than the page in a deep theme and darker in a pale one); `--muted-foreground` and `--primary` are checked (≥ 4.5:1) against the hardest of the page and the fields, and `--card`, `--secondary`, `--muted` and `--accent` are translucent veils (`--popover` stays opaque). `<ImmersiveTheme/>` adds them to the override as `--immersive-field-0`…`2` and renders them as `fixed inset-0 -z-10` radial gradients of those properties (no blur filters; `animate-blob` from 768px while `isPlaying`, never with reduced motion), so `applyTheme` changes the fields and the tokens in one step. `applyTheme` marks `<html data-immersive>` while an override is applied, and `index.css` then makes the app see-through over the fields: `body` and the `SidebarInset` are transparent, `--sidebar` is `transparent` (the sidebar), and the app header (`.chrome-bar`, normally `--sidebar`) is glass (45% `--background`, 24px backdrop blur) because pages scroll under it. On phones (< 768px) `<PhoneChromeSky/>` (below) repaints the fields behind the header, the mini player and the tab bar with the `sky-fields` utility (the three fields as radial-gradient backgrounds placed like `<Backdrop>`'s, from an element's top edge `--sky-y`; keep `FIELD_CLASSES` and the utility in sync), and the manager's phone selection bar does the same from its top edge (`sky-bottom-bar`, `--sky-y: calc(100dvh - var(--sky-bar-h))`), so the phone chrome shows the backdrop without a backdrop filter. Cover pages paint no background in immersive mode. `ArtworkBackdrop` (the blurred artwork glow behind a cover page's hero) renders in immersive mode only (`useImmersive()`) and fades out through a `mask-image` over the see-through page; from 768px it scrolls with the hero (`className` sizes it). Below 768px it draws nothing in the page and publishes its cover instead (`usePhoneCoverGlow(coverArt, phoneHeight)` sets `useCoverGlow` in `lib/use-cover-theme.ts`; a page that unmounts lets go after the commit, like `usePageCover`), and `<CoverGlow/>` (from `immersive-theme.tsx`) draws it fixed to the viewport's top edge down to `phoneHeight` below the app header (`.cover-glow`: the same mask, `--glow-h`) twice — in the app shell at `-z-[5]`, over the fields and under the page, and inside `<PhoneChromeSky/>` —, so the chrome surface repaints the glow behind the header exactly as the backdrop shows it, whatever the cover; both copies fade in together once the image loads (`loaded`) and, where `animation-timeline: scroll()` is supported, fade out on the root scroll timeline over the first `--glow-h` of scrolling; elsewhere `usePhoneCoverGlow` gives the same linear fade by setting `--cover-glow-fade` (the copies' opacity) on `<html>` from the scroll position, at most once a frame. With the mode off no cover image is drawn behind the hero, which sits on the style's plain page.
 - Font: `var(--app-font-latin), "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", "Noto Sans CJK SC", system-ui, sans-serif` (Latin faces per style, see above); tabular numbers for times (`tabular-nums`).
 - Type scale: page title `text-3xl font-bold tracking-tight` (mobile large title 34px/41px bold; from 768px the title collapses into the page's top bar on scroll, which shows the 14px semibold title with the 12px muted subtitle beside it — `PageHeader` handles it; album, artist and playlist pages use `DetailNavBar`, a nav bar that collapses over their hero, instead; `PageHeader bar={false}` (Home, whose title is a greeting) has no top bar of its own: the title keeps its place, and once it has scrolled away the app header shows it after the logo, behind a divider (`useUI.headerTitle`, 14px semibold, truncated) — the sidebar chrome, which has no app header, shows none; below 768px no `PageHeader` and no `DetailNavBar` draws a bar, so phones show one header: an empty band keeps the title or hero in place and, once the title has scrolled away, the app header shows it after the logo as for Home; with `back` (and on every `DetailNavBar`) the app header's `BackButton` (`components/back-button.tsx`, 44px chevron in `--primary`) replaces the logo, and once the title has scrolled away the title follows it (17px semibold, truncated, no divider); `PageHeader`'s `navActions` sit beside the large title, and the hero's `leading` (favorite, or a playlist's reorder button) and `trailing` ("…") controls flank the stretched Play/Shuffle buttons. A `PageHeader` `back` string always opens that page; other back buttons go back through history or, without any, to Home, or to a `DetailNavBar`'s `parent` (`/albums`, `/radio` for program shows, `/artists`, `/playlists`)), section title `text-xl font-semibold`, body `text-sm`, secondary `text-muted-foreground`.
@@ -3477,7 +3554,7 @@ features only through the player store, types and dock and the shell slots liste
 - Accessibility: every icon button has `aria-label`; focus rings visible; colour contrast AA.
 - Mascot (`@/components/mascot`): `<MascotArt pose className>` renders a decorative transparent WebP (`alt=""`, sized by a height class) from `web/src/assets/mascot/`; `MascotPose` = `lost | offline | forbidden | empty | welcome | settings | loading | scanning | happy | report` (full-body scenes) `| idle | listening | sleeping` (upper-body crops with a flat bottom edge). `useMascotArt()` (`@/hooks/use-mascot-art`) reads `useUI.mascotArt`. `<EmptyState art={pose}>` shows the pose instead of its icon at the default size when illustrations are on (compact keeps the icon); `ErrorState` uses `offline`, `NotFoundPage`/404 `lost`, `ForbiddenPage` `forbidden`, render errors `offline`, main library and history empties `empty`, no search results `lost`, empty trash and a clean doctor `happy` (the doctor's empty state is default-size only while illustrations are on), no plays in the listening report `report`; `FullscreenLoader` shows `loading` (swaying, motion-safe) instead of the pulsing logo, and `ServerUnavailable` drops its logo; the admin scan panel shows `scanning` with `admin:scan.mascot` while a scan runs, and so does the doctor while its first check runs; `AuthCard` shows `welcome` beside the card at ≥ 1024px; Settings › Mascot shows `settings` and the two switches. `<MascotCompanion/>` (`features/player/components/mascot-companion.tsx`) is fixed at `right: var(--mascot-right)` (+ `--player-panel-w` at xl), `bottom: var(--player-clearance)`, and sets `<html data-mascot-companion>` while mounted; her button takes clicks only inside her outline (`.mascot-hit`, a `clip-path` polygon over the three corner poses, dropped on keyboard focus so the ring shows whole). While the page rests with a control of `#main` at least half under her place she ducks behind the player chrome (`useMascotDuck`, `data-ducked`; clicks pass through, keyboard focus brings her up). Poses: `listening` while playing (`animate-mascot-sway`, motion-safe), `idle` when paused, `sleeping` after 2 min paused; click → a 4 s speech bubble (`common:mascot.lines.*`), × → `setMascotCompanion(false)` with a toast. Not shown on phones. The app icon (`<Logo>`, `src/assets/brand/rainy-icon.webp`, PWA icons) is the mascot listening to music on a rain-blue tile.
 
-- Virtual track lists keep only loaded rows and section headers in memory; unloaded rows have implicit positions and keys. Pass stable `getItemKey` functions to the track and queue virtualizers so scrolling reuses measurements. Artist browsing loads 200 items per page. Non-name sorts load the next page near the end of the visible list. The name view lays out its letter headers, A–Z rail and rows from `/api/artists/index` (`lib/artist-rows.ts`) and loads only the pages around the visible rows (`useArtistPages`), so a letter jump loads from that letter's offset; unloaded artists show placeholders.
+- Virtual track lists keep only loaded rows and section headers in memory; unloaded rows have implicit positions and keys. Pass stable `getItemKey` functions to the track and queue virtualizers so scrolling reuses measurements. Artist browsing loads 200 items per page. Non-name sorts load the next page near the end of the visible list. The name view lays out its letter headers, A–Z rail and rows from `/api/v1/artists/index` (`lib/artist-rows.ts`) and loads only the pages around the visible rows (`useArtistPages`), so a letter jump loads from that letter's offset; unloaded artists show placeholders.
 
 ### 9.4 iOS-style player
 - **Mini player** (mobile): floating opaque capsule above the tab bar in the playing cover's colour: `color-mix(in oklab, var(--now-playing-tint, var(--primary)) 40%, var(--background))`, gliding over 700ms when it changes, no border, with a shadow. `<NowPlayingTint/>` (`features/library/components/immersive-theme.tsx`, mounted by the shell on phones, immersive mode on or off) sets `--now-playing-tint` on `<html>` to `nowPlayingTint(seeds)` of the playing track's cover (`useCoverSeeds`, the previous cover's while the next one's load): the main colour's hue — the vivid one's for a mostly grey cover that has one — at OKLCH lightness 0.55, chroma ≤ 0.16, so the title (`--foreground`) and the artist line (`--foreground` at 75%) keep ≥ 4.5:1 on the mix over a light or a dark page; without a cover it is unset and the accent shows. Artwork 40px circle, title/artist (one line each, ellipsis), play/pause + next; the elapsed part of the track is a `--foreground` 10% fill growing from the left behind the content (none for radio); tap → Now Playing; swipe up (24px or a flick) also opens. A sideways swipe (`onPan`, direction-locked against the vertical drag) moves the artwork and title with the finger: past 56px or a 400px/s flick, left plays the next entry (`next()`) and right the previous one (`jumpTo(index - 1)`, never restarting the song), both wrapping with repeat-all, and left also goes on at the end of the queue in infinite mode (not for radio), as the next button does; the content slides out on that side and in from the other (no slide under reduced motion). With nothing that way it only stretches and springs back. The click that ends a swipe (pointer moved > 8px since the press) is dropped.
@@ -3544,7 +3621,7 @@ features only through the player store, types and dock and the shell slots liste
   fade; the swap with the song only fades. The line is hidden from screen readers; the song always stays in the document.
 - **Player layouts** (≥ 768px, layout menu = the `PictureInPicture2` button in the window and the top of the bar's options menu, with three radio options top to bottom: full screen — opens Now Playing over the current layout, disabled while idle —, floating window, bottom bar; the last two are persisted in `usePlayerDock`): *bottom bar* (default; see *Desktop player bar*; a centred handle tab above it holds a chevron and a pin, shown on hover / focus while pinned and always while unpinned or on devices without hover; *unpinned* = auto-hide, NetEase style: the bar slides below the viewport leaving the handle; hovering the handle / bottom edge or keyboard focus peeks it until 500 ms after the pointer and focus leave and its menus close, and a press outside hides it at once (a touch at the edge or a mouse click in the bar does not peek it); the chevron hides the bar right away — unpinning a pinned bar — or shows a hidden one; the pin switches between pinned and auto-hide, and a bar that was just unpinned stays up until the pointer or focus leaves); *floating window* (bottom-right 400×min(640px, viewport − 3rem), artwork backdrop like Now Playing: play source and queue position, grabber → bottom bar, layout menu, full screen; artwork that scales down while paused — double-click → the page the song was played from, see *Play source* —, title/star/…, scrubber, shuffle/prev/play/next/repeat, volume, lyrics/translation/AirPlay/auto-stop timer/queue — lyrics and queue replace the artwork inside the window; not modal). The floating window renders nothing while idle and hides under full-screen Now Playing, which is available from every layout and returns to it on close. Transitions: switching between bar and window plays both sides at once (one `AnimatePresence` in `<PlayerDock/>`) — the bar slot sinks below the viewport while the window grows out of its bottom-right corner (scale 0.9 → 1), and the window shrinks back into the corner while the bar rises a beat later. The full-screen stage grows out of the docked player and collapses back into it: a `clip-path` inset from the bar's pill or the window (`[data-player-surface]`, measured when each animation starts against the box of a `fixed inset-0` probe — the viewport less the reserved scrollbar gutter, which `clientWidth` stops subtracting once scrolling is locked —, `insetClipPath` capping the radius at half the shorter side) to the whole window, fading out at the end of the close, while the stage's content (not its backdrop) zooms uniformly from 0.92 around the docked player's centre (`rectCentreIn`) and back; a window mounted under a closing stage starts in place. Meanwhile the cover flies between the dock's artwork and the stage's (`hooks/artwork-flight.ts`, `flyArtwork`, started in a layout effect on open and when the stage starts leaving): a copy of the larger loaded picture (the stage's `data-player-artwork-face`, else the `<CoverArt/>` with `data-slot="cover-art"`, inside `[data-player-artwork="bar" | "window" | "stage"]`) in a `z-60` layer above everything, following both ends' live rects each frame with the stage's duration and curve, its corner radius and shadow growing with its size, and a copy of the record turning from the record's angle to the other end's the shorter way, while both real covers are hidden; it lands where the zooming content puts the stage's cover, a new flight replaces one in progress, and it is skipped when either cover is off screen (a hidden auto-hide bar). A leaving stage or window keeps the layout it had (`useHeldWhileExiting`: the stage's lyrics column / queue card, the window's artwork), so the panel that opening or closing hands over does not re-lay it out. Without a docked surface (idle window) the stage slides 40px and fades; reduced motion only fades, with no zoom or flight. Phones keep the mini pill + sheet.
 - **Play source** (`lib/play-source.ts` `playSource`, unit-tested; `hooks/use-play-source.ts` `usePlaySource`): the page the current entry was played from — its `from` when it is an in-app path, named by `fromName` (Home is named `nav.home` and `/search?q=` `player:source.search` with the query, in the current language), else its album's page (`albumPath`) named by the album; nothing for radio without `from` or a song without an album. `from` is not checked when shown: a deleted or no longer visible album, artist or playlist (the server answers 404 for both) shows its page's not-found state, and once that page's query (`queryKeys.album` / `artist` / `playlist`, `pageItem`) holds a 404 the source falls back to the song's album, or to nothing when that is gone too. Going there closes full-screen Now Playing and navigates unless that page is open. `PlaySourceLink` (`components/play-source-link.tsx`, labelled `player:source.label`; absent while the source has no name): in the floating window header the name alone before the queue position (11px, truncated; the header grid is `minmax(0,1fr) auto minmax(0,1fr)` so the grabber stays centred); on the phone sheet under the grabber (landscape: above the title) and centred in the stage header, "Playing from" (`player:source.playingFrom`, 10px caps) over the name (13px semibold), at least 44px tall. Double-clicking the artwork in the floating window or on the stage (large or beside the title; `NowPlayingArtwork opensSource`) does the same; a second click's mouse-down is cancelled so the title is not selected. The bar's artwork (a click opens full screen) and the phone sheet (drag to close) have no double-click.
-- Audio engine: one `HTMLAudioElement` plays while a second one buffers the next track from ~20 s before the end (`preload="auto"`); on iOS one element does both, as WebKit requires a user gesture per element. An original file seeks by byte range; a converted stream seeks within what is buffered, else it is requested again with a new `offset` (while paused, on the next play). Pausing radio drops its stream, and playing again joins at the live edge. A pause from outside (headphones unplugged, a system interruption, AirPlay) pauses the player; the next entry's cover (`CoverPrefetch`, `engine/cover-prefetch.ts`, `nextCoverArt` in `lib/cover-prefetch.ts`, unit-tested, started by `<AudioEngine/>`) is fetched and decoded 1 s after each track change, which leaves the network to the current cover first, unless it is the cover on screen: the player bar size and the Now Playing palette always, the 512px artwork and the 128px backdrop while full-screen Now Playing or the desktop window is shown, independent of the preload setting; Media Session (metadata with artwork 128, 256 and 512, or the placeholder (§9.3); play/pause/prev/next, stop, which pauses and rewinds, and, except for radio, `seekto`; never `seekbackward` / `seekforward`, which iOS shows on the lock screen in place of previous / next; `setPositionState`); scrobble "now playing" on start and submission, with the entry's `playOrigin`, after 50 % or 4 min (not for segment entries, §9.2), and `/api/skip` for a song skipped early (§9.2), all best effort: a failed report is dropped, and a demo server is sent none; queue persisted to localStorage immediately and to `/api/queue` debounced (10 s) so the Subsonic clients can resume it; restore on load (paused). Streaming quality setting (original / 320 / 192 / 128 kbps + format) → stream URL params (`planStream` in `lib/stream.ts`): the original (`format=raw`), unless the browser cannot play it (`canPlayType`; converted at the limit, at 320 kbps without one) or there is a limit and the file is `lossless`, above the limit, or of unknown bit rate. In place of a format the browser cannot play comes AAC on iOS, else MP3. A changed setting applies from the next stream loaded. The element's volume is the slider's position squared (a perceptual curve) × normalization × the auto-stop fade. ReplayGain option (track/album/off) applied via volume scaling (not on iOS), from the tags (a missing track or album gain is taken from the other; peaks limit the gain, which never amplifies) or, for a track without a gain tag, the measured loudness (`GET /api/loudness/{id}`): while playing, `LoudnessLookup` (`lib/loudness.ts`, unit-tested) asks for the current track and then the next, one at a time (with ReplayGain on for those without a gain tag, with the smart crossfade on for all but program and segment entries; never on iOS, in demo mode, or for radio; while paused it starts nothing and stops a request for a track that is neither); with the smart crossfade on, it then asks with `sound=true`, once per track, for the sound spans missing from the answers; a `503` with `Retry-After` (another file is being measured) waits that long (1–60 s) and asks again for the track leading by then, while another failure is not repeated until a different track leads; a factor that changes mid-track moves over 400 ms. Keyboard (`engine/keyboard.ts`, decisions in `lib/shortcut-keys.ts`, unit-tested): space, ←/→ seek 5s, shift+←/→ prev/next, m mute, Esc blurs the focused element unless a dialog, menu or select's options are open (Ctrl/⌘+K, Spotlight search & quick actions, belongs to the app shell; Settings › Playback lists these, but not the sidebar's Ctrl/⌘+B, §9.3). None but Esc act while typing in a text field, and none with Ctrl/Alt/⌘ held; space, ←/→ and m also yield to an open modal dialog, menu or select's options (`MODAL_SELECTOR`; a click on a select leaves its option with pointer focus). Each focused element records its focus origin: a pointer press, or a navigation key (Tab, arrows, Home/End, Page Up/Down); focus restored by Escape or Enter closing a surface keeps the origin of the press that opened it, and focus that returns with the window keeps its origin. A control with keyboard focus keeps its keys: buttons, links and checkboxes/switches keep space, sliders, tabs, radios, options, selects and menu items keep space and ←/→ (a plain button never keeps the arrows); a component that handles a key and calls `preventDefault` keeps it too. A control with pointer focus gives space and ←/→ to the player in the capture phase, before it sees them, and loses focus. Segment entries play only their part of the file (§9.2). A failed preload is not repeated: that entry loads when its turn comes.
+- Audio engine: one `HTMLAudioElement` plays while a second one buffers the next track from ~20 s before the end (`preload="auto"`); on iOS one element does both, as WebKit requires a user gesture per element. An original file seeks by byte range; a converted stream seeks within what is buffered, else it is requested again with a new `offset` (while paused, on the next play). Pausing radio drops its stream, and playing again joins at the live edge. A pause from outside (headphones unplugged, a system interruption, AirPlay) pauses the player; the next entry's cover (`CoverPrefetch`, `engine/cover-prefetch.ts`, `nextCoverArt` in `lib/cover-prefetch.ts`, unit-tested, started by `<AudioEngine/>`) is fetched and decoded 1 s after each track change, which leaves the network to the current cover first, unless it is the cover on screen: the player bar size and the Now Playing palette always, the 512px artwork and the 128px backdrop while full-screen Now Playing or the desktop window is shown, independent of the preload setting; Media Session (metadata with artwork 128, 256 and 512, or the placeholder (§9.3); play/pause/prev/next, stop, which pauses and rewinds, and, except for radio, `seekto`; never `seekbackward` / `seekforward`, which iOS shows on the lock screen in place of previous / next; `setPositionState`); "now playing" on start and a report of every play (§9.2); queue persisted to localStorage immediately and to `/api/v1/queue` debounced (10 s) so the Subsonic clients can resume it; restore on load (paused). Streaming quality setting (original / 320 / 192 / 128 kbps + format) → stream URL params (`planStream` in `lib/stream.ts`): the original (`format=raw`), unless the browser cannot play it (`canPlayType`; converted at the limit, at 320 kbps without one) or there is a limit and the file is `lossless`, above the limit, or of unknown bit rate. A server whose `transcodeFormats` (§7.1) lack the format is always asked for the original. In place of a format the browser cannot play comes AAC on iOS, else MP3. A changed setting applies from the next stream loaded. The element's volume is the slider's position squared (a perceptual curve) × normalization × the auto-stop fade. ReplayGain option (track/album/off) applied via volume scaling (not on iOS), from the tags (a missing track or album gain is taken from the other; peaks limit the gain, which never amplifies) or, for a track without a gain tag, the measured loudness (`GET /api/v1/loudness/{id}`): while playing, `LoudnessLookup` (`lib/loudness.ts`, unit-tested) asks for the current track and then the next, one at a time (with ReplayGain on for those without a gain tag, with the smart crossfade on for all but program and segment entries; never on iOS, in demo mode, or for radio; while paused it starts nothing and stops a request for a track that is neither); with the smart crossfade on, it then asks with `sound=true`, once per track, for the sound spans missing from the answers; a `503` with `Retry-After` (another file is being measured) waits that long (1–60 s) and asks again for the track leading by then, while another failure is not repeated until a different track leads; a factor that changes mid-track moves over 400 ms. Keyboard (`engine/keyboard.ts`, decisions in `lib/shortcut-keys.ts`, unit-tested): space, ←/→ seek 5s, shift+←/→ prev/next, m mute, Esc blurs the focused element unless a dialog, menu or select's options are open (Ctrl/⌘+K, Spotlight search & quick actions, belongs to the app shell; Settings › Playback lists these, but not the sidebar's Ctrl/⌘+B, §9.3). None but Esc act while typing in a text field, and none with Ctrl/Alt/⌘ held; space, ←/→ and m also yield to an open modal dialog, menu or select's options (`MODAL_SELECTOR`; a click on a select leaves its option with pointer focus). Each focused element records its focus origin: a pointer press, or a navigation key (Tab, arrows, Home/End, Page Up/Down); focus restored by Escape or Enter closing a surface keeps the origin of the press that opened it, and focus that returns with the window keeps its origin. A control with keyboard focus keeps its keys: buttons, links and checkboxes/switches keep space, sliders, tabs, radios, options, selects and menu items keep space and ←/→ (a plain button never keeps the arrows); a component that handles a key and calls `preventDefault` keeps it too. A control with pointer focus gives space and ←/→ to the player in the capture phase, before it sees them, and loses focus. Segment entries play only their part of the file (§9.2). A failed preload is not repeated: that entry loads when its turn comes.
 - **Gapless playback** (`preloadNext` preference, on by default; `engine/gapless.ts`, unit-tested with the engine): an
   element is heard some time after its `play()`, depending on the browser and the audio device, so the next entry starts
   that much before the current file ends. The old element plays to its end at its own volume, at most 0.5 s longer than
@@ -3557,7 +3634,7 @@ features only through the player store, types and dock and the shell slots liste
   library's, as an estimate could cut the song off. Where the smart crossfade has a point to start the next song, that one counts.
 - **Smart crossfade** (`smartCrossfade` preference, off by default; `planTransition` in `lib/transition.ts` and the engine,
   unit-tested; `engine/crossfade.ts`): when both elements are in use (not on iOS) and the volume can be set, the next
-  entry starts before the current file ends, from the sound spans `GET /api/loudness/{id}` returns. The current song is
+  entry starts before the current file ends, from the sound spans `GET /api/v1/loudness/{id}` returns. The current song is
   never cut: the next one starts where its sound falls below its closing level (`fall`), or at its last sound (`end`) when
   it stops at full level. Under a fade-out lies also as much of the next song's own fade-in (`rise − start`, at most 3 s
   and at most the length of the fade-out). They overlap for at most 8 s and a quarter of either song. The next song starts
@@ -3573,7 +3650,7 @@ features only through the player store, types and dock and the shell slots liste
   without a click only once it was loaded during one, so every `play()` also calls `load()` on an empty spare element.
 - **Playback failures** (`PlaybackRecovery`, `engine/recovery.ts`; decisions in `lib/connection-loss.ts`, unit-tested): a media
   error does not tell a bad file from a lost connection, so when the current entry fails while playing, the engine unloads
-  it, keeps its position, and asks `GET /api/me` (8 s timeout). No answer, a 5xx, or a reply that is not the user means the
+  it, keeps its position, and asks `GET /api/v1/me` (8 s timeout). No answer, a 5xx, or a reply that is not the user means the
   server is unreachable: the entry stays current with `isPlaying` and `buffering` on, the toast `player:errors.unreachable`
   stays up, and the question is repeated after 1 s, doubling to 15 s, less up to half at random, or at once on `online` and
   when the page becomes visible; there is never more than one question on its way. When the server answers, the entry loads
@@ -3586,12 +3663,12 @@ features only through the player store, types and dock and the shell slots liste
 - **Program resume** (`engine/program-resume.ts`, pure helpers in `lib/program-resume.ts`, unit-tested): for an entry
   with `program` the engine starts the stream inside the user's gesture, like a song (iOS needs `play()` there): at the
   position this tab last saved or read for it, else from the `bookmarks` of its show's cached album
-  (`startHint`), else at 0. It also reads the bookmark (`GET /api/bookmarks`, at most 4 s, after any save of that episode
+  (`startHint`), else at 0. It also reads the bookmark (`GET /api/v1/bookmarks`, at most 4 s, after any save of that episode
   still in flight has landed) and resumes at it when it lies more than 5 s in and more than 30 s before the end
   (`resumeAt`): when it differs from where the stream started, the position moves there while it is still within 5 s of
   that start. While paused, the bookmark only sets the position shown. When it could not be read and nothing
   has played yet, the next load reads it again. While the episode plays the position is
-  saved with `PUT /api/bookmarks/{id}` every 15 s, on pause, on seek, when the entry changes and on `pagehide`
+  saved with `PUT /api/v1/bookmarks/{id}` every 15 s, on pause, on seek, when the entry changes and on `pagehide`
   (keepalive); within the first 5 s or the last 30 s, and at the end, the bookmark is deleted instead. Unchanged saves
   are skipped. A successful one refreshes the `programs` query and puts the position into the cached album; a deleted
   bookmark, or an album that is stale or loading, refreshes the album instead. Each save and deletion carries the age of
@@ -3600,13 +3677,13 @@ features only through the player store, types and dock and the shell slots liste
   given up until playback or a seek moves it, playback goes on where it is, and the `programs` query and the album are read again.
   Seeking, play reports and queue sync are the same as for songs; plays of episodes stay local (§5.16), and the show's play
   counts are read again once the end of one was reported.
-- **Queue sync** (`engine/queue-sync.ts`, unit-tested): `PUT /api/queue` 10 s after a change of the queue, play, pause or
+- **Queue sync** (`engine/queue-sync.ts`, unit-tested): `PUT /api/v1/queue` 10 s after a change of the queue, play, pause or
   seek, every 30 s during playback and on `pagehide` (keepalive), unless nothing changed. `ageMs` is 0 while it plays, else the
   time since it last played or the user last changed the queue or the position; songs added by infinite mode and
   refreshed track data are not changes of the user, and a queue that has not been touched since the page opened is not
   sent. A player that means to play but makes no sound for 5 s counts as stopped. A failed save is sent again with the
   same moment. After `outdated` the tab keeps its own queue and sends it only once it plays or is changed.
-- **PWA**: `vite-plugin-pwa` (generateSW, `registerType: 'prompt'` with an "update available" toast; an open, online app checks for an update every hour, and a toast says once, after the first install, that the app works offline), manifest (name "Rainy", short_name "Rainy", `display: standalone`, launching it again focuses the open window, shortcuts to Search and Favorites, theme/background colours for light+dark, icons 64/192/512/maskable + apple-touch-icon 180 and `favicon.ico`, generated by `pnpm generate-pwa-assets` from `public/icon-source.png` (rounded tile) and `public/icon-source-maskable.png` (full bleed), which the precache ignores; `webp` is precached so the mascot art works offline), iOS meta tags (`apple-mobile-web-app-capable`, `apple-mobile-web-app-status-bar-style=black-translucent`, `viewport-fit=cover`), navigateFallback `index.html` with denylist `/api`, `/rest`. Runtime caching: `/api/cover/*`, covers and their colours, CacheFirst (500 entries, 30 days); never cache `/api/stream`, `/api/download`, `/api/events`.
+- **PWA**: `vite-plugin-pwa` (generateSW, `registerType: 'prompt'` with an "update available" toast; an open, online app checks for an update every hour, and a toast says once, after the first install, that the app works offline), manifest (name "Rainy", short_name "Rainy", `display: standalone`, launching it again focuses the open window, shortcuts to Search and Favorites, theme/background colours for light+dark, icons 64/192/512/maskable + apple-touch-icon 180 and `favicon.ico`, generated by `pnpm generate-pwa-assets` from `public/icon-source.png` (rounded tile) and `public/icon-source-maskable.png` (full bleed), which the precache ignores; `webp` is precached so the mascot art works offline), iOS meta tags (`apple-mobile-web-app-capable`, `apple-mobile-web-app-status-bar-style=black-translucent`, `viewport-fit=cover`), navigateFallback `index.html` with denylist `/api`, `/rest`. Runtime caching: `/api/v1/cover/*` and, for a page from before v1 that is still open, `/api/cover/*`, covers and their colours, CacheFirst (500 entries, 30 days); never cache streams, downloads and events.
 
 ### 9.5 Management UI
 - **Add** (sidebar entry; page title "Add") has four route tabs (`AddTabs`): Upload, Links, Online, and Review. Review
@@ -3663,7 +3740,7 @@ features only through the player store, types and dock and the shell slots liste
   counts and prompt for untagged tracks (`promptUntagged`).
 - **Folders** view of Tracks `/manage/folders` (`lib/folder-explorer.ts`, unit-tested): top path breadcrumb bar (with optional multi-library selector; Upload here and an Actions menu with rescan, open in manager, mark / unmark as program folder (`lib/program-folders.ts`; not at the root, not inside a marked folder or a program library), and track actions for the checked tracks or, but for delete, for all of the folder's when none is checked; a "Program folder" badge on a marked folder and an "In a program folder" one below it, on the bar and on subfolder tiles, and a "Program library" badge on the bar anywhere in a program library; icon only on phones), progressive folder tree sidebar (collapsible rail on wide panels, drawer / popover picker on compact viewports), subfolder and per-track playback / actions, multi-select (click, shift-range; dropped when another folder opens) tag editing / cover / rename / delete, content grouped into folders, audio, images, lyrics & text, and other files (group headings appear only when a folder holds more than one kind; a `.lrc` named like an audio file, also with a language such as `.zh` before the extension, opens from a button on that file's row and is listed only on request), image thumbnail gallery and text / timed-LRC lightbox (`FolderPreviewDialog`; text keyed by path and mtime; timed LRC rows in time order, one per timestamp of a stacked line, an untimed line after the one before it, `[key:value]` header lines hidden; a text with fewer than two timed lines shows as it is).
 - **Maintenance** (`MAINTENANCE_SECTION`): **Groups** `/manage/groups` (every group with members from `GET /manage/artist-groups`, filtered by group or member name; the group and each member link to their pages unless they have no readable songs, and a group without songs carries a "No songs" badge; **Add group** picks an artist from a search list inside the dialog and opens `ArtistMembersDialog`, which also edits a listed group; remove asks first and calls `DELETE /manage/artists/{id}/members`, the only way to clear a group without songs; administrators also get **Splitting rules** (`SplittingRules`): `artistSeparators` and `artistSplitExceptions` in one block with its own Discard / Save, which sends only the fields changed there, a live preview splitting a synthetic tag joined by the first three separators being edited, with the first name kept whole at its end (`splitSample` / `splitArtists` in `features/manage/lib/artist-split.ts`, following `util.SplitArtists`), and, after a save, a **Full scan** button (`FullScanButton`); managers see neither, since the settings endpoint is admin-only), **Names** `/manage/names` (every artist with other names from `GET /manage/merged-artists`, filtered by any of its names; the artist links to its page unless it has no readable songs, with its other names below; **Merge names** picks an artist from the same search list (`ArtistPicker`) and opens `ArtistNamesDialog` (`@/components/artist-names-dialog`, also on the artist page's "…" menu as **Other names** for managers): a `MultiValueInput` of the other names in order and a **Shown as** select over the artist's own name and them, saved with `PUT /manage/artists/{id}/aliases`, then every library query is refreshed; split asks first and calls `DELETE /manage/artists/{id}/aliases`), **Doctor** (shows the last check, 'Last checked …' in the subtitle; only **Refresh** or, before the first check, **Check library** runs one (`POST /issues/check`), and the summary is read again on every visit, marked `running` in the cache as soon as a check starts, and polled while `running`, so a check started before leaving the page shows on return, and a newer check, whoever ran it, reloads the lists; checks with issues as count cards, healthy checks as a row of chips; the first check with issues opens by default, `?type=` picks another; each issue card has one labelled fix (Edit tags, Cover, Fix encoding, or Relink) and its other actions (Edit tags, Remove) under a More menu, on phones on a line of their own under the text, and each listed page writes its `total` back into the cached summary counts; **Preview & fix all** of the encoding check covers every flagged track, not only the loaded pages; the preview is read once, when its dialog opens, and the chosen tracks are repaired in requests of at most 5000), **Trash** (restore / purge), **History** (edit log with readable diffs; other details as name and value, without the trash entry's id and path).
-- **Admin**: users (table + dialog; roles: admin, manager, download; library access: an All / Selected segmented control; for a listener on Selected, one lazily loaded tree with each library as a tri-state root (checked = whole library, which replaces its folder grants; dash = some folders; a checked folder covers those below it, and the tree opens down to the granted ones), the selections listed as removable chips, the tree in a second pane of a widened dialog on tablets and desktops and on a page of its own in the phone sheet, which goes back to the account page when a field there is invalid (pure grant transitions in `features/admin/lib/library-grants.ts`, unit-tested); Cancel and Save sit in the sticky footer; the table shows library and folder count badges and a two-factor badge; the row menu and the dialog offer a password reset (saving the dialog never changes the password) and, for a user who has it on, "Turn off two-factor sign-in" with confirmation, never for your own account, whose password and two-factor sign-in are in Settings → Account), libraries (a scan panel with quick/full scan for all libraries, live progress via `/api/events`, with a poll every 2 s while a scan runs in case the stream is down, and after a scan the file count with only the non-zero change counters, or "No changes"; a collapsed **Error details** list of `failures` (library-relative path, library name when there are several libraries, translated `admin:scan.failures.reason.*`, and how many more errors only the log has); below them **Automatic scan** (`scanInterval`) and **Scan when the server starts** (`scanOnStart`), each saved as soon as it changes (`ScanSettings`); cards with path, counts, writable badge, a "Programs" badge for a program library, and per-library quick/full scan only when there is more than one library; the add / edit dialog has a "Program library" switch), server settings (one page: the form with Metadata — `fixEncodingOnScan` included, since uploads and the Doctor read tags with it too — Streaming & downloads and Organizing files, sending only changed fields through a sticky Unsaved / Discard / Save bar, with edits kept when the settings are refetched; then Scrobbling. The controls carry the rules: `coverArtFiles` is a row of chips in priority order (`CoverFilesInput`: drag, or Space and the arrow keys, to reorder; × removes; Enter or a comma adds), `lyricsPriority` a `.lrc file | Embedded` segmented control, transcoding format and bitrate share one row, and the rename pattern shows the path it gives a synthetic track (`renderRenamePattern` in `features/admin/lib/rename-preview.ts`, following `internal/manage/pattern.go` but for its byte limits and reserved device names). After a save that changed a field read while scanning (`genreSeparators`, `ignoredArticles`, `fixEncodingOnScan`), the Metadata heading offers a **Full scan** button), and Status `/admin/status` (`SystemInfo`: versions, ffmpeg, sizes, clear cache; commit and build date only when the build has them). Page subtitles carry only counts (libraries, users).
+- **Admin**: users (table + dialog; roles: admin, manager, download; library access: an All / Selected segmented control; for a listener on Selected, one lazily loaded tree with each library as a tri-state root (checked = whole library, which replaces its folder grants; dash = some folders; a checked folder covers those below it, and the tree opens down to the granted ones), the selections listed as removable chips, the tree in a second pane of a widened dialog on tablets and desktops and on a page of its own in the phone sheet, which goes back to the account page when a field there is invalid (pure grant transitions in `features/admin/lib/library-grants.ts`, unit-tested); Cancel and Save sit in the sticky footer; the table shows library and folder count badges and a two-factor badge; the row menu and the dialog offer a password reset (saving the dialog never changes the password) and, for a user who has it on, "Turn off two-factor sign-in" with confirmation, never for your own account, whose password and two-factor sign-in are in Settings → Account), libraries (a scan panel with quick/full scan for all libraries, live progress via `/api/v1/events`, with a poll every 2 s while a scan runs in case the stream is down, and after a scan the file count with only the non-zero change counters, or "No changes"; a collapsed **Error details** list of `failures` (library-relative path, library name when there are several libraries, translated `admin:scan.failures.reason.*`, and how many more errors only the log has); below them **Automatic scan** (`scanInterval`) and **Scan when the server starts** (`scanOnStart`), each saved as soon as it changes (`ScanSettings`); cards with path, counts, writable badge, a "Programs" badge for a program library, and per-library quick/full scan only when there is more than one library; the add / edit dialog has a "Program library" switch), server settings (one page: the form with Metadata — `fixEncodingOnScan` included, since uploads and the Doctor read tags with it too — Streaming & downloads and Organizing files, sending only changed fields through a sticky Unsaved / Discard / Save bar, with edits kept when the settings are refetched; then Scrobbling. The controls carry the rules: `coverArtFiles` is a row of chips in priority order (`CoverFilesInput`: drag, or Space and the arrow keys, to reorder; × removes; Enter or a comma adds), `lyricsPriority` a `.lrc file | Embedded` segmented control, transcoding format and bitrate share one row, and the rename pattern shows the path it gives a synthetic track (`renderRenamePattern` in `features/admin/lib/rename-preview.ts`, following `internal/manage/pattern.go` but for its byte limits and reserved device names). After a save that changed a field read while scanning (`genreSeparators`, `ignoredArticles`, `fixEncodingOnScan`), the Metadata heading offers a **Full scan** button), and Status `/admin/status` (`SystemInfo`: versions, ffmpeg, sizes, clear cache; commit and build date only when the build has them). Page subtitles carry only counts (libraries, users).
   Feature settings sit beside their feature and save on their own, each sending only its own fields (`PUT /api/admin/settings` is a partial update), so no part overwrites one edited elsewhere. The Links and Online settings open in `SettingsSheet` (`components/settings-sheet.tsx`: a right-side sheet, a full-height drawer on phones; dialogs inside it pass `dialogOnly`) from `SettingsSheetButton`, the gear in `PageHeader`'s `navActions`; its open state is `?settings=1` (`useSettingsSheet` in `features/manage/lib/settings-sheet.ts`), and managers get neither the gear, the sheet nor its admin queries. Every switch that lets the server contact other services (online metadata lookup, link downloads, online music, Last.fm and ListenBrainz scrobbling, the bilibili sign-in renewal) is followed by `OutboundNotice` (`components/outbound-notice.tsx`): one line saying when the server makes contact and the services as chips, names in `common:outbound.services`. *Scrobbling* (`ScrobblingSettings`, the last group of Admin › Settings): the `lastfmEnabled` and
   `listenBrainzEnabled` switches (saved immediately), the Last.fm API key and write-only shared secret with a link to create an
   API account with its configured / missing status, the number of linked users under each switch, and one "Your account" card
@@ -3774,7 +3851,7 @@ features only through the player store, types and dock and the shell slots liste
   library events don't reshuffle them; stars are patched through `STAR_ROOTS`); while it loads the shelf shows a skeleton,
   and a failed request hides the song shelf.
 - **Programs** (`/radio`, the first tab of a Programs / Stations `SegmentedTabs` on the Radio page, Stations at
-  `/radio?tab=stations`; `components/program-shows.tsx`): program shows from `GET /api/programs` (`programsQuery`,
+  `/radio?tab=stations`; `components/program-shows.tsx`): program shows from `GET /api/v1/programs` (`programsQuery`,
   key `['programs']`) as album cards whose caption gives the episodes and the user's progress ("12 episodes · 2 in
   progress", "All played"); an empty state tells managers where to mark folders. A show opens its album page at
   `/radio/programs/:id` (`albumPath` in `lib/paths.ts` picks the route from `program`; a link that only has a track's

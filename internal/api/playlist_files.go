@@ -7,12 +7,14 @@ import (
 	"rainy/internal/util"
 )
 
+type playlistImportBody struct {
+	Text      string `json:"text"`
+	BaseDir   string `json:"baseDir"`
+	LibraryID int64  `json:"libraryId"`
+}
+
 func (a *API) plImportPreview(w http.ResponseWriter, r *http.Request) {
-	var body struct {
-		Text      string `json:"text"`
-		BaseDir   string `json:"baseDir"`
-		LibraryID int64  `json:"libraryId"`
-	}
+	var body playlistImportBody
 	if err := decodeJSON(w, r, &body); err != nil {
 		writeErr(w, r, err)
 		return

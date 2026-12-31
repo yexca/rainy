@@ -24,7 +24,7 @@ stay unnoticed for a long time.
 
 | Area | Where |
 | --- | --- |
-| Sign-in, sessions, roles, and rate limits | `internal/auth`, `auth.go`, `totp.go`, and `csrf.go` in `internal/api`, `internal/subsonic/auth.go`, `realip.go` and `devhost.go` in `internal/server` |
+| Sign-in, sessions, roles, and rate limits | `internal/auth`, `auth.go`, `sessions.go`, `totp.go`, `ratelimit.go`, and `csrf.go` in `internal/api`, `internal/subsonic/auth.go`, `realip.go` and `devhost.go` in `internal/server` |
 | Library and folder access | `internal/store/scope.go`, and raw SQL outside the store |
 | Path checks | `paths.go` and `links.go` in `internal/util` |
 | File changes | `internal/manage`, and the tag, picture, and rebuild writers in `internal/tags` |

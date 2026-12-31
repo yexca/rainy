@@ -60,7 +60,7 @@ are documented in [Database](../operations/database.md#backups).
 | `scrobble` | Opt-in scrobbling to Last.fm and ListenBrainz: account linking, "now playing", loves, and a retrying queue of plays sent in the background |
 | `demo` | Reads and checks the music credits (`credits.json` in the data directory) that demo mode shows its visitors |
 | `app` | The dependency container that wires every service |
-| `api`, `subsonic` | The native `/api` and the Subsonic `/rest` HTTP handlers |
+| `api`, `subsonic` | The native `/api` (`/api/v1` for every client, management and administration for the web app) and the Subsonic `/rest` HTTP handlers |
 | `server` | Router assembly, middleware, SPA serving, and graceful shutdown |
 
 ## Dependency Rules

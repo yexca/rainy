@@ -529,10 +529,21 @@ type Session struct {
 	TokenHash  string `db:"token_hash" json:"-"`
 	UserID     string `db:"user_id" json:"userId"`
 	UserAgent  string `db:"user_agent" json:"userAgent"`
+	DeviceName string `db:"device_name" json:"deviceName"`
 	IP         string `db:"ip" json:"ip"`
 	CreatedAt  int64  `db:"created_at" json:"createdAt"`
 	LastSeenAt int64  `db:"last_seen_at" json:"lastSeenAt"`
 	ExpiresAt  int64  `db:"expires_at" json:"expiresAt"`
+}
+
+type SessionInfo struct {
+	ID         string `json:"id"`
+	Name       string `json:"name"`
+	IP         string `json:"ip"`
+	CreatedAt  int64  `json:"createdAt"`
+	LastSeenAt int64  `json:"lastSeenAt"`
+	ExpiresAt  int64  `json:"expiresAt"`
+	Current    bool   `json:"current"`
 }
 
 type Settings struct {

@@ -29,19 +29,24 @@ import (
 
 var coverSizes = []int{64, 128, 256, 512, 1024, 2048}
 
-func (a *API) routesMedia(r chi.Router) {
-	r.Get("/stream/{trackId}", a.mediaStream)
-	r.Head("/stream/{trackId}", a.mediaStream)
-	r.Get("/download/{trackId}", a.mediaDownload)
-	r.Head("/download/{trackId}", a.mediaDownload)
-	r.Get("/download/album/{albumId}", a.mediaDownloadAlbum)
-	r.Get("/cover/{coverArtId}", a.mediaCover)
-	r.Get("/cover/{coverArtId}/colors", a.mediaCoverColors)
-	r.Get("/lyrics/{trackId}", a.mediaLyrics)
-	r.Get("/loudness/{trackId}", a.mediaLoudness)
+func (a *API) routesMedia(r routes) {
+	stream := inputs{oneOfAnyCase("format", append([]string{transcode.FormatRaw}, transcode.Formats()...)...),
+		integer("bitrate", transcode.MinBitRate, transcode.MaxBitRate), number("offset", 0, math.MaxInt32)}
+	r.get("/stream/{trackId}", a.mediaStream, stream)
+	r.head("/stream/{trackId}", a.mediaStream, stream)
+	r.get("/download/{trackId}", a.mediaDownload)
+	r.head("/download/{trackId}", a.mediaDownload)
+	r.get("/download/album/{albumId}", a.mediaDownloadAlbum)
+	r.get("/cover/{coverArtId}", a.mediaCover, integer("size", 0, math.MaxInt32))
+	r.get("/cover/{coverArtId}/colors", a.mediaCoverColors)
+	r.get("/lyrics/{trackId}", a.mediaLyrics, integer("segment", 1, math.MaxInt32))
+	r.get("/loudness/{trackId}", a.mediaLoudness, flag("sound"))
 }
 
-var errFileMissing = notFound("the audio file is missing from the library folder")
+var (
+	errFileMissing = notFound("the audio file is missing from the library folder")
+	errNoFFmpeg    = newError(http.StatusServiceUnavailable, CodeUnavailable, "transcoding is unavailable (ffmpeg not found)")
+)
 
 func (a *API) mediaTrackPath(ctx context.Context, t *model.Track) (string, error) {
 	lib, err := a.app.Store.GetLibrary(ctx, t.LibraryID)
@@ -134,6 +139,10 @@ func (a *API) mediaStream(w http.ResponseWriter, r *http.Request) {
 		format, bitRate, doTranscode = requested, transcode.ClampBitRate(requested, br), true
 	}
 	if doTranscode && !a.app.Transcoder.Available() {
+		if isV1(r) && transcode.IsFormat(requested) {
+			writeErr(w, r, errNoFFmpeg)
+			return
+		}
 		slog.Warn("stream: transcoding requested but ffmpeg is unavailable; serving the original file",
 			"track", t.ID, "ffmpeg", a.app.Transcoder.Path())
 		doTranscode = false
@@ -186,7 +195,7 @@ func (a *API) streamTranscoded(w http.ResponseWriter, r *http.Request, t *model.
 		}
 		switch {
 		case errors.Is(err, transcode.ErrUnavailable):
-			err = newError(http.StatusServiceUnavailable, CodeUnavailable, "transcoding is unavailable (ffmpeg not found)")
+			err = errNoFFmpeg
 		case errors.Is(err, transcode.ErrBusy):
 			w.Header().Set("Retry-After", "5")
 			err = newError(http.StatusServiceUnavailable, CodeUnavailable, "too many streams are being transcoded; try again shortly")

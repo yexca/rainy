@@ -54,9 +54,11 @@ export const homeQuery = () =>
     queryFn: ({ signal }) => api.home({}, { signal }),
   })
 
+/** Empty when the browser names none that the server could know: it may say `Etc/Unknown` or an offset like `+08:00`. */
 export function browserTimeZone(): string {
   try {
-    return Intl.DateTimeFormat().resolvedOptions().timeZone || ''
+    const { timeZone } = Intl.DateTimeFormat().resolvedOptions()
+    return /^[A-Za-z]/.test(timeZone) && timeZone !== 'Etc/Unknown' ? timeZone : ''
   } catch {
     return ''
   }

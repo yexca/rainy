@@ -5,6 +5,7 @@ import (
 	"database/sql"
 	"errors"
 	"fmt"
+	"maps"
 	"slices"
 	"strings"
 
@@ -60,6 +61,8 @@ var albumSorts = map[string]sortSpec{
 	"songCount": {expr: "al.song_count", desc: true},
 	"duration":  {expr: "al.duration", desc: true},
 }
+
+func AlbumSorts() []string { return slices.Sorted(maps.Keys(albumSorts)) }
 
 func (q *AlbumQuery) where(ctx context.Context, s *Store) *where {
 	w := &where{}
@@ -207,6 +210,8 @@ var artistSorts = map[string]sortSpec{
 	"starred":    {expr: "an.starred_at", desc: true, nullsLast: true},
 	"rating":     {expr: "COALESCE(an.rating, 0)", desc: true, then: []string{"ar.sort_name"}},
 }
+
+func ArtistSorts() []string { return slices.Sorted(maps.Keys(artistSorts)) }
 
 func (q *ArtistQuery) where(ctx context.Context, s *Store) (*where, error) {
 	w := &where{}

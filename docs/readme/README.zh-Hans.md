@@ -169,7 +169,7 @@ Rainy 和 [Navidrome](https://www.navidrome.org/) 很像：把 NAS 上的音乐�
 
 - 设置 `RAINY_TRUST_PROXY=true`，让登录限流看到真实客户端 IP；仅当所有请求都经过该代理时才开启。
 - 代理需要传递 `X-Forwarded-Proto`，Rainy 才会把会话 Cookie 标记为 `Secure`。
-- `/api/events` 是 SSE 长连接，**必须关闭缓冲**，否则扫描进度不动。
+- `/api/v1/events` 是 SSE 长连接，**必须关闭缓冲**，否则扫描进度不动。
 - 调大上传的请求体大小限制：网页端每个请求上传一个文件，Rainy 接受最大 2 GiB 的文件。
 - 为流式播放和转码留足读取超时。
 

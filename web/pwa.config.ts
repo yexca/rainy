@@ -54,11 +54,11 @@ export const pwaOptions: Partial<VitePWAOptions> = {
     clientsClaim: true,
     navigateFallback: 'index.html',
     navigateFallbackDenylist: [/^\/api(\/|$)/, /^\/rest(\/|$)/],
-    // No other /api route: <audio> Range requests and event streams are unreliable through a service worker.
+    // Both paths of the covers: a page from before /api/v1 can still be open. No other /api route: <audio> Range requests and event streams are unreliable through a service worker.
     // urlPattern functions are serialised into sw.js, so they must be self-contained.
     runtimeCaching: [
       {
-        urlPattern: ({ url, sameOrigin }) => sameOrigin && url.pathname.startsWith('/api/cover/'),
+        urlPattern: ({ url, sameOrigin }) => sameOrigin && /^\/api\/(v1\/)?cover\//.test(url.pathname),
         handler: 'CacheFirst',
         options: {
           cacheName: 'rainy-covers',

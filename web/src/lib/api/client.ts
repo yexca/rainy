@@ -1,6 +1,8 @@
 import type { ApiErrorBody } from './types'
 
-export const API_BASE = '/api'
+export const API_BASE = '/api/v1'
+// Library management and administration serve this app only and are not part of v1.
+const APP_BASE = '/api'
 
 export type ApiErrorCode =
   | 'bad_request'
@@ -77,8 +79,9 @@ export function buildQuery(params?: QueryParams): string {
   return qs ? `?${qs}` : ''
 }
 
-export function apiUrl(path: string, params?: QueryParams): string {
-  return `${API_BASE}${path.startsWith('/') ? path : `/${path}`}${buildQuery(params)}`
+export function apiUrl(path: `/${string}`, params?: QueryParams): string {
+  const base = /^\/(manage|admin)(\/|$)/.test(path) ? APP_BASE : API_BASE
+  return `${base}${path}${buildQuery(params)}`
 }
 
 export function seg(value: string | number): string {
@@ -164,7 +167,7 @@ function parseSuccess<T>(text: string, contentType: string | null): T {
   }
 }
 
-export async function request<T>(path: string, options: RequestOptions = {}): Promise<T> {
+export async function request<T>(path: `/${string}`, options: RequestOptions = {}): Promise<T> {
   const { method = 'GET', query, body, headers, signal, keepalive, skipAuthHandler } = options
 
   const init: RequestInit = {
@@ -225,7 +228,7 @@ export interface UploadOptions {
   onProgress?: (progress: UploadProgress) => void
 }
 
-export function upload<T>(path: string, form: FormData, options: UploadOptions = {}): Promise<T> {
+export function upload<T>(path: `/${string}`, form: FormData, options: UploadOptions = {}): Promise<T> {
   const { method = 'POST', query, signal, onProgress } = options
 
   return new Promise<T>((resolve, reject) => {

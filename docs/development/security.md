@@ -13,12 +13,14 @@ should use the [Security Policy](../../.github/SECURITY.md).
 ## Trust Boundaries
 
 - Unauthenticated clients may reach only the app shell, `GET /api/health`,
-  `GET /api/auth/status`, sign-in, sign-out, and `POST /api/auth/setup` while
-  no user exists, which also needs the setup code from the server log or data
-  folder.
+  `GET /api/v1/auth/status`, sign-in on the web (`POST /api/v1/auth/login`) and
+  in apps (`POST /api/v1/auth/token`), sign-out, and `POST /api/v1/auth/setup`
+  while no user exists, which also needs the setup code from the server log or
+  data folder.
   Everything else requires an authenticated user.
 - Listeners may read the library and change only their own state (favorites,
-  ratings, playlists, queue, bookmarks, profile, password, and API key).
+  ratings, playlists, queue, bookmarks, profile, password, API key, and
+  signed-in devices).
 - A listener limited to some libraries or folders reads only those. The limit
   is the store's library scope set with the authenticated user, not a handler
   check: raw SQL outside the store uses `store.TracksFrom`, `AlbumsFrom`, or
@@ -141,7 +143,15 @@ out of every API response, log line, and error message.
   not authorization.
 - Session tokens and API keys are credentials. Store only their SHA-256 hash,
   and never place them in URLs (Subsonic query authentication is the protocol's
-  own exception), logs, or error messages.
+  own exception), logs, or error messages. Only `POST /api/v1/auth/token`
+  returns a session token: a response that sets the session cookie never
+  carries it, so a script injected into a page cannot take it along. The
+  device list names sessions by `auth.SessionID`.
+- Read the credential of a native API request only through
+  `auth.RequestToken`. A bearer token replaces the session cookie completely;
+  falling back to the cookie would act on another session than the client
+  meant, and a made-up token would exempt a cookie request from the
+  cross-origin check below.
 - Passwords are stored encrypted with `secret.key` because Subsonic token
   authentication needs them. Never log or return them, and never weaken the
   AES-GCM encryption or the key's file permissions.
@@ -160,7 +170,7 @@ out of every API response, log line, and error message.
   IP address, or listed in `RAINY_DEV_HOSTS`: browsers never send a loopback
   name to DNS or resolve an IP address. Production and demo serve any `Host`.
   Before the first user exists, the same trick reaches a production server's
-  `POST /api/auth/setup`, which is why setup needs the one-time setup code:
+  `POST /api/v1/auth/setup`, which is why setup needs the one-time setup code:
   `cmd/rainy` prints it in the server log, `app.New` writes it to an
   owner-only file in the data folder, and no response carries it, so a page
   in the operator's browser cannot read it
@@ -190,8 +200,9 @@ out of every API response, log line, and error message.
   request other than `GET`, `HEAD`, and `OPTIONS`, sign-in and setup
   included, whose `Sec-Fetch-Site` is not `same-origin` or `none` (or,
   without that header, whose `Origin` names another host or port). Exempt are
-  the `RAINY_DEV_CORS` origin and a bearer request without a session cookie,
-  since browsers never add a bearer token on their own.
+  the `RAINY_DEV_CORS` origin and a request with a bearer token, for which the
+  cookie does not count, since browsers never add a bearer token on their own.
+  Another `Authorization` scheme or an empty bearer token exempts nothing.
 
 ## Responses and Content
 

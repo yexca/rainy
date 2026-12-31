@@ -83,7 +83,7 @@ func (a *API) meEnableTOTP(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if !passwordChangeLimiter.Acquire(u.ID) {
-		writeErr(w, r, newError(http.StatusTooManyRequests, CodeRateLimited, "too many wrong attempts; try again later"))
+		writeErr(w, r, rateLimited(passwordChangeLimiter.RetryAfter(u.ID), "too many wrong attempts; try again later"))
 		return
 	}
 	appPassword, err := a.app.Auth.EnableTwoFactor(r.Context(), u, body.Password, body.Code)
@@ -94,7 +94,9 @@ func (a *API) meEnableTOTP(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	passwordChangeLimiter.Reset(u.ID)
-	a.endOtherSessions(r, u.ID)
+	if err := a.endOtherSessions(r, u.ID); err != nil {
+		slog.Warn("auth: ending other sessions", "user", u.ID, "err", err)
+	}
 	writeJSON(w, http.StatusOK, appPasswordResponse{AppPassword: appPassword})
 }
 
@@ -110,7 +112,8 @@ func (a *API) meDisableTOTP(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if !passwordChangeLimiter.Acquire(u.ID) {
-		writeErr(w, r, newError(http.StatusTooManyRequests, CodeRateLimited, "too many wrong attempts; try again later"))
+		wait := max(passwordChangeLimiter.RetryAfter(u.ID), a.app.Auth.CodeRetryAfter(u.ID))
+		writeErr(w, r, rateLimited(wait, "too many wrong attempts; try again later"))
 		return
 	}
 	err = a.app.Auth.DisableTwoFactor(r.Context(), u, body.Password, body.Code)
@@ -136,16 +139,6 @@ func (a *API) meNewAppPassword(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	writeJSON(w, http.StatusOK, appPasswordResponse{AppPassword: appPassword})
-}
-
-func (a *API) endOtherSessions(r *http.Request, userID string) {
-	keepHash := ""
-	if token, _ := auth.RequestToken(r); token != "" {
-		keepHash = auth.HashToken(token)
-	}
-	if err := a.app.Store.DeleteOtherUserSessions(r.Context(), userID, keepHash); err != nil {
-		slog.Warn("auth: ending other sessions", "user", userID, "err", err)
-	}
 }
 
 // Not for your own account: a stolen session must not skip the password and code meDisableTOTP asks for.

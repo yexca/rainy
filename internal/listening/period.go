@@ -10,6 +10,11 @@ func (s *Service) Bounds(q Query) (from, to int64, err error) {
 	return q.bounds(s.now())
 }
 
+func ValidPeriod(period string) bool {
+	_, _, err := Query{Period: period}.bounds(time.Now())
+	return period != "" && err == nil
+}
+
 func (q Query) bounds(now time.Time) (from, to int64, err error) {
 	if q.Period == "" {
 		if q.From < 0 || q.To < 0 || (q.To > 0 && q.To <= q.From) {

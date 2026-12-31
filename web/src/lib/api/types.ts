@@ -9,7 +9,13 @@ export interface User {
   createdAt: number; updatedAt: number; lastLoginAt: number; lastSeenAt: number
 }
 export interface LibraryFolder { libraryId: number; path: string }
-export interface AuthStatus { initialized: boolean; user: User | null; version: string; demo: boolean; mayDownload: boolean }
+export interface AuthStatus {
+  initialized: boolean; user: User | null; version: string; apiRevision: number; demo: boolean; mayDownload: boolean
+  transcodeFormats: string[]; loudness: boolean
+}
+/** `name` is `''` when neither the client nor its user agent named the device. */
+export interface SessionInfo { id: string; name: string; ip: string; createdAt: number; lastSeenAt: number; expiresAt: number; current: boolean }
+export interface TokenSignIn { token: string; expiresAt: number; user: User }
 
 export interface DemoLink { name: string; url: string }
 export interface DemoAlbumCredit { title: string; artist: string; year: number; tracks: number; license: DemoLink; sources: DemoLink[]; note: string }

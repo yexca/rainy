@@ -17,17 +17,17 @@ const (
 	maxPlaylistTracks     = store.MaxPlaylistTracks
 )
 
-func (a *API) routesPlaylists(r chi.Router) {
-	r.Get("/playlists", a.plList)
-	r.Post("/playlists", a.plCreate)
-	r.Post("/playlists/import/preview", a.plImportPreview)
-	r.Get("/playlists/{id}/export", a.plExport)
-	r.Get("/playlists/{id}", a.plGet)
-	r.Put("/playlists/{id}", a.plUpdate)
-	r.Delete("/playlists/{id}", a.plDelete)
-	r.Post("/playlists/{id}/tracks", a.plAppendTracks)
-	r.Put("/playlists/{id}/tracks", a.plSetTracks)
-	r.Delete("/playlists/{id}/tracks", a.plRemoveTracks)
+func (a *API) routesPlaylists(r routes) {
+	r.get("/playlists", a.plList)
+	r.post("/playlists", a.plCreate, takes[playlistCreateBody]())
+	r.post("/playlists/import/preview", a.plImportPreview, takes[playlistImportBody]())
+	r.get("/playlists/{id}/export", a.plExport)
+	r.get("/playlists/{id}", a.plGet)
+	r.put("/playlists/{id}", a.plUpdate, takes[playlistUpdateBody]())
+	r.delete("/playlists/{id}", a.plDelete)
+	r.post("/playlists/{id}/tracks", a.plAppendTracks, takes[playlistAppendBody]())
+	r.put("/playlists/{id}/tracks", a.plSetTracks, takes[playlistReplaceBody]())
+	r.delete("/playlists/{id}/tracks", a.plRemoveTracks, takes[playlistPositionsBody]())
 }
 
 type playlistDetail struct {
@@ -186,26 +186,39 @@ func (a *API) plDelete(w http.ResponseWriter, r *http.Request) {
 	writeNoContent(w)
 }
 
-type playlistTracksBody struct {
+type playlistAppendBody struct {
+	TrackIDs []string `json:"trackIds"`
+}
+
+type playlistReplaceBody struct {
 	TrackIDs  []string `json:"trackIds"`
-	IfVersion *string  `json:"ifVersion"` // of a replacement only
+	IfVersion *string  `json:"ifVersion" v1:"required"`
 }
 
 func (a *API) plAppendTracks(w http.ResponseWriter, r *http.Request) {
-	a.plChangeTracks(w, r, false)
-}
-
-func (a *API) plSetTracks(w http.ResponseWriter, r *http.Request) {
-	a.plChangeTracks(w, r, true)
-}
-
-func (a *API) plChangeTracks(w http.ResponseWriter, r *http.Request, replace bool) {
-	var body playlistTracksBody
+	var body playlistAppendBody
 	if err := decodeJSON(w, r, &body); err != nil {
 		writeErr(w, r, err)
 		return
 	}
-	if err := checkPlaylistTrackCount(body.TrackIDs); err != nil {
+	a.plChangeTracks(w, r, body.TrackIDs, func(id string) (*model.Playlist, error) {
+		return a.app.Store.AppendPlaylistTracks(r.Context(), id, body.TrackIDs)
+	})
+}
+
+func (a *API) plSetTracks(w http.ResponseWriter, r *http.Request) {
+	var body playlistReplaceBody
+	if err := decodeJSON(w, r, &body); err != nil {
+		writeErr(w, r, err)
+		return
+	}
+	a.plChangeTracks(w, r, body.TrackIDs, func(id string) (*model.Playlist, error) {
+		return a.app.Store.SetPlaylistTracks(r.Context(), id, body.TrackIDs, body.IfVersion)
+	})
+}
+
+func (a *API) plChangeTracks(w http.ResponseWriter, r *http.Request, trackIDs []string, change func(id string) (*model.Playlist, error)) {
+	if err := checkPlaylistTrackCount(trackIDs); err != nil {
 		writeErr(w, r, err)
 		return
 	}
@@ -214,17 +227,13 @@ func (a *API) plChangeTracks(w http.ResponseWriter, r *http.Request, replace boo
 		writeErr(w, r, err)
 		return
 	}
-	if replace {
-		p, err = a.app.Store.SetPlaylistTracks(r.Context(), p.ID, body.TrackIDs, body.IfVersion)
-	} else {
-		p, err = a.app.Store.AppendPlaylistTracks(r.Context(), p.ID, body.TrackIDs)
-	}
+	p, err = change(p.ID)
 	writePlaylist(w, r, p, err)
 }
 
 type playlistPositionsBody struct {
 	Positions []int   `json:"positions"`
-	IfVersion *string `json:"ifVersion"`
+	IfVersion *string `json:"ifVersion" v1:"required"`
 }
 
 func (a *API) plRemoveTracks(w http.ResponseWriter, r *http.Request) {
@@ -242,6 +251,6 @@ func (a *API) plRemoveTracks(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, r, err)
 		return
 	}
-	p, err = a.app.Store.RemovePlaylistPositions(r.Context(), p.ID, body.Positions, body.IfVersion)
+	p, err = a.app.Store.RemovePlaylistPositions(r.Context(), p.ID, body.Positions, body.IfVersion, isV1(r))
 	writePlaylist(w, r, p, err)
 }

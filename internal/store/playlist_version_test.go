@@ -50,12 +50,12 @@ func TestPlaylistVersion(t *testing.T) {
 	v0 := same("created", p, nil)
 
 	// The answer to a removal gets lost: sent again, it removes no second copy.
-	saved, err := s.RemovePlaylistPositions(ctx, p.ID, []int{2}, &v0)
+	saved, err := s.RemovePlaylistPositions(ctx, p.ID, []int{2}, &v0, false)
 	v1 := same("removed", saved, err)
 	if v1 == v0 {
 		t.Fatal("removing a song keeps the version")
 	}
-	if saved, err := s.RemovePlaylistPositions(ctx, p.ID, []int{2}, &v0); !errors.Is(err, store.ErrOutdated) || saved != nil {
+	if saved, err := s.RemovePlaylistPositions(ctx, p.ID, []int{2}, &v0, false); !errors.Is(err, store.ErrOutdated) || saved != nil {
 		t.Fatalf("removed again: %+v, %v", saved, err)
 	}
 	if got := tracks(); !slices.Equal(got, []string{one, two, one}) {
@@ -92,7 +92,7 @@ func TestPlaylistVersion(t *testing.T) {
 	if read() == v3 {
 		t.Fatal("a missing song keeps the version")
 	}
-	if _, err := s.RemovePlaylistPositions(ctx, p.ID, []int{1}, &v3); !errors.Is(err, store.ErrOutdated) {
+	if _, err := s.RemovePlaylistPositions(ctx, p.ID, []int{1}, &v3, false); !errors.Is(err, store.ErrOutdated) {
 		t.Fatalf("removed by a position from before: %v", err)
 	}
 	if err := s.MarkTracksMissing(ctx, []string{one}, false); err != nil || read() != v3 {
@@ -109,10 +109,10 @@ func TestPlaylistVersion(t *testing.T) {
 	if mine != v2 {
 		t.Fatalf("the version without the hidden song is %s, want %s", mine, v2)
 	}
-	if _, err := s.RemovePlaylistPositions(scoped, p.ID, []int{0}, &v3); !errors.Is(err, store.ErrOutdated) {
+	if _, err := s.RemovePlaylistPositions(scoped, p.ID, []int{0}, &v3, false); !errors.Is(err, store.ErrOutdated) {
 		t.Fatalf("removed with a version of the whole list: %v", err)
 	}
-	if _, err := s.RemovePlaylistPositions(scoped, p.ID, []int{0}, &mine); err != nil {
+	if _, err := s.RemovePlaylistPositions(scoped, p.ID, []int{0}, &mine, false); err != nil {
 		t.Fatal(err)
 	}
 	if got := tracks(); !slices.Equal(got, []string{one, one, there.ID}) {

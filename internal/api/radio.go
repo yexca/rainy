@@ -17,11 +17,12 @@ const (
 	maxRadioURLLen  = 2048
 )
 
-func (a *API) routesRadio(r chi.Router) {
-	r.Get("/radios", a.radioList)
-	r.With(auth.RequireAdmin).Post("/radios", a.radioCreate)
-	r.With(auth.RequireAdmin).Put("/radios/{id}", a.radioUpdate)
-	r.With(auth.RequireAdmin).Delete("/radios/{id}", a.radioDelete)
+func (a *API) routesRadio(r routes) {
+	r.get("/radios", a.radioList)
+	admin := r.with(auth.RequireAdmin)
+	admin.post("/radios", a.radioCreate, takes[radioBody]())
+	admin.put("/radios/{id}", a.radioUpdate, takes[radioBody]())
+	admin.delete("/radios/{id}", a.radioDelete)
 }
 
 type radioBody struct {

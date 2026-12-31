@@ -67,6 +67,9 @@ export function useCurrentUser(): User | null {
   return useQuery({ ...authStatusQuery, select: (s) => s.user }).data ?? null
 }
 
+// Until the server is asked again with the new sign-in.
+const UNKNOWN_ABILITIES = { mayDownload: false, transcodeFormats: [], loudness: false }
+
 function useSetSignedIn() {
   const queryClient = useQueryClient()
   return (user: User) => {
@@ -77,9 +80,10 @@ function useSetSignedIn() {
     queryClient.setQueryData<AuthStatus>(authQueryKey, (old) => ({
       initialized: true,
       version: old?.version ?? '',
+      apiRevision: old?.apiRevision ?? 0,
       user,
       demo: old?.demo ?? false,
-      mayDownload: false,
+      ...UNKNOWN_ABILITIES,
     }))
     void queryClient.invalidateQueries({ queryKey: authQueryKey })
   }
@@ -116,9 +120,10 @@ export function useLogout() {
       queryClient.setQueryData<AuthStatus>(authQueryKey, (old) => ({
         initialized: old?.initialized ?? true,
         version: old?.version ?? '',
+        apiRevision: old?.apiRevision ?? 0,
         user: null,
         demo: old?.demo ?? false,
-        mayDownload: false,
+        ...UNKNOWN_ABILITIES,
       }))
     },
   })

@@ -2,6 +2,7 @@ package api
 
 import (
 	"net/http"
+	"strings"
 
 	"github.com/go-chi/chi/v5"
 
@@ -25,8 +26,9 @@ var demoOutboundReads = map[string]bool{
 	"/manage/online/cover":    true,
 }
 
-// Fails closed: a method or POST path that is not listed is refused.
+// Fails closed: a method or POST path that is not listed is refused. The lists hold for v1 and the old /api alike.
 func demoAllows(method, path string) bool {
+	path = strings.TrimPrefix(path, v1Prefix)
 	switch method {
 	case http.MethodGet, http.MethodHead:
 		return !demoOutboundReads[path]

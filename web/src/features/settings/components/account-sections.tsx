@@ -15,6 +15,7 @@ import { api, type UpdateMeInput } from '@/lib/api/endpoints'
 import type { AuthStatus, User } from '@/lib/api/types'
 import { errorMessage } from '@/lib/errors'
 import { authQueryKey } from '@/lib/query-client'
+import { queryKeys } from '@/lib/query-keys'
 import { initials } from '@/lib/utils'
 
 import { SettingsSection } from './settings-ui'
@@ -151,6 +152,7 @@ interface PasswordErrors {
 
 export function PasswordSection({ username }: { username: string }) {
   const { t } = useTranslation('settings')
+  const queryClient = useQueryClient()
   const [current, setCurrent] = useState('')
   const [next, setNext] = useState('')
   const [confirm, setConfirm] = useState('')
@@ -163,6 +165,7 @@ export function PasswordSection({ username }: { username: string }) {
       setNext('')
       setConfirm('')
       setErrors({})
+      void queryClient.invalidateQueries({ queryKey: queryKeys.sessions })
       toast.success(t('password.changed'))
     },
     onError: (error) => {

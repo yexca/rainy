@@ -31,14 +31,14 @@ func TestOpenMigrate(t *testing.T) {
 		t.Fatalf("second migrate: %v", err)
 	}
 	v, err := d.Versions(ctx)
-	if err != nil || len(v) != 27 || v[0] != "0001_init" || v[1] != "0002_play_queue_index" || v[2] != "0003_lx_sources" ||
+	if err != nil || len(v) != 28 || v[0] != "0001_init" || v[1] != "0002_play_queue_index" || v[2] != "0003_lx_sources" ||
 		v[3] != "0004_listening" || v[4] != "0005_daily_mixes" || v[5] != "0006_weekly_mixes" ||
 		v[6] != "0007_user_libraries" || v[7] != "0008_user_folders" || v[8] != "0009_program_folders" || v[9] != "0010_album_artist_tag" ||
 		v[10] != "0011_track_segments" || v[11] != "0012_removed_libraries" || v[12] != "0013_track_artists" ||
 		v[13] != "0014_album_release_date" || v[14] != "0015_album_discs" ||
 		v[15] != "0016_tracks_size_index" || v[16] != "0017_track_cover_hash" || v[17] != "0018_track_loudness" || v[18] != "0019_user_two_factor" ||
 		v[19] != "0020_artist_members" || v[20] != "0021_default_artist_separators" || v[21] != "0022_artist_aliases" || v[22] != "0023_play_origin_and_skips" || v[23] != "0024_search_readings" || v[24] != "0025_track_sound_span" ||
-		v[25] != "0026_play_reports" || v[26] != "0027_bookmark_deletions" {
+		v[25] != "0026_play_reports" || v[26] != "0027_bookmark_deletions" || v[27] != "0028_session_device" {
 		t.Fatalf("versions = %v, %v", v, err)
 	}
 	var mode string
@@ -139,6 +139,7 @@ func TestListeningMigrationBackfill(t *testing.T) {
 	d := dbtest.New(t)
 	// Turn the migrated database back into a 0003 one.
 	for _, stmt := range []string{
+		`ALTER TABLE sessions DROP COLUMN device_name`, `DELETE FROM schema_migrations WHERE version = '0028_session_device'`,
 		`DROP TABLE bookmark_deletions`, `DELETE FROM schema_migrations WHERE version = '0027_bookmark_deletions'`,
 		`DROP TABLE track_loudness`, `DROP INDEX idx_tracks_cover_hash`, `ALTER TABLE tracks DROP COLUMN cover_hash`,
 		`DROP TABLE album_discs`, `DROP INDEX idx_tracks_size_missing`, `CREATE INDEX idx_tracks_missing ON tracks (missing)`,
@@ -201,6 +202,7 @@ func TestAlbumArtistTagMigrationBackfill(t *testing.T) {
 	insert := `INSERT INTO tracks (id, library_id, path, dir, filename, suffix, size, mtime, title, album, artist, album_artist,
 		album_id, artist_id, album_artist_id, compilation, created_at, updated_at) VALUES `
 	for _, stmt := range []string{
+		`ALTER TABLE sessions DROP COLUMN device_name`, `DELETE FROM schema_migrations WHERE version = '0028_session_device'`,
 		`DROP TABLE bookmark_deletions`, `DELETE FROM schema_migrations WHERE version = '0027_bookmark_deletions'`,
 		`DROP TABLE track_loudness`, `DROP INDEX idx_tracks_cover_hash`, `ALTER TABLE tracks DROP COLUMN cover_hash`,
 		`DROP TABLE album_discs`, `DROP INDEX idx_tracks_size_missing`, `CREATE INDEX idx_tracks_missing ON tracks (missing)`,
@@ -259,6 +261,7 @@ func TestRemovedLibrariesMigration(t *testing.T) {
 	ctx := context.Background()
 	d := dbtest.New(t)
 	for _, stmt := range []string{
+		`ALTER TABLE sessions DROP COLUMN device_name`, `DELETE FROM schema_migrations WHERE version = '0028_session_device'`,
 		`DROP TABLE bookmark_deletions`, `DELETE FROM schema_migrations WHERE version = '0027_bookmark_deletions'`,
 		`DROP TABLE track_loudness`, `DROP INDEX idx_tracks_cover_hash`, `ALTER TABLE tracks DROP COLUMN cover_hash`,
 		`DROP TABLE album_discs`, `DROP INDEX idx_tracks_size_missing`, `CREATE INDEX idx_tracks_missing ON tracks (missing)`,
@@ -290,6 +293,7 @@ func TestTracksSizeIndexMigration(t *testing.T) {
 	ctx := context.Background()
 	d := dbtest.New(t)
 	for _, stmt := range []string{
+		`ALTER TABLE sessions DROP COLUMN device_name`, `DELETE FROM schema_migrations WHERE version = '0028_session_device'`,
 		`DROP TABLE bookmark_deletions`, `DELETE FROM schema_migrations WHERE version = '0027_bookmark_deletions'`,
 		`DROP TABLE track_loudness`, `DROP INDEX idx_tracks_cover_hash`, `ALTER TABLE tracks DROP COLUMN cover_hash`,
 		`DROP INDEX idx_tracks_size_missing`, `CREATE INDEX idx_tracks_missing ON tracks (missing)`, `CREATE INDEX idx_tracks_missing_size ON tracks (missing, size)`,
@@ -369,6 +373,7 @@ func TestTrackArtistsMigrationBackfill(t *testing.T) {
 	ctx := context.Background()
 	d := dbtest.New(t)
 	for _, stmt := range []string{
+		`ALTER TABLE sessions DROP COLUMN device_name`, `DELETE FROM schema_migrations WHERE version = '0028_session_device'`,
 		`DROP TABLE bookmark_deletions`, `DELETE FROM schema_migrations WHERE version = '0027_bookmark_deletions'`,
 		`DROP TABLE track_loudness`, `DROP INDEX idx_tracks_cover_hash`, `ALTER TABLE tracks DROP COLUMN cover_hash`,
 		`DROP TABLE album_discs`, `DROP INDEX idx_tracks_size_missing`, `CREATE INDEX idx_tracks_missing ON tracks (missing)`, `CREATE INDEX idx_tracks_missing_size ON tracks (missing, size)`,
@@ -412,6 +417,7 @@ func TestTrackCoverHashMigration(t *testing.T) {
 	ctx := context.Background()
 	d := dbtest.New(t)
 	for _, stmt := range []string{
+		`ALTER TABLE sessions DROP COLUMN device_name`, `DELETE FROM schema_migrations WHERE version = '0028_session_device'`,
 		`DROP TABLE bookmark_deletions`, `DELETE FROM schema_migrations WHERE version = '0027_bookmark_deletions'`,
 		`DROP TABLE track_loudness`, `DROP INDEX idx_tracks_cover_hash`, `ALTER TABLE tracks DROP COLUMN cover_hash`,
 		`ALTER TABLE users DROP COLUMN totp_secret_enc`, `ALTER TABLE users DROP COLUMN totp_last_step`, `ALTER TABLE users DROP COLUMN app_password_enc`,
@@ -454,7 +460,8 @@ func TestBookmarkDeletionsMigration(t *testing.T) {
 			}
 		}
 	}
-	exec(`DROP TABLE bookmark_deletions`, `DELETE FROM schema_migrations WHERE version = '0027_bookmark_deletions'`,
+	exec(`ALTER TABLE sessions DROP COLUMN device_name`, `DELETE FROM schema_migrations WHERE version = '0028_session_device'`,
+		`DROP TABLE bookmark_deletions`, `DELETE FROM schema_migrations WHERE version = '0027_bookmark_deletions'`,
 		`INSERT INTO libraries (id, name, path, created_at, updated_at) VALUES (1, 'Music', '/path/to/music', 1, 1)`,
 		`INSERT INTO users (id, username, password_enc, created_at, updated_at) VALUES ('u', 'u', 'x', 1, 1), ('v', 'v', 'x', 1, 1)`,
 		`INSERT INTO tracks (id, library_id, path, dir, filename, suffix, size, mtime, title, album, artist, album_artist,
@@ -489,5 +496,31 @@ func TestBookmarkDeletionsMigration(t *testing.T) {
 	exec(`DELETE FROM tracks WHERE id = 't1'`)
 	if err := d.R.SelectContext(ctx, &left, `SELECT user_id FROM bookmark_deletions`); err != nil || len(left) != 0 {
 		t.Fatalf("after deleting the track: %v, %v", left, err)
+	}
+}
+
+// Upgrading to 0028_session_device keeps everyone signed in: sessions stay as they are, without a
+// device name.
+func TestSessionDeviceMigration(t *testing.T) {
+	ctx := context.Background()
+	d := dbtest.New(t)
+	for _, stmt := range []string{
+		`ALTER TABLE sessions DROP COLUMN device_name`, `DELETE FROM schema_migrations WHERE version = '0028_session_device'`,
+		`INSERT INTO users (id, username, password_enc, created_at, updated_at) VALUES ('u', 'u', 'x', 1, 1)`,
+		`INSERT INTO sessions (token_hash, user_id, user_agent, ip, created_at, last_seen_at, expires_at)
+			VALUES ('synthetic-hash', 'u', 'Example/1.0', '192.0.2.1', 5, 6, 7)`,
+	} {
+		if _, err := d.W.ExecContext(ctx, stmt); err != nil {
+			t.Fatalf("%s: %v", stmt, err)
+		}
+	}
+	if err := d.Migrate(ctx); err != nil {
+		t.Fatal(err)
+	}
+	var got string
+	if err := d.R.GetContext(ctx, &got, `SELECT token_hash || ' ' || user_id || ' ' || user_agent || ' ' || ip || ' ' || created_at || ' ' ||
+		last_seen_at || ' ' || expires_at || ' [' || device_name || ']' FROM sessions`); err != nil ||
+		got != "synthetic-hash u Example/1.0 192.0.2.1 5 6 7 []" {
+		t.Fatalf("session after the upgrade: %q, %v", got, err)
 	}
 }

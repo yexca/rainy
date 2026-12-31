@@ -27,6 +27,18 @@ func (s *Store) ListBookmarks(ctx context.Context, userID string) ([]model.Bookm
 	return bms, err
 }
 
+// ReadableBookmarks are those of tracks within the caller's library scope, the latest first.
+func (s *Store) ReadableBookmarks(ctx context.Context, userID string) ([]model.Bookmark, error) {
+	bms := []model.Bookmark{}
+	err := s.db.R.SelectContext(ctx, &bms, `SELECT b.track_id, b.position_ms, b.comment, b.created_at, b.updated_at
+		FROM bookmarks b JOIN `+TracksFrom(ctx)+` t ON t.id = b.track_id
+		WHERE b.user_id = ? ORDER BY b.updated_at DESC, b.track_id`, userID)
+	if err != nil {
+		return nil, fmt.Errorf("listing bookmarks: %w", err)
+	}
+	return bms, nil
+}
+
 func (s *Store) TrackBookmarks(ctx context.Context, userID string, trackIDs []string) ([]model.Bookmark, error) {
 	out := []model.Bookmark{}
 	for _, chunk := range chunks(dedupe(trackIDs)) {
