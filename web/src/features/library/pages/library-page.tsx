@@ -32,10 +32,6 @@ const SECTIONS: readonly Section[] = [
 
 const RECENT_COUNT = 12
 
-/**
- * Library hub (the "Library" tab on phones): section list + recently added albums. Phones leave
- * Radio out once it has a tab of its own (a station or a program show, as in the tab bar).
- */
 export default function LibraryPage() {
   const { t } = useTranslation('library')
   const isMobile = useIsMobile()

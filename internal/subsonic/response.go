@@ -17,13 +17,10 @@ import (
 	"rainy/internal/store"
 )
 
-// Subsonic error codes.
 const (
 	codeGeneric          = 0
 	codeMissingParam     = 10
 	codeWrongCredentials = 40
-	// 41 (token auth not supported) is never returned. 42 (auth mechanism not supported)
-	// answers account changes signed in with a token or API key (requireAccountAuth).
 	codeAuthNotSupported = 42
 	codeConflictingAuth  = 43
 	codeInvalidAPIKey    = 44
@@ -31,7 +28,6 @@ const (
 	codeNotFound         = 70
 )
 
-// apiError is an error carrying a Subsonic error code.
 type apiError struct {
 	code int
 	msg  string
@@ -55,7 +51,6 @@ func errForbidden() *apiError {
 	return newError(codeNotAuthorized, "User is not authorized for the given operation")
 }
 
-// toAPIError maps any error to a Subsonic error (logging unexpected ones).
 func toAPIError(r *http.Request, err error) *apiError {
 	var ae *apiError
 	switch {
@@ -76,7 +71,6 @@ func toAPIError(r *http.Request, err error) *apiError {
 	return newError(codeGeneric, "Internal server error")
 }
 
-// newResponse returns an "ok" envelope.
 func newResponse() *Response {
 	return &Response{
 		Xmlns:         xmlNamespace,
@@ -88,7 +82,6 @@ func newResponse() *Response {
 	}
 }
 
-// failedResponse returns a "failed" envelope carrying e.
 func failedResponse(e *apiError) *Response {
 	resp := newResponse()
 	resp.Status = "failed"
@@ -98,8 +91,6 @@ func failedResponse(e *apiError) *Response {
 
 var callbackRe = regexp.MustCompile(`^[A-Za-z_$][A-Za-z0-9_$.]{0,127}$`)
 
-// writeResponse serialises resp in the requested format: "json", "jsonp" (with a valid
-// callback) or XML (default). Subsonic always answers HTTP 200, errors included.
 func writeResponse(w http.ResponseWriter, format, callback string, status int, resp *Response) {
 	var body bytes.Buffer
 	var contentType string

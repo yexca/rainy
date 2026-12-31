@@ -5,10 +5,6 @@ import { usePlayback } from '../store'
 const KEY_STEP = 5
 const PAGE_STEP = 30
 
-/**
- * Slider keys for a playback position control: arrows ±5 s, Page Up / Down ±30 s, Home / End.
- * Seeks and swallows the key when it is one of them (the global ←/→ shortcuts stay out).
- */
 export function seekByKey(event: KeyboardEvent<HTMLElement>) {
   const s = usePlayback.getState()
   let target: number | null = null

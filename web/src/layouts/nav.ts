@@ -32,18 +32,14 @@ import {
   type LucideIcon,
 } from 'lucide-react'
 
-/** Downloads waiting for review (Add › Review). */
 export const REVIEW_PATH = '/manage/review'
 
-/** Phones: the list of manager sections the Manage tab opens; section pages go back to it. */
 export const MANAGE_HOME = '/manage/sections'
 
 export interface NavItem {
   to: string
-  /** i18n key in the `common` namespace. */
   labelKey: string
   icon: LucideIcon
-  /** Active only on an exact match. */
   end?: boolean
 }
 
@@ -57,29 +53,17 @@ export const LIBRARY_NAV: readonly NavItem[] = [
   { to: '/radio', labelKey: 'nav.radio', icon: Radio },
 ]
 
-/** Pinned below the scrolling sidebar groups. */
 export const FOOTER_NAV: readonly NavItem[] = [
   { to: '/settings', labelKey: 'nav.settings', icon: Settings },
   { to: '/about', labelKey: 'nav.about', icon: Info },
 ]
 
-/**
- * A manager entry: one sidebar item whose pages are route tabs in each page header
- * (`SectionTabs`; Tracks switches its two views with an icon control instead). The item links to
- * the first tab and stays active on every tab; the page title is the section's name.
- */
 export interface NavSection {
-  /** i18n key in the `common` namespace. */
   labelKey: string
   icon: LucideIcon
   tabs: readonly NavItem[]
 }
 
-/**
- * Tracks: the library's tracks, seen as a list (the track table + tag editor) or as folders on
- * disk. The two are views of one page, switched by an icon control in its header
- * (`TracksViewSwitch`) rather than tabs; the sidebar entry is active on both.
- */
 export const TRACKS_SECTION: NavSection = {
   labelKey: 'nav.tracks',
   icon: AudioLines,
@@ -89,11 +73,6 @@ export const TRACKS_SECTION: NavSection = {
   ],
 }
 
-/**
- * Add: the ways music comes in (upload from this device; YouTube / bilibili / SoundCloud links;
- * online search) and the downloads waiting for review. Review always has its tab; the number
- * waiting is its badge and the sidebar entry's (`stagingCountQuery`).
- */
 export const ADD_SECTION: NavSection = {
   labelKey: 'nav.add',
   icon: Plus,
@@ -105,7 +84,6 @@ export const ADD_SECTION: NavSection = {
   ],
 }
 
-/** Maintenance: the rarer library tools. */
 export const MAINTENANCE_SECTION: NavSection = {
   labelKey: 'nav.maintenance',
   icon: Wrench,
@@ -118,10 +96,6 @@ export const MAINTENANCE_SECTION: NavSection = {
   ],
 }
 
-/**
- * Administration (admins only). Settings is one page; the settings of one feature live beside it
- * (scanning on Libraries, link downloads and online music in Add, artist splitting in Groups).
- */
 export const ADMIN_SECTION: NavSection = {
   labelKey: 'nav.admin',
   icon: ShieldCheck,
@@ -133,40 +107,28 @@ export const ADMIN_SECTION: NavSection = {
   ],
 }
 
-/** The manager sections a role sees, in sidebar order (the phone Manage list shows the same). */
 export function manageSections(isAdmin: boolean): readonly NavSection[] {
   return isAdmin
     ? [TRACKS_SECTION, ADD_SECTION, MAINTENANCE_SECTION, ADMIN_SECTION]
     : [TRACKS_SECTION, ADD_SECTION, MAINTENANCE_SECTION]
 }
 
-/**
- * Whether `pathname` is a manager page the role may open: the list of sections or a page of one
- * of its sections (not a mistyped or forbidden path, which would show an error page).
- */
 export function isManagePage(pathname: string, isAdmin: boolean): boolean {
   return pathname === MANAGE_HOME || manageSections(isAdmin).some((section) => isSectionPath(section, pathname))
 }
 
-/** Whether `pathname` is `item`'s page (or below it, unless `end`). */
 export function navItemActive(item: NavItem, pathname: string): boolean {
   return pathMatches(pathname, item.to, item.end)
 }
 
-/** Whether `pathname` is one of the section's tabs. */
 export function isSectionPath(section: NavSection, pathname: string): boolean {
   return section.tabs.some((tab) => navItemActive(tab, pathname))
 }
 
 export interface TabItem extends NavItem {
-  /** Path prefixes that mark this tab active. */
   match: readonly string[]
 }
 
-/**
- * Phones have no sidebar: Manage opens the list of manager sections (`MANAGE_HOME`) and is active
- * on every manager page. It is a tab, or a header button while Radio takes its place in the tab bar.
- */
 export const MANAGE_TAB: TabItem = {
   to: MANAGE_HOME,
   labelKey: 'nav.manage',
@@ -176,11 +138,6 @@ export const MANAGE_TAB: TabItem = {
 
 const LIBRARY_PAGES = ['/library', '/albums', '/artists', '/songs', '/favorites', '/listening', '/settings', '/about']
 
-/**
- * Mobile bottom tab bar: Home, Library, Playlists and, for managers, Manage. Once Radio has a
- * station or a program show (`radio`), it gets a tab after Library and Manage moves to the header
- * (`manageInHeader`), so the bar keeps four tabs.
- */
 export function mobileTabs({ isManager, radio }: { isManager: boolean; radio: boolean }): TabItem[] {
   return [
     { to: '/', labelKey: 'nav.home', icon: House, end: true, match: ['/'] },
@@ -196,12 +153,10 @@ export function mobileTabs({ isManager, radio }: { isManager: boolean; radio: bo
   ]
 }
 
-/** Whether Manage sits in the phone header instead of the tab bar (see `mobileTabs`). */
 export function manageInHeader({ isManager, radio }: { isManager: boolean; radio: boolean }): boolean {
   return isManager && radio
 }
 
-/** Whether `pathname` is `prefix` or below it (`/albums` matches `/albums/1`, not `/albumsx`). */
 export function pathMatches(pathname: string, prefix: string, end = false): boolean {
   if (prefix === '/') return pathname === '/'
   if (end) return pathname === prefix || pathname === `${prefix}/`

@@ -12,16 +12,11 @@ export type PlayerTone = 'sheet' | 'bar'
 
 
 interface ScrubberProps {
-  /** `sheet`: light-on-artwork (Now Playing), times below. `bar`: themed, times at the sides. */
   tone: PlayerTone
   disabled?: boolean
   className?: string
 }
 
-/**
- * Playback position slider. The fill is written straight to the DOM from the playback store
- * (no React render per `timeupdate`); the track thickens while dragging (transform only).
- */
 export function Scrubber({ tone, disabled, className }: ScrubberProps) {
   const { t } = useTranslation('player')
   const duration = usePlayback((s) => s.duration)
@@ -68,7 +63,6 @@ export function Scrubber({ tone, disabled, className }: ScrubberProps) {
       return s.duration > 0 ? s.currentTime / s.duration : 0
     },
     onStart: (ratio) => {
-      // Mouse jumps immediately; touch waits for movement (relative drag).
       setDragging(ratio)
     },
     onMove: (ratio) => setDragging(ratio),

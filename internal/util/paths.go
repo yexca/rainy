@@ -10,16 +10,8 @@ import (
 	"strings"
 )
 
-// ErrUnsafePath is returned (wrapped) by SafeJoin, ToRel and EnsureWithinRoot for paths
-// that could escape the root.
 var ErrUnsafePath = errors.New("unsafe path")
 
-// SafeJoin joins a library-relative path (forward or back slashes) to root and returns the
-// absolute OS path. It rejects NUL bytes, absolute or volume paths ("/x", `C:\x`, "C:x",
-// `\\server\share`), any ".." component and — on Windows — components the OS would
-// normalise into something else (only dots/spaces) or alternate data streams ("a:b").
-// The result is root itself or lexically inside it (see EnsureWithinRoot for links).
-// rel "" or "." yields root.
 func SafeJoin(root, rel string) (string, error) {
 	if root == "" {
 		return "", fmt.Errorf("%w: empty root", ErrUnsafePath)
@@ -42,9 +34,7 @@ func SafeJoin(root, rel string) (string, error) {
 		if p == ".." {
 			return "", fmt.Errorf("%w: parent reference in %q", ErrUnsafePath, rel)
 		}
-		// Windows: reject components the OS rewrites (only dots/spaces), alternate data
-		// streams ("a:b") and reserved device names ("NUL", "CON", "COM1", "aux.mp3", …),
-		// which would address a device instead of a file under root.
+		// Windows rewrites names of dots and spaces, and opens streams ("a:b") and devices ("NUL").
 		if runtime.GOOS == "windows" && (strings.Trim(p, ". ") == "" || strings.ContainsRune(p, ':') || !filepath.IsLocal(p)) {
 			return "", fmt.Errorf("%w: invalid component %q", ErrUnsafePath, p)
 		}
@@ -61,7 +51,6 @@ func hasDriveLetter(s string) bool {
 	return len(s) >= 2 && s[1] == ':' && ((s[0] >= 'a' && s[0] <= 'z') || (s[0] >= 'A' && s[0] <= 'Z'))
 }
 
-// within reports whether p is root or lexically inside it (both already cleaned).
 func within(root, p string) bool {
 	rel, err := filepath.Rel(root, p)
 	if err != nil {
@@ -73,15 +62,8 @@ func within(root, p string) bool {
 	return rel != ".." && !strings.HasPrefix(rel, ".."+string(filepath.Separator)) && !filepath.IsAbs(rel)
 }
 
-// IsWithin reports whether abs is root or lexically inside root.
 func IsWithin(root, abs string) bool { return within(filepath.Clean(root), filepath.Clean(abs)) }
 
-// EnsureWithinRoot resolves the links of root and of abs (or of its deepest existing
-// ancestor when abs does not exist yet) with ResolveLinks — symbolic links and, on
-// Windows, directory junctions and mount points — and returns an ErrUnsafePath error if
-// abs resolves outside root. A dangling link on the way, or one that cannot be resolved,
-// is an ErrUnsafePath error too: a later open or create would follow it. Use it before
-// serving or mutating files obtained via SafeJoin.
 func EnsureWithinRoot(root, abs string) error {
 	realRoot, err := ResolveLinks(root)
 	if err != nil {
@@ -102,8 +84,6 @@ func EnsureWithinRoot(root, abs string) error {
 	return nil
 }
 
-// ToRel converts an absolute path under root to a library-relative forward-slash path
-// ("" for root itself).
 func ToRel(root, abs string) (string, error) {
 	root, abs = filepath.Clean(root), filepath.Clean(abs)
 	if !within(root, abs) {
@@ -119,9 +99,6 @@ func ToRel(root, abs string) (string, error) {
 	return filepath.ToSlash(rel), nil
 }
 
-// PathParts splits a library-relative path into its directory ("" for the root), file
-// name and lower-case suffix without dot: "A/B/01 x.FLAC" → "A/B", "01 x.FLAC", "flac".
-// Back slashes are treated as separators.
 func PathParts(rel string) (dir, filename, suffix string) {
 	rel = strings.Trim(strings.ReplaceAll(rel, `\`, "/"), "/")
 	dir, filename = path.Split(rel)
@@ -140,10 +117,6 @@ var systemNames = map[string]bool{
 	"system volume information": true,
 }
 
-// IsHiddenOrSystem reports whether a file or directory name should be skipped when walking
-// a library: dot-files (".*", incl. ".@__thumb"), Synology "@eaDir", "#recycle",
-// "#snapshot", QNAP "@Recycle", "$RECYCLE.BIN", "lost+found", "System Volume Information"
-// (case-insensitive).
 func IsHiddenOrSystem(name string) bool {
 	if name == "" {
 		return false
@@ -154,8 +127,6 @@ func IsHiddenOrSystem(name string) bool {
 	return systemNames[strings.ToLower(name)]
 }
 
-// DirSize sums the sizes of the regular files under root. Unreadable entries are skipped;
-// the first error met (fs.ErrNotExist for a missing root) is returned with the partial sum.
 func DirSize(root string) (int64, error) {
 	var total int64
 	var first error

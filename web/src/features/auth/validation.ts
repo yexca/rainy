@@ -1,7 +1,3 @@
-/**
- * Validation of the sign-in and setup forms, written out so that these first pages load no schema
- * library. The messages are interpolated with {min, max}.
- */
 import { toNestErrors } from '@hookform/resolvers'
 import type { FieldValues, Resolver } from 'react-hook-form'
 
@@ -11,7 +7,6 @@ export const USERNAME_MAX = 64
 export interface LoginValues {
   username: string
   password: string
-  /** The two-factor code, asked for only after the server answers `totp_required`. */
   code: string
 }
 
@@ -24,17 +19,15 @@ export interface SetupValues {
 
 export interface Problem<T> {
   field: keyof T & string
-  /** i18n key in the `auth` namespace. */
   message: string
 }
 
-/** The values to send, and at most one problem per field. */
 export interface Checked<T> {
   values: T
   problems: Problem<T>[]
 }
 
-/** Characters, as the server counts them: an emoji is one, not two. */
+// Code points, as the server counts characters.
 const length = (text: string) => [...text].length
 
 export function checkLogin(input: LoginValues): Checked<LoginValues> {
@@ -63,7 +56,6 @@ export function checkSetup(input: SetupValues): Checked<SetupValues> {
   return { values, problems }
 }
 
-/** react-hook-form resolver for a check above. */
 export function checkResolver<T extends FieldValues>(check: (input: T) => Checked<T>): Resolver<T> {
   return (input, _context, options) => {
     const { values, problems } = check(input)

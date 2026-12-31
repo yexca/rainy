@@ -1,7 +1,4 @@
-// Package deps pins third-party modules that later-wave packages rely on but that the
-// foundation does not import yet, so `go mod tidy` keeps them in go.mod. Wave-2 agents are
-// not allowed to run `go get`; every dependency they may need must be listed here or be
-// imported elsewhere. Remove an import once a real package uses it.
+// Package deps keeps pinned modules in go.mod: docs/architecture/contract.md §2.
 package deps
 
 import (

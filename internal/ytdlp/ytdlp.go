@@ -1,17 +1,4 @@
-// Package ytdlp downloads audio from YouTube, bilibili and SoundCloud with yt-dlp
-// (https://github.com/yt-dlp/yt-dlp) and manages the yt-dlp binary and the sign-in cookies
-// it may use (docs/architecture/contract.md §5.14).
-//
-// Everything here is opt-in: the API refuses downloads, update checks and installs unless an
-// administrator turned on settings.ytdlpEnabled. By default Rainy installs the official
-// release build into <data>/ytdlp (checksum-verified, see update.go); an operator can point
-// RAINY_YTDLP_PATH at a binary they manage themselves instead.
-//
-// yt-dlp is always started with a fixed argument list: --ignore-config and --no-plugin-dirs
-// so no configuration file or plugin can add options, the generic extractor disabled so it
-// only talks to the supported sites, the link last after "--", and its output confined to a
-// work directory the caller owns. The package never writes into a library; manage imports the
-// downloaded files like uploads.
+// Package ytdlp downloads audio from YouTube, bilibili and SoundCloud: docs/architecture/contract.md §5.14.
 package ytdlp
 
 import (
@@ -29,7 +16,6 @@ import (
 	"time"
 )
 
-// Errors.
 var (
 	ErrInvalid             = errors.New("invalid input")
 	ErrNotInstalled        = errors.New("yt-dlp is not installed")
@@ -38,56 +24,45 @@ var (
 	ErrUpstream            = errors.New("upstream error")
 	ErrUnsupportedPlatform = errors.New("unsupported platform")
 	ErrNoFFmpeg            = errors.New("ffmpeg is not installed; yt-dlp needs it to extract audio")
-	// ErrPlaylist: the link is a playlist itself, and the request was not for a playlist.
-	ErrPlaylist = errors.New("the link is a playlist; turn on Whole playlist to download it")
+	ErrPlaylist            = errors.New("the link is a playlist; turn on Whole playlist to download it")
 )
 
-// Cipher encrypts stored cookies (implemented by *auth.Crypto).
 type Cipher interface {
 	Encrypt(plain string) (string, error)
 	Decrypt(enc string) (string, error)
 }
 
-// Options configures the service.
 type Options struct {
-	Dir        string // <data>/ytdlp: managed binary, cache and encrypted cookies
-	TmpDir     string // <data>/tmp: short-lived work directories
-	BinaryPath string // RAINY_YTDLP_PATH; "" = the managed binary in Dir
-	FFmpegPath string // ffmpeg binary (name or path)
-	Cipher     Cipher
-	Client     *http.Client // GitHub requests; nil → proxies from the environment, GitHub redirects only
-	UserAgent  string
-	// BilibiliRefresh reports whether the bilibili QR sign-in may be refreshed in the
-	// background (settings.ytdlpEnabled and settings.ytdlpBilibiliRefresh); nil never
-	// refreshes it.
+	Dir             string
+	TmpDir          string
+	BinaryPath      string
+	FFmpegPath      string
+	Cipher          Cipher
+	Client          *http.Client
+	UserAgent       string
 	BilibiliRefresh func(ctx context.Context) bool
-	// BilibiliClient sends the QR sign-in and refresh requests; nil → proxies from the
-	// environment, no redirects.
-	BilibiliClient *http.Client
+	BilibiliClient  *http.Client
 }
 
-// InstallState reports a background install.
 type InstallState struct {
 	Running    bool   `json:"running"`
 	Error      string `json:"error"`
 	FinishedAt int64  `json:"finishedAt"`
 }
 
-// Status describes the yt-dlp installation.
 type Status struct {
-	Managed   bool         `json:"managed"`   // Rainy installs and updates the binary
-	Installed bool         `json:"installed"` // the binary exists and runs
+	Managed   bool         `json:"managed"`
+	Installed bool         `json:"installed"`
 	Version   string       `json:"version"`
-	Error     string       `json:"error"`     // why an existing binary cannot be used
-	Latest    string       `json:"latest"`    // latest release from the last check ("" = never checked)
-	CheckedAt int64        `json:"checkedAt"` // ms
-	Asset     string       `json:"asset"`     // release file for this platform ("" = none)
-	JSRuntime string       `json:"jsRuntime"` // deno | node | quickjs | "" (YouTube needs one)
+	Error     string       `json:"error"`
+	Latest    string       `json:"latest"`
+	CheckedAt int64        `json:"checkedAt"`
+	Asset     string       `json:"asset"`
+	JSRuntime string       `json:"jsRuntime"`
 	FFmpeg    bool         `json:"ffmpeg"`
 	Install   InstallState `json:"install"`
 }
 
-// Service runs yt-dlp and manages its binary and cookies.
 type Service struct {
 	opt    Options
 	client *http.Client
@@ -103,14 +78,14 @@ type Service struct {
 
 	cookieMu sync.Mutex
 
-	// bilibili QR sign-in and refresh (bilibili.go). Lock order: biliMu, qrMu, cookieMu.
+	// Lock order: biliMu, qrMu, cookieMu.
 	biliClient   *http.Client
-	biliPassport string // base URLs; tests point them at a fake server
+	biliPassport string
 	biliWWW      string
-	biliMu       sync.Mutex // serializes storing a QR sign-in and refreshing it
-	qrStart      sync.Mutex // serializes QR starts
+	biliMu       sync.Mutex // storing a QR sign-in and renewing it exclude each other
+	qrStart      sync.Mutex
 	qrMu         sync.Mutex
-	qrPoll       time.Duration // spaces the polls of a QR sign-in; set before starting one
+	qrPoll       time.Duration
 	qr           biliQR
 }
 
@@ -122,7 +97,6 @@ type versionCache struct {
 	err     error
 }
 
-// New creates the service and removes work directories left behind by a crash.
 func New(opt Options) *Service {
 	if opt.Client == nil {
 		opt.Client = newHTTPClient()
@@ -150,14 +124,11 @@ func New(opt Options) *Service {
 	return s
 }
 
-// Close stops a running install, the QR sign-in and the bilibili refresh check, and waits
-// for them.
 func (s *Service) Close() {
 	s.cancel()
 	s.wg.Wait()
 }
 
-// Managed reports whether Rainy installs and updates the binary itself.
 func (s *Service) Managed() bool { return s.opt.BinaryPath == "" }
 
 func (s *Service) binaryPath() string {
@@ -171,7 +142,6 @@ func (s *Service) binaryPath() string {
 	return filepath.Join(s.opt.Dir, name)
 }
 
-// binary returns the path of a runnable yt-dlp and its version.
 func (s *Service) binary(ctx context.Context) (string, string, error) {
 	p := s.binaryPath()
 	if !s.Managed() && !strings.ContainsAny(p, `/\`) {
@@ -207,7 +177,6 @@ func (s *Service) forgetVersion() {
 	s.mu.Unlock()
 }
 
-// probe runs "<bin> --version".
 func (s *Service) probe(ctx context.Context, bin string) (string, error) {
 	ctx, cancel := context.WithTimeout(ctx, 2*time.Minute)
 	defer cancel()
@@ -256,7 +225,6 @@ func (s *Service) probe(ctx context.Context, bin string) (string, error) {
 	return v, nil
 }
 
-// workDir creates a private temporary directory under TmpDir.
 func (s *Service) workDir(pattern string) (string, error) {
 	if err := os.MkdirAll(s.opt.TmpDir, 0o755); err != nil {
 		return "", err
@@ -264,9 +232,7 @@ func (s *Service) workDir(pattern string) (string, error) {
 	return os.MkdirTemp(s.opt.TmpDir, pattern)
 }
 
-// childEnv is the allowlisted environment of yt-dlp (and its JS runtime): only system
-// paths, locale, TLS CA bundles, and proxy variables are forwarded, so server secrets
-// in the parent process environment are never exposed to external binaries or remote JS.
+// An allowlist: the server's secrets must not reach yt-dlp or a site's scripts.
 func childEnv(tmp string) []string {
 	env := make([]string, 0, 20)
 	for _, kv := range os.Environ() {
@@ -286,8 +252,7 @@ func childEnv(tmp string) []string {
 	return append(env, "TMPDIR="+tmp, "TMP="+tmp, "TEMP="+tmp, "PYTHONIOENCODING=utf-8")
 }
 
-// safeError strips raw filesystem path errors so server host paths are not returned in
-// admin/manage status JSON.
+// The status JSON must not name host paths.
 func safeError(err error) string {
 	if err == nil {
 		return ""
@@ -303,7 +268,6 @@ func safeError(err error) string {
 	return err.Error()
 }
 
-// Status reports the installation (running "yt-dlp --version" when the binary changed).
 func (s *Service) Status(ctx context.Context) Status {
 	st := Status{Managed: s.Managed()}
 	if a, err := platformAsset(); err == nil {
@@ -326,7 +290,6 @@ func (s *Service) Status(ctx context.Context) Status {
 	return st
 }
 
-// Ready returns nil when downloads can run: yt-dlp is installed and runs, and ffmpeg exists.
 func (s *Service) Ready(ctx context.Context) error {
 	if _, _, err := s.binary(ctx); err != nil {
 		return err
@@ -350,9 +313,6 @@ func (s *Service) ffmpeg() (string, error) {
 	return p, nil
 }
 
-// jsRuntime finds the JavaScript runtime yt-dlp needs to solve YouTube's challenges, in
-// yt-dlp's order of preference. The Docker image ships QuickJS; Deno, when present, runs
-// the scripts in a sandbox and is preferred.
 func jsRuntime() (name, path string) {
 	for _, c := range []struct{ name, bin string }{{"deno", "deno"}, {"node", "node"}, {"quickjs", "qjs"}} {
 		if p, err := exec.LookPath(c.bin); err == nil {

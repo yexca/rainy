@@ -1,16 +1,9 @@
-/**
- * Wording of the library doctor's findings. The server describes an issue in English and carries
- * the same facts as codes (docs/architecture/contract.md §8, `Issue`); this picks the
- * translation and its values from the codes.
- */
 import type { Issue } from '../../../lib/api/types.ts'
 
 import { FIELDS, type FieldId } from './tag-fields.ts'
 
-/** A tag key the doctor names: a field of the tag editor, or the raw key when the editor has none. */
 export type IssueField = { id: FieldId } | { key: string }
 
-/** A key under `manage:doctor.message` and the values it takes (`fields` is worded by the caller). */
 export interface IssueMessage {
   key: string
   values?: Record<string, string | number>

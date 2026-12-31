@@ -1,16 +1,3 @@
-/**
- * Player state (docs/architecture/contract.md §9.2) — queue, transport, shuffle/repeat/infinite, volume and the
- * now-playing UI flags. Playback position lives in the separate high-frequency
- * {@link usePlayback} store so track lists don't re-render on every `timeupdate`.
- *
- * Owner: player feature. The audio engine (`components/audio-engine.tsx` → `engine/engine.ts`)
- * subscribes to this store; it also persists the queue (localStorage + `/api/queue`) and
- * restores it on startup (paused).
- *
- * Queue entries are shallow copies of the given tracks, so every entry has its own identity
- * even when the same track is queued twice (shuffle/unshuffle, removals and drag-and-drop rely
- * on it; see {@link entryKey}).
- */
 import { create, type StoreApi, type UseBoundStore } from 'zustand'
 import { createJSONStorage, persist } from 'zustand/middleware'
 
@@ -38,120 +25,74 @@ import type { PlayableTrack, PlayerPanel, RepeatMode } from './types'
 
 export type { PlayableTrack, PlayerPanel, RepeatMode } from './types'
 
-/** Queue contents as restored from storage / the server. */
 export interface QueueSnapshot {
   queue: PlayableTrack[]
   index: number
   shuffle: boolean
-  /** Unshuffled order (same entry objects as `queue`) while shuffled. */
   originalQueue: PlayableTrack[] | null
   similarTo?: SimilarTo | null
 }
 
-/** Options of the calls that queue songs. */
 export interface QueueOptions {
-  /**
-   * The in-app path the songs are played from, kept as each new entry's `from`. Omitted: the page
-   * open now (and its title as `fromName`). `null`: none (Now Playing then goes to the song's album).
-   */
   from?: string | null
-  /** The name of the page `from` points at, kept as each new entry's `fromName`. */
   fromName?: string
-  /** Who chose the songs, kept as each new entry's `origin`. Omitted: the user. */
   origin?: PlayOrigin
 }
 
 export interface PlayerState {
   queue: PlayableTrack[]
-  /** Index of the current track in `queue`; -1 = nothing loaded. */
   index: number
   isPlaying: boolean
   shuffle: boolean
   repeat: RepeatMode
-  /** Infinite mode: with repeat off, songs like the ones playing are added when the queue runs low. */
   infinite: boolean
-  /** "Play similar songs" was chosen for this song: songs like it are added as in infinite mode, until this queue is replaced or cleared. */
   similarTo: SimilarTo | null
-  /** The queue ended while more songs are to follow; the next added songs start playing. */
   awaitingMore: boolean
-  /** 0..1 (slider position; the engine applies a perceptual curve). */
   volume: number
   muted: boolean
   nowPlayingOpen: boolean
   panel: PlayerPanel
-  /** Whether Now Playing opens on the lyrics, per surface (`lib/now-playing-lyrics.ts`). */
   nowPlayingLyrics: NowPlayingLyrics
-  /** Full-screen Now Playing (stage and phone sheet) shows the song on a turntable instead of its cover (persisted, default off). */
   stageTurntable: boolean
-  /** Unshuffled order while `shuffle` is on (same entry objects as `queue`), else null. */
+  /** The same entry objects as `queue`: both orders look entries up by identity. */
   originalQueue: PlayableTrack[] | null
 
-  /**
-   * Replace the queue and start playing. `opts.shuffle` overrides the current shuffle mode.
-   * Long songs are left out (playback pref), unless the song at an explicit `startIndex` is long.
-   */
   playTracks(tracks: readonly PlayableTrack[], startIndex?: number, opts?: QueueOptions & { shuffle?: boolean }): void
-  /** Play `track`, then songs like it (`similarTo`), in place of the queue; the current song just plays on, and only what follows it is replaced. Turns repeat off. */
   playSimilar(track: PlayableTrack): void
-  /** Insert right after the current track (starts playback when nothing is loaded). Returns how many were queued. */
   playNext(tracks: readonly PlayableTrack[], opts?: QueueOptions): number
-  /** Append to the queue, before songs infinite mode added (starts playback when nothing is loaded). Returns how many were queued. */
   addToQueue(tracks: readonly PlayableTrack[], opts?: QueueOptions): number
-  /** Append songs picked for infinite mode or `similarTo` (marked `autoAdded`, long songs left out; continues playback when the queue had ended). */
   appendAuto(tracks: readonly PlayableTrack[]): void
-  /** Remove the upcoming songs that were added by themselves. */
   clearAuto(): void
   play(): void
   pause(): void
   togglePlay(): void
-  /**
-   * The user skips forward (ignores repeat-one). At the end: wraps with repeat-all, otherwise stops
-   * (infinite mode then waits for more). A song left early counts as skipped (`lib/play-outcome.ts`).
-   */
   next(): void
-  /** Restart the track when > 3 s in, otherwise go to the previous one (wraps with repeat-all). */
   prev(): void
-  /** Play the entry at `index`. Going forward, a song left early counts as skipped. */
   jumpTo(index: number): void
   removeAt(index: number): void
   move(from: number, to: number): void
-  /** Empty the queue and stop. */
   clearQueue(): void
-  /** Remove everything after the current track. */
   clearUpcoming(): void
-  /**
-   * Called by the audio engine when a track finishes (handles repeat-one). With `stop` (the
-   * auto-stop timer ends here) it moves on to the next entry without playing it.
-   */
   onTrackEnded(stop?: boolean): void
-  /** Called by the audio engine when a track can't be played: moves on like `next`, without counting as a skip. */
   onTrackFailed(): void
   setVolume(v: number): void
   toggleMute(): void
   toggleShuffle(): void
   cycleRepeat(): void
-  /** Turning it off also ends `similarTo`. */
   toggleInfinite(): void
-  /** No more songs like `similarTo`: drops those that haven't played yet. */
   stopSimilar(): void
-  /** Opening shows the lyrics when the surface remembers them; closing restores the previous panel while it is still lyrics. */
   setNowPlayingOpen(open: boolean): void
-  /** Inside Now Playing this also remembers whether the surface shows the lyrics. */
   setPanel(p: PlayerPanel): void
   setStageTurntable(on: boolean): void
-  /** Replace the queue without starting playback (startup restore). */
   restoreQueue(snapshot: QueueSnapshot): void
-  /** Update fields of every queue entry of a track (e.g. after starring it). */
   patchTrack(trackId: string, patch: Partial<Track>): void
 }
 
-/** Seconds into a track after which "previous" restarts it instead. */
 const RESTART_THRESHOLD = 3
 
-/** Suffix of every page's `document.title` (`components/page-header.tsx`). */
+/** As in `components/page-header.tsx`. */
 const TITLE_SUFFIX = ' · Rainy'
 
-/** The page open now: its in-app path and the title it shows. */
 function currentPage(): { from?: string; fromName?: string } {
   if (typeof window === 'undefined') return {}
   const title = typeof document === 'undefined' ? '' : document.title
@@ -161,7 +102,6 @@ function currentPage(): { from?: string; fromName?: string } {
   }
 }
 
-/** New queue entries for `tracks`, played from `opts.from` (default: the page open now). */
 function entries(tracks: readonly PlayableTrack[], opts?: QueueOptions): PlayableTrack[] {
   const { from, fromName } =
     opts?.from === undefined ? currentPage() : { from: opts.from ?? undefined, fromName: opts.from ? opts.fromName : undefined }
@@ -169,7 +109,6 @@ function entries(tracks: readonly PlayableTrack[], opts?: QueueOptions): Playabl
   return tracks.map((t) => ({ ...t, from, fromName, origin }))
 }
 
-/** Fisher–Yates on a copy. */
 function shuffled<T>(items: readonly T[]): T[] {
   const out = items.slice()
   for (let i = out.length - 1; i > 0; i--) {
@@ -179,19 +118,17 @@ function shuffled<T>(items: readonly T[]): T[] {
   return out
 }
 
-/** Current entry first, the rest shuffled. */
 function shuffleAround(queue: readonly PlayableTrack[], current: PlayableTrack | undefined): PlayableTrack[] {
   if (!current) return shuffled(queue)
   return [current, ...shuffled(queue.filter((t) => t !== current))]
 }
 
-/** Which Now Playing surface this viewport gets (the same queries as `NowPlayingSheet`). */
+/** The same queries as `NowPlayingSheet`. */
 function nowPlayingSurface(): NowPlayingSurface {
   if (typeof window === 'undefined' || !window.matchMedia) return 'stage'
   return window.matchMedia(MOBILE_QUERY).matches || window.matchMedia(LANDSCAPE_PHONE_QUERY).matches ? 'sheet' : 'stage'
 }
 
-/** The panel shown before Now Playing opened, restored when it closes. */
 let panelBeforeNowPlaying: PlayerPanel = 'none'
 
 function clampIndex(index: number, length: number): number {
@@ -199,7 +136,6 @@ function clampIndex(index: number, length: number): number {
   return Math.min(Math.max(index, 0), length - 1)
 }
 
-/** The songs the playback prefs leave out of the queue: long ones, then instrumental versions. */
 function skipRules(prefs: PlaybackPrefs): SkipRule<PlayableTrack>[] {
   const rules: SkipRule<PlayableTrack>[] = []
   const limit = longTrackLimit(prefs)
@@ -208,10 +144,6 @@ function skipRules(prefs: PlaybackPrefs): SkipRule<PlayableTrack>[] {
   return rules
 }
 
-/**
- * Leaves skipped songs out of new queue entries per the playback prefs (`lib/queue-filter.ts`) and
- * says how many, with an undo that puts them back next to the entries they followed.
- */
 function withoutSkippedSongs(all: PlayableTrack[], keep?: number): QueueFilter<PlayableTrack> {
   const prefs = usePlaybackPrefs.getState()
   const result = withoutSkipped(all, skipRules(prefs), keep)
@@ -232,10 +164,6 @@ function withoutSkippedSongs(all: PlayableTrack[], keep?: number): QueueFilter<P
   return result
 }
 
-/**
- * The skip toast's undo: puts the `skipped` entries of `all` back into the queue, none before the
- * current entry (they would never play), in the unshuffled order too.
- */
 function restoreSkipped(all: readonly PlayableTrack[], skipped: ReadonlySet<PlayableTrack>): void {
   const { queue, index, originalQueue } = usePlayer.getState()
   const current = queue[index] as PlayableTrack | undefined
@@ -252,7 +180,6 @@ function markLeft(entry: PlayableTrack | undefined): void {
   if (!usePlayback.getState().overlap) markSkipped(entry)
 }
 
-/** Move to the next entry and play it (`play`), or load it paused (the auto-stop timer ended). */
 function advance(play: boolean): void {
   const state = usePlayer.getState()
   const { queue, index, repeat } = state
@@ -262,8 +189,6 @@ function advance(play: boolean): void {
   } else if (repeat === 'all') {
     usePlayer.setState({ index: 0, isPlaying: play })
   } else {
-    // End of the queue: stop on the last track, rewound. Infinite mode and similar songs continue as
-    // soon as more songs arrive, unless the auto-stop timer stopped playback here.
     usePlayer.setState({ isPlaying: false, awaitingMore: play && keepsGoing(state) && !queue[index]?.isRadio })
     usePlayback.getState().seek(0)
   }
@@ -290,8 +215,6 @@ export const usePlayer: UseBoundStore<StoreApi<PlayerState>> = create<PlayerStat
 
       playTracks: (tracks, startIndex, opts) => {
         if (tracks.length === 0) return
-        // The song at an explicit start index was picked by the user: it always stays, and when
-        // it is long the list's other long songs stay too.
         const kept = withoutSkippedSongs(
           entries(tracks, opts),
           startIndex === undefined ? undefined : clampIndex(startIndex, tracks.length),
@@ -368,7 +291,6 @@ export const usePlayer: UseBoundStore<StoreApi<PlayerState>> = create<PlayerStat
         const at = manualInsertAt(queue, index)
         let nextOriginal = originalQueue
         if (originalQueue) {
-          // Before the same auto entry in the unshuffled order, else at its end.
           const auto = queue[at]
           const atOriginal = auto ? originalQueue.indexOf(auto) : -1
           nextOriginal =
@@ -392,7 +314,6 @@ export const usePlayer: UseBoundStore<StoreApi<PlayerState>> = create<PlayerStat
           if (awaitingMore) set({ awaitingMore: false })
           return
         }
-        // Continue only while still stopped at the end (not after the user pressed play again).
         const resume = awaitingMore && !isPlaying && index === queue.length - 1
         set({
           queue: [...queue, ...added],
@@ -442,7 +363,6 @@ export const usePlayer: UseBoundStore<StoreApi<PlayerState>> = create<PlayerStat
       jumpTo: (target) => {
         const { queue, index } = get()
         if (target < 0 || target >= queue.length) return
-        // Going back leaves the song ahead in the queue, where it plays again.
         if (target > index) markLeft(queue[index])
         set({ index: target, isPlaying: true, awaitingMore: false })
       },
@@ -543,7 +463,6 @@ export const usePlayer: UseBoundStore<StoreApi<PlayerState>> = create<PlayerStat
       toggleInfinite: () => {
         const infinite = !get().infinite
         set({ infinite, awaitingMore: false })
-        // Turning it off drops the suggestions that haven't played yet.
         if (!infinite) get().stopSimilar()
       },
       stopSimilar: () => {
@@ -560,7 +479,6 @@ export const usePlayer: UseBoundStore<StoreApi<PlayerState>> = create<PlayerStat
           set({ nowPlayingOpen: true, panel: openingPanel(panel, showLyrics, !!queue[index]?.isRadio) })
           return
         }
-        // The side panel / floating window gets its view back unless another one was picked.
         set({ nowPlayingOpen: false, panel: panel === 'lyrics' ? panelBeforeNowPlaying : panel })
       },
       setPanel: (panel) => {
@@ -578,8 +496,6 @@ export const usePlayer: UseBoundStore<StoreApi<PlayerState>> = create<PlayerStat
           get().clearQueue()
           return
         }
-        // What was skipped before the page loaded is not known: of the entries before the current one,
-        // the user's own songs count as listened to and suggestions don't.
         for (const entry of queue.slice(0, Math.max(index, 0))) if (!entry.autoAdded) markListened(entry)
         set({
           queue,
@@ -595,8 +511,8 @@ export const usePlayer: UseBoundStore<StoreApi<PlayerState>> = create<PlayerStat
       patchTrack: (trackId, patch) => {
         const { queue, originalQueue } = get()
         if (!queue.some((t) => t.id === trackId)) return
-        // New entry objects (so selectors re-render) that inherit the old entries' keys (so the
-        // engine and drag-and-drop still see the same entries); shared by both orders.
+        // New objects, so selectors re-render, that keep their keys, so the engine and drag-and-drop see
+        // the same entries; both orders share them.
         const replaced = new Map<PlayableTrack, PlayableTrack>()
         const swap = (entry: PlayableTrack): PlayableTrack => {
           if (entry.id !== trackId) return entry
@@ -615,7 +531,6 @@ export const usePlayer: UseBoundStore<StoreApi<PlayerState>> = create<PlayerStat
       name: 'rainy.player',
       version: 1,
       storage: createJSONStorage(() => localStorage),
-      // Preferences only; the queue is persisted by the engine (`lib/queue-storage.ts`).
       partialize: (s) => ({
         volume: s.volume,
         muted: s.muted,
@@ -637,21 +552,12 @@ export const usePlayer: UseBoundStore<StoreApi<PlayerState>> = create<PlayerStat
   ),
 )
 
-/** The track at `index`, or `undefined` when nothing is loaded. */
 export const useCurrentTrack = (): PlayableTrack | undefined =>
   usePlayer((s) => (s.index >= 0 ? s.queue[s.index] : undefined))
-
-// ---------------------------------------------------------------------------------------------
-// Entry keys
-// ---------------------------------------------------------------------------------------------
 
 const keys = new WeakMap<object, string>()
 let keySeq = 0
 
-/**
- * Stable, unique key for a queue entry (React keys, drag-and-drop ids, "is this still the same
- * entry" checks in the engine). Survives {@link PlayerState.patchTrack}.
- */
 export function entryKey(entry: PlayableTrack): string {
   let key = keys.get(entry)
   if (!key) {
@@ -667,27 +573,16 @@ function inheritKey(from: PlayableTrack, to: PlayableTrack): void {
   inheritOutcome(from, to)
 }
 
-// ---------------------------------------------------------------------------------------------
-// High-frequency playback position
-// ---------------------------------------------------------------------------------------------
-
 export type SeekHandler = (time: number) => void
 
 export interface PlaybackState {
-  /** Seconds. */
   currentTime: number
-  /** Seconds (0 while unknown, and for live streams). */
   duration: number
-  /** Seconds buffered ahead from the start (end of the buffered range containing currentTime). */
   buffered: number
-  /** Waiting for data while playback was requested. */
   buffering: boolean
   overlap: boolean
-  /** Seek the audio engine (no-op until an engine registered its handler). */
   seek(time: number): void
-  /** Used by the audio engine to publish progress. */
   update(patch: Partial<Pick<PlaybackState, 'currentTime' | 'duration' | 'buffered' | 'buffering' | 'overlap'>>): void
-  /** The audio engine registers how to seek; returns an unregister function. */
   registerSeekHandler(handler: SeekHandler): () => void
 }
 

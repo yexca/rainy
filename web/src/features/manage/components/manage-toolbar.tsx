@@ -42,19 +42,17 @@ interface FilterBarProps {
 }
 
 export interface ManageSearchBarProps extends FilterBarProps {
-  /** Controls at the right end: the sort menu on phones, columns and more on wider screens. */
   end?: ReactNode
   className?: string
 }
 
-/** Search field and filter popover, with `end` (sort on phones; columns and more on wider screens) at the right. */
 export function ManageSearchBar({ filters, onChange, libraries, albumLabel, artistLabel, end, className }: ManageSearchBarProps) {
   const { t } = useTranslation('manage')
   const [search, setSearch] = useState(filters.q)
   const searchIme = useImeValue(search, setSearch)
   const [prevQ, setPrevQ] = useState(filters.q)
   if (filters.q !== prevQ) {
-    // URL changed from elsewhere (back button, chip removal) — follow it.
+    // Changed from elsewhere (back button, chip removal): follow it.
     setPrevQ(filters.q)
     setSearch(filters.q)
   }
@@ -93,7 +91,6 @@ export function ManageSearchBar({ filters, onChange, libraries, albumLabel, arti
   )
 }
 
-/** The active filters as removable chips; nothing when no filter is set. */
 export function FilterChips({ filters, onChange, libraries, albumLabel, artistLabel, className }: FilterBarProps & { className?: string }) {
   const { t } = useTranslation('manage')
   const chips: { key: string; label: ReactNode; clear: Partial<ManageFilters> }[] = []

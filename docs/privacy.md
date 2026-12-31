@@ -129,13 +129,13 @@ but not run.
   | Catalogue | Hosts contacted |
   | --- | --- |
   | Kuwo | `search.kuwo.cn`, `img*.kuwo.cn` (covers) |
-  | Kugou | `songsearch.kugou.com`, `mobilecdn.kugou.com` (plain HTTP, used when the first search finds nothing), `imge.kugou.com` (covers) |
+  | Kugou | `songsearch.kugou.com`, `mobilecdn.kugou.com` (plain HTTP, used when the first search fails or finds nothing), `imge.kugou.com` (covers) |
   | QQ Music | `u.y.qq.com`, `y.gtimg.cn` (covers) |
   | NetEase Cloud Music | `music.163.com`, `*.music.126.net` (covers) |
   | Migu | `jadeite.migu.cn`, `d.musicapp.migu.cn` (covers) |
 
-  The requests carry the search terms and the server's IP address. The QQ
-  Music and Migu requests also carry the fixed client identifiers lx-music
+  The requests carry the search terms and the server's IP address. The Kuwo,
+  QQ Music, and Migu requests also carry the fixed client identifiers lx-music
   uses, which are the same for every installation.
 - **Music sources.** A music source is an lx-music custom source script that
   an administrator imports, from a file or from a link the server downloads
@@ -233,7 +233,8 @@ disk encryption, and backup controls protect them.
 
 ## What Other Users Can See
 
-- Every signed-in user can browse the whole library.
+- Every signed-in user can browse the whole library, except a listener whose
+  library access is limited to some libraries or folders.
 - Public playlists, including their owner's name, are visible to all users.
 - The "now playing" list shows every user's current track and client to other
   signed-in users.

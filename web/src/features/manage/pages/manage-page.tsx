@@ -56,15 +56,12 @@ import { fetchAllMatching, trackPageQuery, usePagedRows } from '../lib/paged-tra
 import { useSelection } from '../lib/selection'
 import { useScrollMargin } from '../lib/use-scroll-margin'
 
-/** The tag editor loads every selected track's tags; beyond this, ask to narrow the selection. */
 const MAX_EDITOR_TRACKS = 2000
 
-/** Rescans of more distinct folders than this collapse to their top-level folders. */
 const MAX_RESCAN_DIRS = 20
 
 type Action = 'edit' | BatchDialogKind | 'rescan'
 
-/** Actions shown as buttons on a selection; the others are under More. */
 const PRIMARY_ACTIONS: readonly Action[] = ['edit', 'rename', 'delete']
 
 export default function ManagePage() {
@@ -108,7 +105,6 @@ export default function ManagePage() {
     select: (a) => a.name,
   }).data
 
-  // ---- data + virtualization
   const first = useQuery({ ...trackPageQuery(params, 0), placeholderData: keepPreviousData })
   const total = first.data?.total ?? 0
   const [listRef, scrollMargin] = useScrollMargin<HTMLDivElement>()
@@ -129,7 +125,6 @@ export default function ManagePage() {
     virtualizer.measure()
   }, [rowHeight, virtualizer])
 
-  // ---- selection
   const count = selection.count(total)
   const remember = (track: Track, index: number) => known.current.set(track.id, { track, index })
 
@@ -158,7 +153,6 @@ export default function ManagePage() {
     else selection.toggle(track.id, index)
   }
 
-  /** Selected tracks in table order (fetches everything for "all matching"). */
   const resolveSelection = async (): Promise<Track[]> => {
     const sel = selection.selection
     if (sel.kind === 'all') {
@@ -216,7 +210,6 @@ export default function ManagePage() {
     if (kind === 'delete' || kind === 'rename') selection.clear()
   }
 
-  // Desktop keyboard shortcuts: Esc clears, Ctrl/Cmd+A selects all matching.
   const selectAll = selection.selectAll
   useEffect(() => {
     if (isMobile) return
@@ -361,8 +354,7 @@ export default function ManagePage() {
 
       {!isMobile ? (
         <div className={cn('-mt-2', total > 0 && 'hairline-b')}>
-          {/* One 48 px row: the search bar, or the selection bar while something is selected, so the
-              rows below never move. The search bar is only hidden, so a pending debounced query survives. */}
+          {/* Hidden, not removed: a pending debounced query must survive. */}
           <div className={cn('h-12 items-center', selected ? 'hidden' : 'flex')}>
             <ManageSearchBar
               {...filterBar}
@@ -509,7 +501,6 @@ interface MobileActionBarProps {
   actions: { id: Action; icon: LucideIcon; label: string; short?: string; destructive?: boolean }[]
 }
 
-/** Bottom action bar of the phone selection mode: covers the tab bar and hides the mini player. */
 function MobileActionBar({ count, busy, onAction, actions }: MobileActionBarProps) {
   const { t } = useTranslation('manage')
   const setMiniPlayerHidden = useUI((s) => s.setMiniPlayerHidden)

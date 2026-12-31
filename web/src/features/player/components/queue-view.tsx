@@ -32,16 +32,13 @@ import { InfiniteButton, RepeatButton, ShuffleButton } from './transport'
 export type QueueTone = 'sheet' | 'panel' | 'stage'
 
 const ROW_HEIGHT = 56
-/** Swipe further than this (px) to remove a row. */
 const SWIPE_REMOVE = 96
 
 interface QueueViewProps {
-  /** `sheet` / `stage`: white on artwork. `panel`: themed side panel. */
   tone: QueueTone
   className?: string
 }
 
-/** "Playing Next": the upcoming entries, reorderable (dnd-kit), virtualized. */
 export function QueueView({ tone, className }: QueueViewProps) {
   const { t } = useTranslation('player')
   const queue = usePlayer((s) => s.queue)
@@ -133,7 +130,7 @@ function SortableQueue({ entries, offset, tone }: { entries: PlayableTrack[]; of
     useSensor(KeyboardSensor, { coordinateGetter: sortableKeyboardCoordinates }),
   )
 
-  // Keep the dragged row mounted even when it scrolls out of the virtual window.
+  // Keeps the dragged row mounted when it scrolls out of the virtual window.
   const rangeExtractor = useCallback(
     (range: Range) => {
       const indexes = defaultRangeExtractor(range)
@@ -143,7 +140,6 @@ function SortableQueue({ entries, offset, tone }: { entries: PlayableTrack[]; of
     [activeIndex],
   )
 
-  // TanStack Virtual's getters aren't memoizable; the rows read positions straight from it each render.
   // eslint-disable-next-line react-hooks/incompatible-library -- TanStack Virtual is used as documented
   const virtualizer = useVirtualizer({
     count: entries.length,
@@ -301,7 +297,6 @@ function RowContent({ entry, tone, dragging }: { entry: PlayableTrack; tone: Que
   )
 }
 
-/** iOS-style swipe-left-to-delete (touch devices). */
 function SwipeToRemove({
   children,
   onRemove,

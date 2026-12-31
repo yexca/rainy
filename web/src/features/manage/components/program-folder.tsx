@@ -7,10 +7,6 @@ import { cn } from '@/lib/utils'
 
 import type { ProgramStatus } from '../lib/program-folders'
 
-/**
- * Badge for a marked folder, or a quieter one for a folder inside a marked one or in a program
- * library. `compact` shows only the icon on phones (the label stays for assistive tech).
- */
 export function ProgramFolderBadge({ status, compact = false }: { status: ProgramStatus; compact?: boolean }) {
   const { t } = useTranslation('manage')
   if (!status) return null
@@ -32,10 +28,6 @@ export function ProgramFolderBadge({ status, compact = false }: { status: Progra
   )
 }
 
-/**
- * Actions-menu entry marking the current folder, or unmarking it; none inside a marked folder or
- * a program library, where every folder already holds programs.
- */
 export function ProgramFolderMenuItem({
   status,
   disabled,

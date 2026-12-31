@@ -15,24 +15,15 @@ import { ScrobblingSettings } from '../components/scrobbling-settings'
 import { SettingsForm } from '../components/settings-form'
 import { movedSettingsPath } from '../lib/settings-redirect'
 
-/**
- * Admin › Settings, one page: Metadata, Streaming & downloads and Organizing files (one form with
- * a Save bar), then Scrobbling (saved per control). Each group has an id for `#metadata`,
- * `#streaming`, `#organize` and `#scrobbling` links. Settings that belong to one feature live
- * beside it instead; their old paths redirect (`movedSettingsPath`).
- */
 export default function ServerSettingsPage() {
   const header = useSectionHeader(ADMIN_SECTION)
   const { tab: param } = useParams()
   const [searchParams] = useSearchParams()
   const { hash } = useLocation()
   const legacy = searchParams.get('tab')
-  // Background refetches (library events invalidate `admin` queries) must not reset edits:
-  // the form copies the first loaded value and only resets itself after saving.
   const settings = useQuery(settingsQuery)
   const loaded = !!settings.data
 
-  // `#<group>` links scroll there once the groups are on the page.
   useEffect(() => {
     if (!loaded || hash.length < 2) return
     const id = requestAnimationFrame(() => document.getElementById(hash.slice(1))?.scrollIntoView({ block: 'start' }))

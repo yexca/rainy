@@ -5,12 +5,11 @@ export const linkClass = cn(
   'outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50',
 )
 
-/** Only http(s) links become `<a>`: the server checks credits.json, and this keeps it so. */
+/** The server checks credits.json too; this keeps other schemes out of an `href`. */
 export function isWebLink(url: string): boolean {
   return /^https?:\/\//i.test(url)
 }
 
-/** The `href` of a demo contact: its http(s) link, or a `mailto:` link for an email address. */
 export function contactHref(contact: string): string {
   return isWebLink(contact) ? contact : `mailto:${contact}`
 }

@@ -47,7 +47,6 @@ type Tab = 'overview' | 'history'
 const TABS: readonly Tab[] = ['overview', 'history']
 const HISTORY_PAGE = 100
 
-/** "Nov 23 – 29" / "11月23日至29日"; the year only when the days reach into another one. */
 function formatDays({ from, to }: { from: Date; to: Date }): string {
   const thisYear = new Date().getFullYear()
   const format = new Intl.DateTimeFormat(currentLocale(), {
@@ -66,7 +65,6 @@ function timeZone(): string {
   }
 }
 
-/** `/listening`: the signed-in user's listening report (Last.fm style) and play history. */
 export default function ListeningPage() {
   const { t } = useTranslation('library')
   const isMobile = useIsMobile()
@@ -75,7 +73,7 @@ export default function ListeningPage() {
   const tab: Tab = tabParam && TABS.includes(tabParam) ? tabParam : 'overview'
   const rangeParam = params.get('range')
   const range: ListeningRange = isListeningRange(rangeParam) ? rangeParam : '30d'
-  // Bounds are recomputed per range change only, so the query key stays stable.
+  // Per range only: the bounds hold the current time and are part of the query key.
   const bounds = useMemo(() => rangeBounds(range), [range])
   const tz = useMemo(() => timeZone(), [])
 
@@ -148,8 +146,6 @@ function NoPlays({ allTime }: { allTime: boolean }) {
   )
 }
 
-// ---- overview
-
 function Overview({
   report,
   stale,
@@ -157,7 +153,6 @@ function Overview({
 }: {
   report: ListeningReport
   stale: boolean
-  /** Calendar months and years open with a recap card. */
   recap: { kind: 'month' | 'year'; period: string } | null
 }) {
   const { t } = useTranslation('library')
@@ -359,7 +354,6 @@ function Rank({ n, className }: { n: number; className?: string }) {
   return <span className={cn('w-6 shrink-0 text-center text-sm font-semibold text-muted-foreground tabular-nums', className)}>{n}</span>
 }
 
-/** "12 plays" in the active language. */
 function usePlaysLabel(): (plays: number) => string {
   const { t } = useTranslation('library')
   return (plays) => t('listening.plays', { count: plays, formatted: formatNumber(plays) })
@@ -453,8 +447,6 @@ function OverviewSkeleton() {
     </div>
   )
 }
-
-// ---- history
 
 function HistoryList({ from, to }: { from: number; to: number }) {
   const { t } = useTranslation('library')

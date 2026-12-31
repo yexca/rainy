@@ -2,7 +2,6 @@ import { useNavigation } from 'react-router'
 
 import { cn } from '@/lib/utils'
 
-/** Thin accent bar at the top of the viewport while a lazy route module loads. */
 export function NavigationProgress() {
   const navigation = useNavigation()
   const busy = navigation.state !== 'idle'

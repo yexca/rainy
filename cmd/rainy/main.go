@@ -1,16 +1,4 @@
-// Command rainy is the Rainy music server.
-//
-// Usage:
-//
-//	rainy [serve]                                   start the server (default)
-//	rainy version                                   print version information
-//	rainy backup create <name>                       snapshot database and secret.key
-//	rainy backup verify <name>                       check a snapshot before restore
-//	rainy user list                                 list users
-//	rainy user reset-password <username> <password> set a new password (signs the user out everywhere)
-//	rainy user reset-totp <username>                turn two-factor sign-in off (lost authenticator)
-//
-// Configuration comes from RAINY_* environment variables (see docs/architecture/contract.md §4).
+// Command rainy starts the server and runs the maintenance commands: docs/architecture/backend.md#command-line.
 package main
 
 import (
@@ -103,7 +91,6 @@ func setupLogging(cfg *config.Config) {
 	slog.SetDefault(slog.New(logHandler(cfg, os.Stderr, level)))
 }
 
-// logHandler writes records at level and above to w in RAINY_LOG_FORMAT.
 func logHandler(cfg *config.Config, w io.Writer, level slog.Level) slog.Handler {
 	opts := &slog.HandlerOptions{Level: level}
 	if cfg.LogFormat == "json" {
@@ -112,10 +99,6 @@ func logHandler(cfg *config.Config, w io.Writer, level slog.Level) slog.Handler 
 	return slog.NewTextHandler(w, opts)
 }
 
-// logSetupCode prints the first-run setup code, whatever RAINY_LOG_LEVEL says: without it
-// nobody can create the first administrator. The code has its own setupCode field, so it
-// is easy to find in text and JSON logs; file names the copy in the data folder when
-// app.New could write it.
 func logSetupCode(cfg *config.Config, w io.Writer, code string) {
 	args := []any{"setupCode", code}
 	if _, err := os.Stat(cfg.SetupCodePath()); err == nil {
@@ -151,11 +134,8 @@ func serve() error {
 		slog.Warn("ffmpeg not found; transcoding is disabled", "path", cfg.FFmpegPath)
 	}
 
-	// The schedulers stop (cancelling a running scan or snapshot) when ctx ends; wait for
-	// them before the deferred a.Close so no scan writes to a closed database and an
-	// interrupted snapshot removes its directory.
-	// Demo mode indexes its library once at startup instead of scheduling scans (restart
-	// to pick up changes).
+	// Wait for both before the deferred a.Close: a scan must not write to a closed database, and an
+	// interrupted snapshot has to remove its directory.
 	scheduleDone := make(chan struct{})
 	go func() {
 		defer close(scheduleDone)
@@ -203,7 +183,6 @@ func serve() error {
 	return nil
 }
 
-// displayURL returns a clickable URL for the listen address (localhost for wildcard binds).
 func displayURL(cfg *config.Config, addr net.Addr) string {
 	host := cfg.Address
 	if tcp, ok := addr.(*net.TCPAddr); ok && (tcp.IP.IsUnspecified() || host == "") {
@@ -216,7 +195,6 @@ func displayURL(cfg *config.Config, addr net.Addr) string {
 	return "http://" + net.JoinHostPort(host, port)
 }
 
-// openStore opens and migrates the database without starting services (for CLI commands).
 func openStore(ctx context.Context) (*store.Store, *auth.Service, func(), error) {
 	cfg, err := config.Load()
 	if err != nil {
@@ -289,7 +267,6 @@ func userCmd(args []string, stdout io.Writer) error {
 		if err != nil {
 			return err
 		}
-		// ChangePassword also revokes the app password.
 		if err := as.ChangePassword(ctx, u.ID, args[2]); err != nil {
 			return err
 		}
@@ -306,7 +283,6 @@ func userCmd(args []string, stdout io.Writer) error {
 		_, _ = fmt.Fprintf(stdout, "Password for %q updated; %s.\n", u.Username, revoked)
 		return nil
 	case "reset-totp":
-		// Recovery for a user, possibly the only administrator, who lost their authenticator.
 		if len(args) != 2 {
 			return errors.New("usage: rainy user reset-totp <username>")
 		}
@@ -333,7 +309,6 @@ func userCmd(args []string, stdout io.Writer) error {
 	}
 }
 
-// userByName looks a user up for a user command.
 func userByName(ctx context.Context, st *store.Store, name string) (*model.User, error) {
 	u, err := st.GetUserByUsername(ctx, name)
 	if errors.Is(err, store.ErrNotFound) {

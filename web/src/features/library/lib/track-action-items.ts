@@ -19,18 +19,13 @@ import { withoutPositions } from './playlist-edits'
 import { useToggleStar } from './star'
 
 export interface TrackActionsContext {
-  /** Set when the tracks are shown inside a playlist (enables "Remove from playlist"). */
   playlistId?: string
-  /** 0-based position of the (single) track in that playlist. */
   position?: number
-  /** The playlist is editable by the current user (defaults to true when `playlistId` is set). */
   canEditPlaylist?: boolean
 }
 
-/** The ids of a track's artists, in order. */
 const artistKey = (track: Track) => (track.artists?.length ? track.artists.map((artist) => artist.id).join('\n') : track.artistId)
 
-/** Menu entries for one or more tracks (docs/architecture/contract.md §9.2). */
 export function useTrackActionGroups(tracks: readonly Track[], context?: TrackActionsContext): ActionGroups {
   const { t } = useTranslation()
   const navigate = useNavigate()
@@ -45,7 +40,6 @@ export function useTrackActionGroups(tracks: readonly Track[], context?: TrackAc
   const first: PlayableTrack = list[0]
   const single = list.length === 1
   const albumId = list.every((track) => track.albumId === first.albumId) ? first.albumId : ''
-  // Several tracks: every artist when they all have the same ones, else only a shared first artist.
   const refs = artistRefs(first.artists, first.artistId, first.artist)
   const sameArtists = list.every((track) => artistKey(track) === artistKey(first))
   const artists = sameArtists
@@ -61,8 +55,8 @@ export function useTrackActionGroups(tracks: readonly Track[], context?: TrackAc
     if (!context?.playlistId || context.position === undefined) return
     const key = queryKeys.playlist(context.playlistId)
     const position = context.position
-    // Positions are indexes into the visible list: drop the row from the cache right away so a
-    // second removal before the refetch lands targets the right row.
+    // Positions are indexes into the visible list: without dropping the row now, a second removal before the refetch
+    // would hit the wrong one.
     await queryClient.cancelQueries({ queryKey: key, exact: true })
     const previous = queryClient.getQueryData<PlaylistDetail>(key)
     if (previous) queryClient.setQueryData(key, withoutPositions(previous, [position]))

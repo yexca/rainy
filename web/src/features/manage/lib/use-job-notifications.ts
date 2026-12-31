@@ -10,11 +10,6 @@ import { invalidateLibrary, manageKeys } from '../queries'
 import { isActiveJob } from './downloads'
 import { promptUntagged } from './untagged'
 
-/**
- * Toasts when a download job this page saw running finishes, asks for the tags of tracks that
- * arrived without an artist or album, and refreshes the library (or, for a job that held its
- * files for review, the Review list).
- */
 export function useJobNotifications(jobs: DownloadJob[] | undefined) {
   const { t } = useTranslation('manage')
   const queryClient = useQueryClient()

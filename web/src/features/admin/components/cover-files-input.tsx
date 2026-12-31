@@ -8,17 +8,10 @@ import { useTranslation } from 'react-i18next'
 import { chipFieldKey } from '@/lib/multi-value'
 import { cn } from '@/lib/utils'
 
-/** The patterns of `coverArtFiles` (comma-separated, by priority), trimmed and without repeats. */
 function patternsOf(value: string): string[] {
   return [...new Set(value.split(',').map((p) => p.trim()).filter(Boolean))]
 }
 
-/**
- * Admin › Settings › Cover image files: the folder image patterns as chips whose order is their
- * priority. Drag a chip (or focus it, Space, then the arrow keys) to reorder, × removes it, and
- * the field after the chips adds patterns (Enter or a comma). The value stays the comma-separated
- * setting.
- */
 export function CoverFilesInput({
   id,
   value,

@@ -11,13 +11,11 @@ import { usePlayCollection } from '../lib/play'
 
 export interface PlaylistCardProps {
   playlist: Playlist
-  /** Show the owner (playlists shared by other users). */
   showOwner?: boolean
   sizeHint?: number
   className?: string
 }
 
-/** Playlist tile (server-rendered mosaic cover) with a hover play button on desktop. */
 export function PlaylistCard({ playlist, showOwner, sizeHint = 200, className }: PlaylistCardProps) {
   const { t } = useTranslation()
   const play = usePlayCollection()

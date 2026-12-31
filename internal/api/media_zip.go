@@ -25,13 +25,8 @@ import (
 	"rainy/internal/util"
 )
 
-// maxZipNameBytes bounds each path component inside album zips and download file names.
 const maxZipNameBytes = 200
 
-// sanitizeFileName makes s safe as a file or directory name on common file systems:
-// characters illegal on Windows (<>:"/\|?*) and control characters become "_", leading and
-// trailing dots/spaces are trimmed and the result is at most maxZipNameBytes bytes.
-// An empty result becomes "_".
 func sanitizeFileName(s string) string {
 	var b strings.Builder
 	for _, r := range s {
@@ -59,7 +54,6 @@ func sanitizeFileName(s string) string {
 	return out
 }
 
-// commonDir returns the longest common directory prefix of library-relative dirs.
 func commonDir(dirs []string) string {
 	if len(dirs) == 0 {
 		return ""
@@ -76,14 +70,12 @@ func commonDir(dirs []string) string {
 	return strings.Join(common, "/")
 }
 
-// zipEntry is one file to add to an album zip.
 type zipEntry struct {
 	abs     string
-	name    string // path inside the zip, "/" separated
+	name    string
 	modTime time.Time
 }
 
-// zipNames hands out unique entry names ("x.flac", "x (2).flac", …), case-insensitively.
 type zipNames map[string]bool
 
 func (z zipNames) unique(name string) string {
@@ -96,7 +88,6 @@ func (z zipNames) unique(name string) string {
 	return candidate
 }
 
-// zipRelName converts a library-relative path below base into a sanitised zip path.
 func zipRelName(base, rel string) string {
 	rel = strings.TrimPrefix(strings.TrimPrefix(rel, base), "/")
 	parts := strings.Split(rel, "/")
@@ -106,9 +97,6 @@ func zipRelName(base, rel string) string {
 	return strings.Join(parts, "/")
 }
 
-// albumZipEntries resolves the files of an album zip: the tracks (in album order), their
-// sidecar .lrc files, the album's folder image and its disc art, below a top-level folder
-// named top. Files that are not on disk are skipped.
 func (a *API) albumZipEntries(ctx context.Context, album *model.Album, tracks []model.Track, top string) ([]zipEntry, error) {
 	libs := map[int64]*model.Library{}
 	dirs := make([]string, 0, len(tracks))
@@ -153,7 +141,7 @@ func (a *API) albumZipEntries(ctx context.Context, album *model.Album, tracks []
 			continue
 		}
 		if t.HasLrc {
-			// Same lookup order as lyrics.Load: ".lrc", then ".LRC" (case-sensitive systems).
+			// The order lyrics.Load looks in.
 			relBase, absBase := strings.TrimSuffix(t.Path, path.Ext(t.Path)), strings.TrimSuffix(lyrics.LrcPath(abs), ".lrc")
 			for _, ext := range []string{".lrc", ".LRC"} {
 				before := len(entries)
@@ -163,7 +151,6 @@ func (a *API) albumZipEntries(ctx context.Context, album *model.Album, tracks []
 			}
 		}
 		if t.SegmentCount > 0 {
-			// The cue sheet of the songs inside the file, found like the scanner finds it.
 			if p := scanner.CuePath(abs); p != "" {
 				add(lib.Path, p, strings.TrimSuffix(t.Path, path.Ext(t.Path))+filepath.Ext(p))
 			}
@@ -175,7 +162,6 @@ func (a *API) albumZipEntries(ctx context.Context, album *model.Album, tracks []
 	if e, ok := folderImageEntry(ctx, album, libs[album.LibraryID], names, top); ok {
 		entries = append(entries, e)
 	}
-	// Disc art keeps its place next to the tracks (CD2/disc.jpg).
 	if lib := libs[album.LibraryID]; lib != nil {
 		art, err := a.app.Store.AlbumDiscArt(ctx, album.ID)
 		if err != nil {
@@ -190,8 +176,6 @@ func (a *API) albumZipEntries(ctx context.Context, album *model.Album, tracks []
 	return entries, nil
 }
 
-// folderImageEntry returns the zip entry of the album's folder image, when it exists and
-// lives inside the album's library folder and the caller's folder scope.
 func folderImageEntry(ctx context.Context, album *model.Album, lib *model.Library, names zipNames, top string) (zipEntry, bool) {
 	if album.CoverPath == "" || lib == nil || !util.IsWithin(lib.Path, album.CoverPath) ||
 		util.EnsureWithinRoot(lib.Path, album.CoverPath) != nil {
@@ -208,7 +192,6 @@ func folderImageEntry(ctx context.Context, album *model.Album, lib *model.Librar
 	return zipEntry{abs: album.CoverPath, name: name, modTime: fi.ModTime()}, true
 }
 
-// mediaDownloadAlbum streams a zip (store method, no compression) of an album's files.
 func (a *API) mediaDownloadAlbum(w http.ResponseWriter, r *http.Request) {
 	if err := a.checkDownload(r); err != nil {
 		writeErr(w, r, err)
@@ -246,7 +229,6 @@ func (a *API) mediaDownloadAlbum(w http.ResponseWriter, r *http.Request) {
 		}
 		f, err := os.Open(e.abs)
 		if err != nil {
-			// Removed since the entries were resolved: skip it rather than abort.
 			slog.Warn("album zip: file vanished, skipped", "album", album.ID, "entry", e.name, "err", err)
 			continue
 		}
@@ -264,7 +246,6 @@ func (a *API) mediaDownloadAlbum(w http.ResponseWriter, r *http.Request) {
 	}
 }
 
-// writeZipEntry adds the contents of f as entry e.
 func writeZipEntry(zw *zip.Writer, f io.Reader, e zipEntry) error {
 	ew, err := zw.CreateHeader(&zip.FileHeader{Name: e.name, Method: zip.Store, Modified: e.modTime})
 	if err != nil {

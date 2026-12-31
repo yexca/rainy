@@ -1,14 +1,4 @@
-// Package store is Rainy's repository layer: every SQL statement shared between services
-// lives here. Reads go through the reader pool (db.R), writes through the single writer
-// connection (db.W / db.Tx).
-//
-// Conventions:
-//   - Missing rows yield ErrNotFound (callers map it to HTTP 404 / Subsonic error 70).
-//   - Unique-constraint violations yield ErrConflict, bad arguments ErrInvalid.
-//   - Every returned track/album/artist/playlist has its computed fields filled
-//     (Starred, CoverArt, ContentType, HasLyrics, Genres, …).
-//   - Per-user fields (starred/rating/play counts) come from a LEFT JOIN on annotations for
-//     the given userID; an empty userID yields zero values.
+// Package store holds the SQL that services share: docs/architecture/contract.md §5.4.
 package store
 
 import (
@@ -29,33 +19,24 @@ import (
 )
 
 var (
-	// ErrNotFound is returned when a requested row does not exist.
 	ErrNotFound = errors.New("not found")
-	// ErrConflict is returned when a write violates a uniqueness constraint
-	// (duplicate username, library path, …).
 	ErrConflict = errors.New("conflict")
-	// ErrInvalid is returned (wrapped) for invalid arguments such as an unknown item type.
-	ErrInvalid = errors.New("invalid argument")
+	ErrInvalid  = errors.New("invalid argument")
 )
 
-// Store is the repository. It is safe for concurrent use.
 type Store struct {
 	db         *db.DB
 	programs   programCache
 	aggregates aggregateState
 }
 
-// New creates a Store on an opened, migrated database.
 func New(d *db.DB) *Store { return &Store{db: d} }
 
-// DB exposes the database for package-local specialised queries elsewhere (read via R,
-// write via W / Tx).
 func (s *Store) DB() *db.DB { return s.db }
 
-// maxVars bounds the number of bound parameters per statement when expanding IN lists.
+// Bound parameters per statement, below SQLite's limit.
 const maxVars = 500
 
-// placeholders returns "?, ?, ?" with n placeholders.
 func placeholders(n int) string {
 	if n <= 0 {
 		return ""
@@ -63,7 +44,6 @@ func placeholders(n int) string {
 	return strings.Repeat("?, ", n-1) + "?"
 }
 
-// chunks splits ids into slices of at most maxVars elements.
 func chunks[T any](ids []T) [][]T {
 	var out [][]T
 	for len(ids) > maxVars {
@@ -84,7 +64,6 @@ func anys[T any](v []T) []any {
 	return out
 }
 
-// dedupe returns the distinct non-empty strings of v, order preserved.
 func dedupe(v []string) []string {
 	seen := make(map[string]bool, len(v))
 	out := make([]string, 0, len(v))
@@ -97,7 +76,6 @@ func dedupe(v []string) []string {
 	return out
 }
 
-// notFound maps sql.ErrNoRows to ErrNotFound.
 func notFound(err error) error {
 	if errors.Is(err, sql.ErrNoRows) {
 		return ErrNotFound
@@ -105,8 +83,6 @@ func notFound(err error) error {
 	return err
 }
 
-// constraint maps SQLite unique/primary-key violations to ErrConflict (wrapping the
-// original message) and returns other errors unchanged.
 func constraint(err error, what string) error {
 	var se *sqlite.Error
 	if errors.As(err, &se) {
@@ -118,7 +94,6 @@ func constraint(err error, what string) error {
 	return err
 }
 
-// requireAffected returns ErrNotFound when res affected no rows.
 func requireAffected(res sql.Result, err error) error {
 	if err != nil {
 		return err
@@ -133,7 +108,6 @@ func requireAffected(res sql.Result, err error) error {
 	return nil
 }
 
-// where accumulates SQL conditions and their arguments.
 type where struct {
 	conds []string
 	args  []any
@@ -144,7 +118,6 @@ func (w *where) add(cond string, args ...any) {
 	w.args = append(w.args, args...)
 }
 
-// in adds "col IN (...)" for a non-empty list; an empty (but non-nil) list matches nothing.
 func (w *where) in(col string, ids []string) {
 	if len(ids) == 0 {
 		w.add("0")
@@ -160,7 +133,6 @@ func (w *where) sql() string {
 	return " WHERE " + strings.Join(w.conds, " AND ")
 }
 
-// limitClause renders LIMIT/OFFSET; limit <= 0 means unlimited.
 func limitClause(offset, limit int) string {
 	if offset < 0 {
 		offset = 0
@@ -174,31 +146,20 @@ func limitClause(offset, limit int) string {
 	return fmt.Sprintf(" LIMIT %d OFFSET %d", limit, offset)
 }
 
-// pageOf returns " WHERE <idCol> IN (SELECT <idCol> FROM <from> <order> LIMIT …) <order>":
-// the page of a list query, picked by id in an inner query. Under a sort that walks no
-// index (random, plays, ratings, …) SQLite computes every result column of every match
-// before it applies LIMIT, so a query selecting per-row subqueries (artist links, program)
-// over this condition computes them for the page's rows only. from holds the filters and
-// joins the sort and the conditions need, with the same aliases as the outer query; the
-// outer query sorts the page again by the same keys, which the id tiebreak makes a total
-// order, so the result is that of the plain query (without a seed, RANDOM() shuffles the
-// randomly picked page anew).
+// Under a sort that walks no index SQLite computes every column of every match before LIMIT, so the page is
+// picked by id first. Both queries need the same aliases; the id tiebreak makes the order total.
 func pageOf(idCol, from, order string, offset, limit int) string {
 	return " WHERE " + idCol + " IN (SELECT " + idCol + " FROM " + from + order + limitClause(offset, limit) + ")" + order
 }
 
-// sortSpec describes an ORDER BY for one sort key.
 type sortSpec struct {
-	expr      string   // primary expression
-	desc      bool     // natural direction is descending
-	nullsLast bool     // keep NULLs last regardless of direction
+	expr      string
+	desc      bool
+	nullsLast bool
 	with      []string // secondary expressions in expr's direction, NULLs last
 	then      []string // further expressions (always ascending)
 }
 
-// orderBy renders "ORDER BY ..." for spec with order "asc"|"desc"|"" (natural) and a
-// stable tiebreak column, the row's id. The random sort draws a new order for every query
-// when seed is 0; any other seed always gives the same order, so its pages fit together.
 func orderBy(spec sortSpec, order, tiebreak string, seed uint32) string {
 	if spec.expr == "RANDOM()" {
 		if seed == 0 {
@@ -229,7 +190,6 @@ func orderBy(spec sortSpec, order, tiebreak string, seed uint32) string {
 	return " ORDER BY " + strings.Join(parts, ", ")
 }
 
-// validItemType checks an annotation item type.
 func validItemType(t string) error {
 	switch t {
 	case "track", "album", "artist":
@@ -238,28 +198,22 @@ func validItemType(t string) error {
 	return fmt.Errorf("%w: item type %q (want track|album|artist)", ErrInvalid, t)
 }
 
-// annotationCols selects the per-user annotation columns from alias an.
 const annotationCols = `an.starred_at AS starred_at, COALESCE(an.rating, 0) AS rating,
 	COALESCE(an.play_count, 0) AS play_count, COALESCE(an.played_at, 0) AS played_at`
 
-// annotationJoin joins annotations for item alias/idCol; takes the userID argument.
+// Binds the user id.
 func annotationJoin(itemType, idCol string) string {
 	return ` LEFT JOIN annotations an ON an.user_id = ? AND an.item_type = '` + itemType + `' AND an.item_id = ` + idCol
 }
 
-// coverHashLen is the length of a stored picture hash (hex SHA-256); shorter values ("" or
-// tags.PictureHashUnreadable) are never shared.
+// Hex SHA-256; shorter values ("" or tags.PictureHashUnreadable) are never shared.
 const coverHashLen = 64
 
-// coverHashVersion is the cover-art id version of a picture hash: its first 12 hex digits.
 func coverHashVersion(hash string) int64 {
 	v, _ := strconv.ParseInt(hash[:12], 16, 64)
 	return v
 }
 
-// CoverVersionMatches reports whether version v of a "tr-<t.ID>" cover-art id names t's
-// current picture: the version of its picture hash, or its updated_at (the id of a picture
-// that is not shared, or one issued before pictures were hashed).
 func CoverVersionMatches(t *model.Track, v int64) bool {
 	if v == t.UpdatedAt {
 		return true
@@ -267,15 +221,12 @@ func CoverVersionMatches(t *model.Track, v int64) bool {
 	return t.HasCover && !t.Missing && len(t.CoverHash) == coverHashLen && coverHashVersion(t.CoverHash) == v
 }
 
-// fillTrack computes a track's derived fields.
 func fillTrack(t *model.Track) {
 	fillTrackArtists(t)
 	t.Fill()
 	t.ContentType = util.MimeType(t.Suffix)
 	switch {
 	case t.HasCover && t.CoverRef != "" && len(t.CoverHash) == coverHashLen:
-		// One id per picture: tracks sharing it (an album's songs) load and cache it once. The
-		// hash versions it, so a changed picture is a new id.
 		t.CoverArt = util.CoverArtID(util.CoverKindTrack, t.CoverRef, coverHashVersion(t.CoverHash))
 	case t.HasCover:
 		t.CoverArt = util.CoverArtID(util.CoverKindTrack, t.ID, t.UpdatedAt)
@@ -330,11 +281,9 @@ func fillArtists(as []model.Artist) []model.Artist {
 }
 
 func fillPlaylist(p *model.Playlist) {
-	// The mosaic is made of album covers: its version also follows those albums.
 	p.CoverArt = util.CoverArtID(util.CoverKindPlaylist, p.ID, max(p.UpdatedAt, p.AlbumsUpdatedAt))
 }
 
-// queryer is implemented by *sqlx.DB and *sqlx.Tx.
 type queryer interface {
 	sqlx.QueryerContext
 	sqlx.ExecerContext
@@ -347,6 +296,5 @@ var (
 	_ queryer = (*sqlx.Tx)(nil)
 )
 
-// bumpVersion is an SQL expression that sets updated_at to now (arg) while guaranteeing it
-// strictly increases, so cover-art versions always change. Takes two args: now, now.
+// Strictly increases, so that cover-art versions always change. Binds now twice.
 const bumpVersion = `CASE WHEN ? > updated_at THEN ? ELSE updated_at + 1 END`

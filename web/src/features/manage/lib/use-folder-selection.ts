@@ -1,33 +1,24 @@
-/**
- * State of the Folders view: the tracks checked in the open folder (shift-click selects a range in
- * folder order) and two on/off preferences kept in localStorage.
- */
 import { useMemo, useState } from 'react'
 
 const EMPTY: ReadonlySet<string> = new Set()
 
 interface SelectionState {
-  /** `libraryId:dir` of the folder the ids belong to; another folder starts with nothing selected. */
   key: string
   ids: ReadonlySet<string>
   anchorId: string | null
 }
 
 export interface FolderSelection {
-  /** Checked ids of the open folder. */
   selected: ReadonlySet<string>
-  /** Checked ids in folder order. */
   selectedIds: string[]
   allSelected: boolean
   someSelected: boolean
   toggle: (id: string, shiftKey: boolean) => void
   toggleAll: () => void
   clear: () => void
-  /** Start `key` (the folder being opened) with nothing selected. */
   reset: (key: string) => void
 }
 
-/** Selection of `trackIds` (the open folder's playable tracks, in order) for the folder `folderKey`. */
 export function useFolderSelection(folderKey: string, trackIds: readonly string[]): FolderSelection {
   const [state, setState] = useState<SelectionState>({ key: folderKey, ids: EMPTY, anchorId: null })
   const selected = state.key === folderKey ? state.ids : EMPTY
@@ -90,11 +81,10 @@ function writeStoredFlag(key: string, enabled: boolean): void {
     if (enabled) window.localStorage.setItem(key, '1')
     else window.localStorage.removeItem(key)
   } catch {
-    // Ignore storage quota or privacy-mode failures.
+    // storage refused
   }
 }
 
-/** An on/off preference remembered in localStorage under `key`, and a toggle that saves it. */
 export function useStoredFlag(key: string): [boolean, () => void] {
   const [enabled, setEnabled] = useState(() => readStoredFlag(key))
   const toggle = () => {

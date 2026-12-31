@@ -19,29 +19,20 @@ import { QuickActions } from './quick-actions'
 import { useManageLink, useMobileNav } from './use-mobile-nav'
 import { UserMenu } from './user-menu'
 
-/**
- * Icon buttons inside the quick-control tray: 36px, round, muted until hovered or open. On phones
- * they sit edge to edge and an invisible layer stretches each one to the header's 44px height.
- */
 const TRAY_BUTTON_CLASS =
   'relative size-9 max-md:after:absolute max-md:after:inset-x-0 max-md:after:-inset-y-1 rounded-full text-sidebar-foreground/70 hover:bg-sidebar-accent hover:text-sidebar-foreground data-[state=open]:bg-sidebar-accent data-[state=open]:text-sidebar-foreground'
 
-/**
- * Whether the Appearance panel is open. The header and the sidebar each have a button for it;
- * the one in the current chrome layout (`active`) shows the panel.
- */
 const usePanel = create<{ open: boolean }>()(() => ({ open: false }))
 
 function setPanel(open: boolean) {
   usePanel.setState({ open })
 }
 
-/** `beside`: the panel opens to the right of the sidebar instead of below the header. */
 function AppearanceMenu({ active, beside = false }: { active: boolean; beside?: boolean }) {
   const { t, i18n } = useTranslation()
   const isMobile = useIsMobile()
   const { theme, setTheme, style, setStyle, accent, savedAccent, setAccent } = useTheme()
-  // Reading i18n.language re-renders the picker when the language changes.
+  // Reading i18n.language re-renders on a language change.
   const language = i18n.language ? currentLanguage() : 'en'
   const open = usePanel((s) => s.open) && active
   const label = t('theme.label')
@@ -53,8 +44,6 @@ function AppearanceMenu({ active, beside = false }: { active: boolean; beside?: 
   ]
 
   const onStyle = (next: Style) => {
-    // A style with another chrome layout moves this button away (tablets and desktops): the panel
-    // closes with it instead of following the chrome.
     if (!isMobile && STYLE_CHROME[next] !== STYLE_CHROME[style]) setPanel(false)
     setStyle(next)
   }
@@ -108,7 +97,6 @@ function AppearanceMenu({ active, beside = false }: { active: boolean; beside?: 
   )
 }
 
-/** Phones: Manage, while Radio has its place in the tab bar (`useMobileNav`). */
 function ManageButton() {
   const { t } = useTranslation()
   const { pathname } = useLocation()
@@ -130,16 +118,6 @@ function ManageButton() {
   )
 }
 
-/**
- * Right side of the app header: a bordered tray of quick controls (Quick actions, the Ctrl/⌘K
- * command palette; appearance: theme, style, colour (immersive mode is its cover swatch) and language), a divider, then the account
- * button with the user's name and role. Phones set the controls edge to edge (36px wide, 44px
- * tall touch targets) without the tray outline and the divider, show the account as an avatar and, for managers while Radio is in
- * the tab bar, lead with Manage.
- *
- * `quickActions`: the tray holds the search icon only for `icon` (`field` is in the middle of the
- * header). `active`: the header is the chrome in use (its Appearance panel may show).
- */
 export function HeaderActions({ active, quickActions = 'icon' }: { active: boolean; quickActions?: QuickActionsEntry }) {
   const isMobile = useIsMobile()
   const { manageInHeader } = useMobileNav()
@@ -167,14 +145,6 @@ export function HeaderActions({ active, quickActions = 'icon' }: { active: boole
   )
 }
 
-/**
- * The same controls at the bottom of the sidebar, for styles without an app header (`sidebar`
- * chrome): the account row (avatar, name and role; its menu opens upwards) with the appearance
- * button and, for the `icon` entry, Quick actions beside it. On the icon rail they stack, the
- * avatar at the bottom.
- *
- * `active`: the sidebar is the chrome in use (its Appearance panel may show).
- */
 export function SidebarActions({ active, quickActions = 'icon' }: { active: boolean; quickActions?: QuickActionsEntry }) {
   return (
     <div className="flex items-center gap-1 group-data-[collapsible=icon]:flex-col-reverse">

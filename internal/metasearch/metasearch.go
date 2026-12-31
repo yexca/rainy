@@ -1,15 +1,4 @@
-// Package metasearch looks up track metadata, lyrics and covers in public online music
-// catalogues (NetEase Cloud Music, QQ Music, Kugou, Kuwo and the iTunes Search API) for the
-// tag editor, and group members in MusicBrainz for the artist page
-// (docs/architecture/contract.md §5.13).
-//
-// Its requests go to third-party services, so it is off unless an administrator enables the
-// `onlineMetadata` setting, and it only runs when a manager searches explicitly. Results are suggestions: nothing here writes files. The caller fills
-// the tag editor's draft, and the normal save path (TagLib, edit log, rescan) applies it.
-//
-// Requests use fixed endpoint URLs with the query as a single encoded parameter, a short
-// timeout, and bounded response sizes. Covers are fetched only from the providers' own
-// image hosts (see coverHosts), so the cover proxy cannot be pointed at arbitrary URLs.
+// Package metasearch looks up track metadata, lyrics and covers online: docs/architecture/contract.md §5.13.
 package metasearch
 
 import (
@@ -27,7 +16,6 @@ import (
 	"rainy/internal/outbound"
 )
 
-// Errors returned by the Service. Upstream failures wrap ErrUpstream.
 var (
 	ErrUnknownProvider = errors.New("unknown metadata provider")
 	ErrInvalid         = errors.New("invalid request")
@@ -35,9 +23,8 @@ var (
 	ErrUpstream        = errors.New("metadata provider request failed")
 )
 
-// Limits.
 const (
-	MaxQueryLength = 200 // runes
+	MaxQueryLength = 200
 	DefaultLimit   = 20
 	MaxLimit       = 30
 
@@ -47,62 +34,50 @@ const (
 	userAgent      = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0 Safari/537.36"
 )
 
-// Result is one search hit. Unknown numbers are 0 and unknown strings "".
 type Result struct {
 	Provider    string   `json:"provider"`
-	ID          string   `json:"id"` // provider-specific, opaque; pass back to Lyrics
+	ID          string   `json:"id"`
 	Title       string   `json:"title"`
-	Artists     []string `json:"artists"` // never nil
+	Artists     []string `json:"artists"`
 	Album       string   `json:"album"`
 	AlbumArtist string   `json:"albumArtist"`
 	TrackNumber int      `json:"trackNumber"`
 	TrackTotal  int      `json:"trackTotal"`
 	DiscNumber  int      `json:"discNumber"`
 	DiscTotal   int      `json:"discTotal"`
-	Date        string   `json:"date"` // YYYY or YYYY-MM-DD
+	Date        string   `json:"date"`
 	Genre       string   `json:"genre"`
-	Duration    float64  `json:"duration"` // seconds
-	CoverURL    string   `json:"coverUrl"` // full-size image on the provider's image host
-	ThumbURL    string   `json:"thumbUrl"` // small image for the result list
+	Duration    float64  `json:"duration"`
+	CoverURL    string   `json:"coverUrl"`
+	ThumbURL    string   `json:"thumbUrl"`
 }
 
-// Lyrics are a provider's lyrics for one song: LRC (or plain) text and an optional
-// translation in the same format.
 type Lyrics struct {
 	Text        string `json:"text"`
 	Translation string `json:"translation"`
 }
 
-// ProviderInfo describes a provider for the UI.
 type ProviderInfo struct {
 	ID      string   `json:"id"`
-	Lyrics  bool     `json:"lyrics"`  // Lyrics is supported
-	Regions []string `json:"regions"` // store regions for Search (empty: not applicable)
+	Lyrics  bool     `json:"lyrics"`
+	Regions []string `json:"regions"`
 }
 
-// provider is one online catalogue.
 type provider interface {
 	info() ProviderInfo
 	search(ctx context.Context, c *client, query string, limit int, region string) ([]Result, error)
 	lyrics(ctx context.Context, c *client, id string) (*Lyrics, error)
 }
 
-// Service runs searches against the providers.
 type Service struct {
 	c         *client
 	providers map[string]provider
 	order     []string
-	mb        mbLimiter // spaces MusicBrainz requests
+	mb        mbLimiter
 }
 
-// redirects keeps redirects on the requested host, so an allow-listed URL cannot bounce the
-// request elsewhere. A plain-HTTP API URL (kugou's search) may be redirected on plain HTTP or
-// upgraded to HTTPS; once on HTTPS a request never goes back to plain HTTP.
 var redirects = outbound.Redirects{Max: 3, NoDowngrade: true, Allow: outbound.SameHost}
 
-// New creates the service. A nil httpClient uses a client with a request timeout and the
-// environment's proxy settings (HTTPS_PROXY / HTTP_PROXY). The redirect policy above
-// replaces httpClient's own.
 func New(httpClient *http.Client) *Service {
 	if httpClient == nil {
 		httpClient = outbound.NewClient(outbound.Options{
@@ -123,7 +98,6 @@ func New(httpClient *http.Client) *Service {
 	return s
 }
 
-// Providers lists the providers in display order.
 func (s *Service) Providers() []ProviderInfo {
 	out := make([]ProviderInfo, 0, len(s.order))
 	for _, id := range s.order {
@@ -140,15 +114,10 @@ func (s *Service) provider(id string) (provider, error) {
 	return p, nil
 }
 
-// Options tune one lookup.
 type Options struct {
-	// ChinaIP sends an X-Real-IP header with a random mainland-China address (see chinaIP)
-	// to the Chinese catalogues, which hide some songs from requests outside China. It is
-	// never sent to iTunes or to the image hosts.
 	ChinaIP bool
 }
 
-// clientFor returns the client for one lookup with providerID.
 func (s *Service) clientFor(providerID string, opts Options) *client {
 	if !opts.ChinaIP || !chinaProviders[providerID] {
 		return s.c
@@ -158,8 +127,6 @@ func (s *Service) clientFor(providerID string, opts Options) *client {
 	return &c
 }
 
-// Search queries one provider. limit ≤ 0 means DefaultLimit; region is used only by
-// providers that list regions (the first one is the default).
 func (s *Service) Search(ctx context.Context, providerID, query string, limit int, region string, opts Options) ([]Result, error) {
 	p, err := s.provider(providerID)
 	if err != nil {
@@ -209,7 +176,6 @@ func (s *Service) Search(ctx context.Context, providerID, query string, limit in
 	return out, nil
 }
 
-// Lyrics fetches the lyrics of a search result. ErrNotFound when the provider has none.
 func (s *Service) Lyrics(ctx context.Context, providerID, id string, opts Options) (*Lyrics, error) {
 	p, err := s.provider(providerID)
 	if err != nil {
@@ -237,19 +203,16 @@ func (s *Service) Lyrics(ctx context.Context, providerID, id string, opts Option
 	return l, nil
 }
 
-// coverHosts are the image hosts covers may be fetched from (the host itself or a
-// subdomain).
 var coverHosts = []string{
-	"music.126.net", // NetEase
-	"y.gtimg.cn",    // QQ Music
-	"y.qq.com",      // QQ Music
-	"kugou.com",     // Kugou (imge.kugou.com)
-	"kuwo.cn",       // Kuwo (img1–4.kuwo.cn)
-	"mzstatic.com",  // iTunes
-	"migu.cn",       // Migu (d.musicapp.migu.cn; online music search, contract §5.15)
+	"music.126.net",
+	"y.gtimg.cn",
+	"y.qq.com",
+	"kugou.com",
+	"kuwo.cn",
+	"mzstatic.com",
+	"migu.cn",
 }
 
-// CoverAllowed reports whether rawURL points at one of the providers' image hosts.
 func CoverAllowed(rawURL string) bool {
 	u, err := url.Parse(rawURL)
 	if err != nil || (u.Scheme != "https" && u.Scheme != "http") || u.User != nil {
@@ -267,8 +230,6 @@ func CoverAllowed(rawURL string) bool {
 	return false
 }
 
-// Cover downloads a cover image from a provider image host (always over HTTPS) and returns
-// its bytes and sniffed raster content type.
 func (s *Service) Cover(ctx context.Context, rawURL string) ([]byte, string, error) {
 	if !CoverAllowed(rawURL) {
 		return nil, "", fmt.Errorf("%w: not a provider image URL", ErrInvalid)
@@ -286,11 +247,9 @@ func (s *Service) Cover(ctx context.Context, rawURL string) ([]byte, string, err
 	return nil, "", fmt.Errorf("%w: the provider did not return an image", ErrUpstream)
 }
 
-// ---- HTTP
-
 type client struct {
 	http   *http.Client
-	realIP string // X-Real-IP to send ("" = none)
+	realIP string
 }
 
 func (c *client) get(ctx context.Context, rawURL string, header http.Header, limit int64) ([]byte, error) {
@@ -340,18 +299,14 @@ func (c *client) do(ctx context.Context, method, rawURL string, header http.Head
 	return data, nil
 }
 
-// statusError is an unsuccessful answer (other than 404), kept so a caller can retry when the
-// service asks it to.
 type statusError struct {
 	host       string
 	code       int
-	retryAfter time.Duration // from Retry-After; -1 without a usable one
+	retryAfter time.Duration
 }
 
 func (e *statusError) Error() string { return fmt.Sprintf("%s answered %d", e.host, e.code) }
 
-// retryAfter parses a Retry-After value in seconds; -1 when it is missing or not a number of
-// seconds (the HTTP-date form is not used by the services Rainy retries).
 func retryAfter(v string) time.Duration {
 	n, err := strconv.Atoi(strings.TrimSpace(v))
 	if err != nil || n < 0 {
@@ -360,8 +315,7 @@ func retryAfter(v string) time.Duration {
 	return time.Duration(min(n, 86400)) * time.Second
 }
 
-// unwrapURLError drops the *url.Error wrapper, whose message repeats the full URL
-// (including the search query).
+// The message of *url.Error repeats the full URL, query included.
 func unwrapURLError(err error) error {
 	var ue *url.Error
 	if errors.As(err, &ue) {
@@ -369,8 +323,6 @@ func unwrapURLError(err error) error {
 	}
 	return err
 }
-
-// ---- small helpers
 
 func contains(list []string, v string) bool {
 	for _, x := range list {
@@ -381,7 +333,6 @@ func contains(list []string, v string) bool {
 	return false
 }
 
-// httpsURL upgrades plain-HTTP URLs (several providers still return them) to HTTPS.
 func httpsURL(s string) string {
 	u, err := url.Parse(s)
 	if err != nil || u.Scheme != "http" {
@@ -396,8 +347,6 @@ func normalizeNewlines(s string) string {
 	return strings.TrimSpace(strings.ReplaceAll(s, "\r", "\n"))
 }
 
-// hasText reports whether LRC text has any line with text after its timestamps (providers
-// return translations consisting only of empty timed lines).
 func hasText(s string) bool {
 	for _, line := range strings.Split(s, "\n") {
 		line = strings.TrimSpace(line)

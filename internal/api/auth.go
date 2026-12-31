@@ -17,34 +17,26 @@ import (
 	"rainy/internal/model"
 )
 
-// Limits for profile fields.
 const (
 	maxDisplayNameLen = 100
 	maxEmailLen       = 254
 )
 
-// CodeSetupCodeInvalid answers first-run setup without the right setup code (401).
 const CodeSetupCodeInvalid = "setup_code_invalid"
 
-// setupMu serialises first-run setup so two concurrent requests cannot both create an
-// administrator.
+// Held from the user count to the new account, so two requests cannot both create an administrator.
 var setupMu sync.Mutex
 
-// passwordChangeLimiter limits wrong attempts per user on the endpoints that check the
-// signed-in user's own password: 5 within 15 minutes lock them for 15 minutes.
 var passwordChangeLimiter = newPasswordChangeLimiter(time.Now)
 
 func newPasswordChangeLimiter(now func() time.Time) *auth.Limiter {
 	return auth.NewLimiter(5, 15*time.Minute, 15*time.Minute, now)
 }
 
-// routesAuth registers the auth & me endpoints (docs/architecture/contract.md §7.1): public
-// /auth/status, /auth/setup, /auth/login and /auth/logout; authenticated /me/*.
 func (a *API) routesAuth(r chi.Router) {
 	r.Get("/auth/status", a.authStatus)
 	r.Post("/auth/setup", a.authSetup)
 	r.Post("/auth/login", a.authLogin)
-	// Logout is public so an expired session can still clear its cookie.
 	r.Post("/auth/logout", a.authLogout)
 
 	r.Group(func(r chi.Router) {
@@ -66,10 +58,8 @@ type authStatusResponse struct {
 	Initialized bool        `json:"initialized"`
 	User        *model.User `json:"user"`
 	Version     string      `json:"version"`
-	Demo        bool        `json:"demo"` // RAINY_MODE=demo: read-only, no one signs in
-	// MayDownload: the user may download now (model.User.MayDownload, the rule checkDownload
-	// enforces); false without a user and in demo mode. User.canDownload is only the role.
-	MayDownload bool `json:"mayDownload"`
+	Demo        bool        `json:"demo"`
+	MayDownload bool        `json:"mayDownload"`
 }
 
 func (a *API) authStatus(w http.ResponseWriter, r *http.Request) {
@@ -89,13 +79,9 @@ func (a *API) authStatus(w http.ResponseWriter, r *http.Request) {
 type loginBody struct {
 	Username string `json:"username"`
 	Password string `json:"password"`
-	// Code is the two-factor code; login ignores it for users without two-factor sign-in.
-	// Setup ignores it.
-	Code string `json:"code"`
+	Code     string `json:"code"`
 }
 
-// setupBody is the first-run setup request: the administrator's username and password,
-// and the setup code from the server log.
 type setupBody struct {
 	loginBody
 	SetupCode string `json:"setupCode"`
@@ -109,9 +95,6 @@ func (c *loginBody) validate() error {
 	return nil
 }
 
-// authSetup creates the first (administrator) account and logs it in. It is only
-// available while no user exists, and only with the setup code the server printed in its
-// log and data folder at startup; the code stops working once the account exists.
 func (a *API) authSetup(w http.ResponseWriter, r *http.Request) {
 	var body setupBody
 	if err := decodeJSON(w, r, &body); err != nil {
@@ -122,7 +105,6 @@ func (a *API) authSetup(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, r, err)
 		return
 	}
-	// A username or password the account cannot have does not spend a setup code attempt.
 	if err := auth.ValidateUsername(body.Username); err != nil {
 		writeErr(w, r, err)
 		return
@@ -211,8 +193,7 @@ func (a *API) authLogout(w http.ResponseWriter, r *http.Request) {
 	writeNoContent(w)
 }
 
-// freshMe re-reads the authenticated user from the store (fresh flags and timestamps).
-// In demo mode it returns the redacted in-memory demo user view instead of the raw row.
+// The stored demo account lacks the roles of the demo view.
 func (a *API) freshMe(r *http.Request) (*model.User, error) {
 	if a.demo() {
 		return userFrom(r), nil
@@ -263,10 +244,6 @@ func (a *API) meUpdate(w http.ResponseWriter, r *http.Request) {
 		}
 		email = &v
 	}
-	// Only the two profile columns are written: saving the whole user from an earlier read
-	// would restore roles or library access an administrator changed in the meantime. The
-	// lock keeps this save out of an administrator's read and write of the same user, which
-	// would otherwise restore the old name and email.
 	a.app.UsersMu.Lock()
 	err := a.app.Store.SetUserProfile(r.Context(), userFrom(r).ID, displayName, email)
 	a.app.UsersMu.Unlock()
@@ -298,7 +275,7 @@ func (a *API) meChangePassword(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, r, err)
 		return
 	}
-	// A stolen session must not be usable to brute-force the current password.
+	// A stolen session must not be able to guess the current password.
 	if !passwordChangeLimiter.Acquire(u.ID) {
 		writeErr(w, r, newError(http.StatusTooManyRequests, CodeRateLimited, "too many wrong passwords; try again later"))
 		return
@@ -315,8 +292,6 @@ func (a *API) meChangePassword(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, r, err)
 		return
 	}
-	// Revoke all other web sessions (keeping the caller's own session) and revoke any API key
-	// so stolen credentials do not survive. ChangePassword already removed the app password.
 	keepHash := ""
 	if token, _ := auth.RequestToken(r); token != "" {
 		keepHash = auth.HashToken(token)

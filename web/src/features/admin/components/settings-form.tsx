@@ -29,11 +29,6 @@ import { CoverFilesInput } from './cover-files-input'
 
 const BITRATES = [96, 128, 160, 192, 256, 320] as const
 
-/**
- * The settings this form edits. The others live beside their features and save on their own:
- * scanning on Admin › Libraries, artist splitting on Maintenance › Groups, link downloads and
- * online music in the settings sheets of Add › Links and Add › Online, scrobbling below the form.
- */
 const schema = z.object({
   genreSeparators: z.string().max(16),
   ignoredArticles: z.string().max(500),
@@ -53,19 +48,12 @@ const schema = z.object({
 type FormValues = z.infer<typeof schema>
 const FIELDS = Object.keys(schema.shape) as (keyof FormValues)[]
 
-/** Fields read while scanning: songs already in the library follow a change after a full scan. */
 const SCAN_FIELDS: readonly (keyof FormValues)[] = ['genreSeparators', 'ignoredArticles', 'fixEncodingOnScan']
 
-/** The form's fields of `settings`. */
 function formValues(settings: Settings): FormValues {
   return Object.fromEntries(FIELDS.map((key) => [key, settings[key]])) as FormValues
 }
 
-/**
- * Server settings: metadata, streaming and downloads, organizing files, with one Save bar.
- * Initialised once from `initial`; background refetches never overwrite edits, and only the
- * fields changed here are sent, so settings saved elsewhere meanwhile are kept.
- */
 export function SettingsForm({ initial }: { initial: Settings }) {
   const { t } = useTranslation('admin')
   const queryClient = useQueryClient()
@@ -79,12 +67,10 @@ export function SettingsForm({ initial }: { initial: Settings }) {
   } = useForm<FormValues>({ resolver: zodResolver(schema), defaultValues: formValues(initial) })
   const onlineMetadata = useWatch({ control, name: 'onlineMetadata' })
   const renamePattern = useWatch({ control, name: 'renamePattern' })
-  // A setting read while scanning was saved: offer the full scan that applies it.
   const [rescan, setRescan] = useState(false)
 
   const save = useMutation({
     mutationFn: (values: FormValues) => {
-      // Send only what changed (partial update).
       const patch: Partial<Settings> = {}
       for (const key of Object.keys(dirtyFields) as (keyof FormValues)[]) {
         ;(patch as Record<string, unknown>)[key] = values[key]
@@ -94,7 +80,7 @@ export function SettingsForm({ initial }: { initial: Settings }) {
     onSuccess: (saved) => {
       if (SCAN_FIELDS.some((key) => dirtyFields[key])) setRescan(true)
       queryClient.setQueryData(adminKeys.settings, saved)
-      // The auth status says whether this user may download, which follows enableDownloads.
+      // mayDownload in the auth status follows this setting.
       if (dirtyFields.enableDownloads) void queryClient.invalidateQueries({ queryKey: queryKeys.auth })
       void queryClient.invalidateQueries({ queryKey: queryKeys.managePlacement })
       void queryClient.invalidateQueries({ queryKey: ['lyrics'] })
@@ -336,19 +322,13 @@ function Row({
   footer,
   children,
 }: {
-  /** The control's id, so the label names it. */
   id?: string
   label: string
-  /** One line of explanation that is still useful, as the label's tooltip. */
   hint?: string
-  /** A visible line under the label: only warnings about consequences. */
   description?: string
   error?: string
-  /** Control stays on the right even on phones (switches). */
   inline?: boolean
-  /** Control always below the label. */
   stacked?: boolean
-  /** Full width below the label and control, such as what an outbound switch contacts. */
   footer?: ReactNode
   children: ReactNode
 }) {

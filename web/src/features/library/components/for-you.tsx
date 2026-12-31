@@ -21,11 +21,6 @@ import { weekDays } from '../lib/mix-period'
 import { browserTimeZone, dailyMixQuery, weeklyMixQuery } from '../lib/queries'
 import { HorizontalShelf } from './horizontal-shelf'
 
-/**
- * Home "Made for You" (§9.5a): Apple Music-style editorial poster cards in a horizontal shelf —
- * today's daily mix, this week's weekly mix, and during the first week of a month, last month's
- * listening recap.
- */
 export function ForYou() {
   const { t } = useTranslation('library')
   const daily = useQuery(dailyMixQuery())
@@ -50,7 +45,6 @@ export function ForYou() {
   )
 }
 
-/** A mix's poster card, a placeholder while it loads, or nothing when it failed or has no songs. */
 function mixSlot<T extends { tracks: Track[] }>(query: UseQueryResult<T>, render: (mix: T) => ReactNode): ReactNode {
   if (query.data) return query.data.tracks.length > 0 ? render(query.data) : null
   return query.isPending ? (
@@ -130,7 +124,6 @@ interface MixCardProps {
   scrim: string
 }
 
-/** A stored mix: editorial poster over a 2×2 cover mosaic, frosted play button, and artist line beneath. */
 function MixCard({ tracks, to, icon, eyebrow, title, openLabel, playLabel, badge, scrim }: MixCardProps) {
   const { t } = useTranslation('library')
   const covers = useMemo(() => {
@@ -145,7 +138,6 @@ function MixCard({ tracks, to, icon, eyebrow, title, openLabel, playLabel, badge
     }
     return out
   }, [tracks])
-  // Each artist once, so a song with several artists doesn't repeat a name already listed.
   const artists = useMemo(
     () =>
       [...new Set(tracks.flatMap((tr) => (tr.artists?.length ? tr.artists.map((a) => a.name) : [tr.artist])))]
@@ -179,7 +171,6 @@ function MixCard({ tracks, to, icon, eyebrow, title, openLabel, playLabel, badge
       action={
         <button
           type="button"
-          // Played from the mix's own page, not Home.
           onClick={() => usePlayer.getState().playTracks(tracks, undefined, { shuffle: false, from: to, fromName: title, origin: 'mix' })}
           aria-label={playLabel}
           className="pointer-events-auto relative z-10 grid size-11 shrink-0 place-items-center rounded-full bg-white/22 text-white ring-1 ring-white/25 backdrop-blur-md transition-[transform,background-color] outline-none hover:bg-white/32 focus-visible:ring-[3px] focus-visible:ring-white/75 active:scale-90 md:size-10"
@@ -229,7 +220,6 @@ function WeeklyMixCard({ mix }: { mix: WeeklyMix }) {
   )
 }
 
-/** Last month's recap poster during the first week of a month, when that month had plays. */
 function useLastMonthRecap(): ReactNode {
   const { t } = useTranslation('library')
   const showArt = useMascotArt()

@@ -11,7 +11,6 @@ type LoadedRow =
 
 export type TrackRow = LoadedRow | { type: 'skeleton'; index: number }
 
-/** Keep only loaded rows in memory; unloaded tracks have implicit positions and keys. */
 export function createTrackRows<T extends { id: string }>(
   tracks: readonly T[],
   total: number,
@@ -37,8 +36,7 @@ export function createTrackRows<T extends { id: string }>(
       if (index < 0 || index >= count) return undefined
       return loaded[index] ?? { type: 'skeleton', index: trackIndex(index) }
     },
-    // Pass this function directly to the virtualizer: recreating it during scroll invalidates
-    // measurements for every track, even when only a few rows are visible.
+    // Pass it to the virtualizer as it is: a new function during a scroll invalidates every measurement.
     getItemKey(index: number): string | number {
       if (index < 0 || index >= count) return index
       return loaded[index]?.key ?? `s:${trackIndex(index)}`

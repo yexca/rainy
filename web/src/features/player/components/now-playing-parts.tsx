@@ -20,11 +20,6 @@ import { PipLyricsButton } from './pip-lyrics-button'
 import { TranslationToggle } from './translation-toggle'
 import { ModeToggle } from './transport'
 
-/**
- * Scrolls text back and forth when it doesn't fit (Apple Music style); static otherwise. Links
- * inside hold it: a hovered link pauses the scroll, and a link with keyboard focus rewinds it, so
- * the browser can bring the link into view.
- */
 export function Marquee({ children, className }: { children: ReactNode; className?: string }) {
   const outerRef = useRef<HTMLDivElement>(null)
   const innerRef = useRef<HTMLSpanElement>(null)
@@ -33,8 +28,8 @@ export function Marquee({ children, className }: { children: ReactNode; classNam
   const [overflow, setOverflow] = useState(0)
   const [focused, setFocused] = useState(false)
 
-  // The text sets the inner box's width (it does not wrap), so watching both boxes also catches new
-  // children; children that are elements are new on every render and would not do as a dependency.
+  // The text sets the inner box's width, so watching both boxes also catches new children (elements
+  // are new on every render and would not do as a dependency).
   useLayoutEffect(() => {
     const outer = outerRef.current
     const inner = innerRef.current
@@ -102,10 +97,6 @@ export function Marquee({ children, className }: { children: ReactNode; classNam
   )
 }
 
-/**
- * Large artwork that springs smaller while paused (Apple Music behaviour). With `opensSource`, a
- * double-click goes to the page the song was played from (`hooks/use-play-source.ts`).
- */
 export function NowPlayingArtwork({
   track,
   playing,
@@ -123,7 +114,6 @@ export function NowPlayingArtwork({
     <motion.div
       className={cn('relative aspect-square', className)}
       onDoubleClick={onDoubleClick}
-      // Keep the double-click from selecting the title next to the artwork.
       onMouseDown={onDoubleClick ? (event) => event.detail > 1 && event.preventDefault() : undefined}
       initial={false}
       animate={{ scale: playing ? 1 : 0.8 }}
@@ -148,7 +138,6 @@ export function NowPlayingArtwork({
   )
 }
 
-/** Title + artist · album (→ their pages) + star + actions menu, on artwork backgrounds. */
 export function NowPlayingTitle({
   track,
   size = 'lg',
@@ -188,10 +177,8 @@ export function NowPlayingTitle({
 /** A ring would be clipped by the marquee, so focus underlines. */
 const BYLINE_LINK = 'rounded-sm outline-none hover:text-white/85 hover:underline focus-visible:text-white focus-visible:underline'
 
-/** "artist · album", each linked to its page; following a link closes full-screen Now Playing. */
 function NowPlayingByline({ track, className }: { track: PlayableTrack; className?: string }) {
   const setNowPlayingOpen = usePlayer((s) => s.setNowPlayingOpen)
-  // A song inside a file may name another artist than the file, whose page its id would open.
   const artistId = track.segment && track.artist !== track.segment.track.artist ? '' : track.artistId
   const onClick = (event: MouseEvent) => {
     if (event.target instanceof Element && event.target.closest('a')) setNowPlayingOpen(false)
@@ -217,7 +204,6 @@ function NowPlayingByline({ track, className }: { track: PlayableTrack; classNam
   )
 }
 
-/** Opens the AirPlay device picker (only where Safari supports it and a device is around). */
 export function AirPlayButton({ className }: { className?: string }) {
   const { t } = useTranslation('player')
   const available = useAirPlay((s) => s.available)
@@ -229,10 +215,6 @@ export function AirPlayButton({ className }: { className?: string }) {
   )
 }
 
-/**
- * Lyrics (+ translation while lyrics show, or with `turntable` the turntable while the artwork
- * shows) + picture-in-picture lyrics · AirPlay · auto-stop timer + queue under the transport.
- */
 export function NowPlayingActions({
   track,
   className,
@@ -259,7 +241,6 @@ export function NowPlayingActions({
           <MessageSquareQuote className="size-[22px]" strokeWidth={1.9} />
         </ModeToggle>
         {panel === 'lyrics' ? <TranslationToggle track={track} tone="sheet" /> : null}
-        {/* Only where the artwork shows: the lyrics' translation takes its place. Radio has no record. */}
         {turntable && panel === 'none' && !track.isRadio ? (
           <ModeToggle tone="sheet" active={turntableOn} onClick={() => setTurntable(!turntableOn)} aria-label={t('turntable')} className="size-11">
             <Disc3 className="size-[22px]" strokeWidth={1.9} />

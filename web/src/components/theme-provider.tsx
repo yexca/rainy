@@ -23,20 +23,10 @@ import {
   type ThemeOverride,
 } from '@/lib/theme'
 
-/**
- * Light / dark / system theme, style preset and colour (an accent, or `cover` for immersive
- * mode). Persists the choice (localStorage), keeps `<html class="dark" data-style="…"
- * data-chrome="…" data-accent="…">` and `<meta name="theme-color">` in sync, follows OS changes
- * while on `system`, and syncs across tabs. A style brings its layout and its starting colour:
- * switching styles moves the colour along unless the user picked another (`accentForStyle`). In
- * immersive mode `<ImmersiveTheme/>` hands the cover's tokens over through `setOverride`; they
- * replace the theme on `<html>`. Read it with `useTheme()`.
- */
 export function ThemeProvider({ children }: { children: ReactNode }) {
   const [theme, setThemeState] = useState<Theme>(readTheme)
   const [style, setStyleState] = useState<Style>(readStyle)
   const [storedAccent, setAccentState] = useState<Accent>(() => readAccent())
-  // The saved hue stays when a style lacks it, so switching back restores it.
   const accent = resolveAccent(storedAccent, style)
   const immersive = accent === 'cover'
   const [override, setOverride] = useState<ThemeOverride | null>(null)
@@ -47,7 +37,6 @@ export function ThemeProvider({ children }: { children: ReactNode }) {
     applyTheme(resolvedTheme, style, accent, override)
   }, [resolvedTheme, style, accent, override])
 
-  // Another tab changed the preference (an unset colour follows the style).
   useEffect(() => {
     const onStorage = (event: StorageEvent) => {
       if (event.key === THEME_STORAGE_KEY) setThemeState(readTheme())

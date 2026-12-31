@@ -10,25 +10,13 @@ import (
 	"rainy/internal/model"
 )
 
-// Library scope (docs/architecture/contract.md §5.4): a request context may carry the
-// libraries and folders its user is allowed to read. Library reads made with such a
-// context only see tracks of those libraries and of those folders (and every folder below
-// them), and the albums, artists, genres and playlist entries derived from them; everything
-// else behaves as if it did not exist (ErrNotFound, left out of lists, counts computed from
-// the visible tracks). A library is visible when any of its tracks may be. A context
-// without a scope reads every library: administrators, managers, the scanner and
-// background jobs. Writes that index files (scanner, manage) never consult the scope.
-
 type libraryScopeKey struct{}
 
 type libraryScope struct {
-	libraries []int64               // whole libraries, sorted and distinct
-	folders   []model.LibraryFolder // folders of other libraries
+	libraries []int64
+	folders   []model.LibraryFolder
 }
 
-// WithLibraryScope returns a context whose library reads only see the given whole
-// libraries and folders (none: no library at all). Folders must be valid
-// (model.CleanFolderPath); invalid ones are ignored.
 func WithLibraryScope(ctx context.Context, ids []int64, folders ...model.LibraryFolder) context.Context {
 	ids = slices.Clone(ids)
 	slices.Sort(ids)
@@ -45,8 +33,6 @@ func WithLibraryScope(ctx context.Context, ids []int64, folders ...model.Library
 	return context.WithValue(ctx, libraryScopeKey{}, sc)
 }
 
-// LibraryScope returns the libraries ctx may read at least in part (sorted) and true, or
-// nil and false when it may read every library.
 func LibraryScope(ctx context.Context) ([]int64, bool) {
 	sc, ok := ctx.Value(libraryScopeKey{}).(libraryScope)
 	if !ok {
@@ -64,14 +50,11 @@ func (sc libraryScope) visibleLibraries() []int64 {
 	return slices.Compact(ids)
 }
 
-// CanReadLibrary reports whether ctx may read at least part of the library id.
 func CanReadLibrary(ctx context.Context, id int64) bool {
 	ids, restricted := LibraryScope(ctx)
 	return !restricted || slices.Contains(ids, id)
 }
 
-// CanReadPath reports whether ctx may read a library-relative path (file or directory,
-// forward-slash separated, e.g. "Artist/Album/cover.jpg") inside libraryID.
 func CanReadPath(ctx context.Context, libraryID int64, relPath string) bool {
 	sc, restricted := ctx.Value(libraryScopeKey{}).(libraryScope)
 	if !restricted {
@@ -95,8 +78,7 @@ func CanReadPath(ctx context.Context, libraryID int64, relPath string) bool {
 	return false
 }
 
-// inList returns "col IN (1, 2)", or "0" for no id. The ids are integers, so they are
-// inlined and the condition adds no bind parameters.
+// The ids are integers, so inlining them is safe and adds no bind parameters.
 func inList(col string, ids []int64) string {
 	if len(ids) == 0 {
 		return "0"
@@ -108,14 +90,12 @@ func inList(col string, ids []int64) string {
 	return col + " IN (" + strings.Join(parts, ", ") + ")"
 }
 
-// sqlString quotes s as an SQLite string literal. Folder paths are inlined (like library
-// ids) so that the scope conditions add no bind parameters.
+// Folder paths are inlined like library ids, so that scope conditions add no bind parameters.
 func sqlString(s string) string {
 	return "'" + strings.ReplaceAll(s, "'", "''") + "'"
 }
 
-// libraryCond returns the condition on a libraries id column for a scoped context ("0"
-// when no library is readable) and "" otherwise.
+// "" without a scope, "0" when nothing is readable.
 func libraryCond(ctx context.Context, col string) string {
 	ids, restricted := LibraryScope(ctx)
 	if !restricted {
@@ -124,14 +104,10 @@ func libraryCond(ctx context.Context, col string) string {
 	return inList(col, ids)
 }
 
-// folderListThreshold is the per-library folder count above which folder conditions use
-// json_each instead of per-folder OR branches. Small grants keep direct (library_id, dir)
-// index OR-seeks; large grants avoid exploding SQLite's parser and OR query planner.
+// Up to this many paths each OR branch seeks in the (library_id, dir) index; SQLite is slow to parse and plan more,
+// so json_each replaces them.
 const folderListThreshold = 16
 
-// trackCond returns the condition on the tracks columns <prefix>library_id and <prefix>dir
-// for a scoped context ("0" when nothing is readable) and "" otherwise. Folders match as
-// folderTerm describes.
 func trackCond(ctx context.Context, prefix string) string {
 	sc, restricted := ctx.Value(libraryScopeKey{}).(libraryScope)
 	if !restricted {
@@ -140,9 +116,7 @@ func trackCond(ctx context.Context, prefix string) string {
 	return scopeCond(prefix, sc.libraries, sc.folders, folderSetTerm)
 }
 
-// trackSetCond is trackCond for queries that test or walk many tracks: the directories below
-// a long folder list are looked up once per query (folderDirsTerm) instead of matching every
-// track against the whole list.
+// For queries that walk many tracks: the directories below a long folder list are looked up once.
 func trackSetCond(ctx context.Context, prefix string) string {
 	sc, restricted := ctx.Value(libraryScopeKey{}).(libraryScope)
 	if !restricted {
@@ -151,18 +125,13 @@ func trackSetCond(ctx context.Context, prefix string) string {
 	return scopeCond(prefix, sc.libraries, sc.folders, folderDirsTerm)
 }
 
-// folderTerm returns the condition that the tracks columns <prefix>library_id and
-// <prefix>dir lie in the folder path of library id: its own dir and every dir below it.
-// The range test (dir >= 'a/' AND dir < 'a0', '0' following '/') keeps the
-// (library_id, dir) index usable and does not match siblings such as "a b" or "ab".
+// The range ('0' follows '/') uses the (library_id, dir) index and skips siblings such as "a b" or "ab".
 func folderTerm(prefix string, id int64, path string) string {
 	lib, dir := prefix+"library_id", prefix+"dir"
 	return "(" + lib + " = " + strconv.FormatInt(id, 10) + " AND (" + dir + " = " + sqlString(path) +
 		" OR (" + dir + " >= " + sqlString(path+"/") + " AND " + dir + " < " + sqlString(path+"0") + ")))"
 }
 
-// folderSetTerm matches any of paths (all in library id) via json_each so large folder
-// lists stay a single flat expression for SQLite to parse and plan.
 func folderSetTerm(prefix string, id int64, paths []string) string {
 	raw, err := json.Marshal(paths)
 	if err != nil {
@@ -174,9 +143,7 @@ func folderSetTerm(prefix string, id int64, paths []string) string {
 		" WHERE " + dir + " = _f.value OR (" + dir + " >= _f.value || '/' AND " + dir + " < _f.value || '0')))"
 }
 
-// folderDirsTerm matches the same tracks as folderSetTerm through the set of paths and the
-// directories below them. The set does not depend on the track, so SQLite builds it once,
-// with one (library_id, dir) index seek per path, and then only looks directories up in it.
+// The set does not depend on the track, so SQLite builds it once, with one index seek per path.
 func folderDirsTerm(prefix string, id int64, paths []string) string {
 	raw, err := json.Marshal(paths)
 	if err != nil {
@@ -189,8 +156,7 @@ func folderDirsTerm(prefix string, id int64, paths []string) string {
 		" WHERE _d.library_id = " + lib + " AND _d.dir >= _f.value || '/' AND _d.dir < _f.value || '0'))"
 }
 
-// folderTerms matches any of paths with one folderTerm each: the fallback should encoding
-// a path list as JSON ever fail, which it cannot for strings.
+// Only if encoding the paths as JSON failed, which it cannot for strings.
 func folderTerms(prefix string, id int64, paths []string) string {
 	terms := make([]string, len(paths))
 	for i, p := range paths {
@@ -199,10 +165,6 @@ func folderTerms(prefix string, id int64, paths []string) string {
 	return orTree(terms)
 }
 
-// scopeCond joins whole-library and per-folder conditions for <prefix>library_id and
-// <prefix>dir ("0" for none). Folders of libraries already granted in full are omitted;
-// more than folderListThreshold folders of one library are matched by manyFolders
-// (folderSetTerm or folderDirsTerm).
 func scopeCond(prefix string, libraries []int64, folders []model.LibraryFolder, manyFolders func(string, int64, []string) string) string {
 	var parts []string
 	if len(libraries) > 0 {
@@ -238,9 +200,6 @@ func scopeCond(prefix string, libraries []int64, folders []model.LibraryFolder, 
 	return orTree(parts)
 }
 
-// programsCond returns the condition that the tracks columns <prefix>library_id and
-// <prefix>dir lie in one of p's libraries or folders ("0" for none); folders of those
-// libraries add nothing and are left out.
 func programsCond(prefix string, p Programs) string {
 	folders := make([]model.LibraryFolder, len(p.Folders))
 	for i, f := range p.Folders {
@@ -249,8 +208,7 @@ func programsCond(prefix string, p Programs) string {
 	return scopeCond(prefix, p.Libraries, folders, folderSetTerm)
 }
 
-// orTree joins non-empty parts with OR, nesting the halves so the expression is only
-// about log2(len(parts)) levels deep.
+// Nested halves keep the expression about log2(n) deep: SQLite limits its depth.
 func orTree(parts []string) string {
 	if len(parts) == 1 {
 		return parts[0]
@@ -259,7 +217,6 @@ func orTree(parts []string) string {
 	return "(" + orTree(parts[:mid]) + " OR " + orTree(parts[mid:]) + ")"
 }
 
-// andLibrary returns " AND " + libraryCond, or "" for an unscoped context.
 func andLibrary(ctx context.Context, col string) string {
 	if c := libraryCond(ctx, col); c != "" {
 		return " AND " + c
@@ -267,7 +224,6 @@ func andLibrary(ctx context.Context, col string) string {
 	return ""
 }
 
-// andTrack returns " AND " + trackCond, or "" for an unscoped context.
 func andTrack(ctx context.Context, prefix string) string {
 	if c := trackCond(ctx, prefix); c != "" {
 		return " AND " + c
@@ -275,8 +231,6 @@ func andTrack(ctx context.Context, prefix string) string {
 	return ""
 }
 
-// TracksFrom returns the tracks table as seen by ctx, to be used as "FROM <expr> t": the
-// plain table, or a sub-select of the readable tracks.
 func TracksFrom(ctx context.Context) string {
 	c := trackCond(ctx, "")
 	if c == "" {
@@ -285,8 +239,6 @@ func TracksFrom(ctx context.Context) string {
 	return "(SELECT * FROM tracks WHERE " + c + ")"
 }
 
-// AlbumsFrom returns the albums table as seen by ctx: albums with at least one readable
-// live track. Their stored aggregates (song count, duration) cover every track of the album.
 func AlbumsFrom(ctx context.Context) string {
 	c := trackCond(ctx, "st.")
 	if c == "" {
@@ -295,10 +247,7 @@ func AlbumsFrom(ctx context.Context) string {
 	return "(SELECT * FROM albums WHERE id IN (SELECT st.album_id FROM tracks st WHERE st.missing = 0 AND " + c + "))"
 }
 
-// ArtistsFrom returns the artists table as seen by ctx: artists with a readable live track,
-// with album_count and song_count computed from the readable present tracks (the same
-// definitions RefreshArtists stores). Visibility is tested artist by artist, which suits
-// lookups by id; lists use artistsCounted with the conditions of ArtistQuery.where.
+// Tests visibility artist by artist, which suits lookups by id; lists use artistsCounted with ArtistQuery.where.
 func ArtistsFrom(ctx context.Context) string {
 	if _, restricted := LibraryScope(ctx); !restricted {
 		return "artists"
@@ -306,10 +255,8 @@ func ArtistsFrom(ctx context.Context) string {
 	return "(SELECT ar.* FROM " + artistsCounted(ctx) + " ar WHERE " + artistHasTrack(ctx, false, "", "") + ")"
 }
 
-// artistsCounted returns every artist, readable or not, with album_count and song_count as
-// ctx sees them: a query over it must restrict the artists itself (ArtistQuery.where). The
-// counts are subqueries of the row, so they cost nothing where the query does not use them.
-// The CROSS JOINs keep SQLite walking the artist's own links, whatever the scope looks like.
+// Also returns artists ctx cannot read: a query over it must restrict them itself (ArtistQuery.where).
+// The CROSS JOINs keep SQLite walking the artist's own links.
 func artistsCounted(ctx context.Context) string {
 	c := trackSetCond(ctx, "st.")
 	if c == "" {
@@ -324,8 +271,6 @@ func artistsCounted(ctx context.Context) string {
 		FROM artists a)`
 }
 
-// libraryVisible returns a condition that holds for rows of libraries ctx reads at least in
-// part ("1" for an unscoped context); col is a libraries id column.
 func libraryVisible(ctx context.Context, col string) string {
 	if c := libraryCond(ctx, col); c != "" {
 		return "(" + c + ")"
@@ -333,8 +278,6 @@ func libraryVisible(ctx context.Context, col string) string {
 	return "1"
 }
 
-// trackVisible returns a condition that holds for readable rows of the tracks columns
-// <prefix>library_id and <prefix>dir ("1" for an unscoped context).
 func trackVisible(ctx context.Context, prefix string) string {
 	if c := trackCond(ctx, prefix); c != "" {
 		return "(" + c + ")"

@@ -12,12 +12,6 @@ import (
 	"go.senan.xyz/taglib"
 )
 
-// Rebuild copies an audio file, reads its existing tags (including the read-only ffprobe
-// fallback), and writes them through TagLib to the copy. If no tags can be read, fallback
-// supplies the indexed fields. The original is replaced only after TagLib can read the
-// result. WAV INFO remains an active tag container and is saved normally by TagLib;
-// rebuilding does not convert INFO to JUNK. Lossy fields need a readable fallback.
-// The caller must hold the library lock and check the path's write permissions.
 func Rebuild(path string, fallback map[string][]string) (source string, err error) {
 	if err := checkFile(path); err != nil {
 		return "", err
@@ -41,8 +35,6 @@ func Rebuild(path string, fallback map[string][]string) (source string, err erro
 	if raw == nil {
 		raw = map[string][]string{}
 	}
-	// A successful read can still contain replacement characters from a legacy
-	// container. Do not write those lossy values back over usable indexed fields.
 	var unreadable []string
 	for key, values := range raw {
 		var readable []string

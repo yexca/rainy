@@ -1,17 +1,6 @@
-/**
- * Which lyric line the bottom bar shows (docs/architecture/contract.md §9.4). No imports, so
- * `node --test` can run it (web/tests/bar-lyrics.test.ts).
- */
-
-/** A gap between lines up to this long (ms) keeps the line before it; a longer one shows the song. */
 const SHORT_GAP_MS = 5000
-/** How long the last line stays (ms): lyrics do not say when it ends. */
 const LAST_LINE_MS = 8000
 
-/**
- * Index of the line to show at `ms`, -1 to show the song: before the first line, in a long gap,
- * and once the last line is over. `lines` are synced lines by start; an empty text starts a gap.
- */
 export function barLyricIndex(lines: readonly { start: number; text: string }[], ms: number): number {
   let sung = -1
   let gapStart = -1

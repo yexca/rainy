@@ -5,15 +5,10 @@ import { Textarea } from '@/components/ui/textarea'
 
 type Common = {
   value: string
-  /** Called on every keystroke with the raw text. */
   onValueChange: (value: string) => void
 }
 
-/**
- * Text input that keeps the user's raw text while focused. Fields normalise what they store
- * (trimming, splitting on `;`, digits only), so a plain controlled input would eat trailing
- * spaces mid-typing; the draft shows exactly what was typed until blur.
- */
+// Fields normalise what they store, which would eat a space at the end: the typed text shows until blur.
 export function DraftInput({ value, onValueChange, onFocus, onBlur, ...props }: Common & Omit<ComponentProps<typeof Input>, 'value' | 'onChange'>) {
   const [draft, setDraft] = useState<string | null>(null)
   return (

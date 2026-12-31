@@ -1,6 +1,4 @@
-// Package transcode streams audio through an external ffmpeg binary and decides when a
-// track needs transcoding (docs/architecture/contract.md §5.10). It is used by the native API
-// (/api/stream) and the Subsonic API (/rest/stream).
+// Package transcode runs ffmpeg and decides when a track is transcoded: docs/architecture/contract.md §5.10.
 package transcode
 
 import (
@@ -20,55 +18,42 @@ import (
 	"rainy/internal/model"
 )
 
-// Supported output formats.
 const (
 	FormatMP3  = "mp3"
 	FormatOpus = "opus"
 	FormatAAC  = "aac"
-	// FormatRaw means "the original file, untouched".
-	FormatRaw = "raw"
+	FormatRaw  = "raw"
 )
 
-// Bit rate bounds (kbit/s) applied to every transcode.
 const (
 	MinBitRate     = 32
 	DefaultBitRate = 192
 )
 
-// maxBitRate is the highest bit rate each encoder accepts.
-// Opus is capped at 256 kbps: libopus rejects higher rates for mono input and
-// channel counts from tags are not reliable enough to decide per file.
+// libopus rejects more than 256 kbps for mono, and channel counts from tags are not reliable
+// enough to decide per file.
 var maxBitRate = map[string]int{FormatMP3: 320, FormatOpus: 256, FormatAAC: 320}
 
-// ErrUnavailable is returned by Stream when the ffmpeg binary cannot be found.
 var ErrUnavailable = errors.New("transcode: ffmpeg is not available")
 
-// ErrBusy is returned by Stream when every transcoding slot stays taken for slotWait.
 var ErrBusy = errors.New("transcode: too many streams are being transcoded")
 
-// ErrUnsupportedFormat is returned by Stream for an unknown output format.
 var ErrUnsupportedFormat = errors.New("transcode: unsupported format")
 
-// stderrLimit bounds how much of ffmpeg's stderr is kept for error messages.
 const stderrLimit = 4 << 10
 
-// Service runs ffmpeg. It is safe for concurrent use.
 type Service struct {
 	path string
 	sem  chan struct{}
 
 	mu        sync.Mutex
 	checkedAt time.Time
-	resolved  string // absolute binary path, "" when not found
+	resolved  string
 	version   string
 }
 
-// availabilityTTL is how long a LookPath / version probe result is cached (so installing
-// ffmpeg while the server runs is picked up without a restart).
 const availabilityTTL = time.Minute
 
-// New creates the service for the ffmpeg binary at ffmpegPath (a name looked up in PATH, or
-// a path). An empty path means "ffmpeg".
 func New(ffmpegPath string) *Service {
 	if strings.TrimSpace(ffmpegPath) == "" {
 		ffmpegPath = "ffmpeg"
@@ -76,18 +61,12 @@ func New(ffmpegPath string) *Service {
 	return &Service{path: ffmpegPath, sem: make(chan struct{}, maxStreams())}
 }
 
-// maxStreams bounds concurrent ffmpeg processes. A stream holds its slot for as long as the
-// client reads (ffmpeg mostly idles on the pipe meanwhile), so the bound is generous: it
-// stops a flood of requests, not a household of listeners with prefetching players.
 func maxStreams() int { return min(max(runtime.NumCPU()*4, 16), 64) }
 
-// slotWait is how long Stream waits for a free slot before returning ErrBusy.
 var slotWait = 5 * time.Second
 
-// Path returns the configured ffmpeg path.
 func (s *Service) Path() string { return s.path }
 
-// probe resolves the binary and its version, caching the result for availabilityTTL.
 func (s *Service) probe() (resolved, version string) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -110,7 +89,6 @@ func (s *Service) probe() (resolved, version string) {
 	return s.resolved, s.version
 }
 
-// parseVersion extracts "7.1" from "ffmpeg version 7.1 Copyright (c) …" (the first line).
 func parseVersion(out string) string {
 	line, _, _ := strings.Cut(out, "\n")
 	fields := strings.Fields(line)
@@ -122,33 +100,27 @@ func parseVersion(out string) string {
 	return strings.TrimSpace(line)
 }
 
-// Available reports whether the ffmpeg binary can be found.
 func (s *Service) Available() bool {
 	p, _ := s.probe()
 	return p != ""
 }
 
-// Version returns the ffmpeg version string ("" if unavailable).
 func (s *Service) Version() string {
 	_, v := s.probe()
 	return v
 }
 
-// Options control a transcode.
 type Options struct {
-	Format  string  // mp3|opus|aac
-	BitRate int     // kbps; <= 0 uses DefaultBitRate; clamped to the encoder's range
-	Offset  float64 // seconds to skip from the start of the input
+	Format  string
+	BitRate int
+	Offset  float64
 }
 
-// IsFormat reports whether f is a supported transcode output format.
 func IsFormat(f string) bool {
 	_, ok := maxBitRate[f]
 	return ok
 }
 
-// ClampBitRate bounds kbps to what the encoder of format accepts (DefaultBitRate when
-// kbps <= 0).
 func ClampBitRate(format string, kbps int) int {
 	if kbps <= 0 {
 		kbps = DefaultBitRate
@@ -160,7 +132,6 @@ func ClampBitRate(format string, kbps int) int {
 	return min(max(kbps, MinBitRate), hi)
 }
 
-// Args returns the ffmpeg arguments that transcode inputPath to stdout.
 func Args(inputPath string, o Options) ([]string, error) {
 	if !IsFormat(o.Format) {
 		return nil, fmt.Errorf("%w: %q", ErrUnsupportedFormat, o.Format)
@@ -168,11 +139,11 @@ func Args(inputPath string, o Options) ([]string, error) {
 	br := strconv.Itoa(ClampBitRate(o.Format, o.BitRate)) + "k"
 	args := []string{"-hide_banner", "-loglevel", "error", "-nostdin"}
 	if o.Offset > 0 {
-		// Before -i: fast (demuxer-level) seek.
+		// Before -i: a fast seek in the demuxer.
 		args = append(args, "-ss", strconv.FormatFloat(o.Offset, 'f', 3, 64))
 	}
 	args = append(args, "-i", inputURL(inputPath),
-		"-map", "0:a:0", // first audio stream only (skip embedded cover "video" streams)
+		"-map", "0:a:0", // not the embedded cover, a "video" stream
 		"-vn", "-sn", "-dn",
 		"-map_metadata", "-1",
 	)
@@ -187,9 +158,8 @@ func Args(inputPath string, o Options) ([]string, error) {
 	return append(args, "pipe:1"), nil
 }
 
-// inputURL turns a file path into an explicit ffmpeg "file:" URL (made absolute), so a
-// path can never be mistaken for an option ("-x.flac") or another protocol ("concat:…",
-// "http:…") by ffmpeg.
+// An explicit file: URL keeps ffmpeg from reading a path as an option ("-x.flac") or another
+// protocol ("concat:…", "http:…").
 func inputURL(p string) string {
 	if abs, err := filepath.Abs(p); err == nil {
 		p = abs
@@ -197,9 +167,6 @@ func inputURL(p string) string {
 	return "file:" + p
 }
 
-// Stream transcodes inputPath to w until done or ctx is cancelled (ffmpeg is killed on
-// cancellation or when writing to w fails). A failing ffmpeg run returns an error that
-// includes the tail of its stderr.
 func (s *Service) Stream(ctx context.Context, w io.Writer, inputPath string, o Options) error {
 	args, err := Args(inputPath, o)
 	if err != nil {
@@ -239,7 +206,6 @@ func (s *Service) Stream(ctx context.Context, w io.Writer, inputPath string, o O
 
 	_, copyErr := io.Copy(w, stdout)
 	if copyErr != nil {
-		// The client went away (or the writer failed): stop ffmpeg right away.
 		cancel()
 	}
 	waitErr := cmd.Wait()
@@ -260,7 +226,6 @@ func (s *Service) Stream(ctx context.Context, w io.Writer, inputPath string, o O
 	return nil
 }
 
-// tailBuffer keeps the last `limit` bytes written to it.
 type tailBuffer struct {
 	mu    sync.Mutex
 	limit int
@@ -287,7 +252,6 @@ func (t *tailBuffer) String() string {
 	return t.buf.String()
 }
 
-// ContentType returns the MIME type of a transcode format.
 func ContentType(format string) string {
 	switch format {
 	case FormatMP3:
@@ -300,7 +264,6 @@ func ContentType(format string) string {
 	return "application/octet-stream"
 }
 
-// Suffix returns the file suffix of a transcode format ("" for unknown formats).
 func Suffix(format string) string {
 	switch format {
 	case FormatMP3, FormatOpus, FormatAAC:
@@ -309,22 +272,16 @@ func Suffix(format string) string {
 	return ""
 }
 
-// losslessSuffixes are containers that (practically) always hold lossless audio.
 var losslessSuffixes = map[string]bool{
 	"flac": true, "wav": true, "aif": true, "aiff": true, "ape": true, "wv": true,
 	"alac": true, "dsf": true, "dff": true, "tta": true,
 }
 
-// losslessCodecs and lossyCodecs are substrings of (lower-cased) codec labels such as
-// "flac", "mp4/alac", "mp4/aac", "ogg/opus".
 var (
 	losslessCodecs = []string{"flac", "alac", "pcm", "wav", "aiff", "ape", "monkey", "wavpack", "tta", "dsd"}
 	lossyCodecs    = []string{"aac", "mp3", "mpeg", "vorbis", "opus", "speex", "musepack", "mpc"}
 )
 
-// IsLossless reports whether a track holds lossless audio (by suffix, codec or bit depth).
-// A known lossy codec wins over the bit depth, because TagLib reports a nominal 16-bit
-// depth for AAC in MP4 containers.
 func IsLossless(t *model.Track) bool {
 	if losslessSuffixes[strings.ToLower(t.Suffix)] {
 		return true
@@ -340,11 +297,9 @@ func IsLossless(t *model.Track) bool {
 			return false
 		}
 	}
-	// Lossy codecs have no bit depth; lossless ones report 16/24/32.
 	return t.BitDepth > 0
 }
 
-// sameFormat reports whether the track is already encoded in the transcode format f.
 func sameFormat(t *model.Track, f string) bool {
 	suffix, codec := strings.ToLower(t.Suffix), strings.ToLower(t.Codec)
 	switch f {
@@ -358,17 +313,6 @@ func sameFormat(t *model.Track, f string) bool {
 	return false
 }
 
-// Decide chooses whether and how to transcode a track:
-//
-//   - requestedFormat "raw" → never transcode;
-//   - a supported requestedFormat (mp3|opus|aac) → transcode to it at maxBitRate (or
-//     defBitRate), unless the track already is in that format and within the bit rate;
-//   - otherwise, maxBitRate > 0 and (the track is lossless or its bit rate is above
-//     maxBitRate) → transcode to defFormat at maxBitRate;
-//   - otherwise no transcode.
-//
-// When transcode is false, format is "raw" and bitRate 0. An invalid defFormat falls back
-// to mp3, and bit rates are clamped to the encoder's range.
 func Decide(t *model.Track, requestedFormat string, maxBitRate int, defFormat string, defBitRate int) (format string, bitRate int, transcode bool) {
 	req := strings.ToLower(strings.TrimSpace(requestedFormat))
 	if req == FormatRaw || t == nil {

@@ -20,15 +20,13 @@ export interface BatchDialogState {
 export interface BatchDialogsProps {
   dialog: BatchDialogState | null
   onClose: () => void
-  /** Called after an action succeeded (e.g. to clear the selection). */
   onDone?: (kind: BatchDialogKind) => void
 }
 
-/** The batch action dialogs shared by the manager, folder browser and doctor. */
 export function BatchDialogs({ dialog, onClose, onDone }: BatchDialogsProps) {
   const { t } = useTranslation('manage')
   const queryClient = useQueryClient()
-  // Keep showing the last selection while a dialog animates out.
+  // The last selection stays while a dialog animates out.
   const [last, setLast] = useState(dialog)
   if (dialog && dialog !== last) setLast(dialog)
   const ids = (dialog ?? last)?.trackIds ?? []

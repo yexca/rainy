@@ -9,8 +9,6 @@ import (
 	"rainy/internal/manage"
 )
 
-// Downloads held for review (docs/architecture/contract.md §7.6 "staging"), registered by
-// routesManage.
 func (a *API) routesStaging(r chi.Router) {
 	r.Get("/staging", a.manageStaging)
 	r.Get("/staging/count", a.manageStagingCount)

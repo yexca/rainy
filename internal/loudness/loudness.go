@@ -1,7 +1,4 @@
-// Package loudness measures how loud a track's file is and where its sound starts, fades and
-// ends, for players that even out the loudness of files without ReplayGain tags or let one song
-// pass into the next (docs/architecture/contract.md §5.22). A file is
-// measured when it is first asked for and the result is kept until the file changes.
+// Package loudness measures how loud a file is and where its sound starts and ends: docs/architecture/contract.md §5.22.
 package loudness
 
 import (
@@ -20,38 +17,28 @@ import (
 	"rainy/internal/transcode"
 )
 
-// ReferenceLUFS is the ReplayGain 2.0 loudness that a gain brings a track to.
 const ReferenceLUFS = -18
 
 var (
-	// ErrUnavailable means the file's loudness is unknown and is not measured: ffmpeg is
-	// missing, the measurement failed, or the service only reads.
 	ErrUnavailable = errors.New("loudness: unavailable")
-	// ErrBusy means another measurement held the only slot for slotWait.
-	ErrBusy = errors.New("loudness: another file is being measured")
+	ErrBusy        = errors.New("loudness: another file is being measured")
 )
 
-// failureTTL is how long a failed measurement is not repeated.
 const failureTTL = time.Hour
 
-// maxFailures bounds the remembered failures.
 const maxFailures = 256
 
 var (
-	// measureTimeout bounds one measurement.
 	measureTimeout = 5 * time.Minute
-	// slotWait is how long Track waits for the slot.
-	slotWait = 30 * time.Second
+	slotWait       = 30 * time.Second
 )
 
-// Options configure a Service.
 type Options struct {
 	Store      *store.Store
 	Transcoder *transcode.Service
-	ReadOnly   bool // only answer stored measurements (demo mode)
+	ReadOnly   bool
 }
 
-// Service measures one file at a time. It is safe for concurrent use.
 type Service struct {
 	st       *store.Store
 	measure  func(ctx context.Context, path string) (transcode.Loudness, error)
@@ -67,7 +54,6 @@ type fileVersion struct {
 	size, mtime int64
 }
 
-// New creates the service.
 func New(o Options) *Service {
 	return &Service{
 		st: o.Store, measure: o.Transcoder.Loudness, readOnly: o.ReadOnly,
@@ -75,10 +61,6 @@ func New(o Options) *Service {
 	}
 }
 
-// Track returns the loudness of t's file at abs, measuring and storing it when the version on
-// disk was not measured yet. Earlier versions of Rainy did not measure the sound span: with
-// sound, a file without one is measured again, and without, its stored loudness is the answer.
-// A missing file yields fs.ErrNotExist.
 func (s *Service) Track(ctx context.Context, t *model.Track, abs string, sound bool) (model.Loudness, error) {
 	v, err := version(t.ID, abs)
 	if err != nil {
@@ -104,7 +86,6 @@ func (s *Service) Track(ctx context.Context, t *model.Track, abs string, sound b
 	}
 	l, err = s.measureFile(ctx, v, abs)
 	if errors.Is(err, ErrUnavailable) {
-		// Known by its loudness alone, the file still is.
 		if old, oldErr := s.st.TrackLoudness(ctx, v.trackID, v.size, v.mtime); oldErr == nil {
 			return old, nil
 		}
@@ -112,7 +93,6 @@ func (s *Service) Track(ctx context.Context, t *model.Track, abs string, sound b
 	return l, err
 }
 
-// measureFile measures and stores version v of the file at abs.
 func (s *Service) measureFile(ctx context.Context, v fileVersion, abs string) (model.Loudness, error) {
 	mctx, cancel := context.WithTimeout(ctx, measureTimeout)
 	defer cancel()
@@ -140,12 +120,8 @@ func (s *Service) measureFile(ctx context.Context, v fileVersion, abs string) (m
 	return l, nil
 }
 
-// errUnmeasured means a file can be measured and was not yet, or not as completely as asked for.
 var errUnmeasured = errors.New("loudness: not measured")
 
-// known returns the stored loudness of v, ErrUnavailable when it is not to be measured, or
-// errUnmeasured when it is. With sound, a row without the sound span counts only where the file
-// is not measured again.
 func (s *Service) known(ctx context.Context, v fileVersion, sound bool) (model.Loudness, error) {
 	l, err := s.st.TrackLoudness(ctx, v.trackID, v.size, v.mtime)
 	final := s.readOnly || s.failedRecently(v)

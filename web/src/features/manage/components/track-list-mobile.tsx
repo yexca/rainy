@@ -20,7 +20,6 @@ export interface MobileTrackRowsProps {
   onTap: (index: number, track: Track) => void
 }
 
-/** iOS-style list rows (60px, 44px artwork, inset hairlines) with a selection mode. */
 export function MobileTrackRows({ items, totalSize, scrollMargin, rowAt, selecting, isSelected, onTap }: MobileTrackRowsProps) {
   const { t } = useTranslation('manage')
   return (

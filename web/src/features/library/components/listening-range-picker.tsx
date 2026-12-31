@@ -22,12 +22,6 @@ import {
 } from '../lib/listening'
 import { useRangeLabel } from '../lib/range-label'
 
-/**
- * The Listening period control (§9.5a): the current period, which opens a panel (popover on
- * tablets and desktop, bottom sheet on phones) with the rolling periods and a year of months,
- * flanked by previous / next buttons while a calendar month or year is shown. Months and years
- * run from the first play to now (`firstPlayAt` 0 or unknown: the current one only).
- */
 export function ListeningRangePicker({
   range,
   firstPlayAt,
@@ -122,7 +116,6 @@ function RangePanel({
   const selectedMonth = monthOf(range)
   const selectedYear = selectedMonth?.year ?? yearOf(range)
   const lastYear = Math.floor(span.last / 12)
-  // A month or year linked from elsewhere stays reachable even before the first play.
   const firstYear = Math.min(Math.floor(span.first / 12), selectedYear ?? lastYear)
   const [year, setYear] = useState(selectedYear ?? lastYear)
   const monthNames = useMemo(() => {

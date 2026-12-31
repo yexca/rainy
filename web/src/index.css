@@ -1,30 +1,19 @@
 @import "tailwindcss";
 @import "tw-animate-css";
 
-/* `.dark` on <html> switches the theme (set by ThemeProvider + the pre-paint script in index.html). */
 @custom-variant dark (&:is(.dark *));
-/* Installed PWA (home-screen app). */
 @custom-variant standalone (@media (display-mode: standalone));
-/* Immersive mode (<html data-immersive>): page surfaces become see-through over the cover. */
 @custom-variant immersive (&:is(:root[data-immersive] *));
 
-/* ------------------------------------------------------------------------------------------ */
-/* Design tokens, light. The base is the "anthropic" style; <html data-style> (always set;     */
-/* DEFAULT_STYLE in lib/theme-styles.ts is "apple") picks another one below.                  */
-/* ------------------------------------------------------------------------------------------ */
 :root {
   --radius: 0.625rem;
 
-  /* Latin faces per style; CJK fallbacks follow in --app-font. Titles use --app-font-heading. */
   --app-font-latin: "Segoe UI", -apple-system, BlinkMacSystemFont, "SF Pro Text";
   --app-font-cjk: "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", "Noto Sans CJK SC";
   --app-font-heading-cjk: var(--app-font-cjk);
   --app-font: var(--app-font-latin), var(--app-font-cjk), system-ui, sans-serif;
   --app-font-heading: ui-serif, Georgia, Cambria, "Times New Roman", var(--app-font-heading-cjk), serif;
 
-  /* Anthropic brand neutrals: Light page, Dark text, Light Gray fills and borders, Mid Gray
-     input outlines; the card, the muted fill and the secondary text are derived at the brand
-     neutral hue in OKLCH (secondary text at 4.6:1 on Light Gray). */
   --background: #faf9f5;
   --foreground: #141413;
   --card: #fcfcf9;
@@ -41,7 +30,6 @@
   --border: #e8e6dc;
   --input: #b0aea5;
 
-  /* The style's own accent ("original"; overridden by [data-accent] below). */
   --primary: #b15333;
   --primary-foreground: #faf9f5;
   --ring: #b15333;
@@ -52,7 +40,6 @@
   --chart-4: oklch(0.828 0.189 84.429);
   --chart-5: oklch(0.769 0.188 70.08);
 
-  /* The sidebar and app header sit on the card surface in every style. */
   --sidebar: var(--card);
   --sidebar-foreground: var(--card-foreground);
   --sidebar-primary: var(--primary);
@@ -62,34 +49,24 @@
   --sidebar-border: var(--border);
   --sidebar-ring: var(--ring);
 
-  /* Player chrome + safe areas (docs/architecture/contract.md §9.3). */
   --tabbar-h: 49px;
   --miniplayer-h: 56px;
   --playerbar-h: 56px;
-  /* The bottom bar floats this far above the bottom edge (and at least this far from the sides). */
   --playerbar-gap: 1.25rem;
   --player-window-w: 400px;
-  /* Tablet/desktop player chrome (defaults = bottom bar; per layout below): full-width bottom
-     space (sidebar, side panel — the bar floats over the content between them, so none),
-     page clearance (.page-pad) and the toast offsets. */
   --player-reserve: var(--safe-bottom);
   --player-clearance: calc(var(--playerbar-h) + var(--playerbar-gap) + var(--safe-bottom));
   --player-toast-bottom: calc(var(--player-clearance) + 12px);
   --player-toast-right: 16px;
-  /* Mascot companion: right offset (bottom = --player-clearance), and the space above the player
-     chrome that page ends and sticky action bars keep clear of her (0 while she is hidden). */
   --mascot-right: calc(1rem + var(--safe-right));
   --mascot-reserve: 0px;
-  /* App header (every width): page top bars stick below it. */
   --app-header-h: calc(3rem + var(--safe-top));
-  /* A page's own top bar (PageHeader): it sticks below the app header; the folder rail below it. */
   --page-bar-h: 2.75rem;
   --safe-top: env(safe-area-inset-top, 0px);
   --safe-right: env(safe-area-inset-right, 0px);
   --safe-bottom: env(safe-area-inset-bottom, 0px);
   --safe-left: env(safe-area-inset-left, 0px);
 
-  /* Horizontal page gutter and centered-page max width (see .page-x / .bleed-x / .page-centered). */
   --page-px: 1rem;
   --page-max-w: 72rem;
 
@@ -114,12 +91,7 @@
   }
 }
 
-/* ------------------------------------------------------------------------------------------ */
-/* Dark (base "anthropic" style)                                                              */
-/* ------------------------------------------------------------------------------------------ */
 .dark {
-  /* Brand Dark page, Light text, Mid Gray secondary text; the surfaces above the page step up in
-     OKLCH lightness at the brand neutral hue. */
   --background: #141413;
   --foreground: #faf9f5;
   --card: #1c1c1a;
@@ -148,18 +120,11 @@
   color-scheme: dark;
 }
 
-/* ------------------------------------------------------------------------------------------ */
-/* Styles: <html data-style="anthropic|openai|apple|google-md">. "anthropic" is the base      */
-/* defined above. Every colour a light block sets is set again by its dark block.             */
-/* ------------------------------------------------------------------------------------------ */
 :root[data-style="openai"] {
   --radius: 0.5rem;
   --app-font-latin: "Inter Variable", -apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI";
   --app-font-heading: var(--app-font);
 
-  /* Apps SDK (@openai/apps-sdk-ui 0.2.2) gray scale: surface gray-0 page, surface-secondary
-     gray-50 card and sidebar, surface-elevated popover, secondary-soft gray-100 fills, text
-     gray-1000 / text-secondary gray-500, alpha-10 / alpha-15 borders, blue-500 focus ring. */
   --background: #ffffff;
   --foreground: #0d0d0d;
   --card: #f9f9f9;
@@ -179,9 +144,6 @@
   --ring: #0169cc;
 }
 :root.dark[data-style="openai"] {
-  /* The dark gray scale: surface gray-200 page, surface-secondary card, surface-elevated popover,
-     secondary-soft gray-300 fills, gray-350 hover (ghost-hover alpha-12 over the page),
-     text-secondary gray-700, alpha-12 / alpha-20 borders, blue-400 focus ring. */
   --background: #212121;
   --foreground: #ffffff;
   --card: #181818;
@@ -201,7 +163,7 @@
   --ring: #0285ff;
 }
 
-/* OpenAI: buttons are pills (unlayered, so it wins over the `rounded-*` utilities). */
+/* Unlayered, so it wins over the `rounded-*` utilities. */
 :root[data-style="openai"] [data-slot="button"] {
   border-radius: 9999px;
 }
@@ -211,12 +173,6 @@
   --app-font-latin: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI";
   --app-font-heading: var(--app-font);
 
-  /* HIG system grays (June 2025 values): a grouped page in systemGray6 with white cards,
-     systemGray5 fills, systemGray4 borders, and systemGray3 input outlines. The muted fill (tab and
-     segmented control tracks) is what UIKit's quaternarySystemFill gives on the page: systemGray6
-     would vanish on it. Secondary text is the dark systemGray2, since the accessible systemGray
-     (#6c6c70) falls below 4.5:1 on that fill. HIG gives the label colours no values; the text is
-     near-black. */
   --background: #f2f2f7;
   --foreground: hsl(240 4% 11%);
   --card: #ffffff;
@@ -236,9 +192,6 @@
   --ring: #0088ff;
 }
 :root.dark[data-style="apple"] {
-  /* Dark system grays: systemGray6 cards, systemGray5 popovers and fills, systemGray4 hover and
-     borders, systemGray3 input outlines, the accessible systemGray for secondary text. The page
-     (HIG names no value for it) sits below systemGray6. */
   --background: hsl(240 5% 7%);
   --foreground: hsl(240 5% 93%);
   --card: #1c1c1e;
@@ -263,11 +216,6 @@
   --app-font-latin: Roboto, "Segoe UI", -apple-system, BlinkMacSystemFont, "SF Pro Text";
   --app-font-heading: var(--app-font);
 
-  /* Material 3 roles of the Google Blue seed #1a73e8 (SchemeFidelity, material-color-utilities
-     0.3.0): surface page, surfaceContainerLow card and sidebar, surfaceContainer menus,
-     surfaceContainerHigh muted fill, surfaceContainerHighest hover and selection (neutral, so it
-     suits every accent), secondaryContainer tonal buttons, onSurface / onSurfaceVariant text,
-     outlineVariant borders, outline input outlines. */
   --background: #f9f9ff;
   --foreground: #191c23;
   --card: #f2f3fd;
@@ -306,10 +254,6 @@
   --ring: #adc7ff;
 }
 
-/* ------------------------------------------------------------------------------------------ */
-/* Player layouts: <html data-player-dock="bar|collapsed|window|idle">                       */
-/* (features/player/lib/dock.ts). "bar" is the default defined above.                        */
-/* ------------------------------------------------------------------------------------------ */
 :root[data-player-dock="collapsed"],
 :root[data-player-dock="idle"],
 :root[data-player-dock="window"] {
@@ -318,16 +262,14 @@
   --player-toast-bottom: calc(var(--safe-bottom) + 16px);
 }
 :root[data-player-dock="bar"] {
-  /* On the floating pill, near its right end (the pill is narrower than wide content areas). */
   --mascot-right: calc(var(--playerbar-inset-right, var(--playerbar-gap)) + 1.5rem);
 }
 :root[data-player-dock="window"] {
   --mascot-right: calc(var(--player-window-w) + 2.5rem + var(--safe-right));
-  /* Beside the window; overlapping it only when the viewport is too narrow for a toast. */
+  /* 372px: a toast (356px) and its margin. */
   --player-toast-right: min(calc(var(--player-window-w) + 3rem + var(--safe-right)), calc(100vw - 372px));
 }
-/* <html data-mascot-companion> while the companion shows (≥ 768px): her height (h-28, h-32 from
-   lg; mascot-companion.tsx) plus a 1rem gap, so the end of a page can scroll clear of her. */
+/* Her height (h-28, h-32 from lg in mascot-companion.tsx) plus 1rem. */
 :root[data-mascot-companion] {
   --mascot-reserve: 8rem;
 }
@@ -337,23 +279,12 @@
   }
 }
 
-/* ------------------------------------------------------------------------------------------ */
-/* Chrome layout: <html data-chrome="header|sidebar"> (STYLE_CHROME in lib/theme-styles.ts).  */
-/* "sidebar" (apple, openai) has no app header from 768px: the sidebar holds the logo, the    */
-/* quick controls and the account menu, and everything measured from --app-header-h moves up. */
-/* Phones keep the header.                                                                    */
-/* ------------------------------------------------------------------------------------------ */
 @media (width >= 48rem) {
   :root[data-chrome="sidebar"] {
     --app-header-h: var(--safe-top);
   }
 }
 
-/* ------------------------------------------------------------------------------------------ */
-/* Immersive mode with a cover: <html data-immersive> (applyTheme in lib/theme.ts). The       */
-/* cover's colour fields fill the window behind the app (<ImmersiveTheme/>), and the sidebar, */
-/* the app header (.chrome-bar) and the page let them show through.                           */
-/* ------------------------------------------------------------------------------------------ */
 :root[data-immersive] {
   --sidebar: transparent;
 }
@@ -362,14 +293,8 @@
   background-color: transparent;
 }
 
-/* ------------------------------------------------------------------------------------------ */
-/* Popups opened inside full-screen Now Playing or the floating window (usePopupSurface, which */
-/* also adds .dark): dark glass in the cover gradient those surfaces paint (--surface-top and  */
-/* --surface-bottom), with white text and white fills like the surface itself, whatever the    */
-/* theme or immersive mode. Later than .dark, so these tokens win. `color` is set again here:  */
-/* the page's text colour is resolved on <body>, so text without its own colour class would    */
-/* otherwise inherit the page's (dark in a light theme) instead of these tokens.               */
-/* ------------------------------------------------------------------------------------------ */
+/* After .dark, so these tokens win. `color` is set again because text without a colour class
+   inherits the one <body> resolved from the page's tokens. */
 [data-surface="player"] {
   color: var(--foreground);
   --surface-fill: color-mix(in oklab, var(--surface-bottom) 70%, var(--surface-top));
@@ -393,12 +318,6 @@
   backdrop-filter: blur(24px) saturate(1.8);
 }
 
-/* ------------------------------------------------------------------------------------------ */
-/* Accents: <html data-accent="original|blue|green|purple|pink|orange">, always the value the */
-/* style offers (resolveAccent). "original" is the style's --primary above; each style offers  */
-/* the hues of its design source, as STYLE_ACCENTS in lib/theme-styles.ts lists them (sources  */
-/* there). Every light rule has a dark one, and the dark rules are more specific.              */
-/* ------------------------------------------------------------------------------------------ */
 :root[data-style="anthropic"][data-accent="blue"] {
   --primary: #4272a0;
   --primary-foreground: #faf9f5;
@@ -420,7 +339,6 @@
   --ring: #788c5d;
 }
 
-/* OpenAI: the Apps SDK info, discovery and warning solids, the same in both themes. */
 :root[data-style="openai"][data-accent="blue"],
 :root.dark[data-style="openai"][data-accent="blue"] {
   --primary: #0285ff;
@@ -463,8 +381,6 @@
 :root[data-style="apple"][data-accent="orange"] {
   --primary: #ff8d28;
   --primary-foreground: #ffffff;
-  /* The focus ring needs 3:1 on the page, which the default orange (2.1:1) misses: the
-     increased-contrast orange (4.1:1). */
   --ring: #c55300;
 }
 :root.dark[data-style="apple"][data-accent="orange"] {
@@ -473,7 +389,6 @@
   --ring: #ff9230;
 }
 
-/* Google MD: Material 3 primary tone 40 / 80, on-primary 100 / 20, ring tone 50 in light. */
 :root[data-style="google-md"][data-accent="green"] {
   --primary: #006e2a;
   --primary-foreground: #ffffff;
@@ -505,13 +420,6 @@
   --ring: #ffb68a;
 }
 
-/* ------------------------------------------------------------------------------------------ */
-/* More contrast (the system setting): accents that read as text and under white text.        */
-/* Apple: the HIG increased-contrast values, dark text on the lighter dark ones. OpenAI: the   */
-/* Apps SDK step darker (light) or lighter (dark, with the SDK's near-black text). Anthropic   */
-/* light: the brand hue and chroma at 7:1 on the page. Google MD's tones already pass.         */
-/* Light rules use :not(.dark); every rule names its accent, so none leaks into another.       */
-/* ------------------------------------------------------------------------------------------ */
 @media (prefers-contrast: more) {
   :root:not(.dark)[data-style="anthropic"][data-accent="original"] {
     --primary: #8f3413;
@@ -592,9 +500,6 @@
   }
 }
 
-/* ------------------------------------------------------------------------------------------ */
-/* Tailwind theme mapping                                                                     */
-/* ------------------------------------------------------------------------------------------ */
 @theme inline {
   --font-sans: var(--app-font);
 
@@ -638,18 +543,11 @@
 }
 
 @theme {
-  /* Soft drifting colour blobs (auth pages, empty backgrounds). */
   --animate-blob: blob-drift 22s ease-in-out infinite alternate;
-  /* Indeterminate top progress bar (route loading). */
   --animate-nav-progress: nav-progress 1.1s ease-in-out infinite;
-  /* The mascot companion swaying to the music. */
   --animate-mascot-sway: mascot-sway 2.4s ease-in-out infinite;
-  /* A disc's printed face turning while its music plays (components/disc-face.tsx). */
   --animate-disc-spin: disc-spin 8s linear infinite;
-  /* Volume bars in the player bar: `--beat` (0..1) is how far they jump from a dot. */
   --animate-volume-beat: volume-beat 1s ease-in-out infinite;
-  /* Skeletons (ui/skeleton.tsx): hidden for their first 150ms, so a fast load never flashes */
-  /* them, then they fade in and pulse. Their space is kept meanwhile, so nothing shifts.    */
   --animate-skeleton:
     skeleton-in 150ms ease-out 150ms both, skeleton-pulse 2s cubic-bezier(0.4, 0, 0.6, 1) infinite;
 
@@ -725,9 +623,6 @@
   }
 }
 
-/* ------------------------------------------------------------------------------------------ */
-/* Base                                                                                       */
-/* ------------------------------------------------------------------------------------------ */
 @layer base {
   * {
     @apply border-border outline-ring/50;
@@ -738,22 +633,16 @@
     text-size-adjust: 100%;
     -webkit-tap-highlight-color: transparent;
     background-color: var(--background);
-    /* The page always keeps room for its scrollbar, so short and long pages line up and fixed
-       chrome (player bar, side panel, toasts) ends at the same edge. Overlay scrollbars (phones,
-       tablets, macOS by default) take no room, so nothing is reserved there. */
     scrollbar-gutter: stable;
   }
 
-  /* Radix scroll locking (dialogs, menus, sheets) measures that reserved gutter as a scrollbar and
-     pads <body> by it; the gutter already holds the width, so the page would shift left. */
+  /* Radix scroll locking pads <body> by the reserved gutter, which would shift the page left. */
   body[data-scroll-locked] {
     margin-right: 0 !important;
   }
 
-  /* Scrollbars with a mouse or trackpad: a thin rounded thumb on a clear track, stronger on hover
-     (docs/development/design.md, Scrollbars). `scrollbar-none` hides one. Chromium and Safari draw
-     the ::-webkit-scrollbar parts (the standard properties would switch them off); Firefox uses
-     the standard ones and darkens the thumb on hover itself. Touch devices keep overlay bars. */
+  /* Setting the standard scrollbar properties turns the ::-webkit-scrollbar parts off, so only
+     browsers without those (Firefox) get them. */
   @media (hover: hover) and (pointer: fine) {
     @supports not selector(::-webkit-scrollbar) {
       * {
@@ -788,8 +677,6 @@
     }
   }
 
-  /* Elements with an explicit language hint (lyric lines from guessLang, language picker labels)
-     use matching CJK glyphs regardless of the active UI language. */
   [lang|="zh"] {
     font-family:
       var(--app-font-latin), "PingFang SC",
@@ -806,7 +693,6 @@
       "Malgun Gothic", "Noto Sans CJK KR", sans-serif;
   }
 
-  /* Page and hero titles: a serif in the "anthropic" style, the body face in the others. */
   h1 {
     font-family: var(--app-font-heading);
   }
@@ -833,7 +719,6 @@
     touch-action: manipulation;
   }
 
-  /* Pointer cursor for interactive controls (shadcn v4 buttons default to the arrow). */
   button:not(:disabled),
   [role="button"]:not([aria-disabled="true"]),
   [role="tab"],
@@ -859,25 +744,14 @@
   }
 }
 
-/* ------------------------------------------------------------------------------------------ */
-/* Utilities                                                                                  */
-/* ------------------------------------------------------------------------------------------ */
-
-/* Bottom padding so page content never hides behind the player chrome. */
 @utility page-pad {
-  /* mobile: tab bar + floating mini player (+ 8px gap) + home indicator */
   padding-bottom: calc(var(--tabbar-h) + var(--miniplayer-h) + var(--safe-bottom) + 2rem);
 
   @media (width >= 48rem) {
-    /* tablet + desktop: bottom player bar, or the floating player (see data-player-dock), and the
-       mascot companion standing on it (--mascot-reserve) */
     padding-bottom: calc(var(--player-clearance) + max(2rem, var(--mascot-reserve)));
   }
 }
 
-/* Click area of the mascot companion: her upper-body outline (the union of the idle, listening
-   and sleeping poses), so the empty corners beside her head pass clicks through to the page.
-   Keyboard focus drops the clip so the focus ring shows whole. */
 @utility mascot-hit {
   clip-path: polygon(15% 0, 70% 0, 90% 20%, 100% 65%, 100% 100%, 0 100%, 0 25%);
 
@@ -886,25 +760,17 @@
   }
 }
 
-/* Horizontal page gutter (+ landscape safe areas). `<Page>` applies it. */
 @utility page-x {
   padding-left: var(--page-gutter-l, calc(var(--page-px) + var(--safe-left)));
   padding-right: var(--page-gutter-r, calc(var(--page-px) + var(--safe-right)));
 }
 
-/* Full-bleed child of a .page-x container (sticky bars, horizontal scrollers, hero art). */
 @utility bleed-x {
   margin-left: calc(-1 * var(--page-gutter-l, calc(var(--page-px) + var(--safe-left))));
   margin-right: calc(-1 * var(--page-gutter-r, calc(var(--page-px) + var(--safe-right))));
 }
 
-/* Horizontal scroller that bleeds into the page gutters (`.bleed-x .page-x`): from tablets up,
-   where the pane edge meets the sidebar, a side with items scrolled past it (`data-more-start` /
-   `data-more-end`, set by the component) keeps a clear band at the pane edge and fades items in
-   over the gutter and the first --gutter-fade-in of the column, instead of cutting them at the
-   pane edge. A side without hidden items has no fade, so resting items stay crisp; the 0–1
-   amounts are registered so the fade eases in and out. Snap points sit past the fade, so a
-   snapped item is never faded: the one before it shows in the fade. */
+/* Registered, so the fade eases in and out. */
 @property --gutter-fade-start {
   syntax: '<number>';
   inherits: false;
@@ -946,8 +812,6 @@
   }
 }
 
-/* Centered page frame (`<Page centered>`): queries the pane width from tablets up so `.page-x`
-   centres up to `--page-max-w` while `.bleed-x` bars still span the full pane. */
 @utility page-frame {
   @media (width >= 48rem) {
     container-type: inline-size;
@@ -965,10 +829,8 @@
   }
 }
 
-/* Translucent "glass" surface (tab bar, mini player, collapsed nav bars); softens hairlines. */
 @utility glass {
   --hairline-color: color-mix(in oklab, var(--border) 60%, transparent);
-  /* Opaque phone chrome avoids filtering moving content during native scrolling. */
   background-color: var(--background);
 
   @media (width >= 48rem) and (height > 540px) {
@@ -978,11 +840,8 @@
   }
 }
 
-/* The immersive colour fields as backgrounds, placed like <Backdrop>'s fields (FIELD_CLASSES in
-   immersive-theme.tsx, keep in sync) on an element whose top edge is --sky-y below the
-   viewport's (default 0). Paint it over --background: the element then shows exactly what the
-   backdrop shows behind it. --sky-field-1 places the bottom-anchored field; the default fits an
-   element that fills the viewport. Apply only under :root[data-immersive]. */
+/* Keep in step with FIELD_CLASSES in immersive-theme.tsx. --sky-field-1 places the field anchored
+   to the bottom; its default fits an element that fills the viewport. */
 @utility sky-fields {
   background-image:
     radial-gradient(closest-side, var(--immersive-field-2), transparent),
@@ -999,13 +858,6 @@
     left -26vmax top calc(-38vmax - var(--sky-y, 0px));
 }
 
-/* Phone chrome surface (<PhoneChromeSky/>): a fixed layer over the page, under its sticky bars
-   and the chrome, that repaints the page background — the cover's colour fields in immersive
-   mode — behind the app header, the floating mini player and the tab bar, and fades out towards
-   the content. The bars themselves draw nothing, so they read as the backdrop, and content
-   dissolves as it scrolls under them without a backdrop filter. The top fade is short and
-   straddles the header's bottom edge, below its controls; the bottom one rises from the mini
-   player (or the tab bar while nothing is loaded) into the page's bottom padding. */
 @utility chrome-sky {
   --sky-top: var(--app-header-h);
   --sky-bottom: calc(var(--tabbar-h) + var(--safe-bottom));
@@ -1029,9 +881,6 @@
   }
 }
 
-/* A phone bar flush with the viewport's bottom edge that covers the tab bar (the manager's
-   selection actions), --sky-bar-h high: in immersive mode it repaints the colour fields behind
-   it from its top edge, like `.chrome-sky`, so it reads as the backdrop, not a flat band. */
 @utility sky-bottom-bar {
   :root[data-immersive] & {
     --sky-y: calc(100dvh - var(--sky-bar-h));
@@ -1039,12 +888,7 @@
   }
 }
 
-/* A cover page's artwork glow on phones (<CoverGlow/>): from the viewport's top edge down to
-   --glow-h below the app header, fading out through a mask. Fixed copies in the backdrop and in
-   `.chrome-sky` share this geometry and the root scroll timeline, so they match pixel for pixel.
-   The glow fades out as the page scrolls --glow-h: on the scroll timeline where scroll-driven
-   animations exist, else by --cover-glow-fade, which `usePhoneCoverGlow` sets on <html> from
-   the scroll position (the animation, where it runs, wins over that opacity). */
+/* Where the scroll animation runs, it wins over the opacity from --cover-glow-fade. */
 @keyframes cover-glow-out {
   to {
     opacity: 0;
@@ -1064,12 +908,6 @@
   }
 }
 
-/* Sticky top bars once the page scrolls under them (page and detail bars): a soft scroll edge
-   instead of a band. The bar stays transparent with no hairline; a layer behind its controls
-   reaches --bar-fade below it and fades out there, so content dissolves under the title. Phones
-   (< 768px) render neither bar. Short windows (landscape phones) paint the page colour (no
-   filters while scrolling natively); taller ones blur with a light tint that the mask fades,
-   lightest in immersive mode so the backdrop's colours show through. */
 @keyframes glass-bar-in {
   from {
     opacity: 0;
@@ -1105,8 +943,6 @@
   }
 }
 
-/* The app header from tablets up: the sidebar's surface. In immersive mode it is glass, so the
-   backdrop shows through and pages blur as they scroll under it. */
 @utility chrome-bar {
   background-color: var(--sidebar);
 
@@ -1117,7 +953,6 @@
   }
 }
 
-/* Hides a scroller's bar (horizontal shelves, tabs, breadcrumbs, lyrics). */
 @utility scrollbar-none {
   scrollbar-width: none;
   -ms-overflow-style: none;
@@ -1127,7 +962,6 @@
   }
 }
 
-/* iOS-style hairlines (0.5px on retina). Colour: --hairline-color (default --border). */
 @utility hairline-t {
   border-top: 1px solid var(--hairline-color, var(--border));
 
@@ -1144,7 +978,6 @@
   }
 }
 
-/* Row separator inset from the leading artwork: set --hairline-inset (default 0) on the row. */
 @utility hairline-inset {
   position: relative;
 
@@ -1171,8 +1004,6 @@
   }
 }
 
-/* An accent swatch in a picker: --swatch (fill) and --swatch-fg (text on it) take the current
-   theme's value of the inline --swatch-light / --swatch-dark / --swatch-fg-light / --swatch-fg-dark. */
 @utility accent-swatch {
   --swatch: var(--swatch-light);
   --swatch-fg: var(--swatch-fg-light);
@@ -1182,13 +1013,11 @@
   }
 }
 
-/* Tabular figures for times, counts and durations. */
 @utility tnum {
   font-variant-numeric: tabular-nums;
   font-feature-settings: "tnum", "cv11";
 }
 
-/* The vinyl record peeking out of the About page's sleeve: spindle hole, accent label, grooves. */
 @utility about-record {
   background:
     radial-gradient(circle, var(--background) 0 3%, transparent 3.5%),
@@ -1197,21 +1026,19 @@
   box-shadow: inset 0 0 0 1px oklch(1 0 0 / 0.06);
 }
 
-/* Registered so the volume bars' jump height eases between levels and down to dots on pause. */
+/* Registered, so the bars' height eases between levels. */
 @property --beat {
   syntax: "<number>";
   inherits: true;
   initial-value: 0;
 }
 
-/* App chrome (nav, tab bar, player): no text selection, no iOS long-press callout. */
 @utility ui-chrome {
   -webkit-user-select: none;
   user-select: none;
   -webkit-touch-callout: none;
 }
 
-/* Safe-area padding helpers. */
 @utility pt-safe {
   padding-top: var(--safe-top);
 }

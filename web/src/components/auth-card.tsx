@@ -10,14 +10,9 @@ export interface AuthCardProps {
   title: string
   subtitle?: ReactNode
   children: ReactNode
-  /** Extra classes, such as a wider `max-w-*`. */
   className?: string
 }
 
-/**
- * Centered glass card with the logo, used by the login, setup and demo welcome pages. On wide
- * screens the mascot waves hello beside it.
- */
 export function AuthCard({ title, subtitle, children, className }: AuthCardProps) {
   const showArt = useMascotArt()
   return (

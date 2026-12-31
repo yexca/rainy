@@ -1,7 +1,3 @@
-/**
- * Authentication state (`['auth']` query = `/api/auth/status`) and the login / setup / logout
- * mutations. The router guards and the shell read everything from here.
- */
 import { queryOptions, useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 
 import { api, type LoginInput, type SetupInput } from '@/lib/api/endpoints'
@@ -13,21 +9,15 @@ export const authStatusQuery = queryOptions({
   queryFn: ({ signal }) => api.auth.status({ signal }),
   staleTime: 5 * 60_000,
   refetchOnReconnect: true,
-  // The guards swap whole subtrees on pending/error. If a failed status refetched whenever a
-  // new observer mounts, the error screen would mount observers → pending → loader → error → …
-  // Retrying is explicit (refetch / reconnect) instead.
+  // A refetch by every new observer would loop: the error screen mounts observers, which go pending,
+  // which mounts the loader, which fails into the error screen.
   retryOnMount: false,
 })
 
-/** Managers may edit tags / upload / delete files (admins always can). */
 export function canManage(user: User | null | undefined): boolean {
   return !!user && (user.isAdmin || user.canManage)
 }
 
-/**
- * `common:` key of the account's role label. The demo account reads like an administrator,
- * but is labelled as the read-only demo it is.
- */
 export function roleKey(user: User, demo: boolean): string {
   if (demo) return 'common:user.demo'
   if (user.isAdmin) return 'common:user.admin'
@@ -38,22 +28,16 @@ export function roleKey(user: User, demo: boolean): string {
 export interface AuthState {
   status: AuthStatus | undefined
   user: User | null
-  /** Whether the first admin account exists. */
   initialized: boolean
-  /** Server version string (from the status endpoint). */
   version: string
-  /** First load in progress (no data yet). */
   isLoading: boolean
-  /** The status could not be loaded and there is no cached value. */
   isError: boolean
   error: Error | null
   refetch: () => void
   isAuthenticated: boolean
   isManager: boolean
   isAdmin: boolean
-  /** The server is a read-only demo: no signing in or out, and every change is refused. */
   isDemo: boolean
-  /** The server would serve this user's downloads now; show download actions only then. */
   mayDownload: boolean
 }
 
@@ -78,7 +62,6 @@ export function useAuth(): AuthState {
   }
 }
 
-/** The signed-in user, or `null`. */
 export function useCurrentUser(): User | null {
   return useQuery({ ...authStatusQuery, select: (s) => s.user }).data ?? null
 }
@@ -95,7 +78,6 @@ function useSetSignedIn() {
       version: old?.version ?? '',
       user,
       demo: old?.demo ?? false,
-      // Signing in answers with the user alone; the status refetched below says this.
       mayDownload: false,
     }))
     void queryClient.invalidateQueries({ queryKey: authQueryKey })
@@ -111,7 +93,6 @@ export function useLogin() {
   })
 }
 
-/** First-run: create the admin account (only allowed while no user exists). */
 export function useSetup() {
   const setSignedIn = useSetSignedIn()
   return useMutation({
@@ -126,7 +107,6 @@ export function useLogout() {
   return useMutation({
     mutationKey: ['auth', 'logout'],
     mutationFn: () => api.auth.logout(),
-    // Even if the request fails (offline), forget everything locally.
     onSettled: () => {
       clearUserSessionState(queryClient)
       queryClient.setQueryData<AuthStatus>(authQueryKey, (old) => ({

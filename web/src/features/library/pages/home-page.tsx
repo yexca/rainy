@@ -75,7 +75,6 @@ function Shelf({
   )
 }
 
-/** "Show others" button of a shelf whose content is picked at random. */
 function RefreshButton({ label, busy, onClick }: { label: string; busy: boolean; onClick: () => void }) {
   return (
     <Button
@@ -108,11 +107,6 @@ function ShelfSkeleton() {
   )
 }
 
-/**
- * Consolidated song-picks shelf: one 4-row horizontal song grid with lightweight inline pills
- * beside the heading (`Quick picks · Try new · On repeat · Rediscover`) when multiple modes have songs. Try new rows
- * say after the artist why each song was picked.
- */
 function PickedSongs({
   data,
   isPending,
@@ -185,18 +179,16 @@ export default function HomePage() {
   const name = user?.displayName.trim() || user?.username || ''
   const title = t(greetingKey(hour), { name })
   const empty = !!home.data && home.data.stats.tracks === 0
-  // An empty server without a library: guide the administrator to add one.
   const libraries = useQuery({ ...librariesQuery, enabled: isAdmin && empty })
   const noLibrary = isAdmin && empty && libraries.data?.length === 0
   const chromeHasSearch = STYLE_QUICK_ACTIONS[style] !== 'none'
 
-  // The server keeps the Discover albums for a while; this asks it for new ones. A home fetch
-  // still in flight may answer with the old pick, so it is cancelled before the new one is set.
   const refreshRandom = async () => {
     setRefreshingRandom(true)
     try {
       const { queryKey } = homeQuery()
       const reshuffled = await api.home({ reshuffle: true })
+      // A home fetch still in flight may answer with the old pick.
       await queryClient.cancelQueries({ queryKey, exact: true })
       queryClient.setQueryData(queryKey, reshuffled)
     } catch (error) {

@@ -6,10 +6,6 @@ import { artistParts } from '@/lib/artist-parts'
 
 const stop = (event: MouseEvent) => event.stopPropagation()
 
-/**
- * The display artist string with each of its artists linked to their own page; one artist,
- * or a string that does not name them, links to `fallbackId`.
- */
 export function ArtistLinks({
   display,
   artists,
@@ -23,7 +19,6 @@ export function ArtistLinks({
   fallbackId: string
   className?: string
   stopPropagation?: boolean
-  /** Pointer handlers for each link (e.g. prefetching the artist it opens). */
   pointerEvents?: (artistId: string) => {
     onPointerEnter?: (event: PointerEvent) => void
     onPointerDown?: (event: PointerEvent) => void

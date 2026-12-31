@@ -46,7 +46,6 @@ export interface RenameDialogProps {
   onDone?: () => void
 }
 
-/** Rename / organize files by a tag pattern, with a live server-side preview. */
 export function RenameDialog({ open, onOpenChange, trackIds, onDone }: RenameDialogProps) {
   const { t } = useTranslation('manage')
   return (

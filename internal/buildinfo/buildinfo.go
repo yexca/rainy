@@ -1,10 +1,4 @@
-// Package buildinfo exposes version information injected at build time via -ldflags:
-//
-//	go build -ldflags "-X rainy/internal/buildinfo.Version=1.2.3 \
-//	  -X rainy/internal/buildinfo.Commit=abc123 -X rainy/internal/buildinfo.BuildDate=2026-01-01T00:00:00Z"
-//
-// When the values are not injected, Commit and BuildDate fall back to the VCS information
-// recorded by the Go toolchain (if any).
+// Package buildinfo holds the version, commit and build date: docs/architecture/backend.md#packages.
 package buildinfo
 
 import (
@@ -13,11 +7,9 @@ import (
 )
 
 var (
-	// Version is the release version (e.g. "1.2.3"); "dev" for local builds.
-	Version = "dev"
-	// Commit is the VCS revision the binary was built from.
-	Commit = ""
-	// BuildDate is the RFC3339 build timestamp.
+	// Set with -ldflags -X by the Makefile and the Dockerfile, which name these variables.
+	Version   = "dev"
+	Commit    = ""
 	BuildDate = ""
 )
 
@@ -52,10 +44,8 @@ func init() {
 	}
 }
 
-// GoVersion returns the Go runtime version the binary was built with.
 func GoVersion() string { return runtime.Version() }
 
-// String returns a one-line human readable description, e.g. "rainy 1.2.3 (abc123, 2026-01-01)".
 func String() string {
 	s := "rainy " + Version
 	extra := ""

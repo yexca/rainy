@@ -1,11 +1,8 @@
-/** Helpers for download jobs: links from YouTube / bilibili / SoundCloud and online music (`/api/manage/downloads`). */
-// Relative `.ts` import and no runtime imports, so node --test (tests/downloads.test.ts) can load it.
 import type { DownloadJob, DownloadSite } from '../../../lib/api/types.ts'
 
-/** Scheme added to a pasted link without one ("youtu.be/…"). */
 const DEFAULT_SCHEME = 'https:'
 
-/** Hosts the server accepts, by site (mirrors `internal/ytdlp/sites.go`). */
+// The hosts of internal/ytdlp/sites.go.
 const SITE_HOSTS: Record<string, DownloadSite> = {
   'youtube.com': 'youtube',
   'www.youtube.com': 'youtube',
@@ -23,10 +20,6 @@ const SITE_HOSTS: Record<string, DownloadSite> = {
   'on.soundcloud.com': 'soundcloud',
 }
 
-/**
- * The site of the first link in pasted text (share text such as "【Title】 https://b23.tv/x" works),
- * or `null`. Only a hint for the UI: the server validates the link again.
- */
 export function detectSite(text: string): DownloadSite | null {
   const trimmed = text.trim()
   const match = /https?:\/\/[^\s"'<>，。、【】（）《》「」]+/i.exec(trimmed)
@@ -49,7 +42,6 @@ export function isActiveJob(job: Pick<DownloadJob, 'status'>): boolean {
   return job.status === 'queued' || job.status === 'running' || job.status === 'importing'
 }
 
-/** Whole seconds as `m:ss` / `h:mm:ss` (`''` when unknown). */
 export function formatEta(seconds: number): string {
   if (!(seconds >= 0) || !Number.isFinite(seconds)) return ''
   const s = Math.round(seconds)
@@ -59,7 +51,6 @@ export function formatEta(seconds: number): string {
   return h > 0 ? `${h}:${String(m).padStart(2, '0')}:${ss}` : `${m}:${ss}`
 }
 
-/** A job's display name ("title — artists" for online music). */
 export function jobName(job: Pick<DownloadJob, 'title' | 'url' | 'online'>): string {
   if (job.online) {
     const artists = job.online.song.artists.join(' / ')

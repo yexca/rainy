@@ -1,5 +1,4 @@
-// Package app is the dependency container: it opens the database and wires every
-// service. HTTP layers (api, subsonic, server) receive an *App.
+// Package app wires every service into one container: docs/architecture/contract.md §5.12.
 package app
 
 import (
@@ -39,49 +38,33 @@ import (
 	"rainy/internal/ytdlp"
 )
 
-// App holds the configuration and every service.
 type App struct {
-	Cfg        *config.Config
-	DB         *db.DB
-	Store      *store.Store
-	Auth       *auth.Service
-	Bus        *events.Bus
-	NowPlaying *nowplaying.Tracker
-	Scanner    *scanner.Scanner
-	Artwork    *artwork.Service
-	Transcoder *transcode.Service
-	Loudness   *loudness.Service // measured loudness of files, for players
-	Manage     *manage.Service
-	Metadata   *metasearch.Service // online metadata lookup; only used when settings.onlineMetadata is on
-	Ytdlp      *ytdlp.Service      // downloads from YouTube / bilibili / SoundCloud; only used when settings.ytdlpEnabled is on
-	Online     *lxmusic.Service    // online music search and lx-music sources; only used when settings.lxSourcesEnabled is on
-	Listening  *listening.Service  // listening reports from the play history
-	Recommend  *recommend.Service  // infinite-mode mixes and daily mixes from the user's library and plays
-	Scrobble   *scrobble.Service   // plays to Last.fm / ListenBrainz; only when settings.lastfmEnabled / listenBrainzEnabled is on
-	StartedAt  time.Time
-	// DevUserID is the account RAINY_MODE=development signs native API requests in as; "" in
-	// production.
-	DevUserID string
-	// DemoUserID is the account RAINY_MODE=demo serves every request as; "" otherwise.
-	DemoUserID string
-	// DemoCredits is <data>/credits.json, which RAINY_MODE=demo requires; nil otherwise.
+	Cfg         *config.Config
+	DB          *db.DB
+	Store       *store.Store
+	Auth        *auth.Service
+	Bus         *events.Bus
+	NowPlaying  *nowplaying.Tracker
+	Scanner     *scanner.Scanner
+	Artwork     *artwork.Service
+	Transcoder  *transcode.Service
+	Loudness    *loudness.Service
+	Manage      *manage.Service
+	Metadata    *metasearch.Service
+	Ytdlp       *ytdlp.Service
+	Online      *lxmusic.Service
+	Listening   *listening.Service
+	Recommend   *recommend.Service
+	Scrobble    *scrobble.Service
+	StartedAt   time.Time
+	DevUserID   string
+	DemoUserID  string
 	DemoCredits *demo.Credits
-	// BeforePurge snapshots the database before a removed library is purged and returns the
-	// snapshot name; an error means nothing may be purged. Tests may replace it.
 	BeforePurge func(ctx context.Context) (string, error)
-	// UsersMu serialises admin user mutations (role changes, deletions) across native /api
-	// and Subsonic /rest so concurrent requests cannot remove the last administrator. A
-	// user's own profile save takes it too, so it cannot land between an admin's read and
-	// save of that user.
-	UsersMu sync.Mutex
-	// SettingsMu serialises settings updates: each reads every setting, merges a partial
-	// update and stores every field, so two at once would restore each other's old values.
-	SettingsMu sync.Mutex
+	UsersMu     sync.Mutex
+	SettingsMu  sync.Mutex
 }
 
-// New creates the data directories, opens and migrates the database, loads (or creates)
-// the secret key and wires the services. In demo mode it also creates the library from
-// RAINY_MUSIC_DIR when no library exists yet; otherwise an administrator adds libraries.
 func New(ctx context.Context, cfg *config.Config) (*App, error) {
 	if err := cfg.EnsureDirs(); err != nil {
 		return nil, err
@@ -98,8 +81,6 @@ func New(ctx context.Context, cfg *config.Config) (*App, error) {
 	return a, nil
 }
 
-// Migrate applies pending migrations to d, the database in cfg.DataDir, after snapshotting
-// it when cfg.BackupOnUpgrade is set. A failed snapshot stops the upgrade.
 func Migrate(ctx context.Context, cfg *config.Config, d *db.DB) error {
 	if cfg.BackupOnUpgrade {
 		name, pruned, err := backup.BeforeMigrate(ctx, cfg.DataDir, buildinfo.Version, time.Now())
@@ -121,7 +102,6 @@ func build(ctx context.Context, cfg *config.Config, d *db.DB) (*App, error) {
 	if err := Migrate(ctx, cfg, d); err != nil {
 		return nil, err
 	}
-	// Query plans rely on table statistics; stale ones only cost speed.
 	if err := d.Optimize(ctx); err != nil {
 		slog.Warn("optimizing database at startup", "err", err)
 	}
@@ -129,10 +109,8 @@ func build(ctx context.Context, cfg *config.Config, d *db.DB) (*App, error) {
 	if err != nil {
 		return nil, err
 	}
-	// Files TagLib cannot parse are read with ffprobe/ffmpeg instead (when installed).
 	tags.SetFFmpeg(cfg.FFmpegPath)
 	st := store.New(d)
-	// Only search misses names while this fails; the next start tries again.
 	if err := st.RefreshSearch(ctx); err != nil {
 		slog.Warn("refreshing the search index at startup", "err", err)
 	}
@@ -220,14 +198,10 @@ func build(ctx context.Context, cfg *config.Config, d *db.DB) (*App, error) {
 			return nil, fmt.Errorf("demo account: %w", err)
 		}
 		a.DemoUserID = u.ID
-		// Daily and weekly mixes are made on a GET: keep them out of the database.
 		a.Recommend.KeepMixesInMemory()
 		slog.Info("demo mode: every request is the read-only demo account; signing in, writes and outbound requests are refused",
 			"user", u.Username)
 	}
-	// Until the first administrator exists, setup needs a code that only the server log and
-	// the data folder show (the caller prints Auth.SetupCode). Development and demo mode have
-	// their user by now.
 	if err := a.startSetup(ctx); err != nil {
 		cleanup()
 		return nil, err
@@ -235,10 +209,8 @@ func build(ctx context.Context, cfg *config.Config, d *db.DB) (*App, error) {
 	return a, nil
 }
 
-// ensureDefaultLibrary creates the demo library from cfg.MusicDir when no library exists (not
-// even a removed one) and the directory exists without overlapping the data directory.
 func (a *App) ensureDefaultLibrary(ctx context.Context) error {
-	libs, err := a.Store.ListLibrariesWithRemoved(ctx) // a removed library was removed on purpose
+	libs, err := a.Store.ListLibrariesWithRemoved(ctx)
 	if err != nil {
 		return fmt.Errorf("listing libraries: %w", err)
 	}
@@ -291,15 +263,12 @@ func pathsOverlap(a, b string) bool {
 	return util.IsWithin(a, b) || util.IsWithin(b, a)
 }
 
-// DefaultSettings returns the settings defaults for this configuration.
 func (a *App) DefaultSettings() model.Settings {
 	s := model.DefaultSettings(a.Cfg.ScanInterval)
 	s.ScanOnStart = a.Cfg.ScanOnStart
 	return s
 }
 
-// Settings returns the current runtime settings (stored values merged over defaults). On
-// a read error the defaults are returned and the error is logged.
 func (a *App) Settings(ctx context.Context) model.Settings {
 	s, err := a.Store.GetSettings(ctx, a.DefaultSettings())
 	if err != nil {
@@ -312,16 +281,11 @@ func (a *App) Settings(ctx context.Context) model.Settings {
 	return s
 }
 
-// bilibiliRefreshAllowed reports whether the bilibili sign-in may be renewed in the
-// background: only while both settings.ytdlpEnabled and settings.ytdlpBilibiliRefresh are
-// on, which they are not by default and never in demo mode (DemoSettings).
 func (a *App) bilibiliRefreshAllowed(ctx context.Context) bool {
 	s := a.Settings(ctx)
 	return s.YtdlpEnabled && s.YtdlpBilibiliRefresh
 }
 
-// DemoSettings returns s as demo mode applies it: every feature that makes outbound
-// requests and downloads are off, whatever the stored settings say.
 func DemoSettings(s model.Settings) model.Settings {
 	s.EnableDownloads = false
 	s.OnlineMetadata, s.OnlineMetadataChinaIP = false, false
@@ -330,8 +294,6 @@ func DemoSettings(s model.Settings) model.Settings {
 	return s
 }
 
-// Close stops running scans, downloads, background rescans, source scripts, the scrobble
-// sender and a running yt-dlp install, then closes the database.
 func (a *App) Close() error {
 	a.Scanner.Shutdown()
 	a.Manage.CloseDownloads()

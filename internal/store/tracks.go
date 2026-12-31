@@ -12,8 +12,6 @@ import (
 	"rainy/internal/util"
 )
 
-// trackColumns are the tracks table columns in schema order (lyrics last-but-not-selected in
-// list queries is handled separately).
 var trackColumns = []string{
 	"id", "library_id", "path", "dir", "filename", "suffix", "size", "mtime",
 	"title", "album", "artist", "album_artist", "album_id", "artist_id", "album_artist_id",
@@ -27,8 +25,6 @@ var trackColumns = []string{
 }
 
 var (
-	// trackListCols selects every column except the (potentially large) lyrics text and the
-	// search readings, which only queries test.
 	trackListCols = func() string {
 		cols := make([]string, 0, len(trackColumns))
 		for _, c := range trackColumns {
@@ -53,9 +49,7 @@ var (
 	}()
 )
 
-// trackSelect builds "SELECT <cols> FROM <from> LEFT JOIN albums … LEFT JOIN annotations …".
-// from must introduce the tracks table as alias t and contain no bind parameters; the
-// returned SQL has exactly one bind parameter (the user id) before any WHERE arguments.
+// from names the tracks table t and binds nothing; the result binds the user id before any WHERE argument.
 func (s *Store) trackSelect(ctx context.Context, from string, withLyrics bool) string {
 	cols := trackListCols
 	if withLyrics {
@@ -70,9 +64,6 @@ func (s *Store) trackSelect(ctx context.Context, from string, withLyrics bool) s
 		LEFT JOIN albums al ON al.id = t.album_id` + annotationJoin("track", "t.id")
 }
 
-// coverRefCol selects model.Track.CoverRef: the smallest id of the live tracks readable by ctx
-// whose embedded picture has t's hash (idx_tracks_cover_hash), so every track showing the
-// same picture gets the same cover-art id.
 func coverRefCol(ctx context.Context) string {
 	scope := ""
 	if c := trackCond(ctx, "c."); c != "" {
@@ -82,28 +73,27 @@ func coverRefCol(ctx context.Context) string {
 		WHERE c.cover_hash = t.cover_hash AND c.missing = 0 AND c.has_cover = 1` + scope + `), '') ELSE '' END`
 }
 
-// TrackQuery filters ListTracks. Zero values mean "no filter".
 type TrackQuery struct {
-	UserID    string   // per-user annotations (and Starred filter) for this user
-	Q         string   // search tokens, all must match search_text
-	IDs       []string // restrict to these ids (non-nil empty slice matches nothing)
+	UserID    string
+	Q         string
+	IDs       []string
 	AlbumID   string
-	ArtistID  string // linked to this artist as artist or album artist (track_artists)
-	Genre     string // genre name (case-insensitive)
+	ArtistID  string
+	Genre     string
 	LibraryID int64
-	Dir       string // exact library-relative directory
-	DirPrefix string // directory and all its sub-directories
+	Dir       string
+	DirPrefix string
 	FromYear  int
 	ToYear    int
-	Starred   bool   // only tracks starred by UserID
-	Played    bool   // only tracks played by UserID (play_count > 0)
-	Missing   string // "" exclude missing | "include" | "only"
-	Programs  string // ProgramsAll | ProgramsExclude | ProgramsOnly (Track.Program)
-	Sort      string // see trackSorts; unknown → "title"
-	Order     string // "asc" | "desc" | "" (natural for the sort)
-	Seed      uint32 // as AlbumQuery.Seed
+	Starred   bool
+	Played    bool
+	Missing   string
+	Programs  string
+	Sort      string
+	Order     string
+	Seed      uint32
 	Offset    int
-	Limit     int // 0 = unlimited
+	Limit     int
 }
 
 var trackSorts = map[string]sortSpec{
@@ -149,8 +139,7 @@ func (q *TrackQuery) where(ctx context.Context, s *Store) *where {
 		w.add("t.dir = ?", strings.Trim(q.Dir, "/"))
 	}
 	if p := strings.Trim(q.DirPrefix, "/"); p != "" {
-		// Exact case-sensitive prefix range under BINARY collation ('/' is 0x2f, '0' is 0x30),
-		// avoiding SQLite LIKE's ASCII case-insensitivity on case-sensitive filesystems.
+		// A range, as LIKE ignores ASCII case ('0' follows '/').
 		w.add(`(t.dir = ? OR (t.dir >= ? AND t.dir < ?))`, p, p+"/", p+"0")
 	}
 	from, to := q.FromYear, q.ToYear
@@ -182,8 +171,6 @@ func (q *TrackQuery) where(ctx context.Context, s *Store) *where {
 	return w
 }
 
-// ListTracks returns a page of tracks and the total number of matches (ignoring
-// offset/limit).
 func (s *Store) ListTracks(ctx context.Context, q TrackQuery) ([]model.Track, int, error) {
 	w := q.where(ctx, s)
 	args := append([]any{q.UserID}, w.args...)
@@ -203,7 +190,6 @@ func (s *Store) ListTracks(ctx context.Context, q TrackQuery) ([]model.Track, in
 	order := orderBy(spec, q.Order, "t.id", q.Seed)
 	query := s.trackSelect(ctx, TracksFrom(ctx)+" t", false) + w.sql() + order + limitClause(q.Offset, q.Limit)
 	if q.Limit > 0 {
-		// artist_links and program only for the page's tracks
 		query = s.trackSelect(ctx, "tracks t", false) +
 			pageOf("t.id", TracksFrom(ctx)+" t"+annotationJoin("track", "t.id")+w.sql(), order, q.Offset, q.Limit)
 		args = append([]any{q.UserID}, args...)
@@ -215,8 +201,6 @@ func (s *Store) ListTracks(ctx context.Context, q TrackQuery) ([]model.Track, in
 	return fillTracks(tracks), total, nil
 }
 
-// CountTracks returns the number of present tracks readable by ctx that are not program
-// episodes: the total of ListTracks with Programs: ProgramsExclude and no other filter.
 func (s *Store) CountTracks(ctx context.Context) (int, error) {
 	var n int
 	if err := s.db.R.GetContext(ctx, &n, `SELECT COUNT(*) FROM `+TracksFrom(ctx)+` t WHERE t.missing = 0`+
@@ -226,8 +210,6 @@ func (s *Store) CountTracks(ctx context.Context) (int, error) {
 	return n, nil
 }
 
-// GetTrack returns one track including its embedded lyrics (missing tracks included;
-// ErrNotFound outside the context's library scope).
 func (s *Store) GetTrack(ctx context.Context, id, userID string) (*model.Track, error) {
 	var t model.Track
 	if err := s.db.R.GetContext(ctx, &t, s.trackSelect(ctx, TracksFrom(ctx)+" t", true)+` WHERE t.id = ?`, userID, id); err != nil {
@@ -237,8 +219,6 @@ func (s *Store) GetTrack(ctx context.Context, id, userID string) (*model.Track, 
 	return &t, nil
 }
 
-// GetTracks returns the tracks for ids in the order given (duplicates repeated, unknown ids
-// and ids outside the library scope skipped, missing tracks included, no lyrics text).
 func (s *Store) GetTracks(ctx context.Context, ids []string, userID string) ([]model.Track, error) {
 	byID := make(map[string]model.Track, len(ids))
 	for _, chunk := range chunks(dedupe(ids)) {
@@ -261,8 +241,6 @@ func (s *Store) GetTracks(ctx context.Context, ids []string, userID string) ([]m
 	return out, nil
 }
 
-// GetTrackByPath returns the track at a library-relative path (lyrics included). It is an
-// indexing lookup and ignores the library scope.
 func (s *Store) GetTrackByPath(ctx context.Context, libraryID int64, path string) (*model.Track, error) {
 	var t model.Track
 	err := s.db.R.GetContext(ctx, &t, s.trackSelect(ctx, "tracks t", true)+` WHERE t.library_id = ? AND t.path = ?`, "", libraryID, path)
@@ -273,7 +251,6 @@ func (s *Store) GetTrackByPath(ctx context.Context, libraryID int64, path string
 	return &t, nil
 }
 
-// TrackFileState is the scanner's view of a stored track.
 type TrackFileState struct {
 	ID      string `db:"id"`
 	Size    int64  `db:"size"`
@@ -281,7 +258,6 @@ type TrackFileState struct {
 	Missing bool   `db:"missing"`
 }
 
-// TrackFileStates returns every track of a library keyed by relative path.
 func (s *Store) TrackFileStates(ctx context.Context, libraryID int64) (map[string]TrackFileState, error) {
 	rows, err := s.db.R.QueryxContext(ctx, `SELECT id, path, size, mtime, missing FROM tracks WHERE library_id = ?`, libraryID)
 	if err != nil {
@@ -300,8 +276,6 @@ func (s *Store) TrackFileStates(ctx context.Context, libraryID int64) (map[strin
 	return out, rows.Err()
 }
 
-// normalizeTrack derives the columns the store owns so every writer stays consistent:
-// dir/filename/suffix from Path, Genre/Genres, the search columns and timestamps.
 func normalizeTrack(t *model.Track, now int64, aliases aliasMap) {
 	t.Path = strings.Trim(strings.ReplaceAll(t.Path, `\`, "/"), "/")
 	t.Dir, t.Filename, t.Suffix = util.PathParts(t.Path)
@@ -328,10 +302,6 @@ func normalizeTrack(t *model.Track, now int64, aliases aliasMap) {
 	}
 }
 
-// UpsertTracks inserts or updates tracks in one transaction (ON CONFLICT(id) DO UPDATE;
-// an existing created_at is kept). IDs are generated when empty. Dir, Filename, Suffix,
-// Genre and the search columns are derived from the other fields; track_genres and genres are
-// rewritten from t.Genres (or Genre split on ";"). Aggregates are NOT refreshed.
 func (s *Store) UpsertTracks(ctx context.Context, tracks []model.Track) error {
 	if len(tracks) == 0 {
 		return nil
@@ -343,8 +313,7 @@ func (s *Store) UpsertTracks(ctx context.Context, tracks []model.Track) error {
 		}
 	}
 	return s.db.Tx(ctx, func(tx *sqlx.Tx) error {
-		// Inside the transaction, so a concurrent change of the aliases is either seen here
-		// or relinks these rows after they are written.
+		// Inside the transaction: a concurrent change of the aliases is seen here or relinks these rows later.
 		aliases, err := loadAliasMap(ctx, tx)
 		if err != nil {
 			return err
@@ -404,11 +373,7 @@ func (s *Store) UpsertTracks(ctx context.Context, tracks []model.Track) error {
 	})
 }
 
-// SetCoverHashes stores the embedded-picture hash of tracks whose other columns did not
-// change (track id → hash). updated_at stays: the hash versions the cover-art id itself.
-// When a stored hash changes (a new picture, not the first hash of an indexed one), the
-// albums showing that track's picture and their album artists get a new version, since
-// their cover-art ids are versioned by updated_at.
+// changed compares the stored hash, so the track is written last.
 func (s *Store) SetCoverHashes(ctx context.Context, hashes map[string]string) error {
 	if len(hashes) == 0 {
 		return nil
@@ -434,9 +399,6 @@ func (s *Store) SetCoverHashes(ctx context.Context, hashes map[string]string) er
 	})
 }
 
-// TrackIDByCoverVersion returns the smallest id of the live tracks readable by ctx whose
-// embedded picture has cover-art version v (CoverVersionMatches), or ErrNotFound: the track
-// a shared "tr-" id still names once its own track changed picture.
 func (s *Store) TrackIDByCoverVersion(ctx context.Context, v int64) (string, error) {
 	if v < 0 || v >= 1<<48 {
 		return "", ErrNotFound
@@ -457,7 +419,6 @@ func (s *Store) TrackIDByCoverVersion(ctx context.Context, v int64) (string, err
 	return *id, nil
 }
 
-// MarkTracksMissing sets or clears the missing flag (bumping updated_at).
 func (s *Store) MarkTracksMissing(ctx context.Context, ids []string, missing bool) error {
 	ids = dedupe(ids)
 	if len(ids) == 0 {
@@ -475,8 +436,6 @@ func (s *Store) MarkTracksMissing(ctx context.Context, ids []string, missing boo
 	})
 }
 
-// DeleteTracks purges track rows together with their annotations and bookmarks
-// (track_genres cascade). Playlist entries are kept (filtered out by joins).
 func (s *Store) DeleteTracks(ctx context.Context, ids []string) error {
 	ids = dedupe(ids)
 	if len(ids) == 0 {
@@ -499,9 +458,6 @@ func (s *Store) DeleteTracks(ctx context.Context, ids []string) error {
 	})
 }
 
-// UpdateTrackPath moves a track to a new library-relative path (updating dir, filename,
-// suffix, the search columns and updated_at). A path already used by another track yields
-// ErrConflict.
 func (s *Store) UpdateTrackPath(ctx context.Context, id string, path string) error {
 	return s.db.Tx(ctx, func(tx *sqlx.Tx) error {
 		var t model.Track
@@ -518,13 +474,10 @@ func (s *Store) UpdateTrackPath(ctx context.Context, id string, path string) err
 	})
 }
 
-// AlbumIDsForTracks returns the distinct album ids of the given tracks.
 func (s *Store) AlbumIDsForTracks(ctx context.Context, ids []string) ([]string, error) {
 	return s.distinctForTracks(ctx, ids, `SELECT DISTINCT album_id FROM tracks WHERE id IN (%s)`)
 }
 
-// ArtistIDsForTracks returns the distinct ids of every artist and album artist of the given
-// tracks.
 func (s *Store) ArtistIDsForTracks(ctx context.Context, ids []string) ([]string, error) {
 	return trackArtistIDs(ctx, s.db.R, ids)
 }

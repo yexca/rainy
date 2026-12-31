@@ -7,7 +7,6 @@ import { Page } from '@/components/page'
 import { PageHeader } from '@/components/page-header'
 import { Button } from '@/components/ui/button'
 
-/** 404 inside the app shell. */
 export function NotFoundPage() {
   const { t } = useTranslation()
   return (
@@ -28,7 +27,6 @@ export function NotFoundPage() {
   )
 }
 
-/** Shown by the manager / admin route guards. */
 export function ForbiddenPage() {
   const { t } = useTranslation()
   return (
@@ -49,10 +47,6 @@ export function ForbiddenPage() {
   )
 }
 
-/**
- * Router `errorElement`: render crashes and failed lazy imports (e.g. a stale chunk after a
- * deploy — reloading fetches the new build).
- */
 export function RouteErrorPage() {
   const { t } = useTranslation()
   const error = useRouteError()

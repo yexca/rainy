@@ -11,11 +11,10 @@ import (
 	"rainy/internal/buildinfo"
 )
 
-// ListenBrainz API (https://listenbrainz.readthedocs.io/en/latest/users/api/). Requests
-// carry the user's token in the Authorization header.
+// https://listenbrainz.readthedocs.io/en/latest/users/api/
 const (
 	listenBrainzAPI   = "https://api.listenbrainz.org"
-	listenBrainzBatch = 100 // well below the API's 1000 listens per request
+	listenBrainzBatch = 100
 )
 
 type listenBrainz struct {
@@ -72,7 +71,6 @@ func (c *listenBrainz) request(ctx context.Context, method, path, token string, 
 	return nil
 }
 
-// validate checks a user token and returns the account name.
 func (c *listenBrainz) validate(ctx context.Context, token string) (string, error) {
 	var out struct {
 		Valid    bool   `json:"valid"`

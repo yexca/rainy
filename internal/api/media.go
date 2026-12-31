@@ -26,11 +26,8 @@ import (
 	"rainy/internal/util"
 )
 
-// coverSizes are the sizes /api/cover snaps requests to (bounded disk cache).
 var coverSizes = []int{64, 128, 256, 512, 1024, 2048}
 
-// routesMedia registers /stream, /download, /cover and /lyrics (docs/architecture/contract.md §7.5);
-// mounted behind auth.RequireUser.
 func (a *API) routesMedia(r chi.Router) {
 	r.Get("/stream/{trackId}", a.mediaStream)
 	r.Head("/stream/{trackId}", a.mediaStream)
@@ -42,10 +39,8 @@ func (a *API) routesMedia(r chi.Router) {
 	r.Get("/loudness/{trackId}", a.mediaLoudness)
 }
 
-// errFileMissing is returned when a track's file is not on disk.
 var errFileMissing = notFound("the audio file is missing from the library folder")
 
-// mediaTrackPath returns the absolute path of a track's file (built with util.SafeJoin).
 func (a *API) mediaTrackPath(ctx context.Context, t *model.Track) (string, error) {
 	lib, err := a.app.Store.GetLibrary(ctx, t.LibraryID)
 	if err != nil {
@@ -62,7 +57,6 @@ func (a *API) mediaTrackPath(ctx context.Context, t *model.Track) (string, error
 	return abs, nil
 }
 
-// mediaTrack loads the track of the {trackId} URL parameter and its file path.
 func (a *API) mediaTrack(r *http.Request) (*model.Track, string, error) {
 	ctx := r.Context()
 	t, err := a.app.Store.GetTrack(ctx, chi.URLParam(r, "trackId"), userFrom(r).ID)
@@ -76,13 +70,10 @@ func (a *API) mediaTrack(r *http.Request) (*model.Track, string, error) {
 	return t, abs, nil
 }
 
-// fileETag is a strong validator for a file version (size + modification time).
 func fileETag(fi fs.FileInfo) string {
 	return fmt.Sprintf(`"%x-%x"`, fi.Size(), fi.ModTime().UnixNano())
 }
 
-// serveFile serves a regular file with Range / conditional request support. A non-empty
-// attachment name adds Content-Disposition: attachment.
 func serveFile(w http.ResponseWriter, r *http.Request, abs, contentType, attachment string) {
 	f, err := os.Open(abs)
 	if err != nil {
@@ -113,9 +104,6 @@ func serveFile(w http.ResponseWriter, r *http.Request, abs, contentType, attachm
 	http.ServeContent(w, r, "", fi.ModTime(), f)
 }
 
-// ---- stream
-
-// streamOffset parses ?offset (seconds, ≥ 0).
 func streamOffset(r *http.Request) float64 {
 	v, err := strconv.ParseFloat(r.URL.Query().Get("offset"), 64)
 	if err != nil || math.IsNaN(v) || math.IsInf(v, 0) || v < 0 {
@@ -124,8 +112,6 @@ func streamOffset(r *http.Request) float64 {
 	return v
 }
 
-// mediaStream serves audio: the original file (Range support) or an ffmpeg transcode
-// (?format=raw|mp3|opus|aac, ?bitrate=kbps, ?offset=seconds).
 func (a *API) mediaStream(w http.ResponseWriter, r *http.Request) {
 	t, abs, err := a.mediaTrack(r)
 	if err != nil {
@@ -139,8 +125,6 @@ func (a *API) mediaStream(w http.ResponseWriter, r *http.Request) {
 	format, bitRate, doTranscode := transcode.Decide(t, requested, maxBitRate,
 		settings.TranscodeFormat, settings.TranscodeBitrate)
 	if !doTranscode && offset > 0 && transcode.IsFormat(requested) {
-		// The file already is in the requested format, but only a transcode can start at an
-		// offset (clients seek live transcodes by re-requesting with ?offset).
 		br := maxBitRate
 		if br <= 0 {
 			br = max(t.Bitrate, settings.TranscodeBitrate)
@@ -159,8 +143,6 @@ func (a *API) mediaStream(w http.ResponseWriter, r *http.Request) {
 	a.streamTranscoded(w, r, t, abs, transcode.Options{Format: format, BitRate: bitRate, Offset: offset})
 }
 
-// countingWriter records whether anything was written (after which errors can no longer
-// be reported as JSON).
 type countingWriter struct {
 	w http.ResponseWriter
 	n int64
@@ -213,11 +195,6 @@ func (a *API) streamTranscoded(w http.ResponseWriter, r *http.Request, t *model.
 	}
 }
 
-// ---- download
-
-// checkDownload refuses a download that model.User.MayDownload does not allow, the rule
-// /auth/status reports as mayDownload, and says whether the account or the server setting
-// stands in the way.
 func (a *API) checkDownload(r *http.Request) error {
 	u := userFrom(r)
 	switch {
@@ -246,10 +223,6 @@ func (a *API) mediaDownload(w http.ResponseWriter, r *http.Request) {
 	serveFile(w, r, abs, util.MimeType(t.Suffix), sanitizeFileName(name))
 }
 
-// ---- cover
-
-// snapCoverSize maps a requested size to the smallest standard size that is at least as
-// large (0 = original; capped at the largest standard size).
 func snapCoverSize(size int) int {
 	if size <= 0 {
 		return 0
@@ -292,14 +265,9 @@ func (a *API) mediaCover(w http.ResponseWriter, r *http.Request) {
 	h.Set("ETag", fmt.Sprintf(`"%x"`, sum.Sum64()))
 	h.Set("X-Content-Type-Options", "nosniff")
 	h.Set("Content-Security-Policy", "default-src 'none'; sandbox")
-	// A zero ModTime simply omits Last-Modified; the ETag still allows revalidation.
 	http.ServeContent(w, r, "", img.ModTime, bytes.NewReader(img.Data))
 }
 
-// ---- loudness
-
-// mediaLoudness answers how loud a track's file is, measuring it first when needed. A stored
-// loudness without the sound span is the answer unless ?sound asks for the span too.
 func (a *API) mediaLoudness(w http.ResponseWriter, r *http.Request) {
 	t, abs, err := a.mediaTrack(r)
 	if err != nil {
@@ -322,8 +290,6 @@ func (a *API) mediaLoudness(w http.ResponseWriter, r *http.Request) {
 	}
 }
 
-// ---- lyrics
-
 func (a *API) mediaLyrics(w http.ResponseWriter, r *http.Request) {
 	ctx := r.Context()
 	t, err := a.app.Store.GetTrack(ctx, chi.URLParam(r, "trackId"), userFrom(r).ID)
@@ -333,7 +299,6 @@ func (a *API) mediaLyrics(w http.ResponseWriter, r *http.Request) {
 	}
 	abs, err := a.mediaTrackPath(ctx, t)
 	if err != nil {
-		// Without a usable library path only embedded lyrics can be served.
 		slog.Warn("lyrics: resolving track path", "track", t.ID, "err", err)
 		abs = ""
 	}

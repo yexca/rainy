@@ -1,4 +1,3 @@
-/** Scan status hook of the libraries page; starting a scan is `useStartScan` in `@/hooks/use-start-scan`. */
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 
 import { useServerEvent } from '@/hooks/use-server-events'
@@ -8,7 +7,6 @@ import { api } from '@/lib/api/endpoints'
 
 const POLL_MS = 2000
 
-/** Scan status query: live via `scan` server events, polling as a fallback while scanning. */
 export function useScanStatus() {
   const queryClient = useQueryClient()
   const query = useQuery({

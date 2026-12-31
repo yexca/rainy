@@ -1,10 +1,3 @@
-/**
- * Local queue persistence (localStorage, per browser).
- *
- * - `rainy.queue`: the queue itself (full track objects so a reload restores instantly, even
- *   offline). Falls back to track ids when the queue is too large for the storage quota.
- * - `rainy.queue.position`: the playback position, written far more often (tiny payload).
- */
 import { registerSessionReset } from '@/lib/session-reset'
 
 import type { QueueSnapshot } from '../store'
@@ -18,12 +11,10 @@ const VERSION = 1
 interface StoredFull {
   v: typeof VERSION
   kind: 'full'
-  /** Owner (the signed-in user when saved). */
   userId: string
   queue: PlayableTrack[]
   index: number
   shuffle: boolean
-  /** Positions in `queue` in unshuffled order (while shuffled). */
   original: number[] | null
   similarTo?: SimilarTo | null
 }
@@ -33,20 +24,16 @@ interface StoredIds {
   kind: 'ids'
   userId: string
   ids: string[]
-  /** Segment position of each id (0 = the whole track). */
   segments?: number[]
   index: number
-  /** Original queue index used by the separately saved playback position. */
   positionIndex?: number
 }
 
 type Stored = StoredFull | StoredIds
 
 interface StoredPosition {
-  /** Id of the track the position belongs to. */
   id: string
   index: number
-  /** Seconds. */
   time: number
 }
 
@@ -87,7 +74,6 @@ function isTrackLike(value: unknown): value is PlayableTrack {
   return typeof t.id === 'string' && typeof t.title === 'string' && typeof t.duration === 'number'
 }
 
-/** Save the queue (call whenever one of its fields changes). */
 export function saveQueue(snapshot: QueueSnapshot, userId: string): void {
   const { queue, index, shuffle, originalQueue, similarTo } = snapshot
   if (queue.length === 0) {
@@ -102,7 +88,6 @@ export function saveQueue(snapshot: QueueSnapshot, userId: string): void {
   }
   const full: StoredFull = { v: VERSION, kind: 'full', userId, queue, index, shuffle, original, similarTo }
   if (write(QUEUE_KEY, full)) return
-  // Quota exceeded: keep the (non-radio) ids and re-fetch the tracks on restore.
   const current = queue[index]
   const kept = queue.filter((t) => !t.isRadio)
   const ids: StoredIds = {
@@ -117,7 +102,6 @@ export function saveQueue(snapshot: QueueSnapshot, userId: string): void {
   if (!write(QUEUE_KEY, ids)) remove(QUEUE_KEY)
 }
 
-/** Save the position of the current entry (cheap; call often). */
 export function savePosition(track: PlayableTrack | undefined, index: number, time: number): void {
   if (!track || track.isRadio) {
     remove(POSITION_KEY)
@@ -138,7 +122,6 @@ function readSimilarTo(value: unknown): SimilarTo | null {
   return typeof id === 'string' && typeof title === 'string' ? { id, title } : null
 }
 
-/** Read the saved queue (validated). */
 export function loadQueue(): LoadedQueue {
   const value = read(QUEUE_KEY) as Partial<Stored> | null
   if (!value || value.v !== VERSION) return { kind: 'empty' }
@@ -182,7 +165,6 @@ export function loadQueue(): LoadedQueue {
   return { kind: 'empty' }
 }
 
-/** Forget the saved queue (logout). */
 export function clearSavedQueue(): void {
   remove(QUEUE_KEY)
   remove(POSITION_KEY)

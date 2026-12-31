@@ -25,7 +25,6 @@ export interface FieldProps {
 const dirtyInput = 'border-primary/60'
 const mixedInput = 'placeholder:italic placeholder:text-muted-foreground/80'
 
-/** Label line: name, unsaved dot, the "N values" picker for differing tracks, and revert. */
 function FieldLabel({
   htmlFor,
   label,
@@ -71,7 +70,6 @@ function FieldLabel({
   )
 }
 
-/** "N values" menu: each value the tracks hold, with its track count; picking one writes it to all. */
 function ChoicePicker({ items, edits, onEditsChange, def, label, disabled }: FieldProps & { def: FieldDef; label: string }) {
   const { t } = useTranslation('manage')
   const [open, setOpen] = useState(false)
@@ -115,7 +113,6 @@ function ChoicePicker({ items, edits, onEditsChange, def, label, disabled }: Fie
   )
 }
 
-/** One logical field: label line and the matching control. With several tracks, differing values stay unless edited. */
 export function FieldRow({ id, className, hint, ...props }: FieldProps & { id: FieldId; className?: string; hint?: ReactNode }) {
   const { t } = useTranslation('manage')
   const { items, edits, onEditsChange, disabled } = props
@@ -195,7 +192,6 @@ export function FieldRow({ id, className, hint, ...props }: FieldProps & { id: F
   )
 }
 
-/** `[n] / [total]` for track or disc numbers. */
 export function PairRow({ kind, ...props }: FieldProps & { kind: 'track' | 'disc' }) {
   const { t } = useTranslation('manage')
   const { items, edits, onEditsChange, disabled } = props

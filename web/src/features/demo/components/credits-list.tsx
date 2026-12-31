@@ -10,7 +10,6 @@ function Heading({ children }: { children: ReactNode }) {
   return <h3 className="text-xs leading-6 font-medium tracking-[0.08em] text-muted-foreground uppercase">{children}</h3>
 }
 
-/** The license as a small outlined tag, linked to its text when it has one. */
 function LicenseTag({ license }: { license: DemoLink }) {
   return (
     <span className="inline-flex rounded-md border px-1.5 py-px text-xs leading-5">
@@ -21,7 +20,6 @@ function LicenseTag({ license }: { license: DemoLink }) {
   )
 }
 
-/** License tag, then the source links. */
 function Attribution({ license, sources }: { license: DemoLink; sources: DemoLink[] }) {
   const { t } = useTranslation('demo')
   return (
@@ -41,7 +39,6 @@ function Attribution({ license, sources }: { license: DemoLink; sources: DemoLin
   )
 }
 
-/** The demo library's credits from credits.json: albums, other pictures, and how the files were changed. */
 export function CreditsList({ credits, className }: { credits: DemoCredits; className?: string }) {
   const { t } = useTranslation('demo')
   return (

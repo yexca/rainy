@@ -26,13 +26,11 @@ import { queryKeys } from '@/lib/query-keys'
 
 import { SettingsRow, SettingsSection } from './settings-ui'
 
-/** Where Last.fm sends the browser back after the user allowed access (route of `lastfm-callback-page`). */
 const LASTFM_CALLBACK_PATH = '/settings/lastfm'
 
 const NAMES: Record<ScrobbleService, string> = { lastfm: 'Last.fm', listenbrainz: 'ListenBrainz' }
 
 
-/** Settings → Scrobbling: link Last.fm / ListenBrainz accounts, pause or unlink them. */
 export function ScrobblingSection() {
   const { t } = useTranslation('settings')
   const accounts = useQuery({
@@ -161,7 +159,6 @@ function AccountRow({ account }: { account: ScrobbleAccount }) {
   )
 }
 
-/** Connect button (Last.fm: opens its sign-in page) or the token form (ListenBrainz). */
 function Connect({ account, relink }: { account: ScrobbleAccount; relink?: boolean }) {
   const { t } = useTranslation('settings')
   const queryClient = useQueryClient()

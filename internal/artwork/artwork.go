@@ -1,14 +1,4 @@
-// Package artwork resolves cover art (album folder images, embedded pictures, disc art, artist
-// images, playlist mosaics), resizes it and caches the results on disk.
-//
-// Resized images are cached under the cache directory in two-level sharded folders
-// (<cacheDir>/<k[0:2]>/<k>.img). The key k hashes the identity of the source image (file
-// path + mtime + size, or track id + updated_at for embedded pictures) together with the
-// requested size, so edited covers never serve stale bytes, and entries shared between an
-// album and its tracks are stored once. The cache is pruned in the background to
-// MaxCacheBytes, oldest first.
-//
-// docs/architecture/contract.md §5.9.
+// Package artwork resolves, resizes and caches cover art: docs/architecture/contract.md §5.9.
 package artwork
 
 import (
@@ -36,65 +26,48 @@ import (
 	"rainy/internal/util"
 )
 
-// ErrNotFound is returned when no artwork exists for an id.
 var ErrNotFound = errors.New("artwork not found")
 
 const (
-	// MaxCacheBytes bounds the on-disk cache of resized images.
-	MaxCacheBytes int64 = 1 << 30
-	// MinSize and MaxSize clamp requested sizes (size > 0).
-	MinSize = 16
-	MaxSize = 2048
-	// mosaicDefaultSize is used for playlist mosaics requested with size 0.
-	mosaicDefaultSize = 600
-	// jpegQuality for resized output.
-	jpegQuality = 85
-	// maxSourceBytes guards against absurdly large "cover" files.
-	maxSourceBytes = 64 << 20
+	MaxCacheBytes     int64 = 1 << 30
+	MinSize                 = 16
+	MaxSize                 = 2048
+	mosaicDefaultSize       = 600
+	jpegQuality             = 85
+	maxSourceBytes          = 64 << 20
 )
 
-// Image is an encoded image.
 type Image struct {
 	Data        []byte
 	ContentType string
 	ModTime     time.Time
 }
 
-// Service serves cover art. It is safe for concurrent use.
 type Service struct {
 	st       *store.Store
 	cacheDir string
 	maxCache int64
 
 	group        singleflight.Group
-	cacheBytes   atomic.Int64 // approximate cache size; -1 = not measured yet
+	cacheBytes   atomic.Int64 // approximate; -1 = not measured yet
 	pruning      atomic.Bool
 	pruneWG      sync.WaitGroup
-	placeholders sync.Map // int size → *Image
+	placeholders sync.Map
 }
 
-// New creates the service; resized images are cached under cacheDir.
 func New(st *store.Store, cacheDir string) *Service {
 	s := &Service{st: st, cacheDir: cacheDir, maxCache: MaxCacheBytes}
 	s.cacheBytes.Store(-1)
 	return s
 }
 
-// source is one resolvable original image.
 type source struct {
-	key     string // identity including a version; changes whenever the bytes may change
-	modTime time.Time
-	load    func() ([]byte, error)
-	// fallback, when set, resolves the next candidate used when this one turns out to be
-	// unusable (file gone, corrupt image): folder image → embedded picture, track picture
-	// → album cover, artist image → album covers.
+	key      string
+	modTime  time.Time
+	load     func() ([]byte, error)
 	fallback func() (*source, error)
 }
 
-// Get returns the image for a cover-art id ("al-…", "tr-…", "ar-…", "pl-…", "dc-…" or a bare id,
-// with or without "_<version>"). size > 0 fits the image within size×size (JPEG q85,
-// cached on disk); 0 returns the original bytes (a playlist mosaic is rendered at 600px).
-// ErrNotFound when the item does not exist or has no artwork.
 func (s *Service) Get(ctx context.Context, coverArtID string, size int) (*Image, error) {
 	kind, id, version := util.SplitCoverArtID(coverArtID)
 	if id == "" {
@@ -120,8 +93,6 @@ func (s *Service) Get(ctx context.Context, coverArtID string, size int) (*Image,
 	return img, err
 }
 
-// single returns the original (size 0) or resized image of src, moving on to its fallback
-// candidates while a candidate is unusable (vanished, unreadable picture, corrupt data).
 func (s *Service) single(ctx context.Context, src *source, size int) (*Image, error) {
 	for {
 		var img *Image
@@ -142,7 +113,7 @@ func (s *Service) single(ctx context.Context, src *source, size int) (*Image, er
 		next, ferr := src.fallback()
 		if ferr != nil {
 			if errors.Is(ferr, ErrNotFound) {
-				return nil, err // report why the last candidate failed
+				return nil, err // why the last candidate failed
 			}
 			return nil, ferr
 		}
@@ -150,14 +121,10 @@ func (s *Service) single(ctx context.Context, src *source, size int) (*Image, er
 	}
 }
 
-// unusable reports whether err means "this candidate has no usable image" (as opposed to
-// an I/O or database failure that should be reported).
 func unusable(err error) bool {
 	return errors.Is(err, ErrNotFound) || errors.Is(err, errBadImage) || errors.Is(err, tags.ErrUnsupported)
 }
 
-// resolve returns the source image(s) for an id: one source, or four for a mosaic. version
-// is the id's "_<version>" suffix ("" without one).
 func (s *Service) resolve(ctx context.Context, kind, id, version string) ([]*source, error) {
 	one := func(src *source, err error) ([]*source, error) {
 		if err != nil {
@@ -177,7 +144,6 @@ func (s *Service) resolve(ctx context.Context, kind, id, version string) ([]*sou
 	case util.CoverKindDisc:
 		return one(s.discSourceByID(ctx, id))
 	}
-	// Bare id (Subsonic clients): try every kind.
 	for _, k := range []string{util.CoverKindTrack, util.CoverKindAlbum, util.CoverKindArtist, util.CoverKindPlaylist} {
 		srcs, err := s.resolve(ctx, k, id, version)
 		if err == nil {
@@ -190,7 +156,6 @@ func (s *Service) resolve(ctx context.Context, kind, id, version string) ([]*sou
 	return nil, ErrNotFound
 }
 
-// lookupErr maps store.ErrNotFound to ErrNotFound.
 func lookupErr(err error) error {
 	if errors.Is(err, store.ErrNotFound) {
 		return ErrNotFound
@@ -206,8 +171,6 @@ func (s *Service) albumSourceByID(ctx context.Context, id string) (*source, erro
 	return s.albumSource(ctx, a)
 }
 
-// albumSource: folder image (cover_path), else the embedded picture of cover_track_id, else
-// the disc art of its lowest disc.
 func (s *Service) albumSource(ctx context.Context, a *model.Album) (*source, error) {
 	if a.CoverPath != "" {
 		if src, err := s.fileSource(ctx, a.CoverPath); err == nil {
@@ -218,7 +181,6 @@ func (s *Service) albumSource(ctx context.Context, a *model.Album) (*source, err
 	return s.albumEmbeddedSource(ctx, a)
 }
 
-// albumEmbeddedSource: the embedded picture of the album's cover_track_id, else its disc art.
 func (s *Service) albumEmbeddedSource(ctx context.Context, a *model.Album) (*source, error) {
 	discs := func() (*source, error) { return s.albumDiscSource(ctx, a.ID) }
 	if a.CoverTrackID != "" {
@@ -237,8 +199,6 @@ func (s *Service) albumEmbeddedSource(ctx context.Context, a *model.Album) (*sou
 	return discs()
 }
 
-// albumDiscSource: the disc art of the album's lowest disc (an unusable image falls back to
-// the next disc's).
 func (s *Service) albumDiscSource(ctx context.Context, albumID string) (*source, error) {
 	art, err := s.st.AlbumDiscArt(ctx, albumID)
 	if err != nil {
@@ -258,7 +218,6 @@ func (s *Service) albumDiscSource(ctx context.Context, albumID string) (*source,
 	return from(0)
 }
 
-// discSourceByID: the disc art of one disc ("<album id>-<disc>"), without fallback.
 func (s *Service) discSourceByID(ctx context.Context, id string) (*source, error) {
 	albumID, disc, ok := util.ParseDiscID(id)
 	if !ok {
@@ -279,12 +238,6 @@ func (s *Service) discSourceByID(ctx context.Context, id string) (*source, error
 	return nil, ErrNotFound
 }
 
-// trackSource: the track's embedded picture, else its album's cover.
-//
-// Tracks showing the same picture share one id, named after one of them. When version no
-// longer names that track's picture (store.CoverVersionMatches), the id is served from a
-// readable track that still has the picture, and is not found when none does: an old id
-// never shows another picture under a URL cached as immutable.
 func (s *Service) trackSource(ctx context.Context, id, version string) (*source, error) {
 	t, err := s.st.GetTrack(ctx, id, "")
 	if err != nil {
@@ -314,8 +267,6 @@ func (s *Service) trackSource(ctx context.Context, id, version string) (*source,
 	return album()
 }
 
-// artistSource: the artist image (artists.image_path, set by the scanner), else the cover of
-// the most recent album the artist is the only album artist of that has one.
 func (s *Service) artistSource(ctx context.Context, id string) (*source, error) {
 	a, err := s.st.GetArtist(ctx, id, "")
 	if err != nil {
@@ -331,10 +282,6 @@ func (s *Service) artistSource(ctx context.Context, id string) (*source, error) 
 	return albums()
 }
 
-// artistAlbumSource: the cover of the most recent album the artist is the only album artist
-// of that has a usable one (an album whose cover turns out to be unusable falls back to the
-// next album). A collaboration's or a group's cover often shows someone else, so it is
-// never used: such an artist gets no picture.
 func (s *Service) artistAlbumSource(ctx context.Context, artistID string) (*source, error) {
 	albums, _, err := s.st.ListAlbums(ctx, store.AlbumQuery{ArtistID: artistID, SoleArtist: true, Sort: "year", Order: "desc", Limit: 20, NoTotal: true})
 	if err != nil {
@@ -353,8 +300,6 @@ func (s *Service) artistAlbumSource(ctx context.Context, artistID string) (*sour
 	return from(0)
 }
 
-// withFallback appends next to the end of src's fallback chain: next is resolved once src
-// and all of its own fallbacks turned out to be unusable.
 func withFallback(src *source, next func() (*source, error)) *source {
 	own := src.fallback
 	if own == nil {
@@ -374,8 +319,6 @@ func withFallback(src *source, next func() (*source, error)) *source {
 	return src
 }
 
-// playlistSources returns the covers of the first four distinct albums of a playlist (a
-// 2×2 mosaic), or the first cover when there are fewer than four.
 func (s *Service) playlistSources(ctx context.Context, id string) ([]*source, error) {
 	if _, err := s.st.GetPlaylist(ctx, id); err != nil {
 		return nil, lookupErr(err)
@@ -398,9 +341,8 @@ func (s *Service) playlistSources(ctx context.Context, id string) ([]*source, er
 		if err != nil {
 			continue
 		}
-		// A mosaic tile may come from the source's fallback (decodeSource), whose identity is
-		// not part of src.key: the album version (bumped whenever its tracks or cover change)
-		// keeps the cached mosaic in step with it.
+		// A tile may come from the source's fallback (decodeSource), whose identity is not part of
+		// src.key: the album version keeps the cached mosaic in step with it.
 		src.key += "\x00album\x00" + al.ID + "\x00" + strconv.FormatInt(al.UpdatedAt, 10) + "\x00" + al.CoverTrackID
 		srcs = append(srcs, src)
 		if len(srcs) == 4 {
@@ -413,7 +355,6 @@ func (s *Service) playlistSources(ctx context.Context, id string) ([]*source, er
 	return srcs[:1], nil
 }
 
-// fileSource returns a source for an image file inside one of the libraries.
 func (s *Service) fileSource(ctx context.Context, abs string) (*source, error) {
 	if !s.insideLibrary(ctx, abs) {
 		slog.Warn("artwork: ignoring image outside the libraries", "path", abs)
@@ -439,8 +380,6 @@ func (s *Service) fileSource(ctx context.Context, abs string) (*source, error) {
 	}, nil
 }
 
-// insideLibrary reports whether abs lies within one of the configured library roots and
-// is readable under ctx's folder-level library scope.
 func (s *Service) insideLibrary(ctx context.Context, abs string) bool {
 	libs, err := s.st.ListLibraries(ctx)
 	if err != nil {
@@ -457,7 +396,6 @@ func (s *Service) insideLibrary(ctx context.Context, abs string) bool {
 	return false
 }
 
-// embeddedSource returns a source for the embedded picture of t.
 func (s *Service) embeddedSource(ctx context.Context, t *model.Track) (*source, error) {
 	lib, err := s.st.GetLibrary(ctx, t.LibraryID)
 	if err != nil {
@@ -491,8 +429,6 @@ func (s *Service) embeddedSource(ctx context.Context, t *model.Track) (*source, 
 	}, nil
 }
 
-// cached returns the resized image (or mosaic) for srcs at size, generating it at most
-// once concurrently and storing it in the disk cache.
 func (s *Service) cached(srcs []*source, size int) (*Image, error) {
 	h := sha1.New()
 	for _, src := range srcs {
@@ -537,7 +473,6 @@ func (s *Service) cached(srcs []*source, size int) (*Image, error) {
 	return v.(*Image), nil
 }
 
-// sniff returns the image MIME type of data.
 func sniff(data []byte) string {
 	ct := http.DetectContentType(data)
 	switch ct {
@@ -550,10 +485,6 @@ func sniff(data []byte) string {
 	return "application/octet-stream"
 }
 
-// FindFolderImage returns the absolute path of the first image in dir, a directory of the
-// library at root, matching patterns (by pattern priority, case-insensitive;
-// jpg/jpeg/png/webp), or "". A linked image counts only when it resolves inside root
-// (util.EnsureWithinRoot), so the image found is one that can be served.
 func FindFolderImage(root, dir string, patterns []string) string {
 	entries, err := os.ReadDir(dir)
 	if err != nil {

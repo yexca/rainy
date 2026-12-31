@@ -11,7 +11,6 @@ import type { PlayerTone } from './scrubber'
 
 const STEP = 0.05
 
-/** The bars of the player bar's volume slider: each has its own tempo and phase, and a still height. */
 const BEATS = [
   { duration: 0.95, delay: -0.1, still: 0.4 },
   { duration: 1.15, delay: -0.7, still: 0.7 },
@@ -29,10 +28,6 @@ const BEATS = [
   { duration: 1.05, delay: -0.65, still: 0.4 },
 ]
 
-/**
- * Bars that jump while playing, as high as the volume is loud, and lie down to dots when paused or
- * muted. They are lit up to the level. With reduced motion they stand still at that height.
- */
 function VolumeBeats({ level, active }: { level: number; active: boolean }) {
   const playing = usePlayer((s) => s.isPlaying)
   return (
@@ -48,7 +43,6 @@ function VolumeBeats({ level, active }: { level: number; active: boolean }) {
           key={i}
           className="h-6 w-[3px] animate-volume-beat rounded-full bg-current"
           style={{
-            // The bar the level ends in is lit in part.
             opacity: 0.25 + 0.75 * Math.min(1, Math.max(0, level * BEATS.length - i)),
             transform: `scaleY(calc(0.12 + 0.88 * var(--beat) * ${beat.still}))`,
             animationDuration: `${beat.duration}s`,
@@ -141,7 +135,6 @@ function VolumeIcon({ level, className }: { level: number; className?: string })
   return <Volume2 className={className} strokeWidth={1.75} />
 }
 
-/** Now Playing volume row (hidden where `audio.volume` is read-only, i.e. iOS). */
 export function SheetVolume({ className }: { className?: string }) {
   if (!canControlVolume()) return null
   return (
@@ -153,10 +146,6 @@ export function SheetVolume({ className }: { className?: string }) {
   )
 }
 
-/**
- * Player bar volume: mute toggle + slider, always out so nothing in the bar moves under the pointer.
- * A bar too narrow for both (the side panel is open) gives the slider's room to the song.
- */
 export function BarVolume({ className }: { className?: string }) {
   const { t } = useTranslation('player')
   const volume = usePlayer((s) => s.volume)

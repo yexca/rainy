@@ -10,7 +10,6 @@ import { CreditsList } from '../components/credits-list'
 import { DemoNotice, NoticePoint } from '../components/demo-notice'
 import { useDemoInfo } from '../use-demo-info'
 
-/** `/demo` (demo servers only): the welcome notice again, how to try a Subsonic app, and the music credits. */
 export default function DemoPage() {
   const { t } = useTranslation('demo')
   const info = useDemoInfo()

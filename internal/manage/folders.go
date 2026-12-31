@@ -29,7 +29,6 @@ const (
 	maxFolderTextSize  = 256 << 10
 )
 
-// FolderEntry is a sub-directory in a folder listing.
 type FolderEntry struct {
 	Name          string `json:"name"`
 	Path          string `json:"path"`
@@ -37,7 +36,6 @@ type FolderEntry struct {
 	HasSubfolders bool   `json:"hasSubfolders"`
 }
 
-// FileEntry is a file in a folder listing.
 type FileEntry struct {
 	Name    string       `json:"name"`
 	Path    string       `json:"path"`
@@ -49,7 +47,6 @@ type FileEntry struct {
 	Track   *model.Track `json:"track"`
 }
 
-// FolderListing is the response of GET /api/manage/folders.
 type FolderListing struct {
 	LibraryID int64         `json:"libraryId"`
 	Dir       string        `json:"dir"`
@@ -59,7 +56,6 @@ type FolderListing struct {
 	Files     []FileEntry   `json:"files"`
 }
 
-// FolderTextPreview is the response of GET /api/manage/folders/text.
 type FolderTextPreview struct {
 	Name      string `json:"name"`
 	Path      string `json:"path"`
@@ -69,14 +65,10 @@ type FolderTextPreview struct {
 	Truncated bool   `json:"truncated"`
 }
 
-// cleanDir normalizes a library-relative directory ("" = root).
 func cleanDir(dir string) string {
 	return strings.Trim(strings.ReplaceAll(strings.TrimSpace(dir), `\`, "/"), "/")
 }
 
-// checkDirParts rejects client-supplied directories with hidden or NAS system components
-// (".rainy", "@eaDir", "#recycle", …): the scanner ignores them, and they may hold data
-// that is none of the library's business.
 func checkDirParts(dir string) error {
 	for _, c := range strings.Split(dir, "/") {
 		if util.IsHiddenOrSystem(strings.TrimSpace(c)) {
@@ -86,7 +78,6 @@ func checkDirParts(dir string) error {
 	return nil
 }
 
-// resolveDir validates a library directory and returns its absolute path.
 func (s *Service) resolveDir(ctx context.Context, libraryID int64, dir string) (string, error) {
 	if err := checkDirParts(dir); err != nil {
 		return "", err
@@ -111,7 +102,6 @@ func (s *Service) resolveDir(ctx context.Context, libraryID int64, dir string) (
 	return abs, nil
 }
 
-// defaultLibrary returns libraryID, or the first library when it is 0.
 func (s *Service) defaultLibrary(ctx context.Context, libraryID int64) (int64, error) {
 	if libraryID > 0 {
 		return libraryID, nil
@@ -126,7 +116,6 @@ func (s *Service) defaultLibrary(ctx context.Context, libraryID int64) (int64, e
 	return libs[0].ID, nil
 }
 
-// ListFolder lists one directory of a library (hidden / NAS system entries skipped).
 func (s *Service) ListFolder(ctx context.Context, libraryID int64, dir, userID string) (*FolderListing, error) {
 	libraryID, err := s.defaultLibrary(ctx, libraryID)
 	if err != nil {
@@ -177,7 +166,6 @@ func (s *Service) ListFolder(ctx context.Context, libraryID int64, dir, userID s
 		}
 		entryAbs := filepath.Join(abs, name)
 		if util.IsLink(info.Mode()) {
-			// Follow links (and Windows junctions) only when they stay inside the library.
 			if info, err = os.Stat(entryAbs); err != nil {
 				continue
 			}
@@ -347,17 +335,13 @@ func isFolderImageSuffix(ext string) bool {
 	return util.IsImageSuffix(ext) || ext == "gif" || ext == "bmp"
 }
 
-// FolderImageFile is a raster image file inside a library folder, checked by
-// StatFolderImage and not read yet.
 type FolderImageFile struct {
-	Size  int64 // bytes
-	Mtime int64 // unix ms
+	Size  int64
+	Mtime int64
 	abs   string
 	rel   string
 }
 
-// StatFolderImage checks an image file inside a library folder for manager preview without
-// reading it, so a conditional request can be answered from its size and modification time.
 func (s *Service) StatFolderImage(ctx context.Context, libraryID int64, rel string) (*FolderImageFile, error) {
 	rel = cleanDir(rel)
 	_, abs, fi, err := s.resolveFolderFile(ctx, libraryID, rel)
@@ -377,8 +361,6 @@ func (s *Service) StatFolderImage(ctx context.Context, libraryID int64, rel stri
 	return &FolderImageFile{Size: fi.Size(), Mtime: fi.ModTime().UnixMilli(), abs: abs, rel: rel}, nil
 }
 
-// Read returns the image bytes and their sniffed type; content that is not a raster image is
-// store.ErrInvalid.
 func (f *FolderImageFile) Read() ([]byte, string, error) {
 	file, err := os.Open(f.abs)
 	if err != nil {
@@ -409,7 +391,6 @@ func isPreviewTextSuffix(ext string) bool {
 	return false
 }
 
-// FolderText reads a bounded text or lyrics file inside a library folder for manager preview.
 func (s *Service) FolderText(ctx context.Context, libraryID int64, rel string) (*FolderTextPreview, error) {
 	rel = cleanDir(rel)
 	_, abs, fi, err := s.resolveFolderFile(ctx, libraryID, rel)
@@ -451,8 +432,6 @@ func (s *Service) FolderText(ctx context.Context, libraryID int64, rel string) (
 	}, nil
 }
 
-// naturalLess compares case-insensitively with digit runs compared numerically
-// ("2 x" < "10 x").
 func naturalLess(a, b string) bool {
 	a, b = strings.ToLower(a), strings.ToLower(b)
 	for a != "" && b != "" {
@@ -485,7 +464,6 @@ func digitPrefix(s string) string {
 	return s[:i]
 }
 
-// RescanFolder validates the directory and quick-scans it in the background.
 func (s *Service) RescanFolder(ctx context.Context, libraryID int64, dir string) error {
 	libraryID, err := s.defaultLibrary(ctx, libraryID)
 	if err != nil {
@@ -505,8 +483,7 @@ func (s *Service) RescanFolder(ctx context.Context, libraryID int64, dir string)
 	s.rescanMu.Unlock()
 	go func() {
 		defer s.rescanWG.Done()
-		// A folder rescan is a scan: hold the library lock so it never observes a
-		// half-finished file operation (RescanDir does not take it itself).
+		// RescanDir does not take the library lock itself.
 		unlock := s.sc.LockLibrary()
 		defer unlock()
 		if rctx.Err() != nil {
@@ -523,9 +500,6 @@ func (s *Service) RescanFolder(ctx context.Context, libraryID int64, dir string)
 	return nil
 }
 
-// refreshDirCovers re-resolves the folder image of the albums with tracks in the given
-// library directories (after folder images were moved or restored) and busts their
-// cover caches.
 func (s *Service) refreshDirCovers(ctx context.Context, libraryID int64, dirs []string) {
 	lib, err := s.libs().get(ctx, libraryID)
 	if err != nil {

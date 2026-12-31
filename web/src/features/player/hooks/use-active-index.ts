@@ -3,16 +3,9 @@ import { useEffect, useState } from 'react'
 import { usePlayback, usePlayer } from '../store'
 import { activeLineIndex } from './use-lyrics'
 
-/** The position is published about four times a second; without news for this long (ms), it stands still. */
 const STALLED_MS = 1000
-/** The published position can be this little (ms) behind the time counted since the last one. */
 const JITTER_MS = 200
 
-/**
- * Index of the lyric line, or of the timed word of a line, being sung (-1 before the first),
- * re-rendering only when it changes. A timer counts on from the last published position, so a
- * line or word changes on time rather than with the next position.
- */
 export function useActiveIndex(items: readonly { start: number }[]): number {
   const [active, setActive] = useState(() => activeLineIndex(items, usePlayback.getState().currentTime * 1000))
 

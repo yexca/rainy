@@ -15,11 +15,9 @@ const SIZES = {
 export interface SpinnerProps {
   size?: keyof typeof SIZES
   className?: string
-  /** Accessible label (defaults to "Loading"). */
   label?: string
 }
 
-/** Indeterminate activity indicator. */
 export function Spinner({ size = 'md', className, label }: SpinnerProps) {
   const { t } = useTranslation()
   return (
@@ -32,7 +30,6 @@ export function Spinner({ size = 'md', className, label }: SpinnerProps) {
   )
 }
 
-/** Centered spinner filling the page area (route / section loading). */
 export function PageLoader({ className }: { className?: string }) {
   return (
     <div className={cn('flex min-h-[40vh] w-full items-center justify-center', className)}>
@@ -41,10 +38,6 @@ export function PageLoader({ className }: { className?: string }) {
   )
 }
 
-/**
- * Full-viewport splash (initial auth check, lazy route bootstrap): the mascot twirling her
- * umbrella, or the pulsing logo when illustrations are off.
- */
 export function FullscreenLoader() {
   const { t } = useTranslation()
   const showArt = useMascotArt()

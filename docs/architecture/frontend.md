@@ -19,7 +19,7 @@ The precise layout, routes, and cross-feature contracts are in
 | `src/hooks/` | Shared hooks: auth state, server-sent events, theme, and media queries |
 | `src/stores/` | Global UI state (`useUI`): cross-feature dialog openers and shell preferences |
 | `src/layouts/` | The root layout, route guards, the signed-in app shell (sidebar, header, mobile tab bar, player slots), navigation, and the auth layout |
-| `src/features/auth/` | Sign-in and first-run setup |
+| `src/features/auth/` | Sign-in and first-run setup; the forms check their fields without a schema library, so these first pages load less |
 | `src/features/library/` | Home, browsing, search, favorites, playlists, radio, listening reports, and the daily and weekly mixes |
 | `src/features/player/` | Audio engine, queue store, player UI, lyrics, play reporting, and the PWA update prompt |
 | `src/features/settings/` | Per-user settings, the About page, and the Last.fm sign-in callback |
@@ -39,12 +39,17 @@ first account exists).
 - Server state uses TanStack Query. A `401` from any non-auth call invalidates
   the auth query, which sends the router to the sign-in page.
 - Server-sent events from `/api/events` keep scan progress and library views
-  current without polling. A `library` event refreshes the queries its reason
-  can affect, and all of them when the reason is unknown or the connection was
-  lost ([contract §9.2](contract.md#92-cross-feature-contracts)).
+  current; only a running scan is polled as well, on **Admin → Libraries**. A
+  `library` event refreshes the queries its reason can affect, and all of them
+  when the reason is unknown or the connection was lost
+  ([contract §9.2](contract.md#92-cross-feature-contracts)). A lost connection
+  is retried after 1 to 30 seconds, doubling with each failure, and at once when
+  the page becomes visible again, as mobile browsers drop it in the background.
 - The player keeps its queue and transport in a Zustand store. Playback
   position lives in a separate high-frequency store so lists do not re-render
-  on every time update.
+  on every time update, and progress bars are painted from it without a render.
+  The audio engine runs outside React and follows the player store directly, so
+  playback never waits for a render.
 - The queue is saved to `localStorage` immediately and to `/api/queue` after a
   short debounce, so a Subsonic client can resume where the browser stopped.
   Seeking while paused schedules a server save as well. Restoration preserves

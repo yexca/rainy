@@ -11,7 +11,6 @@ import (
 const MaxPlaylistEntries = 10000
 const MaxPlaylistBytes = 512 << 10
 
-// M3UEntry is a library-relative entry; TrackID is an optional Rainy export hint.
 type M3UEntry struct {
 	Line    int
 	Path    string
@@ -19,8 +18,6 @@ type M3UEntry struct {
 	Valid   bool
 }
 
-// ParseM3U accepts UTF-8 M3U/M3U8. URLs and absolute/traversing paths are invalid
-// entries, never filesystem or network inputs (contract.md §7.4).
 func ParseM3U(text, baseDir string) ([]M3UEntry, error) {
 	if len(text) > MaxPlaylistBytes || !utf8.ValidString(text) {
 		return nil, fmt.Errorf("playlist must be UTF-8 and at most 512 KiB")
@@ -57,8 +54,6 @@ func ParseM3U(text, baseDir string) ([]M3UEntry, error) {
 	return entries, nil
 }
 
-// playlistRelative refuses URLs (`scheme:/…`), drive letters, absolute paths, parent
-// traversal and control characters. Other colons are file-name characters ("Re:ZERO/01.flac").
 func playlistRelative(p string) bool {
 	if p == "" || strings.HasPrefix(p, "/") || hasDriveLetter(p) || hasURLScheme(p) || strings.ContainsFunc(p, unicode.IsControl) {
 		return false
@@ -71,7 +66,6 @@ func playlistRelative(p string) bool {
 	return path.Clean(p) != "."
 }
 
-// hasURLScheme reports a leading RFC 3986 scheme followed by ":/", as in web, file and SMB links.
 func hasURLScheme(p string) bool {
 	i := strings.Index(p, ":/")
 	if i < 1 {
@@ -92,8 +86,6 @@ type M3UTrack struct {
 	Duration                float64
 }
 
-// FormatM3U exports library-relative paths without credentials or server addresses.
-// The ID hint disambiguates libraries on the same server; other players ignore it.
 func FormatM3U(tracks []M3UTrack) (string, error) {
 	var b strings.Builder
 	b.WriteString("#EXTM3U\n")

@@ -11,31 +11,20 @@ import (
 	"rainy/internal/util"
 )
 
-// Adoption pairs a missing track that keeps its id (Keep) with the live track whose file it
-// takes over (From).
 type Adoption struct {
 	Keep string
 	From string
 }
 
-// Adopted lists what AdoptFiles changed: the old and new album and artist ids of the tracks.
 type Adopted struct {
 	Albums  []string
 	Artists []string
 }
 
-// adoptBatch is the number of adoptions per transaction.
 const adoptBatch = 200
 
-// trashedCond holds for tracks rows referenced by a trash entry.
 const trashedCond = `id IN (SELECT track_id FROM trash WHERE track_id != '')`
 
-// AdoptFile makes the missing track keepID take over the file of the live track fromID
-// (docs/architecture/contract.md §5.4): fromID's user data is merged into keepID, keepID
-// gets fromID's library, path and tags, and fromID is deleted, so the song keeps the id that
-// existed first. Album, artist and genre aggregates are refreshed (covers are the scanner's).
-// An unknown id yields ErrNotFound; a keepID that is live or in the trash, a fromID that is
-// missing, or the same id twice yields ErrConflict.
 func (s *Store) AdoptFile(ctx context.Context, keepID, fromID string) error {
 	got, err := s.AdoptFiles(ctx, []Adoption{{Keep: keepID, From: fromID}})
 	if err != nil {
@@ -50,9 +39,6 @@ func (s *Store) AdoptFile(ctx context.Context, keepID, fromID string) error {
 	return s.RefreshGenres(ctx)
 }
 
-// AdoptFiles applies AdoptFile to every pair, a batch per transaction, without refreshing
-// aggregates; it returns the album and artist ids to refresh. A failed pair stops at its
-// batch (earlier batches stay applied).
 func (s *Store) AdoptFiles(ctx context.Context, pairs []Adoption) (Adopted, error) {
 	albums, artists := map[string]bool{}, map[string]bool{}
 	for start := 0; start < len(pairs); start += adoptBatch {
@@ -90,8 +76,6 @@ func (s *Store) AdoptFiles(ctx context.Context, pairs []Adoption) (Adopted, erro
 	return out, nil
 }
 
-// adopt merges one pair and returns the old and new album ids followed by the old and new
-// artist and album-artist ids.
 func adopt(ctx context.Context, tx *sqlx.Tx, keepID, fromID string) ([]string, error) {
 	if keepID == fromID {
 		return nil, fmt.Errorf("%w: a track cannot adopt itself", ErrConflict)
@@ -121,8 +105,6 @@ func adopt(ctx context.Context, tx *sqlx.Tx, keepID, fromID string) ([]string, e
 	}
 	touched := append([]string{keep.AlbumID, from.AlbumID}, artists...)
 
-	// Per-user state. Annotations: the earliest star, keep's rating unless it has none, the
-	// plays added up, the latest play.
 	steps := []struct {
 		q    string
 		args []any
@@ -138,7 +120,6 @@ func adopt(ctx context.Context, tx *sqlx.Tx, keepID, fromID string) ([]string, e
 				play_count = annotations.play_count + excluded.play_count,
 				played_at = max(annotations.played_at, excluded.played_at)`, []any{keepID, fromID}},
 		{`DELETE FROM annotations WHERE item_type = 'track' AND item_id = ?`, []any{fromID}},
-		// Bookmarks: the one updated last wins.
 		{`INSERT INTO bookmarks (user_id, track_id, position_ms, comment, created_at, updated_at)
 			SELECT user_id, ?, position_ms, comment, created_at, updated_at FROM bookmarks WHERE track_id = ?
 			ON CONFLICT (user_id, track_id) DO UPDATE SET
@@ -153,8 +134,7 @@ func adopt(ctx context.Context, tx *sqlx.Tx, keepID, fromID string) ([]string, e
 		{`UPDATE scrobble_queue SET track_id = ? WHERE track_id = ?`, []any{keepID, fromID}},
 		{`UPDATE edit_log SET track_id = ? WHERE track_id = ?`, []any{keepID, fromID}},
 		{`UPDATE play_queues SET current_id = ? WHERE current_id = ?`, []any{keepID, fromID}},
-		// Genres and artists follow the file's tags, segments its cue sheet, loudness its audio (all
-		// before fromID's row goes, whose delete would cascade them).
+		// Before fromID's row goes: its delete would cascade these.
 		{`DELETE FROM track_artists WHERE track_id = ?`, []any{keepID}},
 		{`UPDATE track_artists SET track_id = ? WHERE track_id = ?`, []any{keepID, fromID}},
 		{`DELETE FROM track_genres WHERE track_id = ?`, []any{keepID}},
@@ -180,8 +160,7 @@ func adopt(ctx context.Context, tx *sqlx.Tx, keepID, fromID string) ([]string, e
 		}
 	}
 
-	// The file: delete fromID first so (library_id, path) stays unique, then give keepID its
-	// columns (created_at stays keepID's: the id that existed first).
+	// fromID goes first, so that (library_id, path) stays unique.
 	if _, err := tx.ExecContext(ctx, `DELETE FROM tracks WHERE id = ?`, fromID); err != nil {
 		return nil, err
 	}
@@ -190,7 +169,7 @@ func adopt(ctx context.Context, tx *sqlx.Tx, keepID, fromID string) ([]string, e
 	if _, err := tx.NamedExecContext(ctx, trackUpsertSQL, &t); err != nil {
 		return nil, fmt.Errorf("moving the file: %w", constraint(err, "track path"))
 	}
-	// The upsert leaves the segment columns alone; they describe the file too.
+	// trackUpsertSQL leaves the segment columns alone.
 	if _, err := tx.ExecContext(ctx, `UPDATE tracks SET segment_count = ?, segments_sig = ? WHERE id = ?`,
 		from.SegmentCount, from.SegmentsSig, keepID); err != nil {
 		return nil, err
@@ -198,9 +177,6 @@ func adopt(ctx context.Context, tx *sqlx.Tx, keepID, fromID string) ([]string, e
 	return touched, nil
 }
 
-// replaceInJSON replaces fromID by keepID in the JSON id arrays the selected rows hold
-// (selected as k1, k2, track_ids; the update takes the new array then k1 and, when the
-// query has a third placeholder, k2). With dedupe a repeated id keeps its first position.
 func replaceInJSON(ctx context.Context, tx *sqlx.Tx, sel, upd, keepID, fromID string, dedupe bool) error {
 	var rows []struct {
 		K1       string `db:"k1"`

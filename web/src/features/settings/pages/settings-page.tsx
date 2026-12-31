@@ -26,7 +26,6 @@ function isTab(value: string | undefined): value is Tab {
   return TABS.includes(value as Tab)
 }
 
-/** The section named by the URL hash; a malformed escape names none. */
 function hashSection(hash: string): string {
   try {
     return decodeURIComponent(hash.slice(1))
@@ -51,7 +50,6 @@ const SETTINGS_SECTION: NavSection = {
   ],
 }
 
-/** The tab of each section, for links from before the tabs (`/settings#scrobbling`). */
 const SECTION_TABS = new Map<string, Tab>([
   ['profile', 'account'],
   ['password', 'account'],
@@ -64,10 +62,6 @@ const SECTION_TABS = new Map<string, Tab>([
   ['scrobbling', 'scrobbling'],
 ])
 
-/**
- * `/settings`: the user's own settings, one route tab per part — `/settings` (account),
- * `/settings/appearance`, `/playback`, `/apps` and `/scrobbling`. App information lives on `/about`.
- */
 export default function SettingsPage() {
   const { t } = useTranslation('settings')
   const { user, isDemo } = useAuth()
@@ -75,7 +69,6 @@ export default function SettingsPage() {
   const { hash } = useLocation()
   const section = hashSection(hash)
 
-  // A section link such as `/settings/appearance#mascot` opens at that section.
   useEffect(() => {
     if (!user || !section) return
     document.getElementById(section)?.scrollIntoView({ block: 'start' })
@@ -84,7 +77,7 @@ export default function SettingsPage() {
   if (param === undefined && section === 'about') return <Navigate to="/about" replace />
   const legacy = param === undefined ? SECTION_TABS.get(section) : undefined
   if (legacy && legacy !== 'account') {
-    // Dropping the hash when it names the tab itself keeps the page header in view.
+    // Without the hash when it names the tab itself, which keeps the page header in view.
     return <Navigate to={{ pathname: tabPath(legacy), hash: section === legacy ? '' : hash }} replace />
   }
   if (param !== undefined && (!isTab(param) || param === 'account')) return <Navigate to="/settings" replace />
@@ -100,7 +93,6 @@ export default function SettingsPage() {
           {tab === 'account' ? (
             <>
               <ProfileSection user={user} />
-              {/* The demo account has no password and cannot sign out. */}
               {isDemo ? null : (
                 <>
                   <PasswordSection username={user.username} />

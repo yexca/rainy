@@ -14,7 +14,6 @@ const LICENSE_SPDX_ID = 'AGPL-3.0'
 const AUTHOR = 'yexca'
 const SUBSONIC_COMPATIBILITY = 'Subsonic 1.16.1 · OpenSubsonic'
 
-/** The release page of a tagged build; development builds link to the release list. */
 function releaseURL(version: string): string {
   if (!/^v?\d+\.\d+\.\d+$/.test(version)) return `${REPOSITORY_URL}/releases`
   return `${REPOSITORY_URL}/releases/tag/${version.startsWith('v') ? version : `v${version}`}`
@@ -37,7 +36,7 @@ const REFERENCE_PROJECTS = [
   },
 ] as const
 
-// Stored oldest first, displayed newest first. A null bound means an open-ended range.
+// Oldest first; `null` is an open bound.
 const AI_MODEL_HISTORY: readonly { from: string | null; to: string | null; models: readonly string[] }[] = [
   { from: null, to: 'v0.1.3', models: ['Claude Opus 5.5', 'GPT-6.1-Sol'] },
   { from: 'v0.2.0', to: null, models: ['Claude Opus 5.5', 'Gemini 4 Neon', 'GPT-6.2-Sol', 'Gemini 4 Carbon', 'Gemini 4 Hydrogen'] },
@@ -58,7 +57,6 @@ const TECHNOLOGY_GROUPS = [
 
 const focusRing = 'outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50'
 
-/** `/about`: what Rainy is, how it was built, the projects it learned from, and its license. */
 export default function AboutPage() {
   const { t } = useTranslation('settings')
   return (
@@ -93,7 +91,6 @@ export default function AboutPage() {
   )
 }
 
-/** The record sleeve: artwork, name, version, API compatibility, and the outbound project links. */
 function Sleeve() {
   const { t } = useTranslation('settings')
   const { version } = useAuth()
@@ -127,7 +124,6 @@ function Sleeve() {
   )
 }
 
-/** The app icon with a record that slides a little further out of the sleeve on hover. */
 function Artwork() {
   return (
     <div className="group relative mr-[22%] lg:mr-[30%]">
@@ -165,7 +161,6 @@ function SleeveLink({ href, icon: Icon, label, meta }: { href: string; icon: Luc
   )
 }
 
-/** A liner-notes section, numbered like a track on the record. */
 function Track({ number, title, children }: { number: number; title: string; children: ReactNode }) {
   return (
     <section aria-label={title}>
@@ -244,7 +239,6 @@ function ReferenceList() {
   )
 }
 
-/** Technologies laid out like album credits: role on the left, names on the right. */
 function TechnologyCredits() {
   const { t } = useTranslation('settings')
   return (

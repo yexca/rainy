@@ -13,13 +13,6 @@ import (
 	"time"
 )
 
-// bilibili serves its audio as fragmented (DASH) MP4, which yt-dlp keeps as it is. TagLib
-// reads no duration from such files, so the library would show 0:00 and Subsonic clients
-// could not seek. defragmentMP4 rewrites them as regular MP4 files with ffmpeg (stream copy,
-// fixed arguments, absolute file: URLs); other files are left alone.
-
-// isFragmentedMP4 reports whether the MP4 file at p has a top-level "moof" box or an "mvex"
-// box in its "moov" box.
 func isFragmentedMP4(p string) (bool, error) {
 	f, err := os.Open(p)
 	if err != nil {
@@ -33,7 +26,6 @@ func isFragmentedMP4(p string) (bool, error) {
 	return scanBoxes(f, 0, fi.Size(), true)
 }
 
-// scanBoxes walks the boxes in [start, end); inside "moov" it looks for "mvex".
 func scanBoxes(r io.ReaderAt, start, end int64, top bool) (bool, error) {
 	var hdr [16]byte
 	for off, n := start, 0; off+8 <= end && n < 10000; n++ {

@@ -7,8 +7,6 @@ import (
 	"rainy/internal/store"
 )
 
-// getPlaylists lists the user's own and all public playlists. Admins may pass username
-// to list another user's playlists.
 func (a *API) getPlaylists(q *request) (*Response, error) {
 	userID := q.user.ID
 	if name := q.str("username"); name != "" && name != q.user.Username {
@@ -28,7 +26,7 @@ func (a *API) getPlaylists(q *request) (*Response, error) {
 	out := make([]Playlist, 0, len(pls))
 	for i := range pls {
 		if userID != q.user.ID && pls[i].OwnerID != userID {
-			continue // another user's view: only their own playlists
+			continue
 		}
 		out = append(out, playlistOf(&pls[i], q.user))
 	}
@@ -37,7 +35,6 @@ func (a *API) getPlaylists(q *request) (*Response, error) {
 	return resp, nil
 }
 
-// playlistResponse loads a playlist with its songs.
 func (a *API) playlistResponse(q *request, id string) (*Response, error) {
 	p, err := a.app.Store.GetPlaylist(q.ctx, id)
 	if err != nil {
@@ -63,7 +60,6 @@ func (a *API) getPlaylist(q *request) (*Response, error) {
 	return a.playlistResponse(q, id)
 }
 
-// writablePlaylist loads a playlist the user may modify (70 if invisible, 50 if read-only).
 func (a *API) writablePlaylist(q *request, id string) (*model.Playlist, error) {
 	p, err := a.app.Store.GetPlaylist(q.ctx, id)
 	if err != nil {
@@ -84,8 +80,6 @@ const (
 	maxPlaylistBatchIDs     = store.MaxPlaylistTracks
 )
 
-// createPlaylist creates a playlist (name, songId…) or, with playlistId, replaces the
-// songs (and optionally the name) of an existing one. Returns the playlist.
 func (a *API) createPlaylist(q *request) (*Response, error) {
 	songIDs := q.strs("songId")
 	if len(songIDs) > maxPlaylistBatchIDs {
@@ -124,8 +118,6 @@ func (a *API) createPlaylist(q *request) (*Response, error) {
 	return a.playlistResponse(q, p.ID)
 }
 
-// updatePlaylist changes metadata (name, comment, public), then removes songIndexToRemove
-// (indexes into the current song list) and appends songIdToAdd.
 func (a *API) updatePlaylist(q *request) (*Response, error) {
 	id, err := q.requiredStr("playlistId")
 	if err != nil {

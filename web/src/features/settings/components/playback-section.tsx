@@ -22,7 +22,6 @@ import { isIOS } from '@/lib/platform'
 
 import { SettingsRow, SettingsSection } from './settings-ui'
 
-/** Approximate data use in MB per hour for a bit rate (kbps). */
 function mbPerHour(kbps: number): number {
   return Math.round((kbps * 3600) / 8 / 1000)
 }
@@ -159,7 +158,7 @@ export function PlaybackSection() {
           description={t('playback.longMinutesHint', { min: MIN_LONG_TRACK_MINUTES, max: MAX_LONG_TRACK_MINUTES })}
           htmlFor="settings-long-minutes"
         >
-          {/* Keyed by the saved value so the field resets to it after an edit is committed. */}
+          {/* Keyed, so the field resets to the clamped value after an edit. */}
           <LongMinutesInput
             key={longTrackMinutes}
             value={longTrackMinutes}
@@ -194,7 +193,6 @@ export function PlaybackSection() {
   )
 }
 
-/** Whole-minute field for the long-song limit; saved (clamped) on Enter or when it loses focus. */
 function LongMinutesInput({ value, unit, onCommit }: { value: number; unit: string; onCommit: (minutes: number) => void }) {
   const [draft, setDraft] = useState(String(value))
 

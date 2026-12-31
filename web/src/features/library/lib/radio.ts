@@ -1,19 +1,10 @@
-/**
- * Internet radio → player bridge.
- *
- * Contract shared with the player: a station is queued as a `PlayableTrack` with
- * `isRadio: true` and `streamUrlOverride` = its stream URL; the engine plays that URL, disables
- * seeking / scrobbling / queue sync and shows "Live".
- */
 import type { PlayableTrack } from '@/features/player/types'
 import type { RadioStation } from '@/lib/api/types'
 
 export type { PlayableTrack }
 
-/** Prefix of the synthetic track ids used for radio stations. */
 export const RADIO_ID_PREFIX = 'radio:'
 
-/** `https://radio.example.com/stream` → `radio.example.com` (`''` for invalid URLs). */
 export function urlHost(url: string): string {
   try {
     return new URL(url).host
@@ -22,7 +13,6 @@ export function urlHost(url: string): string {
   }
 }
 
-/** Only http(s) stream / homepage URLs are accepted. */
 export function isHttpUrl(value: string): boolean {
   try {
     const url = new URL(value)
@@ -32,7 +22,6 @@ export function isHttpUrl(value: string): boolean {
   }
 }
 
-/** Build a queue entry for a station. `liveLabel` is shown where the artist would be. */
 export function radioToTrack(station: RadioStation, liveLabel: string): PlayableTrack {
   const now = station.updatedAt || station.createdAt
   return {

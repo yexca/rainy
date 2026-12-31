@@ -46,30 +46,19 @@ import { NextButton, PlayPauseButton, PrevButton, RepeatButton, ShuffleButton } 
 import { SheetVolume } from './volume-control'
 
 const SHEET_SPRING = { type: 'spring', stiffness: 380, damping: 40, mass: 0.9 } as const
-/** Stage: the controls moving up for the queue card, and the card itself. */
 const STAGE_SPRING = { type: 'spring', stiffness: 420, damping: 40 } as const
-/** Stage open / close: the iOS sheet curve, a little longer to open than to close (s). */
 const STAGE_EASE = [0.32, 0.72, 0, 1] as const
 const STAGE_OPEN_S = 0.5
 const STAGE_CLOSE_S = 0.42
-/** Scale the stage's content starts from / ends at while it grows out of / into the dock. */
 const STAGE_CONTENT_SCALE = 0.92
-/** Drag distance / velocity that dismisses the sheet. */
 const DISMISS_OFFSET = 120
 const DISMISS_VELOCITY = 500
-/** Desktop queue / lyrics side panel width (docs/architecture/contract.md §9.4; keep in sync with `w-[360px]`). */
+/** Has to match `w-[360px]` below. */
 const SIDE_PANEL_WIDTH = 360
-/** The phone sheet shows the lyric line under the title only while the record keeps this size beside it (px). */
 const SHEET_LINE_MIN_RECORD = 200
 
-/**
- * Now Playing (docs/architecture/contract.md §9.4): full-screen sheet on phones (spring slide-up, drag down to
- * dismiss), full-window "stage" on larger screens, plus the desktop side panel for queue /
- * lyrics. Mounted once by the shell; open state = `usePlayer().nowPlayingOpen`.
- */
 export function NowPlayingSheet() {
   const isMobile = useIsMobile()
-  // Phones in landscape are wider than the mobile breakpoint but still get the sheet.
   const landscapePhone = useMediaQuery(LANDSCAPE_PHONE_QUERY)
   const sheet = isMobile || landscapePhone
   const open = usePlayer((s) => s.nowPlayingOpen)
@@ -79,7 +68,6 @@ export function NowPlayingSheet() {
 
   useCloseOnNavigate()
 
-  // Nothing to show any more (queue cleared): reset the flag.
   useEffect(() => {
     if (open && !track) setNowPlayingOpen(false)
   }, [open, track, setNowPlayingOpen])
@@ -106,7 +94,6 @@ function close() {
   usePlayer.getState().setNowPlayingOpen(false)
 }
 
-/** Close Now Playing whenever the route changes (e.g. "Go to album" from the menu). */
 function useCloseOnNavigate() {
   const { pathname } = useLocation()
   const last = useRef(pathname)
@@ -117,15 +104,10 @@ function useCloseOnNavigate() {
   }, [pathname])
 }
 
-/** A Radix menu / dialog is open on top: let it handle Escape. */
 function overlayOnTop(): boolean {
   return document.querySelector('[role="menu"], [role="alertdialog"], [role="dialog"][data-state="open"]') !== null
 }
 
-/**
- * Modal behaviour for the full-screen surfaces: lock page scrolling, Escape closes, focus moves
- * in (and back out on close), browser chrome takes the backdrop colour.
- */
 function useModalSurface(ref: RefObject<HTMLElement | null>, chromeColor: string) {
   useEffect(() => {
     const root = document.documentElement
@@ -144,7 +126,6 @@ function useModalSurface(ref: RefObject<HTMLElement | null>, chromeColor: string
     }
   }, [ref])
 
-  // Tint the browser / status bar like the backdrop while open.
   useEffect(() => {
     const metas = Array.from(document.querySelectorAll<HTMLMetaElement>('meta[name="theme-color"]'))
     const previous = metas.map((m) => m.content)
@@ -152,10 +133,6 @@ function useModalSurface(ref: RefObject<HTMLElement | null>, chromeColor: string
     return () => metas.forEach((meta, i) => (meta.content = previous[i]))
   }, [chromeColor])
 }
-
-// ---------------------------------------------------------------------------------------------
-// Phone: full-screen sheet
-// ---------------------------------------------------------------------------------------------
 
 function MobileNowPlaying({ track }: { track: PlayableTrack }) {
   const { t } = useTranslation('player')
@@ -169,13 +146,11 @@ function MobileNowPlaying({ track }: { track: PlayableTrack }) {
   const palette = useCoverColor(track.coverArt)
   useModalSurface(ref, palette.top)
   const offscreen = typeof window === 'undefined' ? 1000 : window.innerHeight + 40
-  // The cover turns into the record, centred, on the turntable (`SheetArtwork`); radio has none.
   const turntable = usePlayer((s) => s.stageTurntable) && !track.isRadio
   const disc = useDiscArt(track)
   const [areaEl, setAreaEl] = useState<HTMLDivElement | null>(null)
   const [slotEl, setSlotEl] = useState<HTMLDivElement | null>(null)
   const area = useSheetArea(areaEl, slotEl, String(turntable))
-  // Portrait only, and only while the record keeps its size beside the line under the title.
   const lyricLine =
     turntable &&
     !landscape &&
@@ -193,7 +168,6 @@ function MobileNowPlaying({ track }: { track: PlayableTrack }) {
 
   const startDrag = (event: ReactPointerEvent) => {
     if (event.pointerType === 'mouse' && event.button !== 0) return
-    // Buttons inside the drag areas keep working: drags only start after movement.
     controls.start(event)
   }
 
@@ -223,7 +197,7 @@ function MobileNowPlaying({ track }: { track: PlayableTrack }) {
       tabIndex={-1}
       className="ui-chrome fixed inset-0 z-50 flex touch-none flex-col overflow-hidden text-white outline-none"
       style={{ y, borderTopLeftRadius: radius, borderTopRightRadius: radius }}
-      // Pixels (not %) so the drag offset and the corner radius share one numeric motion value.
+      // Pixels (not %), so the drag offset and the corner radius share one numeric motion value.
       initial={{ y: offscreen }}
       animate={{ y: 0 }}
       exit={{ y: offscreen }}
@@ -239,7 +213,6 @@ function MobileNowPlaying({ track }: { track: PlayableTrack }) {
       <NowPlayingBackground coverArt={track.coverArt} playing={isPlaying} />
 
       <div className="relative flex min-h-0 flex-1 flex-col pt-safe pr-safe pb-safe pl-safe">
-        {/* Grabber */}
         <div className="flex h-8 shrink-0 items-start justify-center pt-2" onPointerDown={startDrag}>
           <button
             type="button"
@@ -250,7 +223,6 @@ function MobileNowPlaying({ track }: { track: PlayableTrack }) {
             <span className="h-[5px] w-9 rounded-full bg-white/45" />
           </button>
         </div>
-        {/* Landscape: beside the artwork, over the title, where the height is short. */}
         {landscape ? null : (
           <div className="-mt-1 flex shrink-0 justify-center px-7" onPointerDown={startDrag}>
             <PlaySourceLink track={track} variant="top" />
@@ -338,15 +310,6 @@ function PanelContent({ panel, track, tone }: { panel: PlayerPanel; track: Playa
   )
 }
 
-// ---------------------------------------------------------------------------------------------
-// Tablet / desktop: full-window stage
-// ---------------------------------------------------------------------------------------------
-
-/**
- * Where the stage grows from and collapses into: the docked player of the current layout (the
- * floating window or the bar's pill), as a `clip-path` on the stage and its centre as a fraction
- * of the stage. `null` when it is not on the page (an idle window): the stage slides and fades.
- */
 function dockSurface(): { clip: string; origin: { x: number; y: number } } | null {
   const mode = usePlayerDock.getState().mode
   const surface = document.querySelector<HTMLElement>(`[data-player-surface="${mode}"]`)
@@ -357,12 +320,6 @@ function dockSurface(): { clip: string; origin: { x: number; y: number } } | nul
   return { clip: insetClipPath(rect, box, radius), origin: rectCentreIn(rect, box) }
 }
 
-/**
- * Opening, the stage grows out of the docked player (its clip opens from the window / pill to the
- * whole window while the layer fades in fast); closing, it shrinks back into it and fades out at
- * the end, uncovering the dock. Resolved when each animation starts, so the dock is measured
- * where it is then. Reduced motion: a plain fade.
- */
 function stageVariants(reduce: boolean): Variants {
   return {
     docked: () => {
@@ -385,12 +342,6 @@ function stageVariants(reduce: boolean): Variants {
   }
 }
 
-/**
- * The stage's content (not its backdrop, which keeps filling the clip) zooms with it, around the
- * docked player's centre: up from {@link STAGE_CONTENT_SCALE} as the clip opens, back down as it
- * closes, so it reads as growing out of the dock rather than being uncovered. Uniform, so text
- * keeps its shape; the origin jumps while the scale is 1. Children of `stageVariants`.
- */
 function stageContentVariants(reduce: boolean): Variants {
   return {
     docked: () => {
@@ -407,11 +358,6 @@ function stageContentVariants(reduce: boolean): Variants {
   }
 }
 
-/**
- * The cover flies from the docked player's artwork to the stage's as it opens, and back as it
- * closes (`flyArtwork`), alongside the clip and zoom; before paint, so neither real artwork shows
- * in its place first.
- */
 function useArtworkFlight(reduce: boolean) {
   const isPresent = useIsPresent()
   useLayoutEffect(() => {
@@ -425,8 +371,6 @@ function useArtworkFlight(reduce: boolean) {
 function StageNowPlaying({ track }: { track: PlayableTrack }) {
   const { t } = useTranslation('player')
   const ref = useRef<HTMLDivElement>(null)
-  // Closing hands the side panel / window its view back (`setNowPlayingOpen`): keep the stage's
-  // layout, so it does not jump to the centred artwork while it collapses.
   const panel = useHeldWhileExiting(usePlayer((s) => s.panel))
   const reduceMotion = useReducedMotion() ?? false
   // Before the flight, which measures the artwork in the stage's box.
@@ -436,16 +380,11 @@ function StageNowPlaying({ track }: { track: PlayableTrack }) {
   const isPlaying = usePlayer((s) => s.isPlaying)
   const palette = useCoverColor(track.coverArt)
   useModalSurface(ref, palette.top)
-  // Lyrics take the right column (the shared `panel`); the queue is a card under the controls,
-  // independent of it, so both can be open.
   const lyricsOpen = panel === 'lyrics'
   const [queueOpen, setQueueOpen] = useState(() => usePlayer.getState().panel === 'queue')
-  // The large cover turns into the record on the turntable (`StageArtwork`); the queue's thumbnail
-  // layout wins over both. Radio has no record to play.
   const turntableOn = usePlayer((s) => s.stageTurntable)
   const setStageTurntable = usePlayer((s) => s.setStageTurntable)
   const turntable = turntableOn && !track.isRadio
-  // The record shows the disc the song is on.
   const disc = useDiscArt(track)
 
   return (
@@ -477,7 +416,7 @@ function StageNowPlaying({ track }: { track: PlayableTrack }) {
           >
             <ChevronDown className="size-5" />
           </button>
-          {/* Centred in the header, clear of the close button and the toggles (up to 6 × 40px). */}
+          {/* 35rem: clear of the close button and up to six 40px toggles. */}
           <div className="pointer-events-none absolute inset-x-0 top-[var(--safe-top)] bottom-0 flex items-center justify-center">
             <PlaySourceLink track={track} variant="top" className="pointer-events-auto max-w-[calc(100%-35rem)]" />
           </div>
@@ -601,11 +540,6 @@ function StageToggle({ active, onClick, label, children }: { active: boolean; on
   )
 }
 
-// ---------------------------------------------------------------------------------------------
-// Desktop side panel (queue / lyrics while browsing with the bottom bar; the floating window
-// shows them inside itself)
-// ---------------------------------------------------------------------------------------------
-
 function SidePanel({ hidden }: { hidden: boolean }) {
   const { t } = useTranslation('player')
   const panel = usePlayer((s) => s.panel)
@@ -614,7 +548,6 @@ function SidePanel({ hidden }: { hidden: boolean }) {
   const track = useCurrentTrack()
   const show = panel !== 'none' && !hidden && barMode
 
-  // Publish the panel width so the shell can make room for it instead of covering the page.
   useEffect(() => {
     if (!show) return
     const root = document.documentElement
@@ -637,7 +570,6 @@ function SidePanel({ hidden }: { hidden: boolean }) {
           transition={{ type: 'spring', stiffness: 420, damping: 42 }}
         >
           <header className="flex h-14 shrink-0 items-center gap-2 px-3">
-            {/* Fixed width: the view's buttons come and go on the right without moving the switch. */}
             <div role="tablist" aria-label={t('panel')} className="grid w-48 shrink-0 grid-cols-2 rounded-lg bg-muted p-0.5">
               {(['queue', 'lyrics'] as const).map((p) => (
                 <button

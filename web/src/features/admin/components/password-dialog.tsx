@@ -27,7 +27,6 @@ export interface PasswordDialogProps {
   onOpenChange: (open: boolean) => void
 }
 
-/** Admin reset of another user's password (`PUT /api/admin/users/{id}` with `password`). */
 export function PasswordDialog({ user, onOpenChange }: PasswordDialogProps) {
   const { t } = useTranslation('admin')
   return (

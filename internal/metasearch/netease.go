@@ -8,7 +8,6 @@ import (
 	"strconv"
 )
 
-// netease searches NetEase Cloud Music through its plain (unencrypted) PC endpoints.
 type netease struct{}
 
 const (
@@ -32,7 +31,7 @@ type neteaseSong struct {
 	Name        string    `json:"name"`
 	No          flexInt   `json:"no"`
 	CD          flexInt   `json:"cd"`
-	Duration    int64     `json:"dt"` // ms
+	Duration    int64     `json:"dt"`
 	PublishTime int64     `json:"publishTime"`
 	Artists     []idName  `json:"ar"`
 	Album       neteaseAl `json:"al"`
@@ -105,8 +104,7 @@ func (netease) lyrics(ctx context.Context, c *client, id string) (*Lyrics, error
 	if err := decode(data, "music.163.com", &body); err != nil {
 		return nil, err
 	}
-	// A refusal (such as -462, asking for phone verification) also comes without lyrics:
-	// report it as a failure, not as a song that has none.
+	// A refusal (such as -462, phone verification) has no lyrics either: a failure, not a song without any.
 	if body.Code != 0 && body.Code != http.StatusOK {
 		return nil, fmt.Errorf("%w: music.163.com answered code %d", ErrUpstream, body.Code)
 	}

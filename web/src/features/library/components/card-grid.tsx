@@ -20,7 +20,6 @@ const MIN_WIDTH: Record<CardGridDensity, { mobile: number; desktop: number }> = 
   artists: { mobile: 104, desktop: 150 },
 }
 
-/** Responsive auto-fill grid for a bounded number of cards (artist albums, favorites, …). */
 export function CardGrid({
   density = 'albums',
   className,
@@ -35,26 +34,18 @@ export function CardGrid({
 
 export interface VirtualCardGridProps<T> {
   items: T[]
-  /** Total items (rows beyond `items` render skeletons). */
   total: number
   onEndReached?: () => void
   getKey: (item: T) => string
-  /** `width` = the card width in px (for the cover resolution). */
   renderItem: (item: T, index: number, width: number) => ReactNode
   renderSkeleton: () => ReactNode
-  /** Fixed height of the text block under each square card. */
   captionHeight: number
   density?: CardGridDensity
   className?: string
 }
 
-/** Rows left to render before the end of the loaded items when `onEndReached` fires. */
 const END_ROWS = 4
 
-/**
- * Window-virtualized card grid for large libraries: rows of square cards with a fixed caption,
- * the column count follows the container width. Unloaded rows up to `total` show skeletons.
- */
 export function VirtualCardGrid<T>({
   items,
   total,

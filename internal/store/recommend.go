@@ -18,19 +18,6 @@ import (
 	"rainy/internal/util"
 )
 
-// Recommendation queries (docs/architecture/contract.md §5.18). They return candidate tracks
-// with the user's own signals; package recommend scores and picks them. Only tracks in the
-// context's library scope are considered.
-
-// SimilarArtistIDs returns the album artists whose songs are most like the given artists' by
-// genre, best first, never one of the given artists. Every shared genre counts by how rare it
-// is, ln(all album artists / those with a song of it) + 0.1, and by how much of either side's
-// songs have it, √(share of the given artist's songs × share of the other's), summed over the
-// given artists. So one rare genre outweighs one that everybody has, which still gives a
-// result when there is nothing else, and having many songs is no advantage. Artists as similar
-// as each other (a library tagged "Pop" throughout) come in an order that depends on the
-// given artists only. Missing tracks are ignored, and everything is counted in the library
-// scope.
 func (s *Store) SimilarArtistIDs(ctx context.Context, artistIDs []string, limit int) ([]string, error) {
 	artistIDs = slices.DeleteFunc(dedupe(artistIDs), func(id string) bool { return id == "" })
 	if limit <= 0 || len(artistIDs) == 0 {
@@ -44,10 +31,8 @@ func (s *Store) SimilarArtistIDs(ctx context.Context, artistIDs []string, limit 
 	if c := trackSetCond(ctx, ""); c != "" {
 		hidden += " OR NOT (" + c + ")"
 	}
-	// The CROSS JOINs fix the join order: from the shared genres to their tracks and on to
-	// those tracks' album artists. Left to itself the planner may scan every track_artists
-	// row instead. The tracks to leave out are listed once and looked up by id, which spares
-	// reading the row of every track with a common genre.
+	// The CROSS JOINs fix the join order: the planner may scan every track_artists row otherwise. The hidden tracks are
+	// listed once, which spares reading the row of every track with a common genre.
 	args := append(anys(artistIDs), anys(artistIDs)...)
 	var ids []string
 	err := s.db.R.SelectContext(ctx, &ids, `
@@ -90,13 +75,9 @@ func (s *Store) SimilarArtistIDs(ctx context.Context, artistIDs []string, limit 
 	return ids, nil
 }
 
-// placeholderArtistIDs are the album artists that name nobody (scanner.UnknownArtist and
-// scanner.VariousArtist): their songs are candidates like any others, but they are not similar
-// artists to show.
+// scanner.UnknownArtist and scanner.VariousArtist, which store cannot import.
 var placeholderArtistIDs = []string{util.ArtistID("[Unknown Artist]"), util.ArtistID("Various Artists")}
 
-// SimilarArtists returns the artists most like one artist (SimilarArtistIDs), best first, with
-// the user's annotations and without the placeholder artists.
 func (s *Store) SimilarArtists(ctx context.Context, artistID, userID string, limit int) ([]model.Artist, error) {
 	if limit <= 0 {
 		return []model.Artist{}, nil
@@ -121,7 +102,6 @@ func (s *Store) SimilarArtists(ctx context.Context, artistID, userID string, lim
 	return artists, nil
 }
 
-// tieSeed is a seed for db.ShuffleFunc that depends on which ids are given, not their order.
 func tieSeed(ids []string) int64 {
 	h := fnv.New64a()
 	for _, id := range slices.Sorted(slices.Values(ids)) {
@@ -130,7 +110,6 @@ func tieSeed(ids []string) int64 {
 	return int64(h.Sum64())
 }
 
-// TrackGenreIDs returns the distinct genre ids of the given tracks.
 func (s *Store) TrackGenreIDs(ctx context.Context, trackIDs []string) ([]string, error) {
 	trackIDs = dedupe(trackIDs)
 	if len(trackIDs) == 0 {
@@ -148,20 +127,13 @@ func (s *Store) TrackGenreIDs(ctx context.Context, trackIDs []string) ([]string,
 	return ids, nil
 }
 
-// ListeningExposure is how much a user has heard of each artist and genre: the user's play
-// counts of the tracks in scope that are not program episodes (Track.Program), summed per
-// track artist (a track counts once for each; album artists do not count) and per genre,
-// with Plays the sum over every such track.
 type ListeningExposure struct {
 	Plays   int
 	Artists map[string]int
 	Genres  map[string]int
 }
 
-// ListeningExposure returns the user's exposure (see ListeningExposure).
 func (s *Store) ListeningExposure(ctx context.Context, userID string) (*ListeningExposure, error) {
-	// played is the user's music tracks in scope with their play counts: program episodes
-	// are left out as in RecommendCandidates, so podcast listening never makes music "heard".
 	played := `WITH p AS (SELECT t.id, an.play_count AS plays FROM annotations an CROSS JOIN ` + TracksFrom(ctx) + ` t
 		ON an.user_id = ? AND an.item_type = 'track' AND t.id = an.item_id
 		WHERE an.play_count > 0` + s.andNotProgram(ctx, "t.") + `) `
@@ -194,22 +166,15 @@ func (s *Store) ListeningExposure(ctx context.Context, userID string) (*Listenin
 	return out, nil
 }
 
-// ArtistOpinion sums up what a user said and did about an artist: the star and rating given
-// to the artist itself, and how many of the artist's songs the user starred, rated (Rated by
-// number of stars) and played (Plays, without the plays of songs rated one or two stars). A
-// song counts for its track artists, divided among them when it has several, so the sums are
-// fractions; album artists do not count.
 type ArtistOpinion struct {
 	ArtistID string
 	Starred  bool
-	Rating   int // 0 = not rated, 1..5
+	Rating   int
 	Stars    float64
 	Rated    [6]float64
 	Plays    float64
 }
 
-// ArtistOpinions returns the user's opinion of every artist they have one of, whatever became
-// of the songs since.
 func (s *Store) ArtistOpinions(ctx context.Context, userID string) ([]ArtistOpinion, error) {
 	byID := map[string]*ArtistOpinion{}
 	opinion := func(id string) *ArtistOpinion {
@@ -272,21 +237,16 @@ func (s *Store) ArtistOpinions(ctx context.Context, userID string) ([]ArtistOpin
 	return out, nil
 }
 
-// LinkName is the id and name of an artist or genre linked to a track.
 type LinkName struct {
 	ID   string `db:"id"`
 	Name string `db:"name"`
 }
 
-// TrackLinks is a track's artists (track artists in tag order, not album artists) and genres
-// (by name).
 type TrackLinks struct {
 	Artists []LinkName
 	Genres  []LinkName
 }
 
-// TrackLinksOf returns the artists and genres of the given tracks, by track id. A track
-// without either is left out.
 func (s *Store) TrackLinksOf(ctx context.Context, trackIDs []string) (map[string]*TrackLinks, error) {
 	out := map[string]*TrackLinks{}
 	get := func(id string) *TrackLinks {
@@ -322,47 +282,33 @@ func (s *Store) TrackLinksOf(ctx context.Context, trackIDs []string) (map[string
 	return out, nil
 }
 
-// Candidate is a track that could be recommended, with the user's signals for it.
 type Candidate struct {
 	ID            string  `db:"id"`
 	ArtistID      string  `db:"artist_id"`
 	AlbumArtistID string  `db:"album_artist_id"`
 	AlbumID       string  `db:"album_id"`
 	Duration      float64 `db:"duration"`
-	Plays         int     `db:"plays"`     // the user's play count
-	PlayedAt      int64   `db:"played_at"` // the user's last play (0 = never)
+	Plays         int     `db:"plays"`
+	PlayedAt      int64   `db:"played_at"`
 	Starred       bool    `db:"starred"`
-	Rating        int     `db:"rating"` // 0 = not rated, 1..5
+	Rating        int     `db:"rating"`
 }
 
-// Values of CandidateQuery.Played.
 const (
 	PlayedAny    = ""
-	PlayedNever  = "never"  // the user never played the track
-	PlayedBefore = "before" // played, last time before CandidateQuery.Before
+	PlayedNever  = "never"
+	PlayedBefore = "before"
 )
 
-// CandidateQuery selects a random sample of tracks that are not missing. ArtistIDs and
-// GenreIDs narrow the sample (a track matches when one of its artists or album artists is listed, or
-// when it has one of the genres); both empty means the whole library. Favorites keeps the
-// tracks the user starred or played at least twice.
 type CandidateQuery struct {
 	ArtistIDs []string
 	GenreIDs  []string
-	Played    string // PlayedAny | PlayedNever | PlayedBefore
-	Before    int64  // unix ms, for PlayedBefore
+	Played    string
+	Before    int64
 	Favorites bool
-	Limit     int // sample size (default 50, at most 1000)
+	Limit     int
 }
 
-// RecommendCandidates returns a random sample of tracks matching q with the user's signals:
-// every matching track is as likely to be in it as any other, and it comes in random order.
-// Program episodes (Track.Program) are never candidates.
-//
-// Sampling avoids sorting the whole library. Favorites and played tracks are read from the
-// user's annotations, a small artist or genre selection from its links, and anything else
-// by probing random rowids (sampleByRowid). When probing finds too few tracks, every
-// matching track is read and shuffled.
 func (s *Store) RecommendCandidates(ctx context.Context, userID string, q CandidateQuery) ([]Candidate, error) {
 	limit := q.Limit
 	if limit <= 0 {
@@ -377,10 +323,8 @@ func (s *Store) RecommendCandidates(ctx context.Context, userID string, q Candid
 		links.genres = links.genres[:maxVars/2]
 	}
 
-	// w holds the conditions on the track t and the user's annotation an that every
-	// candidate meets, apart from the artist and genre links.
 	w := s.candidateWhere(ctx)
-	annotated := q.Favorites // only tracks with an annotation can match
+	annotated := q.Favorites
 	switch q.Played {
 	case PlayedAny:
 	case PlayedNever:
@@ -419,8 +363,7 @@ func (s *Store) RecommendCandidates(ctx context.Context, userID string, q Candid
 	if n == 0 {
 		return nil, nil
 	}
-	// Probing costs about one lookup per rowid tried, reading the links about one per
-	// linked track: probe when that should try fewer rowids than there are linked tracks.
+	// Probing costs about one lookup per rowid tried, reading the links one per linked track.
 	if probes := 1.25*float64(limit)*float64(maxRowid)/float64(n) + 16; probes < float64(n) {
 		lw := &where{conds: slices.Clone(w.conds), args: slices.Clone(w.args)}
 		lw.add(links.match(), links.args()...)
@@ -432,8 +375,6 @@ func (s *Store) RecommendCandidates(ctx context.Context, userID string, q Candid
 		annotationJoin("track", "t.id"), append(links.args(), userID), w, limit)
 }
 
-// candidateWhere returns the conditions every recommended track t meets: not missing, in the
-// library scope (the condition TracksFrom applies) and no program episode.
 func (s *Store) candidateWhere(ctx context.Context) *where {
 	w := &where{}
 	w.add("t.missing = 0")
@@ -444,13 +385,10 @@ func (s *Store) candidateWhere(ctx context.Context) *where {
 	return w
 }
 
-// candidateCols are the Candidate columns of a track t and the user's annotation an.
 const candidateCols = `t.id, t.artist_id, t.album_artist_id, t.album_id, t.duration,
 	COALESCE(an.play_count, 0) AS plays, COALESCE(an.played_at, 0) AS played_at,
 	an.starred_at IS NOT NULL AS starred, COALESCE(an.rating, 0) AS rating`
 
-// shuffledCandidates reads every candidate of from (which binds fromArgs and names the
-// tracks t and the annotations an) that meets w, and returns limit of them at random.
 func (s *Store) shuffledCandidates(ctx context.Context, from string, fromArgs []any, w *where, limit int) ([]Candidate, error) {
 	var out []Candidate
 	err := s.db.R.SelectContext(ctx, &out, `SELECT `+candidateCols+` FROM `+from+w.sql()+` ORDER BY RANDOM() LIMIT ?`,
@@ -461,21 +399,13 @@ func (s *Store) shuffledCandidates(ctx context.Context, from string, fromArgs []
 	return out, nil
 }
 
-// Rowid sampling probes at most sampleBatch rowids per query, in at most sampleRounds
-// rounds.
 const (
 	sampleBatch  = 2000
 	sampleRounds = 8
 )
 
-// sampleByRowid draws limit candidates meeting w by probing random rowids of the tracks
-// table (1..maxRowid): rejection sampling. Each rowid is tried once, in random order, and
-// the candidates are kept in the order drawn, so every candidate is as likely to be drawn as
-// any other whatever the gaps between rowids, and the sample is uniform. density is the
-// expected share of rowids that are candidates; later rounds size their batch from the
-// share seen so far. It reports false, and returns nothing, when the sample would take more
-// than a quarter of the rowids (few tracks match, or the library is small): reading every
-// candidate is about as cheap then.
+// Rejection sampling: each rowid is tried once, in random order, so gaps between rowids favour no track.
+// False when it would take over a quarter of the rowids: reading every candidate is as cheap then.
 func (s *Store) sampleByRowid(ctx context.Context, userID string, w *where, limit int, maxRowid int64, density float64) ([]Candidate, bool, error) {
 	budget := int(maxRowid / 4)
 	drawn := make(map[int64]bool)
@@ -500,7 +430,7 @@ func (s *Store) sampleByRowid(ctx context.Context, userID string, w *where, limi
 				list = append(list, strconv.FormatInt(r, 10))
 			}
 		}
-		// The rowids are integers drawn here, so they are inlined like library ids.
+		// Integers drawn here, so inlining them is safe.
 		var rows []struct {
 			RowID int64 `db:"rid"`
 			Candidate
@@ -534,16 +464,13 @@ func (s *Store) maxTrackRowid(ctx context.Context) (int64, error) {
 	return n, nil
 }
 
-// linkSet is the artist and genre selection of a CandidateQuery: a track matches when one of
-// its artists or album artists, or one of its genres, is listed.
 type linkSet struct{ artists, genres []string }
 
 func (l linkSet) empty() bool { return len(l.artists) == 0 && len(l.genres) == 0 }
 
-// args binds the placeholders of match, tracks and countLinks: the artists, then the genres.
+// The bind order of match, tracks and countLinks.
 func (l linkSet) args() []any { return append(anys(l.artists), anys(l.genres)...) }
 
-// match is the condition that the track t matches, checked track by track.
 func (l linkSet) match() string {
 	var parts []string
 	if len(l.artists) > 0 {
@@ -557,7 +484,6 @@ func (l linkSet) match() string {
 	return "(" + strings.Join(parts, " OR ") + ")"
 }
 
-// tracks selects the distinct ids (track_id) of the matching tracks, missing ones included.
 func (l linkSet) tracks() string {
 	var parts []string
 	if len(l.artists) > 0 {
@@ -569,8 +495,7 @@ func (l linkSet) tracks() string {
 	return strings.Join(parts, " UNION ")
 }
 
-// countLinks estimates from the link indexes alone how many tracks l matches. A track
-// usually links its artist both as artist and as album artist, so artist links count half.
+// A track usually links its artist in both roles, so artist links count half.
 func (s *Store) countLinks(ctx context.Context, l linkSet) (int64, error) {
 	var parts []string
 	if len(l.artists) > 0 {
@@ -586,14 +511,12 @@ func (s *Store) countLinks(ctx context.Context, l linkSet) (int64, error) {
 	return n, nil
 }
 
-// DailyMixRow is a stored daily mix.
 type DailyMixRow struct {
 	Day       string
 	TrackIDs  []string
 	CreatedAt int64
 }
 
-// GetDailyMix returns the user's mix of a local day (ErrNotFound when none was made).
 func (s *Store) GetDailyMix(ctx context.Context, userID, day string) (*DailyMixRow, error) {
 	ids, createdAt, err := s.getMix(ctx, dailyMixes, userID, day)
 	if err != nil {
@@ -602,8 +525,6 @@ func (s *Store) GetDailyMix(ctx context.Context, userID, day string) (*DailyMixR
 	return &DailyMixRow{Day: day, TrackIDs: ids, CreatedAt: createdAt}, nil
 }
 
-// SaveDailyMix stores the user's mix of a day unless one already exists (the first one wins),
-// removes the user's mixes created before pruneBefore (unix ms), and returns the stored mix.
 func (s *Store) SaveDailyMix(ctx context.Context, userID string, mix DailyMixRow, pruneBefore int64) (*DailyMixRow, error) {
 	if err := s.saveMix(ctx, dailyMixes, userID, mix.Day, mix.TrackIDs, mix.CreatedAt, pruneBefore); err != nil {
 		return nil, err
@@ -611,14 +532,12 @@ func (s *Store) SaveDailyMix(ctx context.Context, userID string, mix DailyMixRow
 	return s.GetDailyMix(ctx, userID, mix.Day)
 }
 
-// WeeklyMixRow is a stored weekly mix. Week is the local date of the week's Monday.
 type WeeklyMixRow struct {
 	Week      string
 	TrackIDs  []string
 	CreatedAt int64
 }
 
-// GetWeeklyMix returns the user's mix of a local week (ErrNotFound when none was made).
 func (s *Store) GetWeeklyMix(ctx context.Context, userID, week string) (*WeeklyMixRow, error) {
 	ids, createdAt, err := s.getMix(ctx, weeklyMixes, userID, week)
 	if err != nil {
@@ -627,9 +546,6 @@ func (s *Store) GetWeeklyMix(ctx context.Context, userID, week string) (*WeeklyM
 	return &WeeklyMixRow{Week: week, TrackIDs: ids, CreatedAt: createdAt}, nil
 }
 
-// SaveWeeklyMix stores the user's mix of a week unless one already exists (the first one
-// wins), removes the user's mixes created before pruneBefore (unix ms), and returns the
-// stored mix.
 func (s *Store) SaveWeeklyMix(ctx context.Context, userID string, mix WeeklyMixRow, pruneBefore int64) (*WeeklyMixRow, error) {
 	if err := s.saveMix(ctx, weeklyMixes, userID, mix.Week, mix.TrackIDs, mix.CreatedAt, pruneBefore); err != nil {
 		return nil, err
@@ -637,7 +553,6 @@ func (s *Store) SaveWeeklyMix(ctx context.Context, userID string, mix WeeklyMixR
 	return s.GetWeeklyMix(ctx, userID, mix.Week)
 }
 
-// mixTable is a table of stored mixes: one row per user and period.
 type mixTable struct{ name, period, label string }
 
 var (
@@ -682,9 +597,6 @@ func (s *Store) saveMix(ctx context.Context, tb mixTable, userID, period string,
 	return nil
 }
 
-// ReplaceDailyMix replaces the user's stored mix of mix.Day with mix unless another request
-// replaced it first: only a stored mix still created at prevCreatedAt changes. It returns
-// the stored mix either way.
 func (s *Store) ReplaceDailyMix(ctx context.Context, userID string, mix DailyMixRow, prevCreatedAt int64) (*DailyMixRow, error) {
 	if err := s.replaceMix(ctx, dailyMixes, userID, mix.Day, mix.TrackIDs, mix.CreatedAt, prevCreatedAt); err != nil {
 		return nil, err
@@ -692,7 +604,6 @@ func (s *Store) ReplaceDailyMix(ctx context.Context, userID string, mix DailyMix
 	return s.GetDailyMix(ctx, userID, mix.Day)
 }
 
-// ReplaceWeeklyMix is ReplaceDailyMix for the mix of a week.
 func (s *Store) ReplaceWeeklyMix(ctx context.Context, userID string, mix WeeklyMixRow, prevCreatedAt int64) (*WeeklyMixRow, error) {
 	if err := s.replaceMix(ctx, weeklyMixes, userID, mix.Week, mix.TrackIDs, mix.CreatedAt, prevCreatedAt); err != nil {
 		return nil, err

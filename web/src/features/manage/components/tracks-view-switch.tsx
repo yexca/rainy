@@ -4,10 +4,6 @@ import { Link, useLocation } from 'react-router'
 import { navItemActive, TRACKS_SECTION } from '@/layouts/nav'
 import { cn } from '@/lib/utils'
 
-/**
- * The Tracks page's two views, the track list (`/manage`) and the folders on disk
- * (`/manage/folders`), as an icon segmented control in the page header. Each view is its own route.
- */
 export function TracksViewSwitch({ className }: { className?: string }) {
   const { t } = useTranslation()
   const { pathname } = useLocation()

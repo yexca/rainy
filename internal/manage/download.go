@@ -22,23 +22,11 @@ import (
 	"rainy/internal/ytdlp"
 )
 
-// Downloads from YouTube, bilibili and SoundCloud (docs/architecture/contract.md §7.6 "downloads").
-//
-// A job runs yt-dlp in a private work directory under <data>/tmp, writes the tags derived
-// from yt-dlp's metadata (and a square cover cropped from the thumbnail) through TagLib, and
-// then imports the files exactly like an upload (place): library lock, rescan, one
-// "download" edit_log row per file and a library event — or, with review, holds them in
-// the staging area until a manager imports them (staging.go). Jobs live in memory; a restart
-// cancels them and New in package ytdlp removes their leftovers (New in this package
-// removes those of online downloads and uploads).
-
-// Downloader runs yt-dlp (implemented by *ytdlp.Service).
 type Downloader interface {
 	Ready(ctx context.Context) error
 	Download(ctx context.Context, req ytdlp.Request, progress func(ytdlp.Progress)) ([]ytdlp.Item, error)
 }
 
-// SetDownloader enables StartDownload.
 func (s *Service) SetDownloader(d Downloader) { s.downloader = d }
 
 const (
@@ -49,7 +37,6 @@ const (
 	maxThumbnailBytes     = 20 << 20
 )
 
-// Download job statuses.
 const (
 	JobQueued    = "queued"
 	JobRunning   = "running"
@@ -59,54 +46,51 @@ const (
 	JobCanceled  = "canceled"
 )
 
-// DownloadRequest is the body of POST /api/manage/downloads.
 type DownloadRequest struct {
 	URL       string `json:"url"`
 	LibraryID int64  `json:"libraryId"`
 	Dir       string `json:"dir"`
-	Organize  *bool  `json:"organize"` // omitted: settings.OrganizeByTags decides
-	Review    *bool  `json:"review"`   // hold the files for review; omitted: settings.ReviewDownloads decides
-	Format    string `json:"format"`   // best (default) | m4a | mp3 | opus
-	Playlist  bool   `json:"playlist"` // download the whole playlist the link belongs to
+	Organize  *bool  `json:"organize"`
+	Review    *bool  `json:"review"`
+	Format    string `json:"format"`
+	Playlist  bool   `json:"playlist"`
 }
 
-// Download job kinds.
 const (
-	JobKindLink   = "link"   // yt-dlp, from a YouTube / bilibili / SoundCloud link
-	JobKindOnline = "online" // an online music search result, through lx-music sources (online.go)
+	JobKindLink   = "link"
+	JobKindOnline = "online"
 )
 
-// DownloadJob is the state of one download (native API shape).
 type DownloadJob struct {
 	ID            string      `json:"id"`
-	Kind          string      `json:"kind"` // link | online
+	Kind          string      `json:"kind"`
 	URL           string      `json:"url"`
 	Site          string      `json:"site"`
 	Title         string      `json:"title"`
-	Status        string      `json:"status"`   // queued | running | importing | done | error | canceled
-	Phase         string      `json:"phase"`    // while running: downloading | processing
-	Progress      float64     `json:"progress"` // 0…1 overall, -1 = unknown
-	Item          int         `json:"item"`     // current playlist entry (1-based), 0 = unknown
-	Items         int         `json:"items"`    // playlist entries, 0 = unknown
-	Speed         float64     `json:"speed"`    // bytes per second
-	ETA           int         `json:"eta"`      // seconds, -1 = unknown
-	Error         string      `json:"error"`    // failure, or what went wrong for some entries of a finished job
+	Status        string      `json:"status"`
+	Phase         string      `json:"phase"`
+	Progress      float64     `json:"progress"`
+	Item          int         `json:"item"`
+	Items         int         `json:"items"`
+	Speed         float64     `json:"speed"`
+	ETA           int         `json:"eta"`
+	Error         string      `json:"error"`
 	LibraryID     int64       `json:"libraryId"`
 	Dir           string      `json:"dir"`
 	Organize      bool        `json:"organize"`
-	Review        bool        `json:"review"` // the files are held for review (staging.go) instead of imported
+	Review        bool        `json:"review"`
 	Format        string      `json:"format"`
 	Playlist      bool        `json:"playlist"`
-	NeedsPlaylist bool        `json:"needsPlaylist"` // failed: the link is a playlist itself and Playlist was off; nothing was downloaded
+	NeedsPlaylist bool        `json:"needsPlaylist"`
 	TrackIDs      []string    `json:"trackIds"`
-	Untagged      []string    `json:"untagged"`  // the TrackIDs imported without an artist or album tag
-	StagedIDs     []string    `json:"stagedIds"` // review: the staged items waiting for review
+	Untagged      []string    `json:"untagged"`
+	StagedIDs     []string    `json:"stagedIds"`
 	Errors        []ItemError `json:"errors"`
 	CreatedBy     string      `json:"createdBy"`
 	CreatedAt     int64       `json:"createdAt"`
 	StartedAt     int64       `json:"startedAt"`
 	FinishedAt    int64       `json:"finishedAt"`
-	Online        *OnlineJob  `json:"online"` // online downloads only (null for links)
+	Online        *OnlineJob  `json:"online"`
 }
 
 func (j DownloadJob) active() bool {
@@ -122,12 +106,11 @@ type downloadJob struct {
 	cancel      context.CancelFunc
 }
 
-// downloads is the in-memory job list.
 type downloads struct {
 	mu          sync.Mutex
 	jobs        []*downloadJob // oldest first
-	slots       chan struct{}  // running link downloads
-	onlineSlots chan struct{}  // running online downloads
+	slots       chan struct{}
+	onlineSlots chan struct{}
 	ctx         context.Context
 	cancel      context.CancelFunc
 	wg          sync.WaitGroup
@@ -141,14 +124,11 @@ func newDownloads() *downloads {
 	}
 }
 
-// CloseDownloads cancels every job and waits for them to stop.
 func (s *Service) CloseDownloads() {
 	s.dls.cancel()
 	s.dls.wg.Wait()
 }
 
-// StartDownload validates req and queues a download. Errors wrap store.ErrInvalid (bad
-// input) or store.ErrConflict (yt-dlp not ready, too many jobs).
 func (s *Service) StartDownload(ctx context.Context, u *model.User, req DownloadRequest) (*DownloadJob, error) {
 	if s.downloader == nil {
 		return nil, fmt.Errorf("downloads are not available: %w", errors.ErrUnsupported)
@@ -207,7 +187,6 @@ func (s *Service) StartDownload(ctx context.Context, u *model.User, req Download
 	return &snap, nil
 }
 
-// pendingLocked counts the queued and running jobs of a kind.
 func (s *Service) pendingLocked(kind string) int {
 	n := 0
 	for _, o := range s.dls.jobs {
@@ -218,7 +197,6 @@ func (s *Service) pendingLocked(kind string) int {
 	return n
 }
 
-// fromYtdlp maps ytdlp errors to the store errors the API understands.
 func fromYtdlp(err error) error {
 	msg := err.Error()
 	for _, e := range []error{ytdlp.ErrInvalid, ytdlp.ErrUpstream} {
@@ -232,16 +210,15 @@ func fromYtdlp(err error) error {
 	case errors.Is(err, ytdlp.ErrNoFFmpeg):
 		return fmt.Errorf("%w: %s", store.ErrConflict, ytdlp.ErrNoFFmpeg.Error())
 	case strings.HasPrefix(msg, "yt-dlp cannot run"):
-		// The cause names the binary's host path (exec errors); it stays in the log.
+		// The cause names the binary's host path, so it stays in the log.
 		slog.Warn("manage: yt-dlp cannot run", "err", err)
 		return fmt.Errorf("%w: yt-dlp cannot run on this server; an administrator can check it in Settings → yt-dlp", store.ErrConflict)
 	case errors.Is(err, ytdlp.ErrUpstream):
-		return errors.New(msg) // yt-dlp's own message, e.g. "[youtube] …: Video unavailable"
+		return errors.New(msg)
 	}
 	return err
 }
 
-// DownloadJobs returns every job, newest first.
 func (s *Service) DownloadJobs() []DownloadJob {
 	s.dls.mu.Lock()
 	defer s.dls.mu.Unlock()
@@ -261,7 +238,6 @@ func (s *Service) DownloadJobs() []DownloadJob {
 	return out
 }
 
-// RemoveDownload cancels a queued or running job, or removes a finished one from the list.
 func (s *Service) RemoveDownload(id string) error {
 	s.dls.mu.Lock()
 	defer s.dls.mu.Unlock()
@@ -279,7 +255,6 @@ func (s *Service) RemoveDownload(id string) error {
 	return store.ErrNotFound
 }
 
-// pruneDownloadsLocked drops the oldest finished jobs beyond keepFinishedDownloads.
 func (s *Service) pruneDownloadsLocked() {
 	finished := 0
 	for _, j := range s.dls.jobs {
@@ -416,8 +391,6 @@ func (s *Service) runDownload(j *downloadJob) {
 	s.finishJob(j, status, strings.Join(msgs, "; "))
 }
 
-// importOrStage imports the prepared files of a job (place), or holds them for review when
-// the job says so (stageFiles). It returns the new track ids and the staged item ids.
 func (s *Service) importOrStage(j *downloadJob, files []staged, res *BatchResult, details func(f *staged) map[string]any) ([]string, []string, error) {
 	if j.Review {
 		return []string{}, nonNilIDs(s.stageFiles(j, files, res, details)), nil
@@ -437,9 +410,6 @@ func nonNilIDs(ids []string) []string {
 	return ids
 }
 
-// prepareDownloads writes Rainy's tags and cover into the downloaded files (through TagLib)
-// and turns them into staged files for place. Files that are not readable audio become
-// item errors.
 func prepareDownloads(items []ytdlp.Item, playlist bool, res *BatchResult) []staged {
 	files := make([]staged, 0, len(items))
 	for _, it := range items {
@@ -470,8 +440,6 @@ func prepareDownloads(items []ytdlp.Item, playlist bool, res *BatchResult) []sta
 	return files
 }
 
-// downloadName is the library-relative name of a download when it is not organized by
-// tags: "<title>.<ext>", or "<playlist>/<NN> <title>.<ext>" for playlist entries.
 func downloadName(it ytdlp.Item, playlist bool) string {
 	ext := strings.ToLower(filepath.Ext(it.Path))
 	title := util.FirstNonEmpty(it.Title, it.ID, "download")
@@ -491,8 +459,6 @@ func downloadName(it ytdlp.Item, playlist bool) string {
 	return name
 }
 
-// squareCover crops a video thumbnail to its centred square (album covers are square) and
-// returns it as a JPEG that fits coverTargetDim.
 func squareCover(p string) ([]byte, error) {
 	f, err := os.Open(p)
 	if err != nil {

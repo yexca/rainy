@@ -2,17 +2,11 @@ import { useEffect, useState, type RefObject } from 'react'
 
 import { coversControl } from '../lib/mascot'
 
-/** The page has rested this long before she looks where she stands. */
 const SETTLE_MS = 180
 const CONTROLS =
   'a[href], button, input, select, textarea, [role="button"], [role="checkbox"], [role="combobox"], [role="slider"], [role="switch"], [role="tab"]'
 
-/**
- * Whether the companion should duck behind the player chrome because the page has a control where
- * she stands. `ref` is her standing place, which does not move when she ducks. Measured after the
- * page settles (scrolling, resizing, new content, the player changing layout), by geometry rather
- * than hit testing, which an open dialog switches off. Ducked until the first look.
- */
+/** Compares boxes: an open dialog switches hit testing off. */
 export function useMascotDuck(ref: RefObject<HTMLElement | null>): boolean {
   const [ducked, setDucked] = useState(true)
 

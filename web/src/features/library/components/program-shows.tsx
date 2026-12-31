@@ -11,10 +11,6 @@ import { AlbumCard, AlbumCardSkeleton } from './album-card'
 import { CardGrid } from './card-grid'
 import { programCaption } from '../lib/programs'
 
-/**
- * The Programs tab of the Radio page: program shows as cards, most recent activity first. A
- * show opens its album page, which lists the episodes with the listener's progress.
- */
 export function ProgramShows({ query }: { query: UseQueryResult<ProgramShow[]> }) {
   const { t } = useTranslation('library')
   const { isManager } = useAuth()

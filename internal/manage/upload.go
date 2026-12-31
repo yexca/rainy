@@ -22,36 +22,28 @@ import (
 )
 
 const (
-	// MaxUploadFileSize is the per-file upload limit.
 	MaxUploadFileSize int64 = 2 << 30
 	maxUploadFiles          = 1000
 	maxUploadField          = 4 << 10
 )
 
-// staged is an uploaded file waiting in the tmp dir.
 type staged struct {
-	name  string // client-supplied relative name (sanitized, "/"-separated)
-	tmp   string // abs path in cfg.TmpDir() (or of a staged download)
+	name  string
+	tmp   string // "" once placed
 	size  int64
-	title string // downloads: the title reported by the site (edit log)
+	title string
 
-	skipExisting bool  // place: fail with errExists instead of adding " (n)"
-	err          error // place: why the file was not placed
+	skipExisting bool // place fails with errExists instead of adding " (n)"
+	err          error
 }
 
-// uploadForm is the parsed multipart request.
 type uploadForm struct {
 	libraryID int64
 	dir       string
-	organize  *bool // nil: settings.OrganizeByTags decides
+	organize  *bool
 	files     []staged
 }
 
-// Upload streams the multipart parts "files" (repeated), "libraryId", "dir" and
-// "organize" to the staging directory, then places each file under dir (keeping the
-// client's relative sub-directories) or, with organize (settings.OrganizeByTags when the
-// request does not say), where settings.RenamePattern puts it (see place). New files are
-// scanned immediately.
 func (s *Service) Upload(ctx context.Context, u *model.User, mr *multipart.Reader) (*BatchResult, error) {
 	res := newBatch()
 	form, err := s.readUpload(mr, res)
@@ -97,17 +89,9 @@ func (s *Service) Upload(ctx context.Context, u *model.User, mr *multipart.Reade
 	return res, nil
 }
 
-// place moves staged files into lib: under baseDir (keeping their relative names) or, with
-// organize, where settings.RenamePattern puts them. Existing files are never overwritten
-// (" (1)" is appended). It holds the library lock across the moves and the rescan, writes
-// one edit_log row per placed file (action, with details(f)), adds the new tracks to
-// res.Updated (and those without an artist or album tag to res.Untagged) and publishes a
-// library event. Placed files get f.tmp = ""; the others get f.err (errExists when
-// f.skipExisting and the target is taken). Only a failure
-// to decide the targets or to take the lock is returned; per-file failures go to res.
 func (s *Service) place(ctx context.Context, u *model.User, lib *model.Library, baseDir string, organize bool,
 	files []staged, res *BatchResult, action string, details func(f *staged) map[string]any) error {
-	// Decide targets (tags are read before taking the lock).
+	// This reads tags, so before taking the lock.
 	targets, err := s.uploadTargets(ctx, baseDir, organize, files)
 	if err != nil {
 		return err
@@ -188,8 +172,6 @@ func (s *Service) place(ctx context.Context, u *model.User, lib *model.Library, 
 	return nil
 }
 
-// readUpload consumes the multipart stream. Files are copied to the staging dir as they
-// arrive (never buffered in memory); oversized or non-audio files become item errors.
 func (s *Service) readUpload(mr *multipart.Reader, res *BatchResult) (uploadForm, error) {
 	var form uploadForm
 	if err := os.MkdirAll(s.cfg.TmpDir(), 0o755); err != nil {
@@ -247,12 +229,11 @@ func (s *Service) readUpload(mr *multipart.Reader, res *BatchResult) (uploadForm
 				form.organize = &b
 			}
 		default:
-			_ = part.Close() // unknown parts are skipped
+			_ = part.Close()
 		}
 	}
 }
 
-// itemError marks per-file problems that do not abort the upload.
 type itemError struct{ msg string }
 
 func (e itemError) Error() string { return e.msg }
@@ -268,9 +249,8 @@ func readField(p *multipart.Part) (string, error) {
 	return strings.TrimSpace(string(b)), nil
 }
 
-// uploadName returns the client's file name including relative directories (Go's
-// Part.FileName strips them), sanitized into "/"-separated safe components, and whether
-// the client's own base name is a hidden / system file (e.g. a macOS "._x.mp3").
+// Part.FileName drops the folders. hidden is about the name as sent, as sanitizing turns
+// "._x.mp3" into a visible name.
 func uploadName(p *multipart.Part) (name string, hidden bool) {
 	raw := ""
 	if _, params, err := mime.ParseMediaType(p.Header.Get("Content-Disposition")); err == nil {
@@ -292,7 +272,6 @@ func uploadName(p *multipart.Part) (name string, hidden bool) {
 	return strings.Join(parts, "/"), hidden
 }
 
-// stagePart copies one file part to the staging directory.
 func (s *Service) stagePart(p *multipart.Part) (staged, error) {
 	name, hidden := uploadName(p)
 	f := staged{name: name}
@@ -325,7 +304,6 @@ func (s *Service) stagePart(p *multipart.Part) (staged, error) {
 			return f, itemError{fmt.Sprintf("file is larger than %d GiB", MaxUploadFileSize>>30)}
 		}
 	}
-	// Reject files that are not playable audio before they reach the library.
 	if _, err := tags.Read(tmp.Name(), tags.ReadOptions{}); err != nil && !errors.Is(err, errors.ErrUnsupported) {
 		_ = os.Remove(tmp.Name())
 		return f, itemError{"not a valid audio file"}
@@ -334,20 +312,17 @@ func (s *Service) stagePart(p *multipart.Part) (staged, error) {
 	return f, nil
 }
 
-// tooLarge reports whether err is the request body limit (http.MaxBytesReader) being hit.
 func tooLarge(err error) bool {
 	var mbe *http.MaxBytesError
 	return errors.As(err, &mbe)
 }
 
-// isLocalIOError reports whether err comes from writing the staging file (as opposed to
-// reading the request body).
+// Writing the staging file gives a PathError, reading the request body does not.
 func isLocalIOError(err error) bool {
 	var pe *os.PathError
 	return errors.As(err, &pe)
 }
 
-// uploadTargets returns the library-relative target path of every staged file.
 func (s *Service) uploadTargets(ctx context.Context, baseDir string, organize bool, files []staged) ([]string, error) {
 	out := make([]string, len(files))
 	join := func(parts ...string) string {
@@ -371,7 +346,7 @@ func (s *Service) uploadTargets(ctx context.Context, baseDir string, organize bo
 		return nil, fmt.Errorf("the configured rename pattern is invalid: %w", err)
 	}
 	vals := make([]Values, len(files))
-	discs := map[string]map[int]bool{} // album id → disc numbers in this upload
+	discs := map[string]map[int]bool{}
 	for i, f := range files {
 		md, err := tags.Read(f.tmp, tags.ReadOptions{FixEncoding: set.FixEncodingOnScan})
 		if err != nil {
@@ -403,7 +378,7 @@ func (s *Service) uploadTargets(ctx context.Context, baseDir string, organize bo
 	return out, nil
 }
 
-// metadataValues applies the scanner's fallbacks (docs/architecture/contract.md §5.8) to raw metadata.
+// Meant to match the scanner's fallbacks (contract §5.8).
 func metadataValues(md *tags.Metadata, name string) Values {
 	base := name[strings.LastIndexByte(name, '/')+1:]
 	v := Values{

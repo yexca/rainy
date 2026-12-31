@@ -1,12 +1,7 @@
 import { coverSrcSet, coverUrlForPixels } from '@/lib/cover'
 import { cn } from '@/lib/utils'
 
-/**
- * A disc's printed face (`album.discArt`), cut to a circle. While `spinning` it turns like a
- * record on a player; when it stops it holds its angle, so a pause does not snap it back. Keyed by
- * the art, a different disc starts upright. Position, size and shadow belong to the caller (a
- * shadow on the turning element would turn with it); under reduced motion it stays still.
- */
+/** No shadow here: it would turn with the face. */
 export function DiscFace({
   coverArt,
   size,
@@ -15,7 +10,6 @@ export function DiscFace({
   className,
 }: {
   coverArt: string
-  /** Rendered width in CSS px: picks the image resolution. */
   size: number
   spinning: boolean
   onError?: () => void

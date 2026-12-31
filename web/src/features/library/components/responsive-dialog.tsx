@@ -18,14 +18,12 @@ export interface ResponsiveDialogProps {
   onOpenChange: (open: boolean) => void
   title: ReactNode
   description?: ReactNode
-  /** Hide the description visually (still announced). */
   hideDescription?: boolean
   children: ReactNode
   footer?: ReactNode
   className?: string
 }
 
-/** Centered dialog on desktop, bottom sheet (vaul Drawer) on phones. */
 export function ResponsiveDialog({
   open,
   onOpenChange,
@@ -39,7 +37,6 @@ export function ResponsiveDialog({
   const isMobile = useIsMobile()
 
   if (isMobile) {
-    // A dialog belongs to the page, also when opened from the player (`PopupSurfaceContext`).
     return (
       <PopupSurfaceContext value={null}>
         <Drawer open={open} onOpenChange={onOpenChange} repositionInputs={false}>

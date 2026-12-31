@@ -10,25 +10,10 @@ import { useUI } from '@/stores/ui'
 import { useMascotDuck } from '../hooks/use-mascot-duck'
 import { useCurrentTrack, usePlayer } from '../store'
 
-/** Paused this long, she dozes off. */
 const SLEEP_AFTER_MS = 2 * 60_000
 const BUBBLE_MS = 4_000
 const POSES: MascotPose[] = ['idle', 'listening', 'sleeping']
 
-/**
- * The mascot in the bottom-right corner (tablet and desktop; docs/development/design.md#mascot).
- * She listens while music plays, waves when paused and dozes off after a while. Clicking her
- * shows a short line; the × hides her (Settings › Mascot brings her back).
- *
- * Sits on top of the player chrome: on the floating bottom bar near its right end (`--player-clearance`,
- * `--playerbar-inset-right`),
- * and beside the floating window (`--mascot-right`, index.css). While shown she publishes
- * `<html data-mascot-companion>`, which reserves her height (`--mascot-reserve`) at the end of
- * pages and under sticky action bars; only her outline (`mascot-hit`) takes clicks, and the ×
- * only while it shows (she is hovered or it has focus). Where a control of the page would end up
- * under her she ducks behind the chrome until it is clear (`useMascotDuck`); keyboard focus brings
- * her up.
- */
 export function MascotCompanion() {
   const { t } = useTranslation()
   const setCompanion = useUI((s) => s.setMascotCompanion)
@@ -80,7 +65,7 @@ export function MascotCompanion() {
   }
 
   return (
-    // Clipped below her feet (3px left for the focus ring), so she ducks behind the glass bar unseen.
+    // Clipped 3px below her feet (for the focus ring), so she ducks behind the glass bar unseen.
     <div
       ref={placeRef}
       data-slot="mascot-companion"

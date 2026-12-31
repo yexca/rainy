@@ -16,18 +16,13 @@ import (
 	"rainy/internal/model"
 )
 
-// MaxCueSize bounds the cue sheets the scanner reads.
 const MaxCueSize = 256 << 10
 
-// cueFile is the sidecar cue sheet of an audio file.
 type cueFile struct {
-	abs string // "" = none
-	sig string // "<size>:<mtime ms>"; changes when the sheet changes
+	abs string
+	sig string
 }
 
-// segmentsSig identifies the segments indexed from sheet c for a file of durationSec
-// (tracks.segments_sig): "<size>:<mtime ms>:<duration ms>", "" without a sheet. Segments are
-// cut at the file's end, so a new duration re-indexes them too.
 func segmentsSig(c cueFile, durationSec float64) string {
 	if c.abs == "" {
 		return ""
@@ -43,9 +38,6 @@ func statCue(p string) cueFile {
 	return cueFile{abs: p, sig: fmt.Sprintf("%d:%d", fi.Size(), fi.ModTime().UnixMilli())}
 }
 
-// cueName picks the sidecar sheet of the audio file with base name base among names (the
-// directory's *.cue entries in name order): "<base>.cue", else the first whose name matches it
-// case-insensitively ("Song.Cue", "SONG.CUE"), as manage finds the sheet it writes. "" = none.
 func cueName(base string, names []string) string {
 	want := base + ".cue"
 	if slices.Contains(names, want) {
@@ -59,8 +51,6 @@ func cueName(base string, names []string) string {
 	return ""
 }
 
-// dirCue returns the sidecar of the audio file with base name base in dirAbs, whose entries
-// named *.cue (in any case) are names, in name order.
 func dirCue(dirAbs, base string, names []string) cueFile {
 	if n := cueName(base, names); n != "" {
 		return statCue(filepath.Join(dirAbs, n))
@@ -68,8 +58,6 @@ func dirCue(dirAbs, base string, names []string) cueFile {
 	return cueFile{}
 }
 
-// CuePath returns the sidecar cue sheet of an audio file (<basename>.cue, else one whose name
-// matches it case-insensitively), or "" when there is none.
 func CuePath(audioAbs string) string {
 	return cueOf(audioAbs).abs
 }
@@ -93,7 +81,6 @@ func cueOf(audioAbs string) cueFile {
 	return dirCue(dir, base, names)
 }
 
-// ReadCue reads and decodes a cue sheet (at most MaxCueSize bytes).
 func ReadCue(p string) (string, error) {
 	f, err := os.Open(p)
 	if err != nil {
@@ -110,11 +97,6 @@ func ReadCue(p string) (string, error) {
 	return strings.ReplaceAll(lyrics.DecodeText(b), "\r\n", "\n"), nil
 }
 
-// SheetSegments turns a parsed sheet into the segments of a file of durationSec seconds: an
-// open end becomes the end of the file, ends past it are cut there, and segments left empty
-// are dropped. A sheet that does not describe exactly one file has no segments, and neither
-// does a file of unknown length: its last song would have no end (segments_sig holds the
-// duration, so the sheet is read again once the length is known).
 func SheetSegments(sh cue.Sheet, durationSec float64) []model.Segment {
 	segs := []model.Segment{}
 	dur := int64(math.Round(durationSec * 1000))
@@ -134,16 +116,13 @@ func SheetSegments(sh cue.Sheet, durationSec float64) []model.Segment {
 	return segs
 }
 
-// segmentJob is a track whose segments may be out of date.
 type segmentJob struct {
 	id       string
-	sig      string // stored segments_sig
+	sig      string
 	cue      cueFile
 	duration float64
 }
 
-// syncSegments re-indexes the segments of the jobs whose cue sheet or duration changed. It
-// returns the ids it changed. An unreadable sheet keeps the indexed segments.
 func (s *Scanner) syncSegments(ctx context.Context, jobs []segmentJob) ([]string, error) {
 	var changed []string
 	for _, j := range jobs {
@@ -171,7 +150,6 @@ func (s *Scanner) syncSegments(ctx context.Context, jobs []segmentJob) ([]string
 	return changed, nil
 }
 
-// rescanSegments re-indexes the segments of the jobs (whose stored signature it loads).
 func (s *Scanner) rescanSegments(ctx context.Context, jobs []segmentJob) error {
 	if len(jobs) == 0 {
 		return nil
@@ -205,9 +183,8 @@ func (s *Scanner) rescanSegments(ctx context.Context, jobs []segmentJob) error {
 	return err
 }
 
-// updateSegments re-indexes the segments of the walked files whose cue sheet or duration
-// changed (after their tracks were written, so new and moved files have their rows and re-read
-// ones their new duration).
+// Runs after the tracks were written: only then have new and moved files their rows, and re-read
+// ones their new duration.
 func (ls *libScan) updateSegments(ctx context.Context, sub string, walked *walkResult, stored map[string]*trackState) error {
 	states := stored
 	for _, f := range walked.files {
@@ -221,8 +198,7 @@ func (ls *libScan) updateSegments(ctx context.Context, sub string, walked *walkR
 	}
 	var jobs []segmentJob
 	byID := map[string]*trackState{}
-	// Only a sheet change of a track the scan left alone is an update of its own; added,
-	// moved and re-read tracks are already counted.
+	// Added, moved and re-read tracks are counted already.
 	own := map[string]bool{}
 	for _, f := range walked.files {
 		st := states[f.rel].fileState()

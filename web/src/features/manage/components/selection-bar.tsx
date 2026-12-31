@@ -7,25 +7,15 @@ import { formatNumber } from '@/lib/format'
 import { cn } from '@/lib/utils'
 
 export interface SelectionBarProps {
-  /** Selected items; show the bar only while this is above zero. */
   count: number
   onClear: () => void
-  /** Before the clear button, e.g. a select-all checkbox that stays in place in both states. */
   leading?: ReactNode
-  /** Right after the count, e.g. a "Select all N" link. */
   extra?: ReactNode
-  /** Let the actions move to a second line when they do not fit beside the count (phones). */
   wrap?: boolean
-  /** The actions on the selection, right-aligned. */
   children: ReactNode
   className?: string
 }
 
-/**
- * The row of a management list while something is selected: clear, the count, and the actions on the
- * selection. It takes the place of the row shown with nothing selected (search, hint) at the same
- * height, so the list below does not move when a row is clicked.
- */
 export function SelectionBar({ count, onClear, leading, extra, wrap, children, className }: SelectionBarProps) {
   const { t } = useTranslation('manage')
   return (

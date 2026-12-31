@@ -28,20 +28,6 @@ import { StarButton } from './star-button'
 import { ModeToggle, NextButton, PlayPauseButton, PrevButton, RepeatButton, ShuffleButton } from './transport'
 import { BarVolume } from './volume-control'
 
-/**
- * Desktop / tablet bottom bar (the `bar` dock mode), laid out like the Apple Music web player:
- * a floating, fully rounded glass pill (56px high, at most 880px wide, centred
- * over the content) with the transport on the left, the current song in the middle (artwork,
- * left-aligned title over the linked "artist · album", the times and star over the title's end on hover, a
- * starred star and "…", the progress line underneath across the whole middle) and lyrics,
- * queue, volume and the options menu on the right. Controls used now and then live in the
- * options menu so the title keeps the room. The artwork opens full-screen Now Playing and the
- * title opens the floating window; the progress seeks to where the pointer is, with a time
- * preview while hovering. Rendered by `<PlayerDock/>` inside a `fixed inset-x-0 bottom-0` slot
- * that adds the `--playerbar-gap` margins and safe areas; owns its height (`--playerbar-h`) and
- * always renders (idle state when empty). `onMenuOpenChange` lets the auto-hiding slot stay up
- * while the options menu, the auto-stop timer panel or the "…" menu is open.
- */
 export function PlayerBar({ onMenuOpenChange }: { onMenuOpenChange?: (open: boolean) => void }) {
   const { t } = useTranslation('player')
   const track = useCurrentTrack()
@@ -57,7 +43,6 @@ export function PlayerBar({ onMenuOpenChange }: { onMenuOpenChange?: (open: bool
       className="ui-chrome glass @container/bar mx-auto grid h-(--playerbar-h) w-full max-w-[880px] grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-3 rounded-full border border-border/60 px-4 shadow-xl shadow-black/10 dark:shadow-black/40"
     >
       <div className="flex items-center gap-0.5 @min-[36rem]/bar:gap-1.5">
-        {/* By the bar's own width (the side panel narrows it): a narrower bar leaves them to full-screen Now Playing and the window. */}
         <ShuffleButton tone="bar" className="hidden size-8 @min-[36rem]/bar:grid" />
         <PrevButton tone="bar" size="sm" />
         <PlayPauseButton tone="bar" size="md" />
@@ -106,7 +91,6 @@ function BarToggle({
   )
 }
 
-/** Middle of the bar: artwork → full screen, title → floating window, progress underneath. */
 function BarNowPlaying({
   track,
   onMenuOpenChange,
@@ -150,13 +134,11 @@ function BarNowPlaying({
         </button>
 
         <BarTitle track={track} />
-        {/* A starred song keeps its star in view where the bar has room; otherwise it shows over the title on hover. */}
         {track.starred ? <StarButton track={track} tone="bar" className="hidden @min-[36rem]/bar:grid" /> : null}
         {track.isRadio ? null : (
           <TrackActionsMenu
             tracks={[track]}
             onOpenChange={onMenuOpenChange}
-            // The default trigger's hover title is left out here, like the bar's other controls.
             trigger={
               <Button variant="ghost" size="icon" aria-label={t('common:actions.more')} className="size-8 rounded-full text-muted-foreground">
                 <MoreHorizontal className="size-5" strokeWidth={1.75} />
@@ -176,19 +158,9 @@ function BarNowPlaying({
   )
 }
 
-/** Shows the hover extras while the song area is hovered or something in it has keyboard focus. */
 const NP_REVEAL = 'group-hover/np:opacity-100 group-has-[:focus-visible]/np:opacity-100'
-/** Fades the title out under the hover extras (`--np-fade`, written by `BarTitle`). */
 const NP_FADE = 'group-hover/np:[mask-image:var(--np-fade)] group-has-[:focus-visible]/np:[mask-image:var(--np-fade)]'
 
-/**
- * Title (click → floating window; its click area also covers the rest of the two lines) over the
- * linked "artist · album". Elapsed / −remaining and, for a song
- * that is not starred (or in a narrow bar, where the starred star is hidden), the star sit over the
- * end of the title instead of beside it: they appear while the song area is hovered or focused,
- * and the title fades out beneath them, so the title gets the whole width the rest of the time.
- * With lyrics in the bar on, the line being sung takes the song's place until it is hovered.
- */
 function BarTitle({ track }: { track: PlayableTrack }) {
   const { t } = useTranslation('player')
   const setMode = usePlayerDock((s) => s.setMode)
@@ -196,12 +168,10 @@ function BarTitle({ track }: { track: PlayableTrack }) {
   const titleRef = useRef<HTMLButtonElement>(null)
   const extrasRef = useRef<HTMLDivElement>(null)
 
-  // The fade follows the extras' width (the times grow past an hour; the star comes and goes).
   useLayoutEffect(() => {
     const title = titleRef.current
     const extras = extrasRef.current
     if (!title) return
-    // A radio station has no extras: drop the fade the previous song's extras left.
     if (!extras) {
       title.style.removeProperty('--np-fade')
       return
@@ -229,14 +199,13 @@ function BarTitle({ track }: { track: PlayableTrack }) {
           aria-label={t('dock.openWindow')}
           className="block w-full text-left outline-none after:absolute after:inset-0 after:rounded-md focus-visible:after:ring-2 focus-visible:after:ring-ring/60"
         >
-          {/* The fade sits on an unrounded box: a mask clips to its element's rounded corners. */}
+          {/* On an unrounded box: a mask clips to its element's rounded corners. */}
           <span className={cn('block min-w-0', NP_FADE)}>
             <Marquee className="text-[13px] font-medium">{track.title}</Marquee>
           </span>
         </button>
 
         {track.isRadio ? null : (
-          // Clicks pass through to the title, except on the star while it shows (touch never shows it).
           <div
             ref={extrasRef}
             className={cn(
@@ -266,18 +235,12 @@ function BarTitle({ track }: { track: PlayableTrack }) {
   )
 }
 
-/**
- * While the bar shows a lyric line the song is transparent, and back at once while the song area
- * is hovered or has its "…" menu open, or something in the song has keyboard focus (not the "…"
- * button, which gets visible focus back when the mouse closes its menu). It goes a moment after.
- */
+/** Not for focus on the "…" button: it gets visible focus back when the mouse closes its menu. */
 const SONG_HIDDEN =
   'opacity-0 delay-400 group-[:is(:hover,:has([data-slot=bar-song]_:focus-visible),:has([aria-expanded=true]))]/np:opacity-100 group-[:is(:hover,:has([data-slot=bar-song]_:focus-visible),:has([aria-expanded=true]))]/np:delay-0'
-/** The reverse for the lyric line; it takes the pointer (and touches) off the transparent song. */
 const LYRIC_HIDDEN =
   'transition-opacity duration-150 delay-400 group-[:is(:hover,:has([data-slot=bar-song]_:focus-visible),:has([aria-expanded=true]))]/np:pointer-events-none group-[:is(:hover,:has([data-slot=bar-song]_:focus-visible),:has([aria-expanded=true]))]/np:opacity-0 group-[:is(:hover,:has([data-slot=bar-song]_:focus-visible),:has([aria-expanded=true]))]/np:delay-0'
 
-/** The line being sung over its translation (or alone), in place of the song. Hidden from screen readers. */
 function BarLyric({ lyric }: { lyric: ReturnType<typeof useBarLyric> }) {
   const translate = usePlaybackPrefs((s) => s.lyricsTranslation)
   const translation = translate ? lyric?.line.translations[0] : undefined
@@ -289,7 +252,7 @@ function BarLyric({ lyric }: { lyric: ReturnType<typeof useBarLyric> }) {
           aria-hidden
           className="pointer-events-none absolute inset-x-0 -inset-y-0.5"
           initial={{ opacity: 0 }}
-          // Comes in as the song goes (its `delay-400`).
+          // Matches the song's `delay-400`.
           animate={{ opacity: 1, transition: { duration: 0.15, delay: 0.4 } }}
           exit={{ opacity: 0, transition: { duration: 0.15 } }}
         >
@@ -320,13 +283,11 @@ function BarLyric({ lyric }: { lyric: ReturnType<typeof useBarLyric> }) {
   )
 }
 
-/** Links stay above the title's click area; a ring would be clipped by the marquee, so focus underlines. */
+/** A ring would be clipped by the marquee, so focus underlines. */
 const BYLINE_LINK =
   'pointer-events-auto rounded-sm outline-none hover:text-foreground hover:underline focus-visible:bg-accent focus-visible:text-foreground focus-visible:underline'
 
-/** "artist · album", each linked to its page; clicks between the links reach the title. */
 function BarByline({ track }: { track: PlayableTrack }) {
-  // A song inside a file may name another artist than the file, whose page its id would open.
   const artistId = track.segment && track.artist !== track.segment.track.artist ? '' : track.artistId
   return (
     <Marquee className="pointer-events-none relative text-xs font-medium text-muted-foreground">
@@ -347,7 +308,6 @@ function BarByline({ track }: { track: PlayableTrack }) {
   )
 }
 
-/** Elapsed / −remaining, among the hover extras over the end of the title. */
 function BarTimes() {
   const duration = usePlayback((s) => s.duration)
   const seconds = usePlayback((s) => Math.floor(s.currentTime))
@@ -359,12 +319,6 @@ function BarTimes() {
   )
 }
 
-/**
- * Progress line under the song. The mouse seeks to the position under the pointer (press, or
- * press and drag) and hovering previews that time; touch drags move relative to where the
- * finger went down, as everywhere else. The fill is written straight to the DOM from the
- * playback store (no React render per `timeupdate`).
- */
 function BarProgress() {
   const { t } = useTranslation('player')
   const duration = usePlayback((s) => s.duration)

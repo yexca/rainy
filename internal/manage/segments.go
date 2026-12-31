@@ -18,23 +18,13 @@ import (
 )
 
 const (
-	// minSegmentMs is the shortest segment SetSegments accepts.
-	minSegmentMs = 1000
-	// maxSegmentText bounds a segment title or artist (bytes).
-	maxSegmentText = 500
-	// segmentEndSlackMs: an end this close past the file's duration is the end of the file.
+	minSegmentMs      = 1000
+	maxSegmentText    = 500
 	segmentEndSlackMs = 1000
 )
 
-// utf8BOM starts the cue sheets Rainy writes: Windows cue tools otherwise assume a legacy
-// code page.
 const utf8BOM = "\xef\xbb\xbf"
 
-// SetSegments replaces the segments of a track (docs/architecture/contract.md §5.11) by
-// writing its sidecar <basename>.cue; no segments remove the sheet. Segments must be in time
-// order, not overlap, last at least a second and lie within the file. A sheet that describes
-// several files (a multi-file CD image) is never overwritten; what an existing sheet says
-// besides the segments is kept (cue.Update). The previous sheet is kept in the edit log.
 func (s *Service) SetSegments(ctx context.Context, u *model.User, id string, segs []model.Segment) (*model.Track, error) {
 	unlock, err := s.lock(ctx)
 	if err != nil {
@@ -57,7 +47,7 @@ func (s *Service) SetSegments(ctx context.Context, u *model.User, id string, seg
 		return nil, err
 	}
 	if fi, err := os.Stat(abs); err != nil || !fi.Mode().IsRegular() {
-		// Never create an orphaned sidecar for a vanished file.
+		// No sidecar without its audio file.
 		return nil, fmt.Errorf("%w: the file of this track is missing (%s)", store.ErrConflict, t.Path)
 	}
 	sheet := findSidecarExt(abs, ".cue")
@@ -85,7 +75,6 @@ func (s *Service) SetSegments(ctx context.Context, u *model.User, id string, seg
 		for i, sg := range clean {
 			cs[i] = cue.Segment{StartMs: sg.StartMs, EndMs: sg.EndMs, Title: sg.Title, Performer: sg.Artist}
 		}
-		// The rest of an existing sheet (album, dates, ISRC, …) stays as it was.
 		newText = cue.Update(oldText, filepath.Base(abs), cs, durMs)
 		if strings.TrimPrefix(oldText, utf8BOM) == newText {
 			return s.st.GetTrack(ctx, id, u.ID)
@@ -107,10 +96,6 @@ func (s *Service) SetSegments(ctx context.Context, u *model.User, id string, seg
 	return s.st.GetTrack(ctx, id, u.ID)
 }
 
-// retargetCue points the FILE entry of the sheet at p at its audio file, renamed from oldName
-// to newName (cue.Retarget). A UTF-8 sheet keeps its bytes otherwise; a sheet in another
-// encoding is rewritten as UTF-8 with a BOM. Failures are logged: the sheet itself moved, and
-// Rainy does not read its FILE name.
 func retargetCue(p, oldName, newName string) {
 	fi, err := os.Lstat(p)
 	if err != nil || !fi.Mode().IsRegular() || fi.Size() > scanner.MaxCueSize {
@@ -134,8 +119,6 @@ func retargetCue(p, oldName, newName string) {
 	}
 }
 
-// validateSegments checks segments for a file of durMs and returns them trimmed, with an end
-// just past the file moved to its end.
 func validateSegments(segs []model.Segment, durMs int64) ([]model.Segment, error) {
 	if len(segs) > cue.MaxTracks {
 		return nil, fmt.Errorf("%w: a track holds at most %d segments", store.ErrInvalid, cue.MaxTracks)

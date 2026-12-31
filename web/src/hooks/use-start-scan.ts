@@ -12,10 +12,6 @@ export function isScanStatus(data: unknown): data is ScanStatus {
   return typeof data === 'object' && data !== null && 'phase' in data && 'scanning' in data
 }
 
-/**
- * Starts a scan (administrators; 409 → "already running" toast). Shared by Admin › Libraries and
- * the settings that only apply to songs already in the library after a full scan.
- */
 export function useStartScan() {
   const { t } = useTranslation('admin')
   const queryClient = useQueryClient()

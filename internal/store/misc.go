@@ -14,10 +14,6 @@ import (
 	"rainy/internal/util"
 )
 
-// ---- play queue
-
-// GetPlayQueue returns the user's saved queue; an empty queue (not an error) when none
-// has been saved.
 func (s *Store) GetPlayQueue(ctx context.Context, userID string) (*model.PlayQueue, error) {
 	var row struct {
 		TrackIDs   string `db:"track_ids"`
@@ -49,7 +45,6 @@ func (s *Store) GetPlayQueue(ctx context.Context, userID string) (*model.PlayQue
 	return q, nil
 }
 
-// queueSegments returns segs when it has one non-negative position per track id, else zeros.
 func queueSegments(ids []string, segs []int) []int {
 	if len(segs) == len(ids) {
 		ok := true
@@ -63,7 +58,6 @@ func queueSegments(ids []string, segs []int) []int {
 	return make([]int, len(ids))
 }
 
-// SavePlayQueue replaces the user's queue (UpdatedAt is set to now).
 func (s *Store) SavePlayQueue(ctx context.Context, userID string, q *model.PlayQueue) error {
 	ids := q.TrackIDs
 	if ids == nil {
@@ -89,9 +83,6 @@ func (s *Store) SavePlayQueue(ctx context.Context, userID string, q *model.PlayQ
 	return err
 }
 
-// ---- bookmarks
-
-// ListBookmarks returns the user's bookmarks, most recently updated first.
 func (s *Store) ListBookmarks(ctx context.Context, userID string) ([]model.Bookmark, error) {
 	bms := []model.Bookmark{}
 	err := s.db.R.SelectContext(ctx, &bms, `SELECT track_id, position_ms, comment, created_at, updated_at
@@ -99,7 +90,6 @@ func (s *Store) ListBookmarks(ctx context.Context, userID string) ([]model.Bookm
 	return bms, err
 }
 
-// UpsertBookmark creates or updates the user's bookmark for b.TrackID.
 func (s *Store) UpsertBookmark(ctx context.Context, userID string, b *model.Bookmark) error {
 	now := util.NowMs()
 	if b.CreatedAt == 0 {
@@ -113,23 +103,18 @@ func (s *Store) UpsertBookmark(ctx context.Context, userID string, b *model.Book
 	return err
 }
 
-// DeleteBookmark removes a bookmark (ErrNotFound if none).
 func (s *Store) DeleteBookmark(ctx context.Context, userID, trackID string) error {
 	return requireAffected(s.db.W.ExecContext(ctx, `DELETE FROM bookmarks WHERE user_id = ? AND track_id = ?`, userID, trackID))
 }
 
-// ---- radio
-
 const radioCols = `id, name, stream_url, homepage_url, created_at, updated_at`
 
-// ListRadioStations returns all stations by name.
 func (s *Store) ListRadioStations(ctx context.Context) ([]model.RadioStation, error) {
 	out := []model.RadioStation{}
 	err := s.db.R.SelectContext(ctx, &out, `SELECT `+radioCols+` FROM radio_stations ORDER BY name COLLATE NOCASE, id`)
 	return out, err
 }
 
-// GetRadioStation returns one station.
 func (s *Store) GetRadioStation(ctx context.Context, id string) (*model.RadioStation, error) {
 	var r model.RadioStation
 	if err := s.db.R.GetContext(ctx, &r, `SELECT `+radioCols+` FROM radio_stations WHERE id = ?`, id); err != nil {
@@ -138,7 +123,6 @@ func (s *Store) GetRadioStation(ctx context.Context, id string) (*model.RadioSta
 	return &r, nil
 }
 
-// CreateRadioStation inserts r (ID and timestamps set when empty).
 func (s *Store) CreateRadioStation(ctx context.Context, r *model.RadioStation) error {
 	if r.ID == "" {
 		r.ID = util.NewID()
@@ -153,23 +137,16 @@ func (s *Store) CreateRadioStation(ctx context.Context, r *model.RadioStation) e
 	return constraint(err, "radio station")
 }
 
-// UpdateRadioStation saves name and URLs.
 func (s *Store) UpdateRadioStation(ctx context.Context, r *model.RadioStation) error {
 	r.UpdatedAt = util.NowMs()
 	return requireAffected(s.db.W.ExecContext(ctx, `UPDATE radio_stations SET name = ?, stream_url = ?, homepage_url = ?, updated_at = ?
 		WHERE id = ?`, r.Name, r.StreamURL, r.HomepageURL, r.UpdatedAt, r.ID))
 }
 
-// DeleteRadioStation removes a station.
 func (s *Store) DeleteRadioStation(ctx context.Context, id string) error {
 	return requireAffected(s.db.W.ExecContext(ctx, `DELETE FROM radio_stations WHERE id = ?`, id))
 }
 
-// ---- settings
-
-// GetSettings returns the stored settings merged over defaults: each settings row is one
-// field (key = JSON field name, value = JSON value); unknown keys and undecodable values
-// are ignored.
 func (s *Store) GetSettings(ctx context.Context, defaults model.Settings) (model.Settings, error) {
 	var rows []struct {
 		Key   string `db:"key"`
@@ -191,8 +168,7 @@ func (s *Store) GetSettings(ctx context.Context, defaults model.Settings) (model
 	}
 	for _, r := range rows {
 		if _, known := merged[r.Key]; known && json.Valid([]byte(r.Value)) {
-			// Validate the single field against the struct so a bad value cannot
-			// poison the whole object.
+			// Each field is tried alone, so that one bad value cannot spoil the whole object.
 			probe := defaults
 			one, _ := json.Marshal(map[string]json.RawMessage{r.Key: json.RawMessage(r.Value)})
 			if json.Unmarshal(one, &probe) == nil {
@@ -211,7 +187,6 @@ func (s *Store) GetSettings(ctx context.Context, defaults model.Settings) (model
 	return out, nil
 }
 
-// SaveSettings stores every field of set.
 func (s *Store) SaveSettings(ctx context.Context, set model.Settings) error {
 	b, err := json.Marshal(set)
 	if err != nil {
@@ -232,9 +207,6 @@ func (s *Store) SaveSettings(ctx context.Context, set model.Settings) error {
 	})
 }
 
-// ---- edit log
-
-// AddEditLog appends an entry (ID and CreatedAt are set; Details defaults to {}).
 func (s *Store) AddEditLog(ctx context.Context, e *model.EditLogEntry) error {
 	if e.CreatedAt == 0 {
 		e.CreatedAt = util.NowMs()
@@ -253,7 +225,6 @@ func (s *Store) AddEditLog(ctx context.Context, e *model.EditLogEntry) error {
 	return err
 }
 
-// ListEditLog returns entries newest first, optionally only for one track, plus the total.
 func (s *Store) ListEditLog(ctx context.Context, trackID string, offset, limit int) ([]model.EditLogEntry, int, error) {
 	w := &where{}
 	if trackID != "" {
@@ -280,10 +251,6 @@ func (s *Store) ListEditLog(ctx context.Context, trackID string, offset, limit i
 	return out, total, nil
 }
 
-// DownloadedTrackIDs returns, per source, the tracks that "download" edit-log rows with
-// details.source = source imported: newest first, at most limit (> 0) per source, without
-// duplicates. Sources nothing was downloaded from are absent. One pass over the edit log
-// serves up to 500 sources.
 func (s *Store) DownloadedTrackIDs(ctx context.Context, sources []string, limit int) (map[string][]string, error) {
 	out := map[string][]string{}
 	sources = dedupe(sources)
@@ -314,12 +281,8 @@ func (s *Store) DownloadedTrackIDs(ctx context.Context, sources []string, limit 
 	return out, nil
 }
 
-// ---- trash
-
 const trashCols = `id, library_id, original_path, trash_path, size, title, artist, album, track_id, deleted_by, deleted_at`
 
-// AddTrash records a trashed file (ID and DeletedAt set when empty) and reserves
-// the ID of its indexed file without holding its original path.
 func (s *Store) AddTrash(ctx context.Context, e *model.TrashEntry) error {
 	if e.ID == "" {
 		e.ID = util.NewID()
@@ -342,14 +305,12 @@ func (s *Store) AddTrash(ctx context.Context, e *model.TrashEntry) error {
 	})
 }
 
-// ListTrash returns trash entries, newest first.
 func (s *Store) ListTrash(ctx context.Context) ([]model.TrashEntry, error) {
 	out := []model.TrashEntry{}
 	err := s.db.R.SelectContext(ctx, &out, `SELECT `+trashCols+` FROM trash ORDER BY deleted_at DESC, id`)
 	return out, err
 }
 
-// GetTrash returns one trash entry.
 func (s *Store) GetTrash(ctx context.Context, id string) (*model.TrashEntry, error) {
 	var e model.TrashEntry
 	if err := s.db.R.GetContext(ctx, &e, `SELECT `+trashCols+` FROM trash WHERE id = ?`, id); err != nil {
@@ -358,16 +319,13 @@ func (s *Store) GetTrash(ctx context.Context, id string) (*model.TrashEntry, err
 	return &e, nil
 }
 
-// DeleteTrash removes a trash entry row (not the file).
 func (s *Store) DeleteTrash(ctx context.Context, id string) error {
 	return requireAffected(s.db.W.ExecContext(ctx, `DELETE FROM trash WHERE id = ?`, id))
 }
 
-// The hidden, extensionless path is only an index placeholder. The trash entry
-// retains the real original path, and the track retains its ID and metadata.
+// Only an index placeholder, hidden and without an extension; the trash entry keeps the real path.
 const parkedTrackPath = `'.rainy-trash/' || id`
 
-// parkTrashedTrackAtPath frees a path still occupied by a different track from an older trash entry.
 func parkTrashedTrackAtPath(ctx context.Context, tx *sqlx.Tx, libraryID int64, path, keepID string) error {
 	_, err := tx.ExecContext(ctx, `UPDATE tracks SET path = `+parkedTrackPath+`
 		WHERE library_id = ? AND path = ? AND id != ? AND missing = 1 AND `+trashedCond,
@@ -375,11 +333,6 @@ func parkTrashedTrackAtPath(ctx context.Context, tx *sqlx.Tx, libraryID int64, p
 	return constraint(err, "reserved track path")
 }
 
-// FinishTrashRestore checks an audio file's original path in the index, moves
-// its missing track back to that path if present, and consumes the trash entry
-// in one transaction. The track stays missing until a scan reads the file, so a
-// failed targeted rescan leaves it for the next quick scan to index with its album.
-// Other entries sharing that ID are indexed independently when restored.
 func (s *Store) FinishTrashRestore(ctx context.Context, e *model.TrashEntry) error {
 	return s.db.Tx(ctx, func(tx *sqlx.Tx) error {
 		var id string
@@ -415,16 +368,12 @@ func (s *Store) FinishTrashRestore(ctx context.Context, e *model.TrashEntry) err
 	})
 }
 
-// ---- stats
-
-// FormatStat counts non-missing tracks per file suffix.
 type FormatStat struct {
 	Suffix string `db:"suffix" json:"suffix"`
 	Count  int    `db:"count" json:"count"`
 	Size   int64  `db:"size" json:"size"`
 }
 
-// LibraryStats summarises the library (the JSON shape of GET /api/admin/stats).
 type LibraryStats struct {
 	Tracks          int          `json:"tracks"`
 	Albums          int          `json:"albums"`
@@ -439,7 +388,6 @@ type LibraryStats struct {
 	PlaysLast30Days int          `json:"playsLast30Days"`
 }
 
-// Stats computes library statistics.
 func (s *Store) Stats(ctx context.Context) (*LibraryStats, error) {
 	st := &LibraryStats{Formats: []FormatStat{}}
 	var agg struct {

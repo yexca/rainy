@@ -8,20 +8,15 @@ import (
 	"rainy/internal/model"
 )
 
-// maxQueueTracks bounds the saved play queue.
 const maxQueueTracks = 10000
 
-// queueChangedBy is the PlayQueue.ChangedBy value for queues saved by the web UI.
 const queueChangedBy = "web"
 
-// routesQueue registers GET/PUT /queue (docs/architecture/contract.md §7.4); mounted behind
-// auth.RequireUser. The queue is shared with Subsonic clients (getPlayQueue/savePlayQueue).
 func (a *API) routesQueue(r chi.Router) {
 	r.Get("/queue", a.queueGet)
 	r.Put("/queue", a.queuePut)
 }
 
-// CurrentIndex refers to TrackIDs, before unknown and missing tracks are filtered.
 type queueResponse struct {
 	model.PlayQueue
 	CurrentIndex int           `json:"currentIndex"`
@@ -40,7 +35,6 @@ func (a *API) queueGet(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, r, err)
 		return
 	}
-	// Tracks whose files disappeared cannot be played; unknown ids are already skipped.
 	playable := make([]model.Track, 0, len(tracks))
 	for _, t := range tracks {
 		if !t.Missing {
@@ -51,13 +45,11 @@ func (a *API) queueGet(w http.ResponseWriter, r *http.Request) {
 }
 
 type queueBody struct {
-	TrackIDs   []string `json:"trackIds"`
-	CurrentID  string   `json:"currentId"`
-	PositionMs int64    `json:"positionMs"`
-	// CurrentIndex (optional) disambiguates a current song that is queued more than once.
-	CurrentIndex *int `json:"currentIndex"`
-	// Segments (optional) holds the segment position of each entry (0 = the whole track).
-	Segments []int `json:"segments"`
+	TrackIDs     []string `json:"trackIds"`
+	CurrentID    string   `json:"currentId"`
+	PositionMs   int64    `json:"positionMs"`
+	CurrentIndex *int     `json:"currentIndex"`
+	Segments     []int    `json:"segments"`
 }
 
 func (a *API) queuePut(w http.ResponseWriter, r *http.Request) {
@@ -93,7 +85,6 @@ func (a *API) queuePut(w http.ResponseWriter, r *http.Request) {
 			segs = append(segs, seg)
 		}
 	}
-	// The store checks that the index points at currentId (else: its first occurrence).
 	q := &model.PlayQueue{TrackIDs: ids, Segments: segs, CurrentID: body.CurrentID, PositionMs: body.PositionMs, ChangedBy: queueChangedBy,
 		CurrentIndex: index}
 	if err := a.app.Store.SavePlayQueue(r.Context(), userFrom(r).ID, q); err != nil {

@@ -16,14 +16,12 @@ import { usePlayback, usePlayer } from '../store'
 import type { PlayableTrack } from '../types'
 import { SungText } from './sung-words'
 
-/** After the user scrolls the lyrics, wait this long before auto-centring again (ms). */
 const USER_SCROLL_PAUSE = 3500
 
 export type LyricsTone = 'sheet' | 'panel' | 'stage'
 
 interface LyricsViewProps {
   track: PlayableTrack | undefined
-  /** `sheet`: mobile Now Playing (white on artwork). `stage`: desktop full-screen (white, larger). `panel`: side panel (themed). */
   tone: LyricsTone
   className?: string
 }
@@ -83,19 +81,16 @@ const LINE_CLASS: Record<LyricsTone, string> = {
   panel: 'text-xl leading-snug font-semibold',
 }
 
-/** Translation lines under a synced bilingual line: about two thirds of the line size. */
 const TRANSLATION_CLASS: Record<LyricsTone, string> = {
   sheet: 'mt-1 text-[0.68em] leading-snug font-semibold tracking-normal',
   stage: 'mt-1.5 text-[0.68em] leading-snug font-semibold tracking-normal',
   panel: 'mt-0.5 text-[0.75em] leading-snug font-medium',
 }
-/** Plain lyrics are smaller already. */
 const PLAIN_TRANSLATION_CLASS = 'mt-0.5 text-[0.82em] leading-snug font-medium'
 
 const SCROLLER_CLASS =
   'scrollbar-none relative h-full touch-pan-y overflow-y-auto overscroll-contain [mask-image:linear-gradient(to_bottom,transparent,#000_6%,#000_88%,transparent)]'
 
-/** Groups bilingual lines (original + translation, lib/lyrics/bilingual); `TranslationToggle` hides them. */
 function Lyrics({ lines, synced, tone }: { lines: LyricsLine[]; synced: boolean; tone: LyricsTone }) {
   const display = useMemo(() => groupBilingual(lines, synced), [lines, synced])
   const translate = usePlaybackPrefs((s) => s.lyricsTranslation)
@@ -106,7 +101,6 @@ function Lyrics({ lines, synced, tone }: { lines: LyricsLine[]; synced: boolean;
   )
 }
 
-/** One lyric line: the original with its translations beneath, each with a language hint. */
 function LineText({ line, translationClass, sung = false }: { line: DisplayLine; translationClass: string | null; sung?: boolean }) {
   return (
     <>
@@ -142,8 +136,6 @@ function SyncedLyrics({ lines, tone, translate }: { lines: DisplayLine[]; tone: 
     scroller.scrollTo({ top: Math.max(0, top), behavior: smooth && !reduceMotion ? 'smooth' : 'auto' })
   }
 
-  // Effect events always see the latest `centre`, `active` and `lines`, so each effect below
-  // lists only the change that should trigger it.
   const followLine = useEffectEvent((index: number) => {
     if (Date.now() < pausedUntil.current) return
     centre(index, true)
@@ -153,12 +145,10 @@ function SyncedLyrics({ lines, tone, translate }: { lines: DisplayLine[]; tone: 
     if (Date.now() >= pausedUntil.current) centre(activeLineIndex(lines, usePlayback.getState().currentTime * 1000), false)
   })
 
-  // Scroll to each new active line.
   useEffect(() => {
     followLine(active)
   }, [active])
 
-  // First paint: jump straight to the current line.
   useEffect(() => {
     jumpToLine()
     return () => clearTimeout(resumeTimer.current)
@@ -174,7 +164,6 @@ function SyncedLyrics({ lines, tone, translate }: { lines: DisplayLine[]; tone: 
     }, USER_SCROLL_PAUSE)
   }
 
-  // Showing or hiding translations moves every line: re-centre without animation.
   useEffect(() => {
     recentre()
   }, [translate])

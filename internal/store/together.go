@@ -14,39 +14,21 @@ import (
 	"rainy/internal/model"
 )
 
-// WebPlayer is the play_history client of the web player.
 const WebPlayer = "web"
 
 const (
-	// Two songs are played together when they start within togetherWindow of each other. The
-	// plays of a song whose windows overlap are one occasion.
-	togetherWindow = 30 * time.Minute
-	// togetherPlays is how many plays of a seed are looked at, the latest ones.
-	togetherPlays = 100
-	// togetherMin is how often two songs have to come together: once is a coincidence. A
-	// playlist holding both counts togetherList times when it has at most togetherListSize
-	// songs, less the longer it is, and not at all beyond togetherListMax. At most
-	// togetherLists playlists are read, the user's own first, then the latest changed.
-	togetherMin      = 2.0
-	togetherList     = 2.0
-	togetherListSize = 50
-	togetherListMax  = 500
-	togetherLists    = 300
-	// togetherPerArtist caps the songs per artist, so that an album often played after the
-	// seeds does not fill the list.
+	togetherWindow    = 30 * time.Minute
+	togetherPlays     = 100
+	togetherMin       = 2.0
+	togetherList      = 2.0
+	togetherListSize  = 50
+	togetherListMax   = 500
+	togetherLists     = 300
 	togetherPerArtist = 2
 )
 
-// chosenPlay is the condition that the user chose the song of the play ph. A play the web
-// player gives no origin for may be a suggestion (every web play before origins were
-// recorded, and queues restored from the server), so it does not count: learning from it
-// would teach Rainy its own order. Subsonic clients report no origin and play what the user
-// queued.
 const chosenPlay = `(ph.origin = '` + model.PlayOriginUser + `' OR (ph.origin = '` + model.PlayOriginUnknown + `' AND ph.client != '` + WebPlayer + `'))`
 
-// TogetherQuery asks for the songs that go together with the seed tracks: from the plays since
-// Since (unix ms) and the playlists the user can see. Skip leaves out those songs, SkipArtists
-// the songs of those artists.
 type TogetherQuery struct {
 	Seeds       []string
 	Skip        map[string]bool
@@ -55,44 +37,30 @@ type TogetherQuery struct {
 	Limit       int
 }
 
-// TogetherCandidate is a candidate with how strongly it goes together with the seeds, in (0, 1].
 type TogetherCandidate struct {
 	Candidate
 	Strength float64
 }
 
-// occasion is a stretch of listening around plays of a seed (unix ms, inclusive).
 type occasion struct {
-	Seed int   `json:"s"` // index in the seeds
+	Seed int   `json:"s"`
 	From int64 `json:"f"`
 	To   int64 `json:"t"`
 }
 
-// shared counts how often something happened to a song, or to a song and a seed.
 type shared struct {
-	plays float64 // plays the user chose; with a seed, the occasions of the seed the song was played in
-	lists float64 // the weights of the playlists holding it
+	plays float64
+	lists float64
 }
 
 func (t shared) sum() float64 { return t.plays + t.lists }
 
-// PlayedTogether returns the songs the user often plays around the same time as the seeds or
-// keeps in a playlist with them, the strongest first: at most togetherPerArtist per artist,
-// none from an album of a seed, no seed, no song rated one star, no program episode and
-// nothing missing or outside the scope. Only the user's own plays of songs they chose count
-// (chosenPlay).
-//
-// A song goes together with a seed when they came together at least togetherMin times, and
-// more than chance has it: a song that makes up a share of the user's plays is expected to
-// make up the same share of the plays around the seed. The strength is what exceeds that,
-// divided by √(how often the seed was played or listed × how often the song was); a song's
-// strengths for several seeds add up to at most 1.
 func (s *Store) PlayedTogether(ctx context.Context, userID string, q TogetherQuery) ([]TogetherCandidate, error) {
 	seeds := dedupe(q.Seeds)
 	if len(seeds) == 0 || q.Limit <= 0 {
 		return nil, nil
 	}
-	pairs := make([]map[string]shared, len(seeds)) // by seed and track id
+	pairs := make([]map[string]shared, len(seeds))
 	for i := range pairs {
 		pairs[i] = map[string]shared{}
 	}
@@ -100,7 +68,7 @@ func (s *Store) PlayedTogether(ctx context.Context, userID string, q TogetherQue
 	if err != nil {
 		return nil, fmt.Errorf("songs played together: %w", err)
 	}
-	totals := map[string]shared{} // by track id
+	totals := map[string]shared{}
 	if err := s.pairPlaylists(ctx, userID, seeds, pairs, totals); err != nil {
 		return nil, fmt.Errorf("songs in the same playlist: %w", err)
 	}
@@ -136,7 +104,6 @@ func (s *Store) PlayedTogether(ctx context.Context, userID string, q TogetherQue
 	return s.togetherCandidates(ctx, userID, seeds, q, strength)
 }
 
-// occasions returns the stretches of time around the latest chosen plays of each seed.
 func (s *Store) occasions(ctx context.Context, userID string, seeds []string, since int64) ([]occasion, error) {
 	var out []occasion
 	for i, id := range seeds {
@@ -159,8 +126,6 @@ func (s *Store) occasions(ctx context.Context, userID string, seeds []string, si
 	return out, nil
 }
 
-// pairPlays counts for every song the occasions of each seed it was played in, and returns how
-// many plays the occasions of each seed hold.
 func (s *Store) pairPlays(ctx context.Context, userID string, seeds []string, since int64, pairs []map[string]shared) ([]float64, error) {
 	around := make([]float64, len(seeds))
 	occasions, err := s.occasions(ctx, userID, seeds, since)
@@ -193,8 +158,6 @@ func (s *Store) pairPlays(ctx context.Context, userID string, seeds []string, si
 	return around, nil
 }
 
-// pairPlaylists adds up the weights of the playlists the user can see, for every song (totals)
-// and for every song and seed that share one (pairs).
 func (s *Store) pairPlaylists(ctx context.Context, userID string, seeds []string, pairs []map[string]shared, totals map[string]shared) error {
 	rows, err := s.db.R.QueryContext(ctx, `
 		WITH lists AS MATERIALIZED (
@@ -213,7 +176,7 @@ func (s *Store) pairPlaylists(ctx context.Context, userID string, seeds []string
 		t.lists += weight
 		to[id] = t
 	}
-	songs := map[string]bool{} // of the playlist being read
+	songs := map[string]bool{}
 	count := func() {
 		weight := togetherList * min(1, math.Sqrt(togetherListSize/float64(len(songs))))
 		for id := range songs {
@@ -244,7 +207,6 @@ func (s *Store) pairPlaylists(ctx context.Context, userID string, seeds []string
 	return rows.Err()
 }
 
-// chosenPlays counts the plays the user chose, of every song (totals) and in all.
 func (s *Store) chosenPlays(ctx context.Context, userID string, since int64, totals map[string]shared) (all float64, err error) {
 	var rows []struct {
 		TrackID string  `db:"track_id"`
@@ -264,8 +226,6 @@ func (s *Store) chosenPlays(ctx context.Context, userID string, since int64, tot
 	return all, nil
 }
 
-// togetherCandidates loads the songs of strength that can be recommended, strongest first and
-// in random order among equals, such as the songs of one playlist.
 func (s *Store) togetherCandidates(ctx context.Context, userID string, seeds []string, q TogetherQuery, strength map[string]float64) ([]TogetherCandidate, error) {
 	ids := make([]string, 0, len(strength))
 	for id := range strength {

@@ -13,26 +13,23 @@ import (
 	"time"
 )
 
-// Cache policies for the embedded single-page app.
 const (
-	cacheImmutable = "public, max-age=31536000, immutable" // content-hashed files (assets/*)
-	cacheNoCache   = "no-cache"                            // entry points that must revalidate
-	cacheDefault   = "public, max-age=3600"                // icons, fonts outside assets/, …
+	cacheImmutable = "public, max-age=31536000, immutable"
+	cacheNoCache   = "no-cache"
+	cacheDefault   = "public, max-age=3600"
 )
 
-// noCacheFiles must always be revalidated so new deployments are picked up.
 var noCacheFiles = map[string]bool{
 	"index.html": true, "sw.js": true, "registerSW.js": true, "manifest.webmanifest": true,
 }
 
-// staticExt are extensions for which a missing file is a real 404 (not an SPA route).
 var staticExt = map[string]bool{
 	".js": true, ".mjs": true, ".css": true, ".map": true, ".json": true, ".webmanifest": true,
 	".png": true, ".jpg": true, ".jpeg": true, ".webp": true, ".gif": true, ".svg": true, ".ico": true,
 	".woff": true, ".woff2": true, ".ttf": true, ".txt": true, ".xml": true, ".wasm": true,
 }
 
-// contentTypes are set explicitly (Windows' registry-based mime table is unreliable).
+// Set explicitly: Go reads the MIME types from the registry on Windows, which is unreliable.
 var contentTypes = map[string]string{
 	".html":        "text/html; charset=utf-8",
 	".js":          "text/javascript; charset=utf-8",
@@ -56,8 +53,6 @@ var contentTypes = map[string]string{
 	".wasm":        "application/wasm",
 }
 
-// spa serves the embedded frontend: exact files when they exist, index.html for client
-// routes, or a "frontend not built" page when the build is missing.
 type spa struct {
 	files    fs.FS
 	built    bool
@@ -70,7 +65,6 @@ type spaFile struct {
 	etag string
 }
 
-// newSPA serves dist (an FS whose "dist/" directory holds the Vite build output).
 func newSPA(dist fs.FS) *spa {
 	sub, err := fs.Sub(dist, "dist")
 	if err != nil {
@@ -85,7 +79,6 @@ func newSPA(dist fs.FS) *spa {
 	return s
 }
 
-// load reads and caches a file with its ETag. ok is false for missing files and dirs.
 func (s *spa) load(name string) (*spaFile, bool) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -102,7 +95,7 @@ func (s *spa) load(name string) (*spaFile, bool) {
 	}
 	sum := sha256.Sum256(data)
 	f := &spaFile{data: data, etag: `"` + hex.EncodeToString(sum[:8]) + `"`}
-	s.contents[name] = f // embedded files never change
+	s.contents[name] = f
 	return f, true
 }
 
@@ -133,7 +126,6 @@ func (s *spa) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			http.Error(w, "404 page not found", http.StatusNotFound)
 			return
 		}
-		// Client-side route: serve the app shell.
 		name = "index.html"
 		f, _ = s.load(name)
 		if f == nil {
@@ -157,7 +149,7 @@ func (s *spa) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		h.Set("Content-Type", ct)
 	}
 	h.Set("ETag", f.etag)
-	// Zero modtime: no Last-Modified; revalidation uses the content ETag.
+	// The zero time omits Last-Modified; browsers revalidate with the ETag.
 	http.ServeContent(w, r, name, time.Time{}, bytes.NewReader(f.data))
 }
 

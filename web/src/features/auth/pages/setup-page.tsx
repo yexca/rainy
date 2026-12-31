@@ -16,7 +16,6 @@ import { isTouch } from '@/lib/platform'
 import { authErrorMessage } from '../auth-errors'
 import { checkResolver, checkSetup, PASSWORD_MIN, USERNAME_MAX, type SetupValues } from '../validation'
 
-/** First run: create the administrator account. */
 export default function SetupPage() {
   const { t } = useTranslation('auth')
   const auth = useAuth()
@@ -41,7 +40,6 @@ export default function SetupPage() {
       { setupCode, username, password },
       {
         onError: (error) => {
-          // Someone else finished the setup: the refreshed status sends us to /login.
           if (isApiError(error) && (error.status === 403 || error.status === 409)) auth.refetch()
         },
       },

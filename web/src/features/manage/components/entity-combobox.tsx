@@ -16,14 +16,12 @@ import { entityPickerQuery, type EntityOption } from '../queries'
 export interface EntityComboboxProps {
   kind: 'album' | 'artist'
   value: string
-  /** Label of the current value (when known). */
   valueLabel?: string
   onChange: (option: EntityOption | null) => void
   placeholder: string
   id?: string
 }
 
-/** Searchable album / artist picker backed by the library API. */
 export function EntityCombobox({ kind, value, valueLabel, onChange, placeholder, id }: EntityComboboxProps) {
   const { t } = useTranslation('manage')
   const [open, setOpen] = useState(false)

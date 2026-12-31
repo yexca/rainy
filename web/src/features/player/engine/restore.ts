@@ -1,7 +1,3 @@
-/**
- * The startup restore of the audio engine: the queue saved in this browser for the signed-in user,
- * else the one kept on the server, put back paused at its position.
- */
 import { api } from '@/lib/api/endpoints'
 import type { Track } from '@/lib/api/types'
 
@@ -14,13 +10,8 @@ import { entryTime, type PlayableTrack } from '../types'
 import { currentOf, currentUserId } from './engine-state'
 import { setMediaSessionPosition } from './media-session'
 
-/** Chunk size when re-fetching a queue by ids. */
 const ID_CHUNK = 200
 
-/**
- * Restore the queue unless the store already holds one. `stale()` is true once the engine was
- * disposed; a failure (offline, endpoint unavailable, …) leaves the queue empty.
- */
 export async function restorePlayerQueue(signal: AbortSignal, stale: () => boolean): Promise<void> {
   if (usePlayer.getState().queue.length > 0) return
   const saved = loadQueue()
@@ -48,7 +39,6 @@ async function restoreFromServer(signal: AbortSignal, stale: () => boolean): Pro
   const occurrences = await restoreSegments(remote.trackIds, remote.segments, tracks, signal)
   if (stale() || usePlayer.getState().queue.length > 0) return
   const restored = restoreQueue<PlayableTrack>(remote.trackIds, tracks, remote.currentId, remote.currentIndex, remote.positionMs / 1000, occurrences)
-  // The server keeps the position in the file; a segment entry times from its own start.
   applyRestore(restored.queue, restored.index, entryTime(restored.queue[restored.index], restored.position))
 }
 

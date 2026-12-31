@@ -8,15 +8,8 @@ import { PopupSurfaceContext } from '@/hooks/use-popup-surface'
 import { useActionSheet } from '../lib/action-sheet'
 import { ActionMenuContext, type ActionMenuContextValue } from '../lib/actions'
 
-/**
- * The phone action sheet every `<ActionMenu>` opens (bottom vaul Drawer). Mounted once by
- * `<AddToPlaylistHost/>`, so the sheet stays up when the row that opened it unmounts, such as a
- * virtual list row leaving the rendered range.
- *
- * It opens from the store, not a `DrawerTrigger`: vaul then leaves `<body>` alone, whereas a
- * trigger-opened drawer in Safari pins the body with `position: fixed`, which reports the window
- * scrolled to the top to the page virtualizer and to scroll restoration.
- */
+// Opened from the store, not a `DrawerTrigger`: with a trigger, vaul in Safari pins <body> with `position: fixed`,
+// and the virtualizer and scroll restoration then read a window scrolled to the top.
 export function ActionSheetHost() {
   const { t } = useTranslation()
   const isMobile = useIsMobile()
@@ -26,7 +19,6 @@ export function ActionSheetHost() {
   const close = useActionSheet((s) => s.close)
   const context = useMemo<ActionMenuContextValue>(() => ({ kind: 'sheet', close }), [close])
 
-  // Wider than a phone, the menus are dropdowns.
   useEffect(() => {
     if (!isMobile) close()
   }, [isMobile, close])
@@ -38,7 +30,7 @@ export function ActionSheetHost() {
           <DrawerContent
             className="ui-chrome max-h-[88dvh] rounded-t-2xl border-none bg-background pb-[calc(var(--safe-bottom)+0.75rem)]"
             onCloseAutoFocus={(event) => {
-              // Back to the "…" button, unless its row is gone; the page must not scroll to it.
+              // The page must not scroll to the "…" button.
               event.preventDefault()
               const trigger = useActionSheet.getState().trigger
               if (trigger?.isConnected) trigger.focus({ preventScroll: true })
@@ -46,7 +38,7 @@ export function ActionSheetHost() {
           >
             <DrawerTitle className="sr-only">{content.label}</DrawerTitle>
             <DrawerDescription className="sr-only">{content.label}</DrawerDescription>
-            {/* A new menu's actions start fresh even while the last sheet is still sliding out. */}
+            {/* Keyed, so a new menu's actions start fresh while the last sheet is still sliding out. */}
             <div key={owner} className="min-h-0 overflow-y-auto overscroll-contain pt-2">
               {content.header ? <div className="px-5 pt-2 pb-4">{content.header}</div> : null}
               <ActionMenuContext.Provider value={context}>{content.body}</ActionMenuContext.Provider>

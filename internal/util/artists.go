@@ -6,17 +6,6 @@ import (
 	"unicode/utf8"
 )
 
-// SplitArtists splits each artist value on the separators seps (the settings'
-// artistSeparators), trims the parts, drops empty ones and removes case-insensitive
-// duplicates (first spelling wins, order preserved). Separators match case-insensitively; one
-// that contains a letter or digit, such as "feat.", only matches as a word: after the start,
-// a space or an opening bracket, and before the end or a space. A bracket that a split leaves
-// open or unopened at the end of a part ("A (feat. B)" → "A", "B") is dropped. A name of keep
-// (the settings' artistSplitExceptions) that fills a whole part, from where the part starts
-// to the end of the value, a separator or a closing bracket, is never split ("Simon &
-// Garfunkel feat. C" → "Simon & Garfunkel", "C"); it matches case-insensitively and the
-// longest name wins. With no separators the values are only trimmed and de-duplicated.
-// Never returns nil.
 func SplitArtists(values []string, seps, keep []string) []string {
 	out := []string{}
 	seen := map[string]bool{}
@@ -41,8 +30,6 @@ func SplitArtists(values []string, seps, keep []string) []string {
 	return out
 }
 
-// splitOnSeparators splits s at every match of one of seps outside the names of keep (see
-// SplitArtists).
 func splitOnSeparators(s string, seps, keep []string) []string {
 	if len(seps) == 0 {
 		return []string{s}
@@ -66,10 +53,6 @@ func splitOnSeparators(s string, seps, keep []string) []string {
 	return append(parts, s[start:])
 }
 
-// matchKept returns the byte length of the longest name of keep matching s at i, else 0. It
-// matches only where the part that begins at start begins (spaces and opening brackets
-// before i) and when the name ends the value or is followed, after spaces, by a separator or
-// a closing bracket.
 func matchKept(s string, start, i int, seps, keep []string) int {
 	if len(keep) == 0 || strings.TrimLeftFunc(s[start:i], isPartLead) != "" {
 		return 0
@@ -96,10 +79,8 @@ func matchKept(s string, start, i int, seps, keep []string) int {
 	return best
 }
 
-// isPartLead reports whether r may come before the first name of a part.
 func isPartLead(r rune) bool { return unicode.IsSpace(r) || strings.ContainsRune(openBrackets, r) }
 
-// matchSeparator returns the byte length of the longest separator matching s at i, else 0.
 func matchSeparator(s string, i int, seps []string) int {
 	best := 0
 	for _, sep := range seps {
@@ -126,11 +107,8 @@ func isWord(sep string) bool {
 
 const openBrackets = "([{（［｛【「『"
 
-// bracketPairs maps each closing bracket to its opening one.
 var bracketPairs = map[rune]rune{')': '(', ']': '[', '}': '{', '）': '（', '］': '［', '｝': '｛', '】': '【', '」': '「', '』': '『'}
 
-// trimSplitBrackets trims a part of a split value and drops the opening brackets it ends
-// with and the closing brackets it ends with whose opening bracket is not in the part.
 func trimSplitBrackets(p string) string {
 	p = strings.TrimSpace(p)
 	for {

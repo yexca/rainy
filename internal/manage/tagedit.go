@@ -22,14 +22,12 @@ import (
 	"rainy/internal/tags"
 )
 
-// PictureInfo describes an embedded picture.
 type PictureInfo struct {
 	Type        string `json:"type"`
 	Description string `json:"description"`
 	MimeType    string `json:"mimeType"`
 }
 
-// FileInfo describes the audio file behind a track.
 type FileInfo struct {
 	Path       string  `json:"path"`
 	Size       int64   `json:"size"`
@@ -43,7 +41,6 @@ type FileInfo struct {
 	Channels   int     `json:"channels"`
 }
 
-// TrackTags is the response of GET /api/manage/tracks/{id}/tags.
 type TrackTags struct {
 	Track          model.Track   `json:"track"`
 	Tags           TagMap        `json:"tags"`
@@ -57,13 +54,11 @@ type TrackTags struct {
 	LyricsPriority string        `json:"lyricsPriority"`
 }
 
-// TagEdit is one track's tag changes (keys to replace; an empty list deletes the key).
 type TagEdit struct {
 	TrackID string `json:"trackId"`
 	Tags    TagMap `json:"tags"`
 }
 
-// trackFile resolves the absolute path of a track.
 func (s *Service) trackFile(ctx context.Context, libs *libraries, t *model.Track) (root, abs string, err error) {
 	lib, err := libs.get(ctx, t.LibraryID)
 	if err != nil {
@@ -76,7 +71,6 @@ func (s *Service) trackFile(ctx context.Context, libs *libraries, t *model.Track
 	return lib.Path, abs, nil
 }
 
-// TrackTags returns everything the tag editor shows for one track.
 func (s *Service) TrackTags(ctx context.Context, id, userID string) (*TrackTags, error) {
 	t, err := s.st.GetTrack(ctx, id, userID)
 	if err != nil {
@@ -129,7 +123,6 @@ func (s *Service) TrackTags(ctx context.Context, id, userID string) (*TrackTags,
 	return out, nil
 }
 
-// Picture returns the embedded picture of a track and its content type.
 func (s *Service) Picture(ctx context.Context, id string) ([]byte, string, error) {
 	t, err := s.st.GetTrack(ctx, id, "")
 	if err != nil {
@@ -152,9 +145,8 @@ func (s *Service) Picture(ctx context.Context, id string) ([]byte, string, error
 	return pic, http.DetectContentType(pic), nil
 }
 
-// decodeText returns UTF-8 text (BOM stripped; legacy GB18030 files are converted).
 func decodeText(b []byte) string {
-	b = bytes.TrimPrefix(b, []byte{0xEF, 0xBB, 0xBF}) // UTF-8 BOM
+	b = bytes.TrimPrefix(b, []byte{0xEF, 0xBB, 0xBF})
 	if utf8.Valid(b) {
 		return string(b)
 	}
@@ -172,21 +164,15 @@ func cloneTags(m map[string][]string) TagMap {
 	return out
 }
 
-// ---- validation
-
 const (
 	maxTagKeyLen   = 64
 	maxTagValues   = 100
-	maxTagValueLen = 256 << 10 // lyrics can be long
+	maxTagValueLen = 256 << 10
 	maxTagsPerEdit = 200
 )
 
-// forbiddenKeys are managed through dedicated endpoints (pictures) and must not be
-// written as text properties.
 var forbiddenKeys = map[string]bool{"PICTURE": true, "METADATA_BLOCK_PICTURE": true, "COVERART": true, "COVERARTMIME": true}
 
-// normalizeTagKey upper-cases and validates a TagLib property name: A-Z, 0-9, space and
-// "_-.:/" , starting with a letter or digit, at most 64 bytes.
 func normalizeTagKey(k string) (string, error) {
 	k = strings.ToUpper(strings.TrimSpace(k))
 	if k == "" || len(k) > maxTagKeyLen {
@@ -205,8 +191,6 @@ func normalizeTagKey(k string) (string, error) {
 	return k, nil
 }
 
-// validateTagValue rejects invalid UTF-8, NUL bytes and control characters other than
-// tab / newline / carriage return.
 func validateTagValue(key, v string) error {
 	if len(v) > maxTagValueLen {
 		return fmt.Errorf("%w: value of %s is too long", store.ErrInvalid, key)
@@ -222,8 +206,6 @@ func validateTagValue(key, v string) error {
 	return nil
 }
 
-// normalizeTagMap validates a whole edit and returns normalized keys and trimmed values
-// (empty values dropped, so [""] deletes the key like []).
 func normalizeTagMap(in TagMap) (TagMap, error) {
 	if len(in) > maxTagsPerEdit {
 		return nil, fmt.Errorf("%w: too many tags in one edit", store.ErrInvalid)
@@ -257,8 +239,6 @@ func normalizeTagMap(in TagMap) (TagMap, error) {
 	return out, nil
 }
 
-// tagDiff returns the keys of changes whose values differ from old (the file's current
-// raw tags), as changes to write and as a log diff.
 func tagDiff(old map[string][]string, changes TagMap) (TagMap, map[string]Change) {
 	write := TagMap{}
 	diff := map[string]Change{}
@@ -280,10 +260,6 @@ func nonNilStrings(v []string) []string {
 	return append([]string{}, v...)
 }
 
-// ---- tag writes
-
-// SaveTags writes the given keys of each track (other keys untouched), rescans the files
-// and logs the per-key diffs.
 func (s *Service) SaveTags(ctx context.Context, u *model.User, edits []TagEdit) (*BatchResult, error) {
 	if err := checkBatch(len(edits), "edits"); err != nil {
 		return nil, err
@@ -358,8 +334,6 @@ func (s *Service) SaveTags(ctx context.Context, u *model.User, edits []TagEdit) 
 	return res, nil
 }
 
-// RebuildTags reconstructs selected files' tags through TagLib on verified copies.
-// Missing or lossy fields use readable indexed values when available.
 func (s *Service) RebuildTags(ctx context.Context, u *model.User, ids []string) (*BatchResult, error) {
 	if err := checkBatch(len(ids), "tracks"); err != nil {
 		return nil, err
@@ -451,7 +425,6 @@ func indexedTags(t *model.Track) TagMap {
 	return m
 }
 
-// writeTags applies changes to one track's file and returns the effective diff.
 func (s *Service) writeTags(ctx context.Context, libs *libraries, t *model.Track, changes TagMap) (map[string]Change, error) {
 	_, abs, err := s.trackFile(ctx, libs, t)
 	if err != nil {
@@ -485,10 +458,6 @@ func notFoundTrack(err error) error {
 	return err
 }
 
-// ---- lyrics
-
-// SetLyrics stores lyrics either embedded (LYRICS tag) or as a UTF-8 sidecar .lrc file.
-// Empty text removes them from that target.
 func (s *Service) SetLyrics(ctx context.Context, u *model.User, id, text, target string) (*model.Track, error) {
 	if target != "embedded" && target != "lrc" {
 		return nil, fmt.Errorf("%w: target must be \"embedded\" or \"lrc\"", store.ErrInvalid)
@@ -516,7 +485,7 @@ func (s *Service) SetLyrics(ctx context.Context, u *model.User, id, text, target
 		return nil, err
 	}
 	if fi, err := os.Stat(abs); err != nil || !fi.Mode().IsRegular() {
-		// Never create an orphaned sidecar for a vanished file.
+		// No sidecar without its audio file.
 		return nil, fmt.Errorf("%w: the file of this track is missing (%s)", store.ErrConflict, t.Path)
 	}
 	var oldText string
@@ -603,7 +572,6 @@ func writeSidecarLyrics(abs, text string) (old string, changed bool, err error) 
 	return old, true, writeFileAtomic(lrc, []byte(text))
 }
 
-// clip bounds text stored in the edit log.
 func clip(s string) string {
 	const max = 8 << 10
 	if len(s) <= max {

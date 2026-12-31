@@ -19,11 +19,6 @@ import { useUI } from '@/stores/ui'
 import { PlayingIndicator } from './playing-indicator'
 import { ResponsiveDialog } from './responsive-dialog'
 
-/**
- * Mounted once by `<AddToPlaylistHost/>`; opened with `useUI.getState().openSegments(track)`. Lists the
- * songs marked inside one track's file (its `.cue` sheet) and plays one, or all of them in order
- * without what lies between.
- */
 export function SegmentsHost() {
   const { t } = useTranslation()
   const { open, track } = useUI((s) => s.segments)

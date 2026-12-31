@@ -3,19 +3,14 @@ import { useTranslation } from 'react-i18next'
 import { toast } from 'sonner'
 import { useRegisterSW } from 'virtual:pwa-register/react'
 
-// Side effect: start listening for `beforeinstallprompt` as early as possible.
+// Side effect: listens for `beforeinstallprompt` from the start.
 import '../lib/install-prompt'
 
-/** Check for a new app version this often while the app stays open (ms). */
 const UPDATE_CHECK_INTERVAL = 60 * 60 * 1000
 
-/** One periodic update check per page, even when the host remounts (logout → login). */
+/** Outlives a remount of the host (log out, log in). */
 let updateTimer: ReturnType<typeof setInterval> | undefined
 
-/**
- * Service worker registration (`registerType: 'prompt'`): shows an "update available" toast
- * with a reload action, and a one-time "ready to work offline" toast after the first install.
- */
 export function PwaPrompt() {
   const { t } = useTranslation('player')
   const {

@@ -52,7 +52,6 @@ function DrawerContent({
   onEscapeKeyDown,
   ...props
 }: React.ComponentProps<typeof DrawerPrimitive.Content> & {
-  /** Lights up on an outside press or Escape; the drawer itself is not `dismissible`. */
   held?: boolean
 }) {
   const panelRef = React.useRef<HTMLDivElement>(null)

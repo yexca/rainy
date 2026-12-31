@@ -20,14 +20,8 @@ const MODE_ICONS: Record<DockMode, typeof PanelBottom> = {
   bar: PanelBottom,
 }
 
-/** Menu value for full-screen Now Playing, which is an overlay rather than a dock mode. */
 const FULL_SCREEN = 'fullscreen'
 
-/**
- * "Player layout" menu items (tablet / desktop), three layouts: full screen, floating window or
- * bottom bar. Full screen opens over the current layout and returns to it on close. Shared by
- * the floating window's layout menu and the bottom bar's options menu.
- */
 export function DockModeItems() {
   const { t } = useTranslation('player')
   const mode = usePlayerDock((s) => s.mode)
@@ -67,7 +61,6 @@ export function DockModeItems() {
   )
 }
 
-/** The floating window's "Player layout" button with `<DockModeItems/>`. */
 export function DockModeMenu() {
   const { t } = useTranslation('player')
   const label = t('layout.title')

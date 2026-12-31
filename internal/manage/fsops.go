@@ -19,10 +19,8 @@ import (
 	"rainy/internal/util"
 )
 
-// errExists is returned (wrapped in store.ErrConflict) when a move target already exists.
 var errExists = fmt.Errorf("%w: target file already exists", store.ErrConflict)
 
-// isCrossDevice reports whether err is a rename failure across file systems.
 func isCrossDevice(err error) bool {
 	if errors.Is(err, syscall.EXDEV) {
 		return true
@@ -32,15 +30,13 @@ func isCrossDevice(err error) bool {
 	return runtime.GOOS == "windows" && errors.As(err, &errno) && errno == 17
 }
 
-// exists reports whether a file or directory exists at p (without following a final
-// symlink).
+// Lstat: a dangling link takes a name too.
 func exists(p string) bool {
 	_, err := os.Lstat(p)
 	return err == nil
 }
 
-// moveFile moves src to dst, never overwriting an existing dst. Parent directories of
-// dst must exist. Across file systems it falls back to copy + remove.
+// The check comes first because os.Rename replaces an existing dst.
 func moveFile(src, dst string) error {
 	if exists(dst) && !sameFile(src, dst) {
 		return errExists
@@ -59,16 +55,14 @@ func moveFile(src, dst string) error {
 	return nil
 }
 
-// sameFile reports whether a and b name the same existing file (e.g. a case-only rename
-// on a case-insensitive file system).
+// A rename that only changes case finds its own file at the target where case is ignored.
 func sameFile(a, b string) bool {
 	fa, err1 := os.Stat(a)
 	fb, err2 := os.Stat(b)
 	return err1 == nil && err2 == nil && os.SameFile(fa, fb)
 }
 
-// renameCaseOnly renames src to dst when both differ only in letter case: via a
-// temporary name so that case-insensitive file systems apply the new spelling.
+// Two steps, as a file system that ignores case may skip a rename that only changes case.
 func renameCaseOnly(src, dst string) error {
 	if exists(dst) && !sameFile(src, dst) {
 		return errExists
@@ -90,8 +84,7 @@ func randSuffix() string {
 	return hex.EncodeToString(b[:])
 }
 
-// copyFile copies a regular file src (never following a symlink) to a new file dst
-// (O_EXCL), preserving mode and modification time.
+// Lstat, then the same file once open: a link swapped in between is not followed.
 func copyFile(src, dst string) (err error) {
 	lfi, err := os.Lstat(src)
 	if err != nil {
@@ -138,16 +131,13 @@ func copyFile(src, dst string) (err error) {
 	return nil
 }
 
-// junkFiles are OS metadata files that do not keep a directory "in use" (plus AppleDouble
-// "._*" files); junkDirs are NAS thumbnail caches that may be deleted with their content.
 var (
 	junkFiles = map[string]bool{".ds_store": true, "thumbs.db": true, "ehthumbs.db": true, "desktop.ini": true}
 	junkDirs  = map[string]bool{"@eadir": true, ".@__thumb": true}
 )
 
-// isJunk reports whether a directory entry is disposable metadata. Only regular files
-// (never symlinks) and the known thumbnail-cache directories qualify, so a folder that
-// merely has a junk-looking name is never deleted with its content.
+// A link, or a folder that only has a junk file's name, is not junk: removeEmptyDirs deletes
+// junk with its content.
 func isJunk(e fs.DirEntry) bool {
 	name := strings.ToLower(e.Name())
 	switch {
@@ -159,9 +149,6 @@ func isJunk(e fs.DirEntry) bool {
 	return junkFiles[name] || strings.HasPrefix(name, "._")
 }
 
-// removeEmptyDirs removes dir and then its parents while they contain nothing but
-// OS/NAS metadata (".DS_Store", "Thumbs.db", "@eaDir", …). It never removes stop (the
-// library or trash root) or anything outside it.
 func removeEmptyDirs(stop, dir string) {
 	stop = filepath.Clean(stop)
 	for dir = filepath.Clean(dir); dir != stop && util.IsWithin(stop, dir); dir = filepath.Dir(dir) {
@@ -183,8 +170,6 @@ func removeEmptyDirs(stop, dir string) {
 	}
 }
 
-// DirWritable reports whether the server can create files in dir (probed by creating
-// and removing a temporary file).
 func DirWritable(dir string) bool {
 	f, err := os.CreateTemp(dir, ".rainy-probe-*")
 	if err != nil {
@@ -196,7 +181,6 @@ func DirWritable(dir string) bool {
 	return true
 }
 
-// fileWritable reports whether path can be opened for writing (nothing is modified).
 func fileWritable(path string) bool {
 	f, err := os.OpenFile(path, os.O_WRONLY, 0)
 	if err != nil {
@@ -206,9 +190,7 @@ func fileWritable(path string) bool {
 	return true
 }
 
-// checkWritable opens path for writing (without modifying it) so that permission and
-// read-only-mount problems surface as *ReadonlyError before a tag library reports a
-// generic "could not save" error.
+// TagLib only says that it could not save, so ask the file system first.
 func checkWritable(rel, path string) error {
 	f, err := os.OpenFile(path, os.O_WRONLY, 0)
 	if err != nil {
@@ -217,16 +199,10 @@ func checkWritable(rel, path string) error {
 	return f.Close()
 }
 
-// sidecarExts are the files that belong to the audio file of the same stem and move with
-// it: lyrics and the cue sheet of its segments.
 var sidecarExts = []string{".lrc", ".cue"}
 
-// findSidecar returns the path of the .lrc sidecar of an audio file (matched
-// case-insensitively: "01 Song.lrc", "01 Song.LRC"), or "".
 func findSidecar(audioAbs string) string { return findSidecarExt(audioAbs, ".lrc") }
 
-// findSidecarExt is findSidecar for the sidecar with extension ext (".lrc", ".cue").
-// Only regular files (never symlinks) are returned.
 func findSidecarExt(audioAbs, ext string) string {
 	dir := filepath.Dir(audioAbs)
 	want := stem(filepath.Base(audioAbs)) + ext
@@ -245,9 +221,6 @@ func findSidecarExt(audioAbs, ext string) string {
 	return ""
 }
 
-// sidecarShared reports whether another audio file in the same directory shares audioAbs's
-// stem (e.g. "Song.mp3" alongside "Song.flac"), so a sidecar like "Song.lrc" belongs to
-// more than one track.
 func sidecarShared(audioAbs string) bool {
 	entries, err := os.ReadDir(filepath.Dir(audioAbs))
 	if err != nil {
@@ -262,10 +235,6 @@ func sidecarShared(audioAbs string) bool {
 	return false
 }
 
-// ownSidecars returns the sidecars (extension in sidecarExts → path) that move with an audio
-// file (rename, trash). Sidecars shared with another audio file of the same stem
-// ("Song.mp3" and "Song.flac" next to "Song.lrc") stay where they are, with the file that
-// remains.
 func ownSidecars(audioAbs string) map[string]string {
 	out := map[string]string{}
 	for _, ext := range sidecarExts {
@@ -279,8 +248,6 @@ func ownSidecars(audioAbs string) map[string]string {
 	return out
 }
 
-// stemTaken reports whether a directory entry other than p itself has p's stem
-// (case-insensitively), e.g. "Song.flac" or "Song.lrc" for "Song.mp3".
 func stemTaken(p string) bool {
 	entries, err := os.ReadDir(filepath.Dir(p))
 	if err != nil {
@@ -295,16 +262,14 @@ func stemTaken(p string) bool {
 	return false
 }
 
-// isRegularFile reports whether p is a regular file (a symlink is not, even if it points
-// to one: sidecars are only read or written when they cannot lead outside the library).
+// Lstat: a sidecar that is a link could lead outside the library.
 func isRegularFile(p string) bool {
 	fi, err := os.Lstat(p)
 	return err == nil && fi.Mode().IsRegular()
 }
 
-// writeFileAtomic replaces (or creates) the regular file p with data via a temporary file
-// in the same directory, so a crash never leaves a truncated file and an existing symlink
-// at p is replaced instead of followed.
+// The rename leaves no truncated file after a crash and replaces a link at p instead of
+// following it.
 func writeFileAtomic(p string, data []byte) error {
 	tmp, err := os.CreateTemp(filepath.Dir(p), ".rainy-tmp-*")
 	if err != nil {
@@ -325,13 +290,10 @@ func writeFileAtomic(p string, data []byte) error {
 	return nil
 }
 
-// stem returns name without its extension.
 func stem(name string) string { return strings.TrimSuffix(name, filepath.Ext(name)) }
 
-// nameIndex answers "is this name taken in that directory?" case-insensitively,
-// including names reserved by earlier items of the same batch.
 type nameIndex struct {
-	dirs map[string]map[string]bool // abs dir → lower-case names
+	dirs map[string]map[string]bool
 }
 
 func newNameIndex() *nameIndex { return &nameIndex{dirs: map[string]map[string]bool{}} }
@@ -352,7 +314,6 @@ func (x *nameIndex) dir(absDir string) map[string]bool {
 	return m
 }
 
-// taken reports whether abs (compared case-insensitively) exists or was reserved.
 func (x *nameIndex) taken(abs string) bool {
 	return x.dir(filepath.Dir(abs))[strings.ToLower(filepath.Base(abs))]
 }
@@ -361,8 +322,6 @@ func (x *nameIndex) reserve(abs string) {
 	x.dir(filepath.Dir(abs))[strings.ToLower(filepath.Base(abs))] = true
 }
 
-// unique returns abs, or the first "<stem> (n)<ext>" variant that is not taken, and
-// reserves it. Stems are shortened when needed to keep the name within maxComponent.
 func (x *nameIndex) unique(abs string) string {
 	dir, name := filepath.Split(abs)
 	ext := filepath.Ext(name)

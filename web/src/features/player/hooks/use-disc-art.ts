@@ -5,10 +5,6 @@ import { queryKeys } from '@/lib/query-keys'
 
 import type { PlayableTrack } from '../types'
 
-/**
- * The picture of the disc `track` is on (`album.discArt`), or `undefined` when its disc has none.
- * Reads the album through the album page's query, so coming from that page asks for nothing.
- */
 export function useDiscArt(track: PlayableTrack): string | undefined {
   const albumId = track.isRadio ? '' : track.albumId
   const { data } = useQuery({

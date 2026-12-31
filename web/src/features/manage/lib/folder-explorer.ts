@@ -1,8 +1,3 @@
-/**
- * Pure model helpers for Tracks › Folders: directory paths, progressive folder
- * tree rows, file grouping, sidecar `.lrc` pairing, and timed-lyrics preview parsing.
- */
-// Relative `.ts` import and no runtime imports, so node --test (tests/folder-explorer.test.ts) can load it.
 import type { FileEntry, FolderListing, Track } from '../../../lib/api/types.ts'
 
 const TEXT_PREVIEW_EXTS = new Set(['lrc', 'txt', 'cue', 'log', 'md', 'nfo', 'm3u', 'm3u8'])
@@ -20,9 +15,7 @@ export interface FolderNavigatorRow {
 
 export interface FolderTrackItem {
   file: FileEntry
-  /** 1-based position among playable indexed tracks in this folder (`0` when not indexed). */
   playNumber: number
-  /** 0-based index into `playableTracks` (`-1` when not indexed). */
   playIndex: number
   sidecars: FileEntry[]
 }
@@ -53,13 +46,11 @@ export interface ParsedPreviewLine {
   text: string
 }
 
-/** Normalizes a library-relative directory into non-empty path segments (`""` → `[]`). */
 export function splitDir(dir: string): string[] {
   const trimmed = dir.replace(/\\/g, '/').trim().replace(/^\/+|\/+$/g, '')
   return trimmed ? trimmed.split('/').filter(Boolean) : []
 }
 
-/** Joins path segments into a normalized library-relative directory. */
 export function joinDir(parts: readonly string[]): string {
   return parts
     .map((p) => p.trim().replace(/^\/+|\/+$/g, ''))
@@ -67,7 +58,6 @@ export function joinDir(parts: readonly string[]): string {
     .join('/')
 }
 
-/** Every directory from the library root `""` down to `dir` inclusive. */
 export function ancestorDirs(dir: string): string[] {
   const parts = splitDir(dir)
   const out = ['']
@@ -77,7 +67,6 @@ export function ancestorDirs(dir: string): string[] {
   return out
 }
 
-/** Whether `candidate` is `prefix` or a descendant folder inside `prefix`. */
 export function dirWithin(candidate: string | null | undefined, prefix: string): boolean {
   if (candidate === null || candidate === undefined) return false
   const normCandidate = joinDir(splitDir(candidate))
@@ -86,13 +75,11 @@ export function dirWithin(candidate: string | null | undefined, prefix: string):
   return normCandidate === normPrefix || normCandidate.startsWith(`${normPrefix}/`)
 }
 
-/** Lowercase file extension without the leading dot (`""` when none). */
 export function fileExtension(name: string): string {
   const dot = name.lastIndexOf('.')
   return dot > 0 && dot < name.length - 1 ? name.slice(dot + 1).toLowerCase() : ''
 }
 
-/** File name without its final extension. */
 export function fileStem(name: string): string {
   const dot = name.lastIndexOf('.')
   return dot > 0 ? name.slice(0, dot) : name
@@ -106,7 +93,6 @@ export function isLyricsSidecarFile(name: string): boolean {
   return fileExtension(name) === 'lrc'
 }
 
-/** Builds visible folder tree rows from progressively loaded `FolderListing` entries. */
 export function buildFolderNavigatorRows(opts: {
   rootName: string
   listings: ReadonlyMap<string, FolderListing>
@@ -158,7 +144,6 @@ export function buildFolderNavigatorRows(opts: {
     }
   }
 
-  // Root's immediate folders align at depth 0 beneath the root header, matching compact file trees.
   visitChildren('', 0)
   return rows
 }
@@ -167,7 +152,6 @@ function matchAudioForLyrics(lrcName: string, audioByLowerStem: ReadonlyMap<stri
   const stem = fileStem(lrcName)
   const exact = audioByLowerStem.get(stem.toLowerCase())
   if (exact) return exact
-  // Language-suffixed sidecars such as `01 Song.zh.lrc` or `01 Song.ja.lrc`.
   const langDot = stem.lastIndexOf('.')
   if (langDot > 0) {
     const tag = stem.slice(langDot + 1)
@@ -203,10 +187,6 @@ export function toPreviewItem(file: FileEntry): FolderPreviewItem | null {
   return null
 }
 
-/**
- * Splits a folder's files into audio tracks, an image gallery, documents/lyrics,
- * and other files, pairing `.lrc` sidecars with matching audio tracks.
- */
 export function groupFolderFiles(files: readonly FileEntry[], showAttachedLyrics: boolean): FolderFileSections {
   const audioFiles = files.filter((f) => f.isAudio)
   const audioByLowerStem = new Map<string, string>()
@@ -273,11 +253,8 @@ export function groupFolderFiles(files: readonly FileEntry[], showAttachedLyrics
   }
 }
 
-/** A leading `[mm:ss]`, `[mm:ss.xx]` or `[mm:ss:xx]` timestamp. */
 const LRC_TIME_RE = /^\[(\d{1,3}):(\d{2})(?:[.:](\d{1,3}))?\]\s*/
-/** A `[key:value]` header line (`[ti:…]`, `[offset:…]`, `[au:…]`, `[#:…]`): not a lyric. */
 const LRC_META_RE = /^\[[a-z#][\w#-]*:[^\]]*\]$/i
-/** Enhanced-LRC word timestamps (`<mm:ss.xx>`). */
 const LRC_WORD_TIME_RE = /<\d{1,3}:\d{2}(?:[.:]\d{1,3})?>/g
 
 function lrcTimeLabel(seconds: number): string {
@@ -285,11 +262,6 @@ function lrcTimeLabel(seconds: number): string {
   return `${String(Math.floor(whole / 60)).padStart(2, '0')}:${String(whole % 60).padStart(2, '0')}`
 }
 
-/**
- * Parses timed `.lrc` content into timestamp + text rows in time order; returns `null` when
- * fewer than two lines are timed. A line with several timestamps (`[00:12.00][01:30.00]Chorus`)
- * gives one row per time; an untimed line stays after the line before it.
- */
 export function parsePreviewLyrics(content: string): ParsedPreviewLine[] | null {
   const rows: { at: number; order: number; line: ParsedPreviewLine }[] = []
   let timedCount = 0

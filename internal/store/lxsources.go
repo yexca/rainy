@@ -10,21 +10,17 @@ import (
 	"rainy/internal/util"
 )
 
-// lx-music custom source scripts (table lx_sources, contract §5.15).
-
-// lxSourceCols are the columns of model.LxSource without the script.
+// Without the script; the cast makes length count bytes.
 const lxSourceCols = `id, name, description, version, author, homepage, source_url, script_hash,
 	length(CAST(script AS BLOB)) AS script_size, enabled, position, allow_update_alert, platforms,
 	last_error, loaded_at, update_log, update_url, update_at, created_at, updated_at`
 
-// ListLxSources returns every source by priority (without scripts).
 func (s *Store) ListLxSources(ctx context.Context) ([]model.LxSource, error) {
 	out := []model.LxSource{}
 	err := s.db.R.SelectContext(ctx, &out, `SELECT `+lxSourceCols+` FROM lx_sources ORDER BY position, created_at, id`)
 	return out, err
 }
 
-// GetLxSource returns one source including its script.
 func (s *Store) GetLxSource(ctx context.Context, id string) (*model.LxSource, error) {
 	var src model.LxSource
 	if err := s.db.R.GetContext(ctx, &src, `SELECT `+lxSourceCols+`, script FROM lx_sources WHERE id = ?`, id); err != nil {
@@ -33,8 +29,6 @@ func (s *Store) GetLxSource(ctx context.Context, id string) (*model.LxSource, er
 	return &src, nil
 }
 
-// CreateLxSource inserts src at the end of the priority order (ID and timestamps set). A
-// script that is already imported is ErrConflict.
 func (s *Store) CreateLxSource(ctx context.Context, src *model.LxSource) error {
 	if src.ID == "" {
 		src.ID = util.NewID()
@@ -57,8 +51,6 @@ func (s *Store) CreateLxSource(ctx context.Context, src *model.LxSource) error {
 	})
 }
 
-// ReplaceLxSourceScript stores a new version of a source's script and header; what the old
-// script reported (platforms, errors, update notice) is cleared.
 func (s *Store) ReplaceLxSourceScript(ctx context.Context, src *model.LxSource) error {
 	src.UpdatedAt = util.NowMs()
 	err := requireAffected(s.db.W.ExecContext(ctx, `UPDATE lx_sources SET name = ?, description = ?, version = ?,
@@ -68,15 +60,12 @@ func (s *Store) ReplaceLxSourceScript(ctx context.Context, src *model.LxSource) 
 	return constraint(err, "this script")
 }
 
-// SetLxSourceFlags changes the enabled and update-notice switches (nil = unchanged).
 func (s *Store) SetLxSourceFlags(ctx context.Context, id string, enabled, allowUpdateAlert *bool) error {
 	return requireAffected(s.db.W.ExecContext(ctx, `UPDATE lx_sources SET
 		enabled = COALESCE(?, enabled), allow_update_alert = COALESCE(?, allow_update_alert), updated_at = ?
 		WHERE id = ?`, enabled, allowUpdateAlert, util.NowMs(), id))
 }
 
-// SetLxSourceLoaded records the outcome of starting a source: the platforms it provides
-// (JSON) or the error.
 func (s *Store) SetLxSourceLoaded(ctx context.Context, id, platforms, lastError string, at int64) error {
 	if platforms == "" {
 		platforms = "{}"
@@ -86,18 +75,15 @@ func (s *Store) SetLxSourceLoaded(ctx context.Context, id, platforms, lastError 
 		lastError, platforms, lastError, at, id))
 }
 
-// SetLxSourceUpdateAlert stores the script's update notice.
 func (s *Store) SetLxSourceUpdateAlert(ctx context.Context, id, log, url string, at int64) error {
 	return requireAffected(s.db.W.ExecContext(ctx, `UPDATE lx_sources SET update_log = ?, update_url = ?, update_at = ?
 		WHERE id = ?`, log, url, at, id))
 }
 
-// DeleteLxSource removes a source.
 func (s *Store) DeleteLxSource(ctx context.Context, id string) error {
 	return requireAffected(s.db.W.ExecContext(ctx, `DELETE FROM lx_sources WHERE id = ?`, id))
 }
 
-// ReorderLxSources sets the priority order; ids must list every source exactly once.
 func (s *Store) ReorderLxSources(ctx context.Context, ids []string) error {
 	return s.db.Tx(ctx, func(tx *sqlx.Tx) error {
 		var existing []string

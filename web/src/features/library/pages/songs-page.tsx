@@ -78,7 +78,6 @@ export default function SongsPage() {
 
   const filters = { sort, order, starred: starred || undefined, genre: genre ?? undefined, q: text || undefined }
   const query = useInfiniteQuery(tracksInfiniteQuery(filters))
-  // While a new filter text loads, the previous results stay on screen (dimmed).
   const stale = query.isPlaceholderData
   const { items, total } = useFlattenedPages(query.data, query.hasNextPage)
   const { hasNextPage, isFetchingNextPage, fetchNextPage } = query
@@ -86,7 +85,6 @@ export default function SongsPage() {
     if (hasNextPage && !isFetchingNextPage && !stale) void fetchNextPage()
   }, [hasNextPage, isFetchingNextPage, fetchNextPage, stale])
 
-  // The whole list in the current order (up to MAX_QUEUE), not just the loaded pages.
   const playList = async (shuffle: boolean) => {
     try {
       const tracks = hasNextPage || stale ? (await api.tracks.list({ ...filters, limit: MAX_QUEUE })).items : items
@@ -96,8 +94,6 @@ export default function SongsPage() {
     }
   }
 
-  // Shuffling a single filter plays that collection (all of it, with its source); combined
-  // filters and filter text shuffle the list itself.
   const shuffleAll = () => {
     if (text || (starred && genre)) void playList(true)
     else if (starred) void play({ kind: 'starred' }, 'shuffle')

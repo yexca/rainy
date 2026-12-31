@@ -23,16 +23,10 @@ import { cn } from '@/lib/utils'
 const LASTFM_CREATE_URL = 'https://www.last.fm/api/account/create'
 const HEX32 = /^[0-9a-fA-F]{32}$/
 
-/**
- * Admin › Settings, Scrobbling group (`#scrobbling`): allow Last.fm / ListenBrainz and set the
- * Last.fm API account. The switches save at once; the API account has its own Save.
- */
 export function ScrobblingSettings() {
   const { t } = useTranslation('admin')
   const queryClient = useQueryClient()
   const info = useQuery(scrobblingQuery)
-  // The administrator's own accounts: the settings here only allow a service, every user
-  // (administrators included) connects their own account in Settings → Scrobbling.
   const mine = useQuery({
     queryKey: queryKeys.scrobbling,
     queryFn: ({ signal }) => api.me.scrobbling.get({ signal }),
@@ -203,10 +197,6 @@ function LastfmCredentials({ info, onSaved }: { info: ScrobblingAdmin; onSaved: 
   )
 }
 
-/**
- * "Your account": whether the signed-in administrator connected their own account to each
- * service that is allowed (or still linked), with one link to Settings → Scrobbling.
- */
 function OwnAccounts({ accounts }: { accounts: { service: ScrobbleService; account: ScrobbleAccount | undefined; enabled: boolean }[] }) {
   const { t } = useTranslation('admin')
   const shown = accounts.filter((a) => a.account && (a.enabled || a.account.linked))
@@ -248,7 +238,6 @@ function Status({ ok, label }: { ok: boolean; label: string }) {
   )
 }
 
-/** The Scrobbling group of the settings page, styled like the form's groups above it. */
 function Group({ children }: { children: ReactNode }) {
   const { t } = useTranslation('admin')
   return (

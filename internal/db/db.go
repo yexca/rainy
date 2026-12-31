@@ -1,9 +1,4 @@
-// Package db opens Rainy's SQLite database (pure-Go modernc.org/sqlite) and applies the
-// embedded migrations.
-//
-// A DB has two pools on the same file: R, a reader pool for queries, and W, a single
-// connection for all writes (SQLite allows one writer at a time; funnelling writes through
-// one connection avoids SQLITE_BUSY storms). WAL mode lets readers proceed while writing.
+// Package db opens the SQLite database and applies the embedded migrations: docs/architecture/contract.md §5.1.
 package db
 
 import (
@@ -27,10 +22,9 @@ import (
 //go:embed migrations/*.sql
 var migrationFS embed.FS
 
-// DB bundles the reader pool and the single-connection writer.
 type DB struct {
-	R *sqlx.DB // reader pool (max open = 2*NumCPU), query_only
-	W *sqlx.DB // writer, MaxOpenConns(1)
+	R *sqlx.DB
+	W *sqlx.DB
 }
 
 var pragmas = []string{
@@ -49,20 +43,16 @@ func dsn(path string, extra ...string) string {
 	return "file:" + uriEscaper.Replace(filepath.ToSlash(path)) + "?" + q.Encode()
 }
 
-// uriEscaper escapes the characters that SQLite's URI filename parser would otherwise
-// interpret ("%XX" decoding, "#" fragment, "?" query) so data dirs such as
-// "/volume1/my#music" or "C:\100%\data" open the right file.
+// SQLite's URI filename parser decodes %XX and cuts at # and ?.
 var uriEscaper = strings.NewReplacer("%", "%25", "#", "%23", "?", "%3f")
 
-// Open opens (creating if needed) the database at path. The parent directory must exist.
 func Open(path string) (*DB, error) {
 	if dir := filepath.Dir(path); dir != "" {
 		if _, err := os.Stat(dir); err != nil {
 			return nil, fmt.Errorf("database directory: %w", err)
 		}
 	}
-	// The writer uses BEGIN IMMEDIATE so write transactions take the lock up front instead
-	// of failing with SQLITE_BUSY when upgrading from a read lock.
+	// Taking the write lock up front avoids SQLITE_BUSY when a transaction upgrades from a read lock.
 	w, err := sqlx.Open("sqlite", dsn(path)+"&_txlock=immediate")
 	if err != nil {
 		return nil, fmt.Errorf("opening writer: %w", err)
@@ -96,13 +86,11 @@ func Open(path string) (*DB, error) {
 	return &DB{R: r, W: w}, nil
 }
 
-// Close closes both pools. The writer is closed last so the WAL is checkpointed.
+// The writer closes last: it checkpoints the WAL.
 func (d *DB) Close() error {
 	return errors.Join(d.R.Close(), d.W.Close())
 }
 
-// Tx runs fn in a write transaction on W. The transaction is rolled back when fn returns an
-// error or panics (the panic is re-raised), committed otherwise.
 func (d *DB) Tx(ctx context.Context, fn func(tx *sqlx.Tx) error) (err error) {
 	tx, err := d.W.BeginTxx(ctx, nil)
 	if err != nil {
@@ -126,8 +114,6 @@ func (d *DB) Tx(ctx context.Context, fn func(tx *sqlx.Tx) error) (err error) {
 	return nil
 }
 
-// Migrate applies every embedded migration (migrations/*.sql, lexical order) that is not yet
-// recorded in schema_migrations. Each migration runs in its own transaction.
 func (d *DB) Migrate(ctx context.Context) error {
 	if _, err := d.W.ExecContext(ctx, `CREATE TABLE IF NOT EXISTS schema_migrations (
 		version    TEXT    PRIMARY KEY,
@@ -183,10 +169,6 @@ func (d *DB) Migrate(ctx context.Context) error {
 	return nil
 }
 
-// Optimize refreshes the query planner statistics on the writer (PRAGMA optimize, checking
-// every table): it runs ANALYZE, row-limited, only on tables never analyzed or whose size
-// changed a lot since, so it is cheap to call at startup and after large writes such as a
-// scan.
 func (d *DB) Optimize(ctx context.Context) error {
 	if _, err := d.W.ExecContext(ctx, `PRAGMA optimize=0x10002`); err != nil {
 		return fmt.Errorf("optimizing database: %w", err)
@@ -194,7 +176,6 @@ func (d *DB) Optimize(ctx context.Context) error {
 	return nil
 }
 
-// MigrationVersions lists the migrations supported by this binary without opening a database.
 func MigrationVersions() ([]string, error) {
 	names, err := fs.Glob(migrationFS, "migrations/*.sql")
 	if err != nil {
@@ -207,7 +188,6 @@ func MigrationVersions() ([]string, error) {
 	return names, nil
 }
 
-// Versions returns the applied migration versions in order.
 func (d *DB) Versions(ctx context.Context) ([]string, error) {
 	var v []string
 	err := d.R.SelectContext(ctx, &v, `SELECT version FROM schema_migrations ORDER BY version`)

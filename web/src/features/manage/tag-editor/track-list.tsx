@@ -19,10 +19,6 @@ function stem(item: TrackTags): string {
   return (item.file.path || item.track.path).split('/').pop()?.replace(/\.[^.]+$/, '') ?? ''
 }
 
-/**
- * Several tracks: each track's number, title and disc, editable in place. Tool results (auto
- * number, tags from file name) show up here as they land in the draft.
- */
 export function TrackList({ items, edits, onEditsChange, disabled }: FieldProps) {
   const { t } = useTranslation('manage')
   const [shown, setShown] = useState(PAGE)
@@ -54,7 +50,6 @@ export function TrackList({ items, edits, onEditsChange, disabled }: FieldProps)
   )
 }
 
-/** `first`: the top row's number and title cells carry the field ids the Raw tags tab focuses. */
 function TrackRow({ item, items, edits, onEditsChange, disabled, first }: FieldProps & { item: TrackTags; first: boolean }) {
   const { t } = useTranslation('manage')
   const id = item.track.id
@@ -63,7 +58,7 @@ function TrackRow({ item, items, edits, onEditsChange, disabled, first }: FieldP
   const dirty = num.dirty || title.dirty || disc.dirty
 
   const set = (field: FieldId, value: string) => onEditsChange(setFieldValues(items, edits, { [id]: { [field]: value } }))
-  // Back to the file's own values; a shared total edited above stays.
+  // Not revertKeys: a shared total edited above stays.
   const revert = () =>
     onEditsChange(
       setFieldValues(items, edits, { [id]: Object.fromEntries(ROW_FIELDS.map((f) => [f, FIELD_BY_ID[f].get(item.tags)])) }),
@@ -71,7 +66,7 @@ function TrackRow({ item, items, edits, onEditsChange, disabled, first }: FieldP
 
   const cell = (field: FieldId, state: typeof num, label: string, extra?: { placeholder?: string; numeric?: boolean }) => (
     <DraftInput
-      // The disc number has its own shared field above.
+      // The shared disc field above has its own id.
       id={first && field !== 'discNumber' ? `tag-field-${field}` : undefined}
       value={state.value}
       onValueChange={(value) => set(field, value)}

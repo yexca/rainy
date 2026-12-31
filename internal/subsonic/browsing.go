@@ -11,14 +11,12 @@ import (
 	"rainy/internal/util"
 )
 
-// Item kinds resolved by itemKind.
 const (
 	kindTrack  = "track"
 	kindAlbum  = "album"
 	kindArtist = "artist"
 )
 
-// itemKind reports whether id is a track, album or artist (ErrNotFound otherwise).
 func (a *API) itemKind(ctx context.Context, id string) (string, error) {
 	var kind string
 	err := a.app.Store.DB().R.GetContext(ctx, &kind, `SELECT kind FROM (
@@ -46,7 +44,6 @@ func (a *API) getMusicFolders(q *request) (*Response, error) {
 	return resp, nil
 }
 
-// lastModified is the newest artist change or library scan (ms).
 func (a *API) lastModified(ctx context.Context) (int64, error) {
 	var ms int64
 	err := a.app.Store.DB().R.GetContext(ctx, &ms, `SELECT MAX(
@@ -55,8 +52,6 @@ func (a *API) lastModified(ctx context.Context) (int64, error) {
 	return ms, err
 }
 
-// indexArtists returns the album artists (optionally of one library) grouped by index key:
-// "A".."Z" in order, then "#".
 func (a *API) indexArtists(q *request, libraryID int64) ([]string, map[string][]model.Artist, error) {
 	artists, _, err := a.app.Store.ListArtists(q.ctx, store.ArtistQuery{
 		UserID: q.user.ID, LibraryID: libraryID, AlbumArtistsOnly: true, Sort: "name",
@@ -131,8 +126,6 @@ func (a *API) getArtists(q *request) (*Response, error) {
 	return resp, nil
 }
 
-// artistAlbums returns the albums of an artist (as album artist, by year); for artists
-// that only appear on other artists' albums, those albums instead.
 func (a *API) artistAlbums(q *request, ar *model.Artist) ([]model.Album, error) {
 	albums, _, err := a.app.Store.ListAlbums(q.ctx, store.AlbumQuery{UserID: q.user.ID, ArtistID: ar.ID, Sort: "year"})
 	if err != nil || len(albums) > 0 {
@@ -253,7 +246,6 @@ func (a *API) getSong(q *request) (*Response, error) {
 	return resp, nil
 }
 
-// notFoundAs turns store.ErrNotFound into a named error 70.
 func notFoundAs(err error, what string) error {
 	if errors.Is(err, store.ErrNotFound) {
 		return errNotFound(what)
@@ -261,9 +253,6 @@ func notFoundAs(err error, what string) error {
 	return err
 }
 
-// ---- info, similar & top songs (computed locally from the library: shared genres)
-
-// resolveArtist maps an artist, album or song id to an artist id.
 func (a *API) resolveArtist(q *request, id string) (string, error) {
 	kind, err := a.itemKind(q.ctx, id)
 	if err != nil {
@@ -286,7 +275,6 @@ func (a *API) resolveArtist(q *request, id string) (string, error) {
 	return id, nil
 }
 
-// artistInfo resolves the artist and its similar artists.
 func (a *API) artistInfo(q *request) (*model.Artist, []model.Artist, error) {
 	id, err := q.requiredStr("id")
 	if err != nil {
@@ -328,7 +316,6 @@ func (a *API) getArtistInfo2(q *request) (*Response, error) {
 	return resp, nil
 }
 
-// getAlbumInfo serves getAlbumInfo and getAlbumInfo2 (album or song id).
 func (a *API) getAlbumInfo(q *request) (*Response, error) {
 	id, err := q.requiredStr("id")
 	if err != nil {
@@ -358,8 +345,6 @@ func (a *API) getAlbumInfo(q *request) (*Response, error) {
 	return resp, nil
 }
 
-// similarSongs returns random songs by the seed's artist and by similar artists, leaving
-// program episodes out.
 func (a *API) similarSongs(q *request) ([]Child, error) {
 	id, err := q.requiredStr("id")
 	if err != nil {
@@ -417,8 +402,6 @@ func (a *API) getSimilarSongs2(q *request) (*Response, error) {
 	return resp, nil
 }
 
-// getTopSongs returns an artist's (by name; an alias names the artist it is merged into) songs
-// outside program folders ordered by total plays of all users.
 func (a *API) getTopSongs(q *request) (*Response, error) {
 	name, err := q.requiredStr("artist")
 	if err != nil {

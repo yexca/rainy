@@ -9,10 +9,6 @@ import (
 	"rainy/internal/auth"
 )
 
-// csrfProtect rejects cross-origin browser requests (including same-site sibling ports
-// and sibling subdomains, which SameSite=Lax cookies still attach to) on state-changing
-// methods. Bearer-token requests without a session cookie are exempt because browsers do
-// not attach Authorization headers automatically.
 func csrfProtect(devOrigin string) func(http.Handler) http.Handler {
 	return func(next http.Handler) http.Handler {
 		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -21,7 +17,7 @@ func csrfProtect(devOrigin string) func(http.Handler) http.Handler {
 				next.ServeHTTP(w, r)
 				return
 			}
-			// Explicit Bearer authentication without a session cookie is not CSRF-susceptible.
+			// Only without a session cookie: RequestToken prefers the cookie, which browsers attach on their own.
 			if token, fromCookie := auth.RequestToken(r); token != "" && !fromCookie {
 				next.ServeHTTP(w, r)
 				return

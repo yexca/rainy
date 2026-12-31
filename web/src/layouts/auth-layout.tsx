@@ -18,7 +18,6 @@ import type { Theme } from '@/lib/theme'
 
 const NEXT_THEME: Record<Theme, Theme> = { system: 'light', light: 'dark', dark: 'system' }
 
-/** Soft, slowly drifting colour fields tinted by the accent (radial gradients — no blur filters). */
 function Backdrop() {
   return (
     <div aria-hidden className="pointer-events-none absolute inset-0 -z-10 overflow-hidden">
@@ -76,7 +75,6 @@ function Toolbar() {
   )
 }
 
-/** Full-screen layout for /login and /setup (no app shell). */
 export function AuthLayout() {
   const { t } = useTranslation('auth')
   const { version } = useAuth()

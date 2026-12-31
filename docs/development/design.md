@@ -83,24 +83,26 @@ explains the rules every UI change must keep.
   mode changes the surfaces and light or dark as well as the highlight, so it
   is a colour of its own rather than a switch beside the highlights, and the
   hint under the label says what it does while it is chosen.
-- **Accents follow each style's design source.** `original` is the
-  style's own accent; the others are the hues that source publishes, and a
-  style offers only those: `anthropic` Blue and Green (brand colours), `openai`
-  Blue, Purple, and Orange (Apps SDK solid colours), `apple` Purple, Pink, and
-  Orange (HIG system colours), `google-md` Green, Purple, and Orange (Material
-  3 tones). The values are the published ones: Apple's system colours and the
-  Apps SDK solids keep white text even where it falls below 4.5:1, Material's
-  tones pass on their own, and Anthropic's brand colours are kept in dark and
-  darkened in light at the brand hue until they pass on the page. A hue the
-  style does not offer shows as `original`, and choosing that style again
-  brings the hue back. Swatches show the current theme's colour. The focus
-  ring (`--ring`) is the accent unless that falls below 3:1 on the page; then
-  it takes the source's higher-contrast value (Apple's light Orange uses its
-  increased-contrast orange).
+- **Accents follow each style's design source.** `original` is the style's own
+  accent; the others are the hues that source publishes, and a style offers
+  only those: `anthropic` Blue and Green (brand colours), `openai` Blue,
+  Purple, and Orange (Apps SDK info, discovery, and warning solids), `apple`
+  Purple, Pink, and Orange (HIG system colours), `google-md` Green, Purple, and
+  Orange (Material 3 primary tones, 40 in light and 80 in dark). The values are
+  the published ones: Apple's system colours and the Apps SDK solids keep white
+  text even where it falls below 4.5:1, Material's tones pass on their own, and
+  Anthropic's brand colours are kept in dark and darkened in light at the brand
+  hue until they pass on the page. A hue the style does not offer shows as
+  `original`, and choosing that style again brings the hue back. Swatches show
+  the current theme's colour. The focus ring (`--ring`) is the accent unless
+  that falls below 3:1 on the page; then it takes the source's higher-contrast
+  value (Apple's light Orange uses its increased-contrast orange). OpenAI's ink
+  accent has the SDK's blue as its ring, and Material's light rings are tone
+  50.
 - **More contrast.** When the system asks for more contrast
   (`prefers-contrast: more`), Apple uses its increased-contrast colours, OpenAI
-  the next Apps SDK step (dark text on the lighter dark-theme colours), and
-  Anthropic's light accents reach 7:1; Material's tones stay.
+  the next Apps SDK step (both with dark text on the lighter dark-theme
+  colours), and Anthropic's light accents reach 7:1; Material's tones stay.
 - **Covers never colour a style.** With any colour but immersive mode, album, playlist,
   and artist pages look like every other page of the style in use: the
   style's own surfaces and accent, no colours taken from the artwork, and
@@ -135,6 +137,25 @@ explains the rules every UI change must keep.
 - Each style picks its Latin faces and falls back to system and CJK fonts;
   `h1` titles use the style's heading face. Times and durations use tabular
   numbers.
+
+The surface tokens and the role each takes from its style's source (light /
+dark where they differ; "derived" and "own" values are Rainy's). The values are
+those of the Anthropic brand guidelines, `@openai/apps-sdk-ui` 0.2.2, the HIG
+system colours of June 2025, and Material's SchemeFidelity
+(`material-color-utilities` 0.3.0) for the seed `#1a73e8`.
+
+| Token | `anthropic` | `openai` | `apple` | `google-md` |
+| --- | --- | --- | --- | --- |
+| `--background` | Light / Dark | gray-0 / gray-200 | systemGray6 / own | surface |
+| `--card`, `--sidebar` | derived | surface-secondary | white / systemGray6 | surfaceContainerLow |
+| `--popover` | derived | surface-elevated | white / systemGray5 | surfaceContainer |
+| `--secondary` | Light Gray / derived | gray-100 / gray-300 | systemGray5 | secondaryContainer |
+| `--muted` | derived | own | quaternarySystemFill on the page / systemGray6 | surfaceContainerHigh |
+| `--accent` (hover, selection) | Light Gray / derived | gray-100 / gray-350 | systemGray5 / systemGray4 | surfaceContainerHighest |
+| `--border` | Light Gray / derived | alpha-10 / alpha-12 | systemGray4 | outlineVariant |
+| `--input` (outlines) | Mid Gray / derived | alpha-15 / alpha-20 | systemGray3 | outline |
+| `--foreground` | Dark / Light | gray-1000 / white | own | onSurface |
+| `--muted-foreground` | derived / Mid Gray | gray-500 / gray-700 | dark systemGray2 / accessible systemGray | onSurfaceVariant |
 
 ## Layout
 
@@ -247,7 +268,7 @@ items in over the gutter and the first 40 px of the column, instead of cutting
 them at the pane edge. A side with nothing hidden has no fade, and items snap
 past the fade so a snapped item is never faded. Phones keep the edge-to-edge
 scroll.
-SBars inside a page (the Tracks actions and column headings, selection bars,
+Bars inside a page (the Tracks actions and column headings, selection bars,
 day headings) scroll with the page: no background, just a hairline below
 them. Multi-section
 forms and settings stack with 32 px (`gap-8`) between sections. Do not add
@@ -286,8 +307,8 @@ two-column reading layout inside the centered column.
   edge rather than a strip: no border, and a layer behind its controls that
   reaches 24 px below the bar and fades out there, so content dissolves under
   the title. Larger screens blur that layer with a light tint of the page
-  colour (lighter still in immersive mode); phones paint the page colour
-  without a blur.
+  colour (lighter still in immersive mode); landscape phones paint the page
+  colour without a blur.
 - Scrollbars, with a mouse or trackpad, are a thin rounded thumb on a clear
   track in the foreground colour, stronger on hover, in every scroll area
   (base styles in `index.css`). The page always reserves its scrollbar's
@@ -387,7 +408,7 @@ The player is Rainy's signature surface. Changes must keep this behavior:
   menu sit above a scrubber that thickens while dragging, with elapsed and
   remaining time beneath. Transport controls are large filled glyphs with
   press feedback. The volume slider is hidden on iOS, where the page cannot set
-  volume. An AirPlay button appears when Safari supports it.
+  volume. An AirPlay button appears while Safari finds a device to play on.
 - **Lyrics.** Synced lyrics highlight the active line, dim the others,
   auto-scroll to keep the active line centered, and seek when a line is tapped.
   Timed words light up in the active line as they are sung.
@@ -459,7 +480,8 @@ Apple touch icon. All of them come from the mascot icon art:
 `pnpm generate-pwa-assets` renders the favicon and the regular icons from
 `web/public/icon-source.png`, and
 `RAINY_ICON_SET=adaptive pnpm generate-pwa-assets` renders the maskable and
-Apple icons from the full-bleed `web/public/icon-source-maskable.png`. iOS
+Apple icons from the full-bleed `web/public/icon-source-maskable.png`, whose
+head stays inside the central 80 % because the platform cuts its own shape. iOS
 meta tags enable full-screen, black-translucent status bar, and
 `viewport-fit=cover` layouts.
 An "update available" toast offers new versions instead of reloading silently.

@@ -32,7 +32,6 @@ export function UserAvatar({ user, className }: { user: User; className?: string
   )
 }
 
-/** `above`: the menu opens upwards from the sidebar's bottom-left corner instead of below the header. */
 function UserMenuContent({ user, above = false }: { user: User; above?: boolean }) {
   const { t } = useTranslation()
   const { isDemo } = useAuth()
@@ -94,17 +93,10 @@ function UserMenuContent({ user, above = false }: { user: User; above?: boolean 
 }
 
 export interface UserMenuProps {
-  /**
-   * `header`: avatar, name and role (tablet / desktop app header). `avatar`: round button (phone
-   * app header). `sidebar`: a row at the bottom of the sidebar (avatar, name and role; the avatar
-   * alone on the icon rail) whose menu opens upwards. Theme and language live in the Appearance
-   * popover next to it.
-   */
   variant?: 'header' | 'avatar' | 'sidebar'
   className?: string
 }
 
-/** Account menu: profile, settings, about, and logout (or About this demo on a demo server). */
 export function UserMenu({ variant = 'avatar', className }: UserMenuProps) {
   const { t } = useTranslation()
   const { user, isDemo } = useAuth()

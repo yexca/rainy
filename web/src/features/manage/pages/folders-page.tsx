@@ -49,7 +49,6 @@ import { manageKeys } from '../queries'
 
 const RAIL_STORAGE_KEY = 'rainy:folders-rail-hidden'
 const FULL_NAMES_STORAGE_KEY = 'rainy:folders-full-names'
-/** 38rem = 608px: wide enough for a 13–15.5rem folder tree + comfortable file rows. */
 const WIDE_PANEL_PX = 608
 const INITIAL_TRACK_LIMIT = 160
 const INITIAL_IMAGE_LIMIT = 24
@@ -66,7 +65,7 @@ export default function FoldersPage() {
   const togglePlay = usePlayer((s) => s.togglePlay)
 
   const urlLib = Number.parseInt(searchParams.get('libraryId') ?? '', 10)
-  // `0` until the libraries load, and while there is none: folder queries wait for an id.
+  // 0 while there is no library: folder queries wait for an id.
   const libraryId = Number.isFinite(urlLib) && urlLib > 0 ? urlLib : (libraries[0]?.id ?? 0)
   const noLibrary = libraryId === 0 && !librariesLoading && !librariesError
   const library = libraries.find((l) => l.id === libraryId)
@@ -161,7 +160,6 @@ export default function FoldersPage() {
   }
 
 
-  // Query the current folder and every expanded tree node (deduplicated, cached for 30s).
   const queriedDirs = useMemo(() => {
     const all = new Set<string>(expandedDirs)
     all.add('')
@@ -217,7 +215,6 @@ export default function FoldersPage() {
     () => groupFolderFiles(data?.files ?? [], showAttachedLyrics),
     [data?.files, showAttachedLyrics],
   )
-  // Section headings only separate kinds of content; a folder with one kind needs none.
   const sectionCount = [
     data?.folders.length ?? 0,
     sections.audio.length,
@@ -302,7 +299,6 @@ export default function FoldersPage() {
       />
 
       <div ref={panelRef} className="space-y-4">
-        {/* Top bar: path breadcrumb (with optional multi-library select) + folder actions */}
         <div className="flex items-center justify-between gap-2 border-b pb-2.5">
           <div className="flex min-w-0 flex-1 items-center gap-1.5">
             {wide && railCollapsed && hasTree ? (
@@ -397,7 +393,6 @@ export default function FoldersPage() {
           </div>
         </div>
 
-        {/* Explorer body: responsive split rail + folder contents */}
         <div
           className={cn(
             showRail && 'grid grid-cols-[minmax(12.5rem,15.5rem)_minmax(0,1fr)] items-start gap-5',
@@ -416,12 +411,10 @@ export default function FoldersPage() {
           ) : null}
 
           <div className="min-w-0 space-y-4">
-            {/* Contextual batch toolbar shown only when tracks are selected */}
             {selection.selectedIds.length > 0 ? (
               <FolderSelectionBar selection={selection} writable={writable} onEditTags={openTagEditor} onDialog={setDialog} />
             ) : null}
 
-            {/* Folder contents */}
             {noLibrary ? (
               <EmptyState icon={HardDrive} title={t('upload.noLibrary')} />
             ) : libraryId === 0 && librariesError ? (
@@ -451,7 +444,6 @@ export default function FoldersPage() {
               />
             ) : (
               <div className="space-y-6">
-                {/* Subfolders grid */}
                 {data.folders.length > 0 ? (
                   <ExplorerSection title={t('folders.sections.folders')} count={data.folders.length} showTitle={sectionCount > 1}>
                     <div className="grid gap-2 [grid-template-columns:repeat(auto-fill,minmax(min(100%,15rem),1fr))]">
@@ -471,7 +463,6 @@ export default function FoldersPage() {
                   </ExplorerSection>
                 ) : null}
 
-                {/* Audio tracks */}
                 {sections.audio.length > 0 ? (
                   <ExplorerSection
                     title={t('folders.sections.tracks')}
@@ -562,7 +553,6 @@ export default function FoldersPage() {
                   </ExplorerSection>
                 ) : null}
 
-                {/* Images gallery */}
                 {sections.images.length > 0 ? (
                   <ExplorerSection title={t('folders.sections.images')} count={sections.images.length} showTitle={sectionCount > 1}>
                     <div className="grid gap-2.5 [grid-template-columns:repeat(auto-fill,minmax(6.75rem,1fr))] sm:[grid-template-columns:repeat(auto-fill,minmax(7.75rem,1fr))]">
@@ -592,7 +582,6 @@ export default function FoldersPage() {
                   </ExplorerSection>
                 ) : null}
 
-                {/* Lyrics & text documents */}
                 {sections.documents.length > 0 ? (
                   <ExplorerSection title={t('folders.sections.documents')} count={sections.documents.length} showTitle={sectionCount > 1}>
                     <div className="divide-y divide-border/50">
@@ -608,7 +597,6 @@ export default function FoldersPage() {
                   </ExplorerSection>
                 ) : null}
 
-                {/* Other non-media files */}
                 {sections.others.length > 0 ? (
                   <ExplorerSection title={t('folders.sections.otherFiles')} count={sections.others.length} showTitle={sectionCount > 1}>
                     <div className="divide-y divide-border/50">

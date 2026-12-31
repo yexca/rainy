@@ -16,13 +16,11 @@ import { TrackList, TrackListSkeleton } from './track-list'
 export interface MixViewProps {
   query: UseQueryResult<{ tracks: Track[] }>
   title: string
-  /** The mix's day or week, shown before the song count. */
   period?: string
   emptyTitle: string
   emptyDescription: string
 }
 
-/** Page of a stored mix (§9.5a): period · song count, play / shuffle, track list. */
 export function MixView({ query, title, period, emptyTitle, emptyDescription }: MixViewProps) {
   const { t } = useTranslation('library')
   const isMobile = useIsMobile()

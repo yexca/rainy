@@ -21,10 +21,6 @@ import (
 	"rainy/internal/util"
 )
 
-// Source management: imported scripts live in the lx_sources table and start on first use
-// (an administrator's "reload" starts one at once). Idle scripts are stopped again, and a
-// script that failed to start is not retried for a while unless an administrator asks.
-
 const (
 	idleUnload   = 15 * time.Minute
 	failedRetry  = 2 * time.Minute
@@ -32,27 +28,23 @@ const (
 	maxSourceURL = 2048
 )
 
-// Source statuses (SourceInfo.Status).
 const (
-	StatusIdle    = "idle"    // not running
-	StatusLoading = "loading" // starting
-	StatusReady   = "ready"   // running
-	StatusError   = "error"   // the last start failed (Error says why)
+	StatusIdle    = "idle"
+	StatusLoading = "loading"
+	StatusReady   = "ready"
+	StatusError   = "error"
 )
 
-// Selection says which sources may serve a download (from the settings).
 type Selection struct {
-	Mode     string // model.LxSourceModeAuto | model.LxSourceModeFixed
-	SourceID string // the only source in fixed mode
+	Mode     string
+	SourceID string
 }
 
-// PlatformQualities lists the qualities a source provides for one platform.
 type PlatformQualities struct {
 	Platform  string   `json:"platform"`
 	Qualities []string `json:"qualities"`
 }
 
-// SourceInfo is an imported source as the native API returns it (never the script).
 type SourceInfo struct {
 	ID               string              `json:"id"`
 	Name             string              `json:"name"`
@@ -61,30 +53,28 @@ type SourceInfo struct {
 	Author           string              `json:"author"`
 	Homepage         string              `json:"homepage"`
 	SourceURL        string              `json:"sourceUrl"`
-	Size             int                 `json:"size"` // script bytes
+	Size             int                 `json:"size"`
 	Enabled          bool                `json:"enabled"`
 	Position         int                 `json:"position"`
 	AllowUpdateAlert bool                `json:"allowUpdateAlert"`
-	Platforms        []PlatformQualities `json:"platforms"` // from the last successful start
+	Platforms        []PlatformQualities `json:"platforms"`
 	Status           string              `json:"status"`
 	Error            string              `json:"error"`
-	UpdateAlert      *UpdateAlert        `json:"updateAlert"` // nil when the script sent none
+	UpdateAlert      *UpdateAlert        `json:"updateAlert"`
 	LoadedAt         int64               `json:"loadedAt"`
 	CreatedAt        int64               `json:"createdAt"`
 	UpdatedAt        int64               `json:"updatedAt"`
 }
 
-// Options configures the service.
 type Options struct {
-	Store    *store.Store
-	Metadata *metasearch.Service // lyrics and covers of search results
-	// AllowPrivate lets scripts and downloads reach loopback and private addresses (tests).
+	Store        *store.Store
+	Metadata     *metasearch.Service
 	AllowPrivate bool
 }
 
 type loadedSource struct {
-	ready     chan struct{} // closed once the start finished
-	rt        *runtime      // nil when the start failed
+	ready     chan struct{}
+	rt        *runtime
 	platforms map[string][]string
 	err       error
 	failedAt  time.Time
@@ -92,12 +82,11 @@ type loadedSource struct {
 	inUse     int
 }
 
-// Service runs searches, source scripts and downloads of the links they return.
 type Service struct {
 	st     *store.Store
 	meta   *metasearch.Service
-	script *http.Client // lx.request: redirects go back to the script
-	fetch  *http.Client // search APIs, script imports, audio downloads
+	script *http.Client
+	fetch  *http.Client
 
 	mu     sync.Mutex
 	loaded map[string]*loadedSource
@@ -106,7 +95,6 @@ type Service struct {
 	wg     sync.WaitGroup
 }
 
-// New creates the service and starts its idle-unload loop (stopped by Close).
 func New(o Options) *Service {
 	script, fetch := newClients(o.AllowPrivate)
 	s := &Service{st: o.Store, meta: o.Metadata, script: script, fetch: fetch, loaded: map[string]*loadedSource{}, stop: make(chan struct{})}
@@ -115,7 +103,6 @@ func New(o Options) *Service {
 	return s
 }
 
-// Close stops every running script.
 func (s *Service) Close() {
 	s.mu.Lock()
 	if s.closed {
@@ -152,7 +139,6 @@ func (s *Service) janitor() {
 	}
 }
 
-// unloadIdle stops running scripts unused since before.
 func (s *Service) unloadIdle(before time.Time) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -171,7 +157,6 @@ func (s *Service) unloadIdle(before time.Time) {
 	}
 }
 
-// unload stops a source's script (the next use starts it again).
 func (s *Service) unload(id string) {
 	s.mu.Lock()
 	ls := s.loaded[id]
@@ -187,8 +172,6 @@ func (s *Service) unload(id string) {
 	}
 }
 
-// acquire returns the running script of a source, starting it when needed. release must
-// be called when done.
 func (s *Service) acquire(ctx context.Context, id string) (*loadedSource, func(), error) {
 	s.mu.Lock()
 	if s.closed {
@@ -201,7 +184,7 @@ func (s *Service) acquire(ctx context.Context, id string) (*loadedSource, func()
 		case <-ls.ready:
 			switch {
 			case ls.rt != nil && !ls.rt.alive():
-				ls = nil // stopped (e.g. an endless loop): start again
+				ls = nil
 			case ls.rt == nil && time.Since(ls.failedAt) > failedRetry:
 				ls = nil
 			}
@@ -234,7 +217,6 @@ func (s *Service) acquire(ctx context.Context, id string) (*loadedSource, func()
 	return ls, release, nil
 }
 
-// start runs a source's script and records the outcome in the database.
 func (s *Service) start(id string, ls *loadedSource) {
 	defer close(ls.ready)
 	ctx, cancel := context.WithTimeout(context.Background(), loadTimeout)
@@ -272,9 +254,6 @@ func (s *Service) start(id string, ls *loadedSource) {
 	}
 }
 
-// ---- administration
-
-// List returns every source by priority.
 func (s *Service) List(ctx context.Context) ([]SourceInfo, error) {
 	rows, err := s.st.ListLxSources(ctx)
 	if err != nil {
@@ -287,7 +266,6 @@ func (s *Service) List(ctx context.Context) ([]SourceInfo, error) {
 	return out, nil
 }
 
-// Get returns one source.
 func (s *Service) Get(ctx context.Context, id string) (*SourceInfo, error) {
 	src, err := s.st.GetLxSource(ctx, id)
 	if err != nil {
@@ -337,8 +315,6 @@ func platformList(raw string) []PlatformQualities {
 	return out
 }
 
-// Import stores a new source script; with start it is started right away so the result
-// shows whether it works. A script that is already imported is store.ErrConflict.
 func (s *Service) Import(ctx context.Context, script, sourceURL string, start bool) (*SourceInfo, error) {
 	script, err := NormalizeScript(script)
 	if err != nil {
@@ -361,7 +337,6 @@ func (s *Service) Import(ctx context.Context, script, sourceURL string, start bo
 	return s.Get(ctx, src.ID)
 }
 
-// FetchScript downloads a script from an http(s) URL (public addresses only).
 func (s *Service) FetchScript(ctx context.Context, rawURL string) (string, error) {
 	rawURL = strings.TrimSpace(rawURL)
 	u, err := url.Parse(rawURL)
@@ -396,7 +371,6 @@ func (s *Service) FetchScript(ctx context.Context, rawURL string) (string, error
 	return string(data), nil
 }
 
-// Refresh downloads a source's script again from its link and replaces it when it changed.
 func (s *Service) Refresh(ctx context.Context, id string, start bool) (*SourceInfo, error) {
 	src, err := s.st.GetLxSource(ctx, id)
 	if err != nil {
@@ -433,8 +407,6 @@ func (s *Service) Refresh(ctx context.Context, id string, start bool) (*SourceIn
 	return s.Get(ctx, id)
 }
 
-// Update changes the enabled and update-notice switches (nil = unchanged). Disabling stops
-// the script.
 func (s *Service) Update(ctx context.Context, id string, enabled, allowUpdateAlert *bool) (*SourceInfo, error) {
 	if err := s.st.SetLxSourceFlags(ctx, id, enabled, allowUpdateAlert); err != nil {
 		return nil, err
@@ -445,7 +417,6 @@ func (s *Service) Update(ctx context.Context, id string, enabled, allowUpdateAle
 	return s.Get(ctx, id)
 }
 
-// Delete removes a source and stops its script.
 func (s *Service) Delete(ctx context.Context, id string) error {
 	if err := s.st.DeleteLxSource(ctx, id); err != nil {
 		return err
@@ -454,13 +425,10 @@ func (s *Service) Delete(ctx context.Context, id string) error {
 	return nil
 }
 
-// Reorder sets the priority order (every source id exactly once).
 func (s *Service) Reorder(ctx context.Context, ids []string) error {
 	return s.st.ReorderLxSources(ctx, ids)
 }
 
-// Reload (re)starts a source's script and returns its state; a failed start is reported
-// in the result (Status "error"), not as an error.
 func (s *Service) Reload(ctx context.Context, id string) (*SourceInfo, error) {
 	if _, err := s.st.GetLxSource(ctx, id); err != nil {
 		return nil, err
@@ -474,17 +442,11 @@ func (s *Service) Reload(ctx context.Context, id string) (*SourceInfo, error) {
 	return s.Get(ctx, id)
 }
 
-// ---- downloads
-
-// Candidate is a source that may provide a song.
 type Candidate struct {
 	ID   string
 	Name string
 }
 
-// Candidates returns the sources to try for a platform, in order: in automatic mode every
-// enabled source by priority, in fixed mode only the chosen one. Sources known not to
-// provide the platform are left out.
 func (s *Service) Candidates(ctx context.Context, platform string, sel Selection) ([]Candidate, error) {
 	if !ValidPlatform(platform) {
 		return nil, fmt.Errorf("%w: unknown platform %q", ErrInvalid, platform)
@@ -507,7 +469,6 @@ func (s *Service) Candidates(ctx context.Context, platform string, sel Selection
 	return out, nil
 }
 
-// Usable counts the sources the selection allows (enabled; in fixed mode only the chosen one).
 func (s *Service) Usable(ctx context.Context, sel Selection) (int, error) {
 	rows, err := s.st.ListLxSources(ctx)
 	if err != nil {
@@ -522,7 +483,6 @@ func (s *Service) Usable(ctx context.Context, sel Selection) (int, error) {
 	return n, nil
 }
 
-// Available returns, per platform, the qualities the selected sources are known to provide.
 func (s *Service) Available(ctx context.Context, sel Selection) (map[string][]string, error) {
 	rows, err := s.st.ListLxSources(ctx)
 	if err != nil {
@@ -553,8 +513,6 @@ func (s *Service) Available(ctx context.Context, sel Selection) (map[string][]st
 	return out, nil
 }
 
-// MusicURL asks one source for a link to the song, in the best quality up to want that
-// both the song and the source offer. It returns the link and the quality asked for.
 func (s *Service) MusicURL(ctx context.Context, sourceID string, song Song, want string) (string, string, error) {
 	if err := song.Validate(); err != nil {
 		return "", "", err
@@ -578,8 +536,6 @@ func (s *Service) MusicURL(ctx context.Context, sourceID string, song Song, want
 	return link, quality, nil
 }
 
-// pickQuality chooses the best quality up to want that the song (when it lists any) and
-// the source both offer, else the lowest one above want; "" when there is none.
 func pickQuality(song []Quality, source []string, want string) string {
 	offered := map[string]bool{}
 	for _, q := range song {
@@ -590,7 +546,7 @@ func pickQuality(song []Quality, source []string, want string) string {
 		limit = len(Qualities) - 1
 	}
 	var best, above string
-	for _, q := range Qualities { // lowest first
+	for _, q := range Qualities {
 		if !slices.Contains(source, q) || (len(song) > 0 && !offered[q]) {
 			continue
 		}
@@ -606,7 +562,6 @@ func pickQuality(song []Quality, source []string, want string) string {
 	return above
 }
 
-// Lyrics returns the song's lyrics and translation (LRC) from its catalogue.
 func (s *Service) Lyrics(ctx context.Context, song Song) (text, translation string, err error) {
 	provider, id := "", song.ID
 	switch song.Platform {
@@ -636,7 +591,6 @@ func (s *Service) Lyrics(ctx context.Context, song Song) (text, translation stri
 	return l.Text, l.Translation, nil
 }
 
-// miguLyrics downloads the LRC files Migu links from its search results.
 func (s *Service) miguLyrics(ctx context.Context, song Song) (string, string, error) {
 	get := func(key string) string {
 		raw := song.Extra[key]
@@ -657,7 +611,6 @@ func (s *Service) miguLyrics(ctx context.Context, song Song) (string, string, er
 	return text, get("trcUrl"), nil
 }
 
-// Cover downloads the song's cover from its catalogue's image host.
 func (s *Service) Cover(ctx context.Context, song Song) ([]byte, error) {
 	if song.CoverURL == "" || s.meta == nil {
 		return nil, fmt.Errorf("%w: no cover", ErrNotFound)
@@ -666,8 +619,6 @@ func (s *Service) Cover(ctx context.Context, song Song) ([]byte, error) {
 	return data, err
 }
 
-// Download streams an audio link into w (at most limit bytes). progress receives the bytes
-// written so far and the expected total (-1 when unknown).
 func (s *Service) Download(ctx context.Context, link string, w io.Writer, limit int64, progress func(done, total int64)) (int64, error) {
 	u, err := url.Parse(link)
 	if err != nil {
@@ -730,7 +681,6 @@ func (s *Service) Download(ctx context.Context, link string, w io.Writer, limit 
 	return done, nil
 }
 
-// LinkError is an audio link that answered with an HTTP error status.
 type LinkError struct {
 	Host   string
 	Status int
@@ -740,9 +690,6 @@ func (e *LinkError) Error() string { return fmt.Sprintf("%s answered %d", e.Host
 
 func (e *LinkError) Unwrap() error { return ErrUpstream }
 
-// LinkExpired reports whether a failed download means the link is no longer valid, so the
-// source should be asked for a new one. lx-music does that for HTTP 401, 403 and 410 and for
-// hosts that do not resolve.
 func LinkExpired(err error) bool {
 	var le *LinkError
 	if errors.As(err, &le) {
@@ -752,5 +699,4 @@ func LinkExpired(err error) bool {
 	return errors.As(err, &dnsErr) && dnsErr.IsNotFound
 }
 
-// CoverAllowed reports whether a search result's cover URL may be proxied.
 func CoverAllowed(rawURL string) bool { return metasearch.CoverAllowed(rawURL) }

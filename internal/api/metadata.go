@@ -8,13 +8,6 @@ import (
 	"rainy/internal/metasearch"
 )
 
-// Online metadata lookup for the tag editor (contract §7.6), registered by routesManage.
-// Every endpoint refuses with 403 unless an administrator enabled settings.onlineMetadata,
-// because these are the only requests Rainy sends to third-party services. Results only
-// fill the editor's draft; files change through the normal save endpoints.
-//
-// Owner: manage agent (D).
-
 type metadataStatus struct {
 	Enabled   bool                      `json:"enabled"`
 	Providers []metasearch.ProviderInfo `json:"providers"`
@@ -27,8 +20,6 @@ func (a *API) manageMetadataStatus(w http.ResponseWriter, r *http.Request) {
 	})
 }
 
-// metadataOptions returns the lookup options from the settings, or writes the 403 and
-// returns false when the feature is off.
 func (a *API) metadataOptions(w http.ResponseWriter, r *http.Request) (metasearch.Options, bool) {
 	s := a.app.Settings(r.Context())
 	if !s.OnlineMetadata {
@@ -67,8 +58,6 @@ func (a *API) manageMetadataLyrics(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, l)
 }
 
-// manageMetadataCover proxies a result's cover from the provider's image host, so the
-// browser neither contacts third-party hosts nor needs CORS to turn it into an upload.
 func (a *API) manageMetadataCover(w http.ResponseWriter, r *http.Request) {
 	if _, ok := a.metadataOptions(w, r); !ok {
 		return
@@ -88,8 +77,6 @@ func (a *API) manageMetadataCover(w http.ResponseWriter, r *http.Request) {
 	_, _ = w.Write(data)
 }
 
-// writeMetadataErr maps metasearch errors; upstream failures become 503 (logged by writeErr)
-// with a message that names the provider host but never the query.
 func writeMetadataErr(w http.ResponseWriter, r *http.Request, err error) {
 	switch {
 	case errors.Is(err, metasearch.ErrUnknownProvider), errors.Is(err, metasearch.ErrInvalid):

@@ -11,7 +11,6 @@ import { cn } from '@/lib/utils'
 
 const PAGE = 50
 
-/** Collapsible read-only technical info at the bottom of the Tags tab. */
 export function FileInfo({ items }: { items: readonly TrackTags[] }) {
   const { t } = useTranslation('manage')
   const panelId = useId()

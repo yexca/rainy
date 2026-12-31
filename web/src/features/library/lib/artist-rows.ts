@@ -1,11 +1,5 @@
-/**
- * Row layout of the virtualized artists page. Rows come from section sizes alone (the A–Z
- * index of `GET /api/artists/index`, or the loaded list), so letter headers, the rail and
- * scroll positions exist before the artists they hold are loaded.
- */
 import type { ArtistLetter } from '../../../lib/api/types.ts'
 
-/** A run of artists `[start, start + count)` of the list, under a letter header unless `letter` is null. */
 export interface ArtistSection {
   letter: string | null
   start: number
@@ -14,12 +8,9 @@ export interface ArtistSection {
 
 export type ArtistRow =
   | { type: 'header'; letter: string }
-  /** A grid row of the artists `[start, end)`. */
   | { type: 'cards'; start: number; end: number }
-  /** A list row of one artist; `last` ends its section. */
   | { type: 'item'; index: number; last: boolean }
 
-/** Sections from the index (one per letter), or a single unheaded one when not grouped. */
 export function indexSections(letters: readonly ArtistLetter[], grouped: boolean): ArtistSection[] {
   if (!grouped) {
     const count = letters.reduce((n, l) => n + l.count, 0)
@@ -30,11 +21,9 @@ export function indexSections(letters: readonly ArtistLetter[], grouped: boolean
 
 export interface ArtistRows {
   rows: ArtistRow[]
-  /** Row index of each letter's header. */
   letterRows: Map<string, number>
 }
 
-/** Rows of `sections`: `columns` cards per grid row, or one artist per row in the phone list. */
 export function buildArtistRows(sections: readonly ArtistSection[], columns: number, list: boolean): ArtistRows {
   const rows: ArtistRow[] = []
   const letterRows = new Map<string, number>()
@@ -54,7 +43,6 @@ export function buildArtistRows(sections: readonly ArtistSection[], columns: num
   return { rows, letterRows }
 }
 
-/** The artists `[from, to]` (inclusive) that rows `[first, last]` show, or null when they show none. */
 export function artistRange(rows: readonly ArtistRow[], first: number, last: number): [number, number] | null {
   let from = Number.POSITIVE_INFINITY
   let to = -1
@@ -71,11 +59,6 @@ export function artistRange(rows: readonly ArtistRow[], first: number, last: num
   return to < 0 ? null : [from, to]
 }
 
-/**
- * Page numbers to load for the artists `[from, to]` of `total`: the pages they fall on, plus
- * the next or previous page once they come within half a page of it. Page 0 while nothing is
- * known yet, so the first page loads together with the index.
- */
 export function pagesForRange(from: number, to: number, pageSize: number, total: number): number[] {
   const lastPage = Math.max(0, Math.ceil(total / pageSize) - 1)
   const lead = Math.floor(pageSize / 2)

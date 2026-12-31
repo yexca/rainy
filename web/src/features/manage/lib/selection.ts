@@ -1,8 +1,3 @@
-/**
- * Selection model of the library manager: either an explicit id set, or "everything matching
- * the current filters" minus exclusions (so selecting 20 000 tracks costs nothing until an
- * action actually needs the ids).
- */
 import { useCallback, useMemo, useState } from 'react'
 
 export type Selection =
@@ -32,7 +27,6 @@ export function toggleId(sel: Selection, id: string): Selection {
   return { kind: 'all', excluded }
 }
 
-/** Add (or, with `select = false`, remove) several ids. */
 export function setIds(sel: Selection, ids: readonly string[], select: boolean): Selection {
   if (sel.kind === 'ids') {
     const next = new Set(sel.ids)
@@ -52,7 +46,6 @@ export function setIds(sel: Selection, ids: readonly string[], select: boolean):
 
 export interface SelectionApi {
   selection: Selection
-  /** Row index of the last plain / ctrl click (shift-range anchor). */
   anchor: number | null
   setAnchor: (index: number | null) => void
   isSelected: (id: string) => boolean

@@ -18,27 +18,17 @@ import { PlayingIndicator } from './playing-indicator'
 import { StarButton } from './star-button'
 import { TrackActionItems, TrackActionsMenu } from './track-actions'
 
-/** Songs per column. */
 const ROWS = 4
 
 export interface SongShelfProps {
   title: string
-  /** Accessible name for the "Play section" button when `tabs` switches sub-modes. */
   playLabel?: string
-  /** Inline mode switcher rendered beside the title. */
   tabs?: ReactNode
   tracks: Track[]
-  /** Extra header controls, before the play button. */
   actions?: ReactNode
-  /** A note after a row's artist, by track id (why the song was picked). */
   notes?: Record<string, string>
 }
 
-/**
- * A titled shelf of songs Rainy picked (§9.5a): columns of four compact rows that scroll sideways. A row
- * plays the shelf from that song; the header button plays it from the top. Renders nothing
- * without songs.
- */
 export function SongShelf({ title, playLabel, tabs, tracks, actions, notes }: SongShelfProps) {
   const { t } = useTranslation('library')
   const columns = useMemo(() => {
@@ -86,24 +76,14 @@ export function SongShelf({ title, playLabel, tabs, tracks, actions, notes }: So
 
 export interface SongRowProps {
   track: Track
-  /** Position passed to `onPlay`. */
   index: number
   onPlay: (index: number) => void
-  /** Rank shown before the artwork (top songs). */
   rank?: number
-  /** Second line (default: the artist). */
   subtitle?: string
-  /** Show a star button (visible on hover unless the song is starred). */
   star?: boolean
-  /** Text after the second line, set off with a middle dot. */
   note?: string
 }
 
-/**
- * Compact song row: a tap plays from this song; "…" and right-click open its actions. The
- * duration shows from tablet width up, and so do the links on the artist names (one per artist,
- * shown when the row's second line is the artist).
- */
 export const SongRow = memo(function SongRow({ track, index, onPlay, rank, subtitle, star, note }: SongRowProps) {
   const state = useTrackState(track.id)
   const current = state !== 'none'
@@ -141,14 +121,13 @@ export const SongRow = memo(function SongRow({ track, index, onPlay, rank, subti
               </span>
             </span>
             <span className="min-w-0 flex-1">
-              {/* The play button stretches over the whole row; the artist link and controls sit above it. */}
               <button
                 type="button"
                 onClick={() => (current ? usePlayer.getState().togglePlay() : onPlay(index))}
                 aria-current={current ? 'true' : undefined}
                 className={cn(
                   'block w-full truncate text-left text-[15px] leading-snug font-medium outline-none md:text-sm',
-                  // Inset: an outside ring would be clipped by the shelf's scroller at its top edge.
+                  // Inset: the shelf's scroller would clip an outside ring at its top edge.
                   'after:absolute after:inset-0 after:rounded-lg focus-visible:after:ring-2 focus-visible:after:ring-inset focus-visible:after:ring-ring/50',
                   current && 'text-primary',
                 )}
@@ -157,7 +136,6 @@ export const SongRow = memo(function SongRow({ track, index, onPlay, rank, subti
               </button>
               <span className="block truncate text-[13px] leading-snug text-muted-foreground">
                 {artistLinks ? (
-                  // Links from tablet width up, one per artist; on phones a tap on the names plays the row.
                   <ArtistLinks
                     display={track.artist}
                     artists={track.artists}
@@ -196,7 +174,6 @@ export const SongRow = memo(function SongRow({ track, index, onPlay, rank, subti
   )
 })
 
-/** Placeholder for a song shelf that is loading. */
 export function SongShelfSkeleton() {
   return (
     <div className="mt-8 md:mt-10" aria-hidden>

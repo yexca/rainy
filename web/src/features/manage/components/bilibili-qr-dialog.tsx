@@ -21,11 +21,6 @@ const POLL_MS = 1500
 
 const isActive = (s: BilibiliQRState | undefined) => s?.state === 'waiting' || s?.state === 'scanned'
 
-/**
- * Signs the server in to bilibili with a QR code scanned in the bilibili app. Opening the
- * dialog asks the server for a code; the server polls bilibili and stores the cookies once
- * the app confirms. Closing it while the code is open cancels the sign-in.
- */
 export function BilibiliQrDialog({ open, onOpenChange }: { open: boolean; onOpenChange: (open: boolean) => void }) {
   const { t } = useTranslation('manage')
   const queryClient = useQueryClient()

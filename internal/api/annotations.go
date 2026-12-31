@@ -13,11 +13,8 @@ import (
 	"rainy/internal/util"
 )
 
-// defaultPlayer is the now-playing player name of the web UI.
 const defaultPlayer = store.WebPlayer
 
-// routesAnnotations registers /star, /rating, /scrobble and /skip (docs/architecture/contract.md §7.3); mounted
-// behind auth.RequireUser.
 func (a *API) routesAnnotations(r chi.Router) {
 	r.Post("/star", a.annStar)
 	r.Post("/rating", a.annRating)
@@ -25,7 +22,6 @@ func (a *API) routesAnnotations(r chi.Router) {
 	r.Post("/skip", a.annSkip)
 }
 
-// validStarType reports whether t is an annotatable item type.
 func validStarType(t string) bool { return t == "track" || t == "album" || t == "artist" }
 
 type starBody struct {
@@ -99,12 +95,11 @@ func (a *API) annRating(w http.ResponseWriter, r *http.Request) {
 type scrobbleBody struct {
 	TrackID    string `json:"trackId"`
 	Submission bool   `json:"submission"`
-	Time       int64  `json:"time"`   // unix ms; 0 = now
-	Player     string `json:"player"` // optional player name for now playing (default "web")
-	Origin     string `json:"origin"` // optional model.PlayOrigin… of a completed play
+	Time       int64  `json:"time"`
+	Player     string `json:"player"`
+	Origin     string `json:"origin"`
 }
 
-// annScrobble records "now playing" (submission=false) or a completed play (true).
 func (a *API) annScrobble(w http.ResponseWriter, r *http.Request) {
 	var body scrobbleBody
 	if err := decodeJSON(w, r, &body); err != nil {
@@ -148,8 +143,6 @@ type skipBody struct {
 	TrackID string `json:"trackId"`
 }
 
-// annSkip records that the user moved on early from a track. It is no play: only the
-// recommendations read it, and nothing is sent to a scrobbling service.
 func (a *API) annSkip(w http.ResponseWriter, r *http.Request) {
 	var body skipBody
 	if err := decodeJSON(w, r, &body); err != nil {

@@ -4,18 +4,12 @@ import { useTranslation } from 'react-i18next'
 import { cn } from '@/lib/utils'
 
 export interface IndexRailProps {
-  /** Letters in display order. */
   letters: readonly string[]
-  /** Letters that have entries (others are dimmed and skipped). */
   available: ReadonlySet<string>
   onJump: (letter: string) => void
   className?: string
 }
 
-/**
- * A–Z jump rail (iOS contacts style). Tap or drag along it to jump; letters without entries are
- * dimmed. Keyboard users get regular buttons.
- */
 export function IndexRail({ letters, available, onJump, className }: IndexRailProps) {
   const { t } = useTranslation('library')
   const last = useRef<string | null>(null)

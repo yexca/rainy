@@ -10,24 +10,16 @@ import (
 	"rainy/internal/model"
 )
 
-// RelinkWindow is how far (seconds) a relink candidate's duration may differ from the
-// missing track's.
 const RelinkWindow = 2.0
 
-// relinkLimit bounds the candidates RelinkCandidates returns.
 const relinkLimit = 50
 
-// RelinkCandidate is a live track whose file a missing track could adopt (AdoptFile), with
-// the name of its library.
 type RelinkCandidate struct {
 	Track       model.Track `json:"track"`
 	LibraryName string      `json:"libraryName"`
-	SameAlbum   bool        `json:"sameAlbum"` // the same album id as the missing track (else the same artist)
+	SameAlbum   bool        `json:"sameAlbum"`
 }
 
-// TracksWithUserData returns which of ids someone has used: a track annotation with a star,
-// a rating or plays, a bookmark, a play history row or a playlist entry. It reports only
-// that, never whose data it is.
 func (s *Store) TracksWithUserData(ctx context.Context, ids []string) (map[string]bool, error) {
 	out := map[string]bool{}
 	for _, chunk := range chunks(dedupe(ids)) {
@@ -49,11 +41,6 @@ func (s *Store) TracksWithUserData(ctx context.Context, ids []string) (map[strin
 	return out, nil
 }
 
-// RelinkCandidates returns the live tracks, readable in ctx, whose file the missing track id
-// could adopt: the same title (case-insensitive, trimmed) and a duration within RelinkWindow,
-// on the same album, or else by the same artist (artist or album artist). Same-album tracks
-// come first, then the smallest duration difference, then the path. An unknown id yields
-// ErrNotFound; a live or trashed track yields ErrConflict.
 func (s *Store) RelinkCandidates(ctx context.Context, id, userID string) ([]RelinkCandidate, error) {
 	var src struct {
 		Title         string  `db:"title"`
@@ -137,7 +124,6 @@ func (s *Store) RelinkCandidates(ctx context.Context, id, userID string) ([]Reli
 	return out, nil
 }
 
-// relinkSource checks that a track may adopt another file: missing and not in the trash.
 func relinkSource(missing, trashed bool) error {
 	switch {
 	case !missing:

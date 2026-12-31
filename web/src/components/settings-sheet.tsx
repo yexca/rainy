@@ -7,7 +7,6 @@ import { Drawer, DrawerClose, DrawerContent, DrawerDescription, DrawerHeader, Dr
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from '@/components/ui/sheet'
 import { useIsMobile } from '@/hooks/use-media-query'
 
-/** The gear that opens a page's `SettingsSheet`, for `PageHeader`'s `navActions`. */
 export function SettingsSheetButton({ label, onClick }: { label: string; onClick: () => void }) {
   return (
     <Button variant="ghost" size="icon" className="size-11 text-muted-foreground hover:text-foreground md:size-9" onClick={onClick} aria-label={label} title={label}>
@@ -24,11 +23,6 @@ export interface SettingsSheetProps {
   children: ReactNode
 }
 
-/**
- * The settings of a feature, opened beside the page that uses them (the gear in a page header):
- * a right-side sheet on tablets and desktop, a full-height drawer on phones. Dialogs opened from
- * inside it pass `dialogOnly` to `ResponsiveDialog`, so a phone never stacks two drawers.
- */
 export function SettingsSheet({ open, onOpenChange, title, description, children }: SettingsSheetProps) {
   const { t } = useTranslation()
   const isMobile = useIsMobile()

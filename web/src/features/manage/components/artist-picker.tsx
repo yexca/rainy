@@ -9,10 +9,7 @@ import { useImeValue } from '@/hooks/use-ime-value'
 
 import { entityPickerQuery } from '../queries'
 
-/**
- * A searchable list of artists with songs; picking one calls `onPick`. It sits in a dialog itself (a popover would fall
- * outside the phone sheet and close it).
- */
+// Goes in a dialog, not a popover: one falls outside the phone sheet and closes it.
 export function ArtistPicker({
   onPick,
   placeholder,

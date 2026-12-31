@@ -10,7 +10,6 @@ import { useMascotArt } from '@/hooks/use-mascot-art'
 import { demoNoticeAccepted } from '@/lib/demo'
 import { redirectTarget, type LoginRedirectState } from '@/lib/navigation'
 
-/** The auth status could not be loaded (backend down / offline). The logo stands in when illustrations are off. */
 function ServerUnavailable({ error, onRetry }: { error: unknown; onRetry: () => void }) {
   const { t } = useTranslation()
   const showArt = useMascotArt()
@@ -24,10 +23,6 @@ function ServerUnavailable({ error, onRetry }: { error: unknown; onRetry: () => 
   )
 }
 
-/**
- * Signed-in users only. Sends others to /setup (first run) or /login, and a demo visitor who has
- * not read the welcome notice to /welcome (each remembering the page).
- */
 export function RequireAuth() {
   const { isLoading, isError, error, refetch, initialized, user, isDemo } = useAuth()
   const location = useLocation()
@@ -37,12 +32,10 @@ export function RequireAuth() {
   if (!initialized) return <Navigate to="/setup" replace />
   const state: LoginRedirectState = { from: `${location.pathname}${location.search}${location.hash}` }
   if (!user) return <Navigate to="/login" replace state={state} />
-  // A demo visitor reads the welcome notice once before the library opens.
   if (isDemo && !demoNoticeAccepted()) return <Navigate to="/welcome" replace state={state} />
   return <Outlet />
 }
 
-/** Demo servers only (/welcome, /demo); any other server goes Home. */
 export function DemoOnly() {
   const { isLoading, isError, error, refetch, isDemo } = useAuth()
 
@@ -52,11 +45,6 @@ export function DemoOnly() {
   return <Outlet />
 }
 
-/**
- * /login and /setup: signed-in users go back to where they came from; /login ↔ /setup follow
- * the server's `initialized` flag. When the server is unreachable the page still renders (it
- * shows its own "can't reach the server" notice).
- */
 export function GuestOnly() {
   const { isLoading, isError, initialized, user } = useAuth()
   const location = useLocation()
@@ -71,19 +59,16 @@ export function GuestOnly() {
   return <Outlet />
 }
 
-/** Library managers (canManage) and admins. */
 export function RequireManager() {
   const { isManager } = useAuth()
   return isManager ? <Outlet /> : <ForbiddenPage />
 }
 
-/** Admins only. */
 export function RequireAdmin() {
   const { isAdmin } = useAuth()
   return isAdmin ? <Outlet /> : <ForbiddenPage />
 }
 
-/** Redirects `/genres/:name` links to the Albums page filtered by genre. */
 export function GenreRedirect() {
   const { name } = useParams()
   return <Navigate to={name ? `/albums?genre=${encodeURIComponent(name)}` : '/albums'} replace />

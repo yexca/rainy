@@ -1,25 +1,4 @@
-// Package scanner walks the libraries, reads tags and keeps the database in sync
-// (quick/full scans, scheduled scans, targeted rescans after file edits).
-//
-// Concurrency model:
-//   - Run/Start execute one scan at a time (ErrScanInProgress otherwise) and hold the library
-//     lock (LockLibrary) for their whole duration, so file mutations by the manage service
-//     never interleave with a scan.
-//   - RescanFiles and RescanDir never take the library lock (callers that mutate files hold
-//     it around the mutation and the rescan); they serialise their database work with scans
-//     through an internal mutex that is always acquired after the library lock, so there is
-//     no lock-order inversion.
-//   - Scans stop promptly when their context is cancelled; Schedule cancels a running scan
-//     when its own context ends (process shutdown).
-//
-// Safety: a library whose root is missing, unreadable or empty while the database still has
-// tracks for it is skipped with an error instead of marking everything missing (NAS share
-// offline). Sub-directories that cannot be read are excluded from missing-marking too, and
-// so are links that lead out of the library root or dangle: the walker follows a link
-// (symlink, Windows junction) only while it resolves inside the root, the same rule
-// util.EnsureWithinRoot applies to every read and write.
-//
-// docs/architecture/contract.md §5.8.
+// Package scanner keeps the database in sync with the files of the libraries: docs/architecture/contract.md §5.8.
 package scanner
 
 import (
@@ -40,17 +19,12 @@ import (
 	"rainy/internal/util"
 )
 
-// ErrScanInProgress is returned by Start/Run while another scan runs.
 var ErrScanInProgress = errors.New("scan already in progress")
 
-// ErrLibraryUnavailable is returned (wrapped) when a library root is missing, unreadable or
-// unexpectedly empty.
 var ErrLibraryUnavailable = errors.New("library unavailable")
 
-// ErrClosed is returned by Start/Run after the scheduler has shut down.
 var ErrClosed = errors.New("scanner stopped")
 
-// Phases reported in Status.Phase.
 const (
 	PhaseIdle       = "idle"
 	PhaseWalking    = "walking"
@@ -61,69 +35,53 @@ const (
 )
 
 const (
-	// batchSize is the maximum number of tracks per UpsertTracks transaction.
-	batchSize = 200
-	// publishInterval throttles "scan" events (≤ 2/s).
+	batchSize       = 200
 	publishInterval = 500 * time.Millisecond
-	// maxFailures bounds Status.Failures; Status.Errors keeps counting past it.
-	maxFailures = 50
-	// A scan that touched more than 1/targetedShare of the albums and artists refreshes all of
-	// them: loading every track once in table order is then no slower than looking each one up
-	// and holds the writer no longer (docs/architecture/contract.md §5.8). Up to targetedMin the
-	// lookups are short whatever the size of the library.
-	targetedShare = 3
-	targetedMin   = 200
+	maxFailures     = 50
+	targetedShare   = 3
+	targetedMin     = 200
 )
 
-// Reasons reported in Failure.Reason.
 const (
-	FailUnsupported = "unsupported" // not a format TagLib or ffprobe can read, or a corrupt file
-	FailPermission  = "permission"  // the file cannot be opened for reading
-	FailMissing     = "missing"     // the file disappeared during the scan
-	FailUnreadable  = "unreadable"  // any other read error (the server log has it in full)
-	// FailWrongExtension: the content is another audio format than the extension says
-	// (Failure.Format names the extension that format uses).
+	FailUnsupported    = "unsupported"
+	FailPermission     = "permission"
+	FailMissing        = "missing"
+	FailUnreadable     = "unreadable"
 	FailWrongExtension = "wrongExtension"
-	FailSave           = "saveFailed" // the track could not be written to the database
-	FailLibrary        = "library"    // the whole library was skipped (Status.LastError says why)
+	FailSave           = "saveFailed"
+	FailLibrary        = "library"
 )
 
-// Failure is a file, or a whole library, that a scan could not index. It carries no raw
-// error: those can name host paths and are logged in full instead.
 type Failure struct {
 	LibraryID int64  `json:"libraryId"`
-	Path      string `json:"path"` // library-relative; "" for FailLibrary
+	Path      string `json:"path"`
 	Reason    string `json:"reason"`
-	Format    string `json:"format"` // for FailWrongExtension: the extension the content needs, such as "flac"
+	Format    string `json:"format"`
 }
 
-// Options selects what to scan.
 type Options struct {
-	Full      bool  // re-read every file (otherwise only new/changed files)
-	LibraryID int64 // 0 = all libraries
+	Full      bool
+	LibraryID int64
 }
 
-// Status is the scanner progress (the "scan" event payload and GET /api/admin/scan).
 type Status struct {
-	Scanning   bool   `json:"scanning"`
-	Full       bool   `json:"full"`
-	LibraryID  int64  `json:"libraryId"`
-	Phase      string `json:"phase"` // idle|walking|reading|refreshing|done|error
-	FilesSeen  int    `json:"filesSeen"`
-	Added      int    `json:"added"`
-	Updated    int    `json:"updated"`
-	Removed    int    `json:"removed"`
-	Moved      int    `json:"moved"`
-	Errors     int    `json:"errors"`
-	StartedAt  int64  `json:"startedAt"`
-	FinishedAt int64  `json:"finishedAt"`
-	LastError  string `json:"lastError"`
-	// Failures lists the first maxFailures errors of the scan (never nil); Errors counts all.
-	Failures []Failure `json:"failures"`
+	Scanning   bool      `json:"scanning"`
+	Full       bool      `json:"full"`
+	LibraryID  int64     `json:"libraryId"`
+	Phase      string    `json:"phase"`
+	FilesSeen  int       `json:"filesSeen"`
+	Added      int       `json:"added"`
+	Updated    int       `json:"updated"`
+	Removed    int       `json:"removed"`
+	Moved      int       `json:"moved"`
+	Errors     int       `json:"errors"`
+	StartedAt  int64     `json:"startedAt"`
+	FinishedAt int64     `json:"finishedAt"`
+	LastError  string    `json:"lastError"`
+	Failures   []Failure `json:"failures"`
 }
 
-// fail counts an error and lists it while the list has room. Appending copies the list, so
-// a published snapshot never shares an array that is still written to.
+// Clip makes append copy: a published snapshot must not share an array that is still written to.
 func (st *Status) fail(f Failure) {
 	st.Errors++
 	if len(st.Failures) < maxFailures {
@@ -131,14 +89,13 @@ func (st *Status) fail(f Failure) {
 	}
 }
 
-// Scanner scans libraries.
 type Scanner struct {
 	st  *store.Store
 	bus *events.Bus
 	cfg *config.Config
 
-	libLock chan struct{} // library lock (semaphore of 1): file mutations (manage) and scans
-	dbMu    sync.Mutex    // serialises the DB work of scans and targeted rescans
+	libLock chan struct{} // always taken before dbMu
+	dbMu    sync.Mutex    // serialises the database work of scans and rescans
 
 	running atomic.Bool
 	workers int
@@ -146,12 +103,11 @@ type Scanner struct {
 	mu          sync.Mutex
 	status      Status
 	lastPublish time.Time
-	cancelRun   context.CancelFunc // cancels the running scan
+	cancelRun   context.CancelFunc
 	closed      bool
 	done        chan struct{}
 }
 
-// New creates a scanner.
 func New(st *store.Store, bus *events.Bus, cfg *config.Config) *Scanner {
 	return &Scanner{
 		st:      st,
@@ -163,7 +119,6 @@ func New(st *store.Store, bus *events.Bus, cfg *config.Config) *Scanner {
 	}
 }
 
-// settings returns the runtime settings (defaults on error).
 func (s *Scanner) settings(ctx context.Context) model.Settings {
 	var interval time.Duration
 	if s.cfg != nil {
@@ -178,8 +133,6 @@ func (s *Scanner) settings(ctx context.Context) model.Settings {
 	return set
 }
 
-// Start begins a scan in the background (detached from ctx's cancellation; it is stopped by
-// the shutdown of Schedule) and returns immediately; ErrScanInProgress if one is running.
 func (s *Scanner) Start(ctx context.Context, opt Options) error {
 	runCtx, err := s.begin(context.WithoutCancel(ctx), opt)
 	if err != nil {
@@ -193,7 +146,6 @@ func (s *Scanner) Start(ctx context.Context, opt Options) error {
 	return nil
 }
 
-// Run scans synchronously.
 func (s *Scanner) Run(ctx context.Context, opt Options) error {
 	runCtx, err := s.begin(ctx, opt)
 	if err != nil {
@@ -202,8 +154,6 @@ func (s *Scanner) Run(ctx context.Context, opt Options) error {
 	return s.run(runCtx, opt)
 }
 
-// begin claims the scanner and resets the status; the returned context is cancelled by
-// shutdown.
 func (s *Scanner) begin(ctx context.Context, opt Options) (context.Context, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -221,14 +171,12 @@ func (s *Scanner) begin(ctx context.Context, opt Options) (context.Context, erro
 	return runCtx, nil
 }
 
-// Status returns a snapshot of the current/last scan.
 func (s *Scanner) Status() Status {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	return s.status
 }
 
-// update mutates the status and publishes it (throttled unless force).
 func (s *Scanner) update(force bool, fn func(*Status)) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -248,7 +196,6 @@ func (s *Scanner) publishLocked(force bool) {
 	s.bus.Publish(events.Event{Type: events.TypeScan, Data: s.status})
 }
 
-// run performs a claimed scan.
 func (s *Scanner) run(ctx context.Context, opt Options) (err error) {
 	defer func() {
 		s.mu.Lock()
@@ -285,10 +232,6 @@ func (s *Scanner) run(ctx context.Context, opt Options) (err error) {
 	return err
 }
 
-// finish records the final status and publishes the "scan" and "library" events. A scan that
-// left the index alone still publishes a "library" event, with a reason of its own: clients
-// also show what the server reads from disk on request, which no scan tracks (the text of an
-// .lrc file, the other files of a folder), and the library's scan time.
 func (s *Scanner) finish(changed bool, err error) {
 	s.update(true, func(st *Status) {
 		st.Scanning = false
@@ -301,17 +244,13 @@ func (s *Scanner) finish(changed bool, err error) {
 	})
 	if s.bus != nil && !errors.Is(err, context.Canceled) {
 		reason := events.ReasonScanUnchanged
-		if changed || err != nil { // a failed scan may have stored part of its changes
+		if changed || err != nil {
 			reason = events.ReasonScan
 		}
 		s.bus.Publish(events.Library(reason))
 	}
 }
 
-// scanAll scans the selected libraries, refreshes aggregates and covers. It reports whether
-// it may have changed anything in the index besides the libraries' scan times: tracks and
-// what hangs on them (counted by scanResult), picture hashes, aggregates, or the paths of
-// covers, disc art and artist images.
 func (s *Scanner) scanAll(ctx context.Context, opt Options) (indexChanged bool, err error) {
 	libs, err := s.st.ListLibraries(ctx)
 	if err != nil {
@@ -333,7 +272,7 @@ func (s *Scanner) scanAll(ctx context.Context, opt Options) (indexChanged bool, 
 	cache := newDirCache()
 	var errs []error
 	changed := false
-	touched := newScanResult() // albums and artists of the changed tracks of every library
+	touched := newScanResult()
 	refreshed := false
 	defer s.staleUnless(&refreshed)
 	var scanned []int64
@@ -366,15 +305,13 @@ func (s *Scanner) scanAll(ctx context.Context, opt Options) (indexChanged bool, 
 		vanished = append(vanished, res.vanishedIDs...)
 	}
 
-	// Songs that moved to another library (or reappeared after their library was removed)
-	// keep their ids, whichever library was scanned first.
 	s.update(true, func(st *Status) { st.Phase = PhaseRefreshing })
 	rec, err := s.reconcile(ctx, added, vanished)
 	if err != nil {
 		if ctx.Err() != nil {
 			return indexChanged, ctx.Err()
 		}
-		s.st.MarkAggregatesStale() // it may have stored part of its changes
+		s.st.MarkAggregatesStale()
 		errs = append(errs, fmt.Errorf("reconciling moved files: %w", err))
 	}
 	rec.apply(&touched)
@@ -393,7 +330,6 @@ func (s *Scanner) scanAll(ctx context.Context, opt Options) (indexChanged bool, 
 		if err := refresh(ctx); err != nil {
 			return indexChanged, errors.Join(append(errs, fmt.Errorf("refreshing aggregates: %w", err))...)
 		}
-		// Keep the planner statistics in step with the library (stale ones only cost speed).
 		if err := s.st.DB().Optimize(ctx); err != nil && ctx.Err() == nil {
 			slog.Warn("optimizing database after scan", "err", err)
 		}
@@ -416,8 +352,6 @@ func (s *Scanner) scanAll(ctx context.Context, opt Options) (indexChanged bool, 
 	return indexChanged, errors.Join(errs...)
 }
 
-// fewTouched reports whether refreshing only the albums and artists in res is cheaper than
-// refreshing all of them.
 func (s *Scanner) fewTouched(ctx context.Context, res *scanResult) bool {
 	n := len(res.albums) + len(res.artists)
 	if n <= targetedMin {
@@ -432,8 +366,6 @@ func (s *Scanner) fewTouched(ctx context.Context, res *scanResult) bool {
 	return n*targetedShare <= stored
 }
 
-// Schedule runs periodic quick scans (interval from settings.ScanInterval, re-read every
-// cycle) until ctx is done; then it cancels a running scan and refuses new ones.
 func (s *Scanner) Schedule(ctx context.Context) {
 	last := time.Now()
 	for {
@@ -470,10 +402,8 @@ func (s *Scanner) Schedule(ctx context.Context) {
 	}
 }
 
-// Shutdown cancels any running scan, waits briefly for it to finish, and refuses new scans.
 func (s *Scanner) Shutdown() { s.shutdown() }
 
-// shutdown cancels a running scan, waits briefly for it and refuses new scans.
 func (s *Scanner) shutdown() {
 	s.mu.Lock()
 	s.closed = true
@@ -489,16 +419,11 @@ func (s *Scanner) shutdown() {
 	}
 }
 
-// LockLibrary takes the exclusive library lock (held around file mutations and scans) and
-// returns the unlock function (idempotent). Do not call RescanDir/RescanFiles expecting
-// them to take it: they never do.
 func (s *Scanner) LockLibrary() func() {
 	s.libLock <- struct{}{}
 	return s.unlocker()
 }
 
-// TryLockLibrary is LockLibrary that gives up when ctx is done (e.g. while a long full scan
-// holds the lock); it returns ctx.Err() then.
 func (s *Scanner) TryLockLibrary(ctx context.Context) (func(), error) {
 	return s.lockLibraryCtx(ctx)
 }

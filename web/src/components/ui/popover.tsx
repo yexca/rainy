@@ -5,10 +5,6 @@ import { usePopupSurface } from "@/hooks/use-popup-surface"
 import { cn } from "@/lib/utils"
 import { Popover as PopoverPrimitive } from "radix-ui"
 
-/**
- * Modal by default, like the menus: a press outside only closes the popover and never reaches what
- * is underneath.
- */
 function Popover({
   modal = true,
   ...props

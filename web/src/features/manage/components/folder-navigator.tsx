@@ -24,7 +24,6 @@ import { dirWithin, type FolderNavigatorRow } from '../lib/folder-explorer'
 export interface FolderNavigatorListProps {
   rows: readonly FolderNavigatorRow[]
   currentDir: string
-  /** Library-relative directory of the currently playing track (when in the same library), or `null`. */
   playingDir: string | null
   clampNames?: boolean
   onSelect: (dir: string) => void

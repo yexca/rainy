@@ -10,13 +10,8 @@ import { queryKeys } from '@/lib/query-keys'
 import type { EntrySegment, PlayableTrack } from '../types'
 
 const NO_LYRICS: Lyrics = { synced: false, lines: [], source: 'none', raw: '', offset: 0, lang: '' }
-/** A line starting this little before a segment (ms) still belongs to its song. */
 const SEGMENT_LEAD_MS = 2000
 
-/**
- * The lyrics of one song of a file: the synced lines within the segment, timed from its start.
- * Unsynced lyrics belong to the whole file, so a segment has none.
- */
 export function segmentLyrics(lyrics: Lyrics, segment: Pick<EntrySegment, 'start' | 'end'>): Lyrics {
   if (!lyrics.synced) return NO_LYRICS
   const start = segment.start * 1000
@@ -33,11 +28,6 @@ export function segmentLyrics(lyrics: Lyrics, segment: Pick<EntrySegment, 'start
   return { ...lyrics, lines, raw: '' }
 }
 
-/**
- * Lyrics of a track (`/api/lyrics/{id}`); missing / unsupported lyrics resolve to "none". A
- * segment entry gets the lines of its song ({@link segmentLyrics}). Shared by {@link useLyrics}
- * and code outside React (the picture-in-picture lyrics canvas).
- */
 export function lyricsQuery(track: PlayableTrack | undefined) {
   const id = track && !track.isRadio ? track.id : ''
   const segment = track?.segment
@@ -62,7 +52,6 @@ export function useLyrics(track: PlayableTrack | undefined) {
   return useQuery(lyricsQuery(track))
 }
 
-/** Whether the track's lyrics have translations to show (bilingual lyrics, lib/lyrics/bilingual). */
 export function useHasLyricTranslations(track: PlayableTrack | undefined): boolean {
   const { data } = useLyrics(track)
   return useMemo(
@@ -71,7 +60,6 @@ export function useHasLyricTranslations(track: PlayableTrack | undefined): boole
   )
 }
 
-/** Index of the line (or timed word) active at `ms` (the last whose start ≤ ms), -1 before the first. */
 export function activeLineIndex(lines: readonly { start: number }[], ms: number): number {
   let lo = 0
   let hi = lines.length - 1

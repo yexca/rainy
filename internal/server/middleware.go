@@ -17,9 +17,7 @@ import (
 	"github.com/go-chi/chi/v5/middleware"
 )
 
-// requestLogger logs one line per request. The query string is never logged (Subsonic
-// clients put credentials in it). Successful GET/HEAD requests log at debug level, other
-// requests at info, 5xx at error.
+// Never log the query string: Subsonic clients send credentials in it.
 func requestLogger(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		start := time.Now()
@@ -49,8 +47,6 @@ func clientIP(r *http.Request) string {
 	return r.RemoteAddr
 }
 
-// recoverer turns panics into 500 responses (when nothing was written yet) and logs them
-// with a stack trace. http.ErrAbortHandler is re-raised.
 func recoverer(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		tw := &trackingWriter{ResponseWriter: w}
@@ -73,7 +69,6 @@ func recoverer(next http.Handler) http.Handler {
 	})
 }
 
-// trackingWriter records whether the response has started.
 type trackingWriter struct {
 	http.ResponseWriter
 	wrote bool
@@ -108,8 +103,7 @@ func (t *trackingWriter) Flush() {
 
 func (t *trackingWriter) Unwrap() http.ResponseWriter { return t.ResponseWriter }
 
-// restCORS allows any origin for the Subsonic API (web players such as Feishin/Airsonic
-// Refix call it cross-origin; auth is in the query, never in cookies).
+// "*" is safe here: /rest authenticates by request parameters, never by cookie.
 func restCORS(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		h := w.Header()
@@ -127,8 +121,6 @@ func restCORS(next http.Handler) http.Handler {
 	})
 }
 
-// devCORS allows credentialed cross-origin requests to /api from one development origin
-// (RAINY_DEV_CORS, e.g. the Vite dev server). With an empty origin it is a no-op.
 func devCORS(origin string) func(http.Handler) http.Handler {
 	return func(next http.Handler) http.Handler {
 		if origin == "" {
@@ -153,9 +145,6 @@ func devCORS(origin string) func(http.Handler) http.Handler {
 	}
 }
 
-// ---- gzip
-
-// gzipMinSize: responses that declare a smaller Content-Length are not compressed.
 const gzipMinSize = 1024
 
 var gzipPool = sync.Pool{New: func() any {
@@ -163,8 +152,6 @@ var gzipPool = sync.Pool{New: func() any {
 	return gz
 }}
 
-// compressible reports whether a Content-Type is worth gzipping: JSON, XML, JavaScript,
-// CSS, HTML, SVG and plain text — never audio, images or text/event-stream.
 func compressible(ct string) bool {
 	ct = strings.ToLower(strings.TrimSpace(strings.SplitN(ct, ";", 2)[0]))
 	switch ct {
@@ -175,9 +162,6 @@ func compressible(ct string) bool {
 	return false
 }
 
-// compress gzips compressible responses for clients that accept gzip. The decision is
-// made when the handler writes the header, so streaming, Range (206) and binary
-// responses pass through untouched (including sendfile via io.ReaderFrom).
 func compress(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.Method == http.MethodHead || !acceptsGzip(r) || r.Header.Get("Upgrade") != "" {
@@ -232,7 +216,7 @@ func (g *gzipWriter) decide(code int) {
 	h.Set("Content-Encoding", "gzip")
 	h.Add("Vary", "Accept-Encoding")
 	if etag := h.Get("ETag"); etag != "" && !strings.HasPrefix(etag, "W/") {
-		h.Set("ETag", "W/"+etag) // the representation differs from the identity one
+		h.Set("ETag", "W/"+etag) // weak: the bytes differ from the uncompressed ones
 	}
 	g.gz = gzipPool.Get().(*gzip.Writer)
 	g.gz.Reset(g.ResponseWriter)
@@ -259,7 +243,7 @@ func (g *gzipWriter) Write(b []byte) (int, error) {
 	return g.ResponseWriter.Write(b)
 }
 
-// ReadFrom keeps the sendfile fast path for uncompressed responses (audio files).
+// Keeps the sendfile path for uncompressed responses (audio files).
 func (g *gzipWriter) ReadFrom(r io.Reader) (int64, error) {
 	if !g.decided {
 		g.WriteHeader(http.StatusOK)

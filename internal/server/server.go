@@ -1,5 +1,4 @@
-// Package server assembles the HTTP router (Subsonic API, native API, embedded SPA),
-// the cross-cutting middleware and graceful shutdown.
+// Package server routes /rest, /api and the web app: docs/architecture/contract.md §5.12.
 package server
 
 import (
@@ -19,11 +18,8 @@ import (
 	"rainy/web"
 )
 
-// streamGrace is how long in-flight requests may continue after shutdown starts before
-// their contexts are cancelled (ends SSE streams and long downloads so Shutdown finishes).
 const streamGrace = 3 * time.Second
 
-// New returns the configured *http.Server (not yet listening).
 func New(a *app.App) *http.Server {
 	base, cancel := context.WithCancel(context.Background())
 	srv := &http.Server{
@@ -39,13 +35,6 @@ func New(a *app.App) *http.Server {
 	return srv
 }
 
-// Handler builds the root router:
-//
-//	/rest/*  Subsonic API (CORS: any origin)
-//	/api/*   native API (optional dev CORS)
-//	/*       embedded single-page app
-//
-// In development mode every path first passes devHostGuard.
 func Handler(a *app.App) http.Handler {
 	r := chi.NewRouter()
 	if a.Cfg.TrustProxy {
@@ -64,8 +53,6 @@ func Handler(a *app.App) http.Handler {
 	return r
 }
 
-// Serve listens on srv.Addr and serves until ctx is cancelled, then shuts down gracefully
-// (waiting at most shutdownTimeout for in-flight requests).
 func Serve(ctx context.Context, srv *http.Server, shutdownTimeout time.Duration) error {
 	ln, err := net.Listen("tcp", srv.Addr)
 	if err != nil {
@@ -74,7 +61,6 @@ func Serve(ctx context.Context, srv *http.Server, shutdownTimeout time.Duration)
 	return ServeListener(ctx, srv, ln, shutdownTimeout)
 }
 
-// ServeListener is Serve on an existing listener.
 func ServeListener(ctx context.Context, srv *http.Server, ln net.Listener, shutdownTimeout time.Duration) error {
 	errc := make(chan error, 1)
 	go func() { errc <- srv.Serve(ln) }()

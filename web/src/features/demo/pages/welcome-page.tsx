@@ -15,12 +15,6 @@ import { CreditsList } from '../components/credits-list'
 import { DemoNotice } from '../components/demo-notice'
 import { useDemoInfo } from '../use-demo-info'
 
-/**
- * `/welcome` (demo servers only): the notice a visitor reads before the library opens. Entering
- * remembers it in this browser and goes on to the page the visitor first asked for. The notice
- * is only complete with the server's demo info (its copyright contact): Enter waits for it, and
- * when it cannot be loaded, entering is not remembered.
- */
 export default function WelcomePage() {
   const { t } = useTranslation('demo')
   const navigate = useNavigate()

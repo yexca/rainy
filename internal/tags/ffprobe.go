@@ -16,19 +16,11 @@ import (
 	"unicode/utf8"
 )
 
-// FFmpeg fallback for files TagLib cannot parse. The TagLib WASM build handles invalid
-// UTF-8 without throwing, so a legacy WAV INFO chunk does not prevent reading its clean
-// ID3 tags. Other unsupported files can still be read with ffprobe / ffmpeg instead.
-// Writing always requires TagLib.
-
 var (
-	ffprobePath atomic.Value // string; "" disables the fallback
-	ffmpegPath  atomic.Value // string
+	ffprobePath atomic.Value
+	ffmpegPath  atomic.Value
 )
 
-// SetFFmpeg enables the ffprobe/ffmpeg fallback for files TagLib cannot read. ffmpeg is the
-// configured ffmpeg binary (name or path); ffprobe is looked up next to it. Missing binaries
-// simply disable the fallback.
 func SetFFmpeg(ffmpeg string) {
 	probe := ""
 	if ffmpeg != "" {
@@ -57,7 +49,6 @@ func loadPath(v *atomic.Value) string {
 
 const probeTimeout = 30 * time.Second
 
-// probeResult is the subset of `ffprobe -show_format -show_streams` output used here.
 type probeResult struct {
 	Streams []struct {
 		CodecType        string          `json:"codec_type"`
@@ -78,9 +69,9 @@ type probeResult struct {
 }
 
 const (
-	maxProbeStdout   = 4 << 20  // 4 MiB max ffprobe JSON metadata
-	maxPictureStdout = 20 << 20 // 20 MiB max extracted embedded picture
-	maxProbeStderr   = 8 << 10  // 8 KiB max stderr captured for diagnostics
+	maxProbeStdout   = 4 << 20
+	maxPictureStdout = 20 << 20
+	maxProbeStderr   = 8 << 10
 )
 
 type limitedBuffer struct {
@@ -104,7 +95,6 @@ func (b *limitedBuffer) Write(p []byte) (int, error) {
 	return len(p), nil
 }
 
-// probe runs ffprobe on path and returns its tags (TagLib key names) and properties.
 func probe(path string) (map[string][]string, *Properties, error) {
 	bin := loadPath(&ffprobePath)
 	if bin == "" {
@@ -130,7 +120,6 @@ func probe(path string) (map[string][]string, *Properties, error) {
 	return parseProbe(out.buf.Bytes())
 }
 
-// parseProbe converts ffprobe JSON into TagLib-style tags and Properties.
 func parseProbe(data []byte) (map[string][]string, *Properties, error) {
 	var pr probeResult
 	if err := json.Unmarshal(data, &pr); err != nil {
@@ -176,7 +165,7 @@ func parseProbe(data []byte) (map[string][]string, *Properties, error) {
 	}
 	if strings.Contains(props.InnerCodec, "mp3") || strings.Contains(props.InnerCodec, "aac") ||
 		strings.Contains(props.InnerCodec, "vorbis") || strings.Contains(props.InnerCodec, "opus") {
-		props.BitDepth = 0 // lossy: bit depth is meaningless
+		props.BitDepth = 0
 	}
 	if d, err := strconv.ParseFloat(pr.Format.Duration, 64); err == nil {
 		props.Duration = d
@@ -210,8 +199,7 @@ func parseProbe(data []byte) (map[string][]string, *Properties, error) {
 	return raw, props, nil
 }
 
-// collectTags walks a JSON object in document order and reports every key/value pair —
-// including duplicate keys, which ffprobe emits when a file has several tag containers.
+// ffprobe repeats a key when a file has several tag containers, so a map would lose values.
 func collectTags(obj json.RawMessage, fn func(k, v string)) error {
 	if len(obj) == 0 || string(obj) == "null" {
 		return nil
@@ -243,7 +231,6 @@ func collectTags(obj json.RawMessage, fn func(k, v string)) error {
 	return nil
 }
 
-// probeKeys maps ffmpeg's generic metadata keys to TagLib property names.
 var probeKeys = map[string]string{
 	"album_artist":   "ALBUMARTIST",
 	"albumartist":    "ALBUMARTIST",
@@ -277,8 +264,6 @@ func probeKey(k string) string {
 	return strings.ToUpper(lk)
 }
 
-// bestValue picks the first value that decoded cleanly; values containing U+FFFD come from
-// legacy-encoded containers ffmpeg could not decode and are only used as a last resort.
 func bestValue(vs []string) (string, bool) {
 	fallback := ""
 	for _, v := range vs {
@@ -313,7 +298,6 @@ func pictureMime(codec string) string {
 	return ""
 }
 
-// probePicture extracts the first attached picture with ffmpeg (stream copy).
 func probePicture(path string) ([]byte, error) {
 	bin := loadPath(&ffmpegPath)
 	if bin == "" {

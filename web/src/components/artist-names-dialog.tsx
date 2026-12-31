@@ -15,21 +15,15 @@ import { errorMessage } from '@/lib/errors'
 import { LIBRARY_QUERY_ROOTS } from '@/lib/query-keys'
 
 
-/** The artist whose other names are edited: an artist with songs, with its names when it has aliases. */
 export type ArtistNamesTarget = Pick<Artist, 'id' | 'name'> & { names: ArtistAliases | null }
 
 export interface ArtistNamesDialogProps {
   open: boolean
   onOpenChange: (open: boolean) => void
   artist: ArtistNamesTarget
-  /** After the names are saved (the dialog has closed). */
   onSaved?: () => void
 }
 
-/**
- * Merge other names into an artist (chips, in order) and pick the name it is shown with (managers): from the artist
- * page and from Maintenance › Names.
- */
 export function ArtistNamesDialog({ open, onOpenChange, artist, onSaved }: ArtistNamesDialogProps) {
   const { t } = useTranslation()
   return (
@@ -57,7 +51,6 @@ function NamesForm({ artist, onDone, onSaved }: { artist: ArtistNamesTarget; onD
   const { t } = useTranslation()
   const queryClient = useQueryClient()
   const id = useId()
-  // The name the artist's id comes from stays its own; the others can be added and removed.
   const own = artist.names?.name ?? artist.name
   const [names, setNames] = useState<string[]>(() => [...(artist.names?.aliases ?? [])])
   const [display, setDisplay] = useState(artist.names?.display ?? own)
@@ -70,7 +63,6 @@ function NamesForm({ artist, onDone, onSaved }: { artist: ArtistNamesTarget; onD
     mutationFn: () => api.manage.setArtistAliases(artist.id, names, shown === own ? '' : shown),
     onSuccess: () => {
       toast.success(t('library:toast.namesSaved'))
-      // Songs, albums and artists all move: refresh every library view.
       void queryClient.invalidateQueries({ predicate: (query) => LIBRARY_QUERY_ROOTS.has(String(query.queryKey[0])) })
       onSaved()
     },

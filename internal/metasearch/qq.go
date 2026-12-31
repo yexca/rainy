@@ -13,8 +13,6 @@ import (
 	"rainy/internal/util"
 )
 
-// qqMusic searches QQ Music through the desktop client's search service, falling back to
-// the mobile search.
 type qqMusic struct{}
 
 const (
@@ -24,7 +22,6 @@ const (
 	qqCoverURL        = "https://y.gtimg.cn/music/photo_new/T002R%dx%dM000%s.jpg"
 )
 
-// qqMid matches QQ Music song and album mids.
 var qqMid = regexp.MustCompile(`^[0-9A-Za-z]{8,32}$`)
 
 func (qqMusic) info() ProviderInfo { return ProviderInfo{ID: "qq", Lyrics: true, Regions: []string{}} }
@@ -37,7 +34,7 @@ type qqSong struct {
 	Mid        string   `json:"mid"`
 	Name       string   `json:"name"`
 	Title      string   `json:"title"`
-	Interval   flexInt  `json:"interval"` // seconds
+	Interval   flexInt  `json:"interval"`
 	IndexAlbum flexInt  `json:"index_album"`
 	IndexCD    flexInt  `json:"index_cd"` // 0-based
 	TimePublic string   `json:"time_public"`
@@ -50,9 +47,6 @@ type qqSong struct {
 	} `json:"album"`
 }
 
-// search asks the desktop client's search service first. That service now and then refuses
-// a caller for a while (service code 2001) while the older mobile search keeps answering, so a
-// refusal falls back to it; the fallback lacks track and disc numbers.
 func (qqMusic) search(ctx context.Context, c *client, query string, limit int, _ string) ([]Result, error) {
 	results, refused, err := qqDesktopSearch(ctx, c, query, limit)
 	if refused {
@@ -61,7 +55,6 @@ func (qqMusic) search(ctx context.Context, c *client, query string, limit int, _
 	return results, err
 }
 
-// qqDesktopSearch runs the desktop search; refused reports a service-level refusal.
 func qqDesktopSearch(ctx context.Context, c *client, query string, limit int) (results []Result, refused bool, err error) {
 	reqBody, err := json.Marshal(map[string]any{
 		"req": map[string]any{
@@ -125,7 +118,6 @@ func qqDesktopSearch(ctx context.Context, c *client, query string, limit int) (r
 	return out, false, nil
 }
 
-// qqMobileSearch runs the older mobile ("soso") search.
 func qqMobileSearch(ctx context.Context, c *client, query string, limit int) ([]Result, error) {
 	q := url.Values{
 		"format": {"json"}, "w": {query}, "p": {"1"}, "n": {strconv.Itoa(limit)}, "cr": {"1"},
@@ -145,8 +137,8 @@ func qqMobileSearch(ctx context.Context, c *client, query string, limit int) ([]
 					SongName  string   `json:"songname"`
 					AlbumMid  string   `json:"albummid"`
 					AlbumName string   `json:"albumname"`
-					Interval  flexInt  `json:"interval"` // seconds
-					PubTime   int64    `json:"pubtime"`  // unix seconds
+					Interval  flexInt  `json:"interval"`
+					PubTime   int64    `json:"pubtime"`
 					Singers   []idName `json:"singer"`
 				} `json:"list"`
 			} `json:"song"`

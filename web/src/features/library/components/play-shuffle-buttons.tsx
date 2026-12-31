@@ -9,12 +9,10 @@ export interface PlayShuffleButtonsProps {
   onPlay: () => void | Promise<unknown>
   onShuffle: () => void | Promise<unknown>
   disabled?: boolean
-  /** `stretch`: two equal-width iOS buttons (phones); `inline`: compact pills (default). */
   layout?: 'inline' | 'stretch'
   className?: string
 }
 
-/** Play + Shuffle pair. Async handlers show a spinner on the pressed button. */
 export function PlayShuffleButtons({ onPlay, onShuffle, disabled, layout = 'inline', className }: PlayShuffleButtonsProps) {
   const { t } = useTranslation()
   const [busy, setBusy] = useState<'play' | 'shuffle' | null>(null)

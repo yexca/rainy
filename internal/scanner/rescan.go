@@ -19,19 +19,6 @@ import (
 	"rainy/internal/util"
 )
 
-// RescanFiles re-reads the given library-relative paths and brings their rows up to date.
-// It is meant to be called after file edits, while the caller still holds LockLibrary
-// (RescanFiles never takes that lock itself). For each path:
-//   - an existing audio file is re-read and upserted (keeping the id at that path if it
-//     is not reserved by the trash, or the id of a vanished track among the given paths
-//     that matches it by size, duration and title);
-//   - a vanished file marks its row missing (rows are never deleted here);
-//   - a ".lrc" / ".LRC" sidecar re-evaluates has_lrc of the audio files next to it with the
-//     same base name; an image re-evaluates the covers of the albums in its directory.
-//
-// Affected albums/artists (old and new ids) and genres are refreshed and album cover /
-// artist image paths updated. It returns the current tracks of the audio files that exist,
-// in the order given. No events are published (the caller does).
 func (s *Scanner) RescanFiles(ctx context.Context, libraryID int64, relPaths []string) ([]model.Track, error) {
 	lib, err := s.st.GetLibrary(ctx, libraryID)
 	if err != nil {
@@ -42,7 +29,6 @@ func (s *Scanner) RescanFiles(ctx context.Context, libraryID int64, relPaths []s
 	}
 	set := s.settings(ctx)
 
-	// Normalise the paths and expand sidecars / images.
 	var audio []string
 	seenPath := map[string]bool{}
 	coverDirs := map[string]bool{}
@@ -53,7 +39,6 @@ func (s *Scanner) RescanFiles(ctx context.Context, libraryID int64, relPaths []s
 		}
 	}
 	for _, p := range relPaths {
-		// Spaces are kept: a file name may start or end with one, as the walker indexes it.
 		rel := strings.Trim(strings.ReplaceAll(p, `\`, "/"), "/")
 		if rel == "" {
 			continue
@@ -78,7 +63,6 @@ func (s *Scanner) RescanFiles(ctx context.Context, libraryID int64, relPaths []s
 					_ = siblings.Close()
 					return nil, err
 				}
-				// Case-insensitively: "SONG.cue" is the sheet of "Song.flac" (cueName).
 				if _, sn, _ := util.PathParts(sp); strings.EqualFold(strings.TrimSuffix(sn, path.Ext(sn)), base) {
 					addAudio(sp)
 				}
@@ -109,8 +93,6 @@ func (s *Scanner) RescanFiles(ctx context.Context, libraryID int64, relPaths []s
 	for _, rel := range audio {
 		abs, _ := util.SafeJoin(lib.Path, rel)
 		if err := util.EnsureWithinRoot(lib.Path, abs); errors.Is(err, util.ErrUnsafePath) {
-			// Behind a link out of the library (or a dangling one), like a full scan: the
-			// file is not indexed and a row already there is left unchanged.
 			slog.Warn("scanner: file is behind a link out of the library or a dangling link; left unchanged", "path", abs, "err", err)
 			continue
 		}
@@ -120,8 +102,8 @@ func (s *Scanner) RescanFiles(ctx context.Context, libraryID int64, relPaths []s
 			if st := states[rel]; st != nil {
 				gone = append(gone, st)
 			} else {
-				// Track rows moved beforehand via UpdateTrackPath no longer appear under
-				// rel; still record rel's folder so inferAlbums re-evaluates its album artist.
+				// A row moved beforehand (UpdateTrackPath) is not at rel any more; inferAlbums still has to
+				// look at the folder it left.
 				if d := path.Dir(rel); d != "." && d != "/" {
 					res.dirs[d] = true
 				} else {
@@ -135,7 +117,7 @@ func (s *Scanner) RescanFiles(ctx context.Context, libraryID int64, relPaths []s
 		base := strings.TrimSuffix(abs, path.Ext(abs))
 		cue := cueOf(abs)
 		if cue.abs != "" && util.EnsureWithinRoot(lib.Path, cue.abs) != nil {
-			cue = cueFile{} // a sheet linked from outside the library is never read
+			cue = cueFile{}
 		}
 		present = append(present, &item{
 			f: fileInfo{rel: rel, abs: abs, size: fi.Size(), mtime: fi.ModTime().UnixMilli(),
@@ -144,7 +126,6 @@ func (s *Scanner) RescanFiles(ctx context.Context, libraryID int64, relPaths []s
 		})
 	}
 
-	// Read tags concurrently.
 	g, _ := errgroup.WithContext(ctx)
 	g.SetLimit(s.workers)
 	errs := make([]error, len(present))
@@ -165,7 +146,6 @@ func (s *Scanner) RescanFiles(ctx context.Context, libraryID int64, relPaths []s
 		return nil, err
 	}
 
-	// Ids: keep the row at the path; otherwise reuse a vanished track (move).
 	usedGone := map[string]bool{}
 	for _, sameName := range []bool{true, false} {
 		for _, it := range present {
@@ -179,7 +159,7 @@ func (s *Scanner) RescanFiles(ctx context.Context, libraryID int64, relPaths []s
 			}
 		}
 	}
-	var added []string // rows new in this rescan, for reconcile
+	var added []string
 	var batch []model.Track
 	for _, it := range present {
 		if it.track == nil {
@@ -235,7 +215,6 @@ func (s *Scanner) RescanFiles(ctx context.Context, libraryID int64, relPaths []s
 		return nil, err
 	}
 
-	// Albums in directories whose images changed.
 	for dir := range coverDirs {
 		var ids []string
 		if err := s.st.DB().R.SelectContext(ctx, &ids,
@@ -246,7 +225,6 @@ func (s *Scanner) RescanFiles(ctx context.Context, libraryID int64, relPaths []s
 		for _, id := range ids {
 			res.albums[id] = true
 		}
-		// An artist image next to album folders.
 		var artistIDs []string
 		if err := s.st.DB().R.SelectContext(ctx, &artistIDs,
 			`SELECT DISTINCT album_artist_id FROM tracks WHERE library_id = ? AND missing = 0 AND (dir = ? OR dir LIKE ? ESCAPE '\')`,
@@ -285,18 +263,13 @@ func (s *Scanner) RescanFiles(ctx context.Context, libraryID int64, relPaths []s
 	return tracks, nil
 }
 
-// staleUnless is deferred around changes to track rows: when the function returns without
-// having set done (an error, a cancelled scan), the albums and artists of the changed rows
-// were not refreshed, so the next scan refreshes all of them (store.AggregatesStale).
 func (s *Scanner) staleUnless(done *bool) {
 	if !*done {
 		s.st.MarkAggregatesStale()
 	}
 }
 
-// refreshAggregates refreshes the albums and artists in res, and the genres. The tracks
-// already link to the artists that aliases resolve to (every write resolves them), so unlike
-// RefreshAll it relinks nothing.
+// Every write resolves the artist aliases, so unlike RefreshAll this relinks nothing.
 func (s *Scanner) refreshAggregates(ctx context.Context, res *scanResult) error {
 	if err := s.st.RefreshAlbums(ctx, keys(res.albums)); err != nil {
 		return fmt.Errorf("refreshing albums: %w", err)
@@ -310,7 +283,6 @@ func (s *Scanner) refreshAggregates(ctx context.Context, res *scanResult) error 
 	return nil
 }
 
-// refreshTouched refreshes the aggregates and covers of the albums/artists in res.
 func (s *Scanner) refreshTouched(ctx context.Context, res *scanResult, set model.Settings, cache *dirCache) error {
 	if len(res.albums) == 0 && len(res.artists) == 0 {
 		return nil
@@ -318,18 +290,12 @@ func (s *Scanner) refreshTouched(ctx context.Context, res *scanResult, set model
 	if err := s.refreshAggregates(ctx, res); err != nil {
 		return err
 	}
-	// Covers of the (still existing) touched albums; artist images for their album artists
-	// and for touched artists without albums in the set.
 	if _, err := s.updateCovers(ctx, keys(res.albums), set, cache, nil); err != nil {
 		return fmt.Errorf("updating covers: %w", err)
 	}
 	return nil
 }
 
-// RescanDir quick-scans one directory subtree (relDir "" = whole library, but without the
-// global refresh a full scan does) and refreshes the affected aggregates and covers. It
-// does not take the library lock; it waits for a running scan to finish. A "library" event
-// is published when something changed.
 func (s *Scanner) RescanDir(ctx context.Context, libraryID int64, relDir string) error {
 	lib, err := s.st.GetLibrary(ctx, libraryID)
 	if err != nil {
@@ -357,7 +323,6 @@ func (s *Scanner) RescanDir(ctx context.Context, libraryID int64, relDir string)
 		return fmt.Errorf("reconciling moved files: %w", err)
 	}
 	rec.apply(res)
-	// Covers may have changed without audio changes: include every album in the subtree.
 	q := `SELECT DISTINCT album_id FROM tracks WHERE library_id = ? AND missing = 0`
 	args := []any{lib.ID}
 	if relDir != "" {
@@ -381,7 +346,6 @@ func (s *Scanner) RescanDir(ctx context.Context, libraryID int64, relDir string)
 	return nil
 }
 
-// statesForPaths loads the stored rows at the given paths.
 func (s *Scanner) statesForPaths(ctx context.Context, libraryID int64, paths []string) (map[string]*trackState, error) {
 	out := make(map[string]*trackState, len(paths))
 	for _, chunk := range chunkStrings(paths, 400) {

@@ -13,7 +13,6 @@ import (
 	"rainy/internal/util"
 )
 
-// fileRow is the reconciliation's view of a track row.
 type fileRow struct {
 	ID        string  `db:"id"`
 	LibraryID int64   `db:"library_id"`
@@ -26,30 +25,26 @@ type fileRow struct {
 
 const fileRowCols = `id, library_id, path, size, duration, title, missing`
 
-// notTrashed holds for track rows without a trash entry.
 const notTrashed = `id NOT IN (SELECT track_id FROM trash WHERE track_id != '')`
 
-// reconciled is what a reconciliation pass changed.
 type reconciled struct {
-	fromAdded         int // added tracks whose file a missing track took over
-	fromAddedVanished int // of those, the ones a track that vanished in this run took over
-	fromLive          int // vanished tracks that took over the file of an unused live track
+	fromAdded         int
+	fromAddedVanished int // of fromAdded, those a track that vanished in this run took over
+	fromLive          int
 	albums            []string
 	artists           []string
-	deletedLibs       []int64           // removed libraries left without tracks, deleted
-	keptFor           map[string]string // added track id → id of the missing track that took its file
+	deletedLibs       []int64
+	keptFor           map[string]string
 }
 
 func (r reconciled) moved() int { return r.fromAdded + r.fromLive }
 
-// count moves the reconciled tracks from the added and removed counts to moved.
 func (r reconciled) count(st *Status) {
 	st.Added -= r.fromAdded
 	st.Removed -= r.fromAddedVanished + r.fromLive
 	st.Moved += r.moved()
 }
 
-// apply records the reconciled tracks in a scan result.
 func (r reconciled) apply(res *scanResult) {
 	res.added -= r.fromAdded
 	res.removed -= r.fromAddedVanished + r.fromLive
@@ -60,21 +55,7 @@ func (r reconciled) apply(res *scanResult) {
 	}
 }
 
-// reconcile re-attaches song identities across libraries (docs/architecture/contract.md
-// §5.8) after a scan, a targeted rescan or a library removal:
-//   - every track added in this run (added) is matched against the missing tracks of every
-//     library, removed ones included (trashed tracks never qualify);
-//   - every track that went missing in this run (vanished) and is still unmatched is matched
-//     against live tracks of other libraries that nobody has used yet (store.TracksWithUserData:
-//     no star, rating, play, bookmark or playlist entry), so a file copied to another library
-//     before the old one was deleted is found whichever library was scanned first.
-//
-// Matching uses the moved-file criteria (same size, duration ±1 s, same title): a file with
-// the same name first, then a track that vanished in this run before one that was missing
-// already, then the smallest (library, path, id). On a match the missing track adopts the
-// file (store.AdoptFiles): it keeps its id and user data, and the other row goes. Two live
-// files never merge. Removed libraries left without tracks are deleted. The caller holds
-// dbMu and refreshes the returned albums and artists.
+// The caller holds dbMu.
 func (s *Scanner) reconcile(ctx context.Context, added, vanished []string) (reconciled, error) {
 	out := reconciled{keptFor: map[string]string{}}
 	if len(added) == 0 && len(vanished) == 0 {
@@ -85,9 +66,8 @@ func (s *Scanner) reconcile(ctx context.Context, added, vanished []string) (reco
 		wasVanished[id] = true
 	}
 	var pairs []store.Adoption
-	used := map[string]bool{} // ids already in a pair
+	used := map[string]bool{}
 
-	// 1. Added tracks take the identity of a missing one.
 	news, err := s.fileRows(ctx, `missing = 0 AND id IN (%s)`, added)
 	if err != nil {
 		return out, err
@@ -116,7 +96,6 @@ func (s *Scanner) reconcile(ctx context.Context, added, vanished []string) (reco
 	}
 	addedOrUsed := idSet(added, used)
 
-	// 2. Vanished tracks take the file of an unused live copy.
 	rows, err := s.fileRows(ctx, `missing = 1 AND `+notTrashed+` AND id IN (%s)`, vanished)
 	if err != nil {
 		return out, err
@@ -148,8 +127,6 @@ func (s *Scanner) reconcile(ctx context.Context, added, vanished []string) (reco
 				free = append(free, l)
 			}
 		}
-		// Only across libraries: inside one library, a copy that is still there keeps its own id
-		// when another copy is deleted.
 		matched := matchRows(gone, free, used, func(r, c *fileRow) bool { return c.LibraryID != r.LibraryID },
 			func(*fileRow) int { return 0 })
 		for i, c := range matched {
@@ -177,7 +154,6 @@ func (s *Scanner) reconcile(ctx context.Context, added, vanished []string) (reco
 	return out, nil
 }
 
-// idSet returns a set of the given ids and the keys of used.
 func idSet(ids []string, used map[string]bool) map[string]bool {
 	out := make(map[string]bool, len(ids)+len(used))
 	for _, id := range ids {
@@ -189,10 +165,6 @@ func idSet(ids []string, used map[string]bool) map[string]bool {
 	return out
 }
 
-// matchRows finds for each row (sorted in place by library, path, id) the candidate it most
-// likely is: same size, duration ±1 s and title; in a first pass only candidates with the
-// same file name, then any. Among several, the highest rank wins, then the smallest
-// (library, path, id). Matched candidates are added to used.
 func matchRows(rows, cands []*fileRow, used map[string]bool, allowed func(r, c *fileRow) bool, rank func(*fileRow) int) []*fileRow {
 	sortRows(rows)
 	sortRows(cands)
@@ -243,7 +215,6 @@ func sortRows(rows []*fileRow) {
 	})
 }
 
-// fileRows loads the rows matching cond, whose %s takes the placeholders of ids.
 func (s *Scanner) fileRows(ctx context.Context, cond string, ids []string) ([]*fileRow, error) {
 	var out []*fileRow
 	for _, chunk := range chunkStrings(ids, 400) {
@@ -257,7 +228,6 @@ func (s *Scanner) fileRows(ctx context.Context, cond string, ids []string) ([]*f
 	return out, nil
 }
 
-// rowsOfSizes loads the rows matching cond whose size is one of the sizes of rows.
 func (s *Scanner) rowsOfSizes(ctx context.Context, cond string, rows []*fileRow) ([]*fileRow, error) {
 	seen := map[int64]bool{}
 	var sizes []any
@@ -288,7 +258,6 @@ func anyStrings(v []string) []any {
 	return out
 }
 
-// keptID returns the id a track added in this run ended up with.
 func keptID(r reconciled, id string) string {
 	if keep, ok := r.keptFor[id]; ok {
 		return keep
@@ -296,10 +265,6 @@ func keptID(r reconciled, id string) string {
 	return id
 }
 
-// RemoveLibrary removes an active library without losing its songs (store.RemoveLibrary),
-// lets them take over unused copies of their files in other libraries (reconcile), deletes
-// the library when nothing is left in it, and refreshes aggregates and covers. The caller
-// holds the library lock and publishes the "library" event.
 func (s *Scanner) RemoveLibrary(ctx context.Context, id int64) error {
 	s.dbMu.Lock()
 	defer s.dbMu.Unlock()

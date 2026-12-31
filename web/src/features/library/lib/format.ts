@@ -1,4 +1,3 @@
-/** Display helpers for library pages. */
 import type { Track } from '@/lib/api/types'
 import { formatSampleRate } from '@/lib/format'
 import { currentLocale } from '@/lib/i18n'
@@ -20,7 +19,6 @@ function mostCommon<T>(values: readonly T[]): T | undefined {
   return best
 }
 
-/** Display name of a format: MP4 containers are named after their codec (`AAC`, `ALAC`). */
 export function formatLabel(suffix: string, codec: string): string {
   const lower = suffix.toLowerCase()
   if (['m4a', 'm4b', 'mp4'].includes(lower)) {
@@ -32,10 +30,6 @@ export function formatLabel(suffix: string, codec: string): string {
   return lower.toUpperCase()
 }
 
-/**
- * Short audio-quality summary of a set of tracks, e.g. `FLAC · 24-bit / 96 kHz` or
- * `MP3 · 320 kbps` (from the most common format; `''` when unknown).
- */
 export function formatQuality(tracks: readonly Track[]): string {
   if (tracks.length === 0) return ''
   const suffix = mostCommon(tracks.map((t) => t.suffix.toLowerCase()).filter(Boolean))
@@ -54,10 +48,6 @@ export function formatQuality(tracks: readonly Track[]): string {
   return `${label} · ${avg} kbps`
 }
 
-/**
- * Compact audio quality of one file, e.g. `FLAC 24/96` or `MP3 320 kbps` (`''` when unknown).
- * The full form is `formatQuality([track])`.
- */
 export function trackQuality(track: Track): string {
   const suffix = track.suffix.toLowerCase()
   if (!suffix) return ''
@@ -75,12 +65,10 @@ export function trackQuality(track: Track): string {
   return track.bitrate > 0 ? `${label} ${track.bitrate} kbps` : label
 }
 
-/** Sum of track durations in seconds. */
 export function totalDuration(tracks: readonly Track[]): number {
   return tracks.reduce((sum, t) => sum + (Number.isFinite(t.duration) ? t.duration : 0), 0)
 }
 
-/** `2019-05-17` → `May 17, 2019` / `2019年5月17日`; `2019-05` → `May 2019`. */
 export function formatReleaseDate(date: string, locale: string): string {
   const match = /^(\d{4})-(\d{2})(?:-(\d{2}))?$/.exec(date)
   if (!match) return date
@@ -92,7 +80,6 @@ export function formatReleaseDate(date: string, locale: string): string {
   return new Intl.DateTimeFormat(locale, options).format(value)
 }
 
-/** Stored multi-genre strings (`"Pop; Rock"`) → `Pop, Rock`. */
 export function formatGenres(genre: string): string {
   return genre
     .split(/\s*;\s*/)

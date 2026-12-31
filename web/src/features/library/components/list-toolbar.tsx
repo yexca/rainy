@@ -16,17 +16,12 @@ import type { SortOrder } from '@/lib/api/endpoints'
 import { isImeKeyEvent } from '@/lib/ime'
 import { cn } from '@/lib/utils'
 
-/** 36px pill; the `after:` box stretches the touch target to 44px on phones (§9.3). */
 const PILL =
   "relative inline-flex h-9 shrink-0 items-center gap-1.5 rounded-full border border-border/70 bg-transparent px-3.5 text-[13px] font-medium whitespace-nowrap transition-colors outline-none after:absolute after:inset-x-0 after:-inset-y-1 after:content-[''] hover:bg-accent focus-visible:ring-[3px] focus-visible:ring-ring/50 data-[state=open]:bg-accent md:h-8 md:after:hidden"
 
 const ROW =
   'bleed-x page-x scrollbar-none flex items-center gap-2 overflow-x-auto py-1 md:mx-0 md:overflow-visible md:px-0'
 
-/**
- * Horizontal row of pills; scrolls sideways on phones instead of wrapping. A `filter` field sits
- * on its own full-width line below the pills on phones and at the right end of the row from 768px.
- */
 export function ListToolbar({
   children,
   filter,
@@ -47,11 +42,6 @@ export function ListToolbar({
 
 const FILTER_DEBOUNCE_MS = 250
 
-/**
- * Text filter for a list toolbar. `value` is the applied filter (from the URL); typed text
- * reaches `onChange` after a short pause, and only text an input method has committed. Enter
- * applies it at once; Escape clears it.
- */
 export function ListFilter({
   value,
   onChange,
@@ -59,12 +49,10 @@ export function ListFilter({
 }: {
   value: string
   onChange: (value: string) => void
-  /** Accessible name and placeholder, e.g. "Filter songs". */
   label: string
 }) {
   const { t } = useTranslation()
   const [text, setText] = useState(value)
-  // Applied value → field (back / forward, "Clear filters"); our own commits set `synced` first.
   const [synced, setSynced] = useState(value)
   if (value !== synced) {
     setSynced(value)
@@ -101,7 +89,6 @@ export function ListFilter({
         event.preventDefault()
         if (ime.isComposing()) return
         apply(text)
-        // Hide the on-screen keyboard on phones.
         if (window.matchMedia('(pointer: coarse)').matches) event.currentTarget.querySelector('input')?.blur()
       }}
     >
@@ -124,7 +111,6 @@ export function ListFilter({
           onChange={(event) => ime.change(event.target.value, event.nativeEvent)}
           {...ime.handlers}
           onKeyDown={(event) => {
-            // Escape inside an input method cancels the reading, not the filter.
             if (event.key === 'Escape' && text && !isImeKeyEvent(event.nativeEvent)) {
               event.preventDefault()
               clear()
@@ -163,7 +149,6 @@ export interface SortMenuProps<T extends string> {
   onOrderChange?: (order: SortOrder) => void
 }
 
-/** "Sort: Name ▾" pill with a radio list of fields and ascending / descending. */
 export function SortMenu<T extends string>({ options, value, onChange, order, onOrderChange }: SortMenuProps<T>) {
   const { t } = useTranslation()
   const current = options.find((o) => o.value === value) ?? options[0]
@@ -201,7 +186,6 @@ export function SortMenu<T extends string>({ options, value, onChange, order, on
   )
 }
 
-/** On/off filter pill (e.g. "Favorites"). */
 export function FilterChip({
   active,
   onToggle,
@@ -226,7 +210,6 @@ export function FilterChip({
   )
 }
 
-/** Pill with a scrollable single-choice dropdown (e.g. genre filter); `null` = no filter. */
 export function ChoiceFilter({
   label,
   value,

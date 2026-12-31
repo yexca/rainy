@@ -50,13 +50,11 @@ export default function AlbumPage() {
   const { search, hash } = useLocation()
   const asProgram = useMatch('/radio/programs/:id') !== null
 
-  // A program show lives under Radio and other albums under Albums, whichever route a link took.
   if (album && album.program !== asProgram) {
     return <Navigate to={albumPath(album) + search + hash} replace />
   }
 
   return (
-    // In immersive mode the whole app takes on the album's colours.
     <Page {...coverTheme}>
       <div className="relative isolate">
         {album ? <ArtworkBackdrop key={album.coverArt} coverArt={album.coverArt} phoneHeight="34rem" className="bleed-x h-[26rem]" /> : null}
@@ -94,19 +92,15 @@ function AlbumContent({
 }) {
   const { t, i18n } = useTranslation('library')
   const multiDisc = album.discs.length > 1 || album.discCount > 1
-  // A program show plays in order and resumes episodes where the listener stopped.
   const { positions, loading: positionsLoading } = useEpisodePositions(album.program ? album.tracks : NO_TRACKS)
   const progressOf = useCallback(
     (track: Track) => <EpisodeProgressMark track={track} positionMs={positions.get(track.id)} />,
     [positions],
   )
 
-  // Episodes and uploads that each carry their own date read better by date than by number: a
-  // program show always (once its episodes have dates), another album when the listener picks it.
   const offered = useMemo(() => !album.program && offersTimeline(album.tracks), [album.program, album.tracks])
   const [layout, setLayout] = useAlbumLayout(album.id)
   const timeline = album.program ? hasEpisodeDates(album.tracks) : offered && layout === 'timeline'
-  // The timeline lists (and plays) the songs by date, so each year heads one section.
   const tracks = useMemo(() => (timeline ? timelineOrder(album.tracks) : album.tracks), [timeline, album.tracks])
   const span = useMemo(() => (timeline ? dateSpan(tracks) : null), [timeline, tracks])
   const multiYear = !!span && span.first.year !== span.last.year
@@ -119,7 +113,6 @@ function AlbumContent({
     () => new Intl.DateTimeFormat(resolveLocale(language), { month: 'short', timeZone: 'UTC' }),
     [language],
   )
-  // A song without a month shows a dash rather than its track number, so the column holds dates only.
   const dateOf = useCallback((track: Track) => {
     const date = trackDate(track)
     return date && date.month > 0 ? <DateMark date={date} monthFormat={monthFormat} /> : '–'
@@ -147,7 +140,6 @@ function AlbumContent({
     },
     [t, discArt, album.id],
   )
-  // The disc in the player, when it is one of this album's and has a picture: it turns in the hero.
   const playingDisc = usePlayingDisc(album.id)
   const playingArt = playingDisc ? discArt.get(playingDisc.disc) : undefined
   const discState = playingArt ? playingDisc?.state : undefined
@@ -165,8 +157,6 @@ function AlbumContent({
   return (
     <>
       <CollectionHero
-        // Without a cover the album shows its disc (the one playing, if it has a picture); otherwise
-        // that disc slides out from behind the cover.
         coverArt={album.coverIsDisc ? (playingArt ?? album.coverArt) : album.coverArt}
         shape={album.coverIsDisc ? 'circle' : 'square'}
         disc={album.coverIsDisc ? undefined : (playingArt ?? album.discArt[0]?.coverArt)}
@@ -193,7 +183,6 @@ function AlbumContent({
       />
 
       {offered ? (
-        // The list's heading: what the album holds, and the order its songs are in.
         <div className="mb-1 flex items-center justify-between gap-3 md:px-2">
           <p className="min-w-0 truncate text-[13px] text-muted-foreground">{summary}</p>
           <LayoutMenu value={layout} onChange={setLayout} />
@@ -217,10 +206,6 @@ function AlbumContent({
 
 const LAYOUT_ICON = { album: ListOrdered, timeline: CalendarDays } as const
 
-/**
- * A small "Album ▾" chip over the songs that picks their order. Its `after:` box stretches the
- * touch target to 44px on phones.
- */
 function LayoutMenu({ value, onChange }: { value: AlbumLayout; onChange: (layout: AlbumLayout) => void }) {
   const { t } = useTranslation('library')
   const label = (layout: AlbumLayout) => t(layout === 'timeline' ? 'album.layoutTimeline' : 'album.layoutAlbum')
@@ -253,7 +238,6 @@ function LayoutMenu({ value, onChange }: { value: AlbumLayout; onChange: (layout
   )
 }
 
-/** A song's month and day in place of its track number; the year heads its section. */
 function DateMark({ date, monthFormat }: { date: TrackDate; monthFormat: Intl.DateTimeFormat }) {
   const key = dateKey(date)
   return (
@@ -268,10 +252,7 @@ function DateMark({ date, monthFormat }: { date: TrackDate; monthFormat: Intl.Da
   )
 }
 
-/**
- * `October 22, 2016 – January 29, 2023`: the first and last dates of a timeline. (Not
- * `Intl.DateTimeFormat#formatRange`, which some browsers turn numeric for Chinese and Japanese.)
- */
+// Not `Intl.DateTimeFormat#formatRange`: some browsers turn it numeric for Chinese and Japanese.
 function formatSpan({ first, last }: { first: TrackDate; last: TrackDate }): string {
   const locale = currentLocale()
   const a = formatReleaseDate(dateKey(first), locale)
@@ -286,10 +267,8 @@ function AlbumFooter({
   span,
 }: {
   album: AlbumDetail
-  /** "12 songs, 48 minutes". */
   summary: string
   quality: string
-  /** Timeline layout: the songs' first and last dates replace the release date and the ℗ line. */
   span: { first: TrackDate; last: TrackDate } | null
 }) {
   const released = span
@@ -323,7 +302,6 @@ function MoreByArtist({ album }: { album: AlbumDetail }) {
   if (others.length === 0) return null
   return (
     <HorizontalShelf
-      // The shelf lists the first album artist's albums, so it names only that artist.
       title={t('album.moreBy', { artist: album.artists[0]?.name || album.artist })}
       to={`/artists/${album.artistId}`}
       className="mt-12 md:mt-14"
@@ -335,10 +313,6 @@ function MoreByArtist({ album }: { album: AlbumDetail }) {
   )
 }
 
-/**
- * The disc of this album in the player, and whether it is playing or paused; `null` while the
- * player has another album's song (or a radio station) or nothing.
- */
 function usePlayingDisc(albumId: string): { disc: number; state: 'playing' | 'paused' } | null {
   const disc = usePlayer((s) => {
     const track = s.index >= 0 ? s.queue[s.index] : undefined
@@ -348,7 +322,6 @@ function usePlayingDisc(albumId: string): { disc: number; state: 'playing' | 'pa
   return disc ? { disc, state: playing ? 'playing' : 'paused' } : null
 }
 
-/** A disc's picture in its section heading, turning while that disc plays. */
 function SectionDisc({ albumId, disc, art }: { albumId: string; disc: number; art: string }) {
   const playing = usePlayingDisc(albumId)
   const inPlayer = playing?.disc === disc

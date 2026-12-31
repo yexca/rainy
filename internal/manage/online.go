@@ -18,16 +18,6 @@ import (
 	"rainy/internal/util"
 )
 
-// Online music downloads (docs/architecture/contract.md §7.6 "online").
-//
-// A job asks the lx-music source scripts for a link to a search result (the sources are
-// tried in the order the settings give, until one yields a file that is really audio),
-// downloads it into a private work directory under <data>/tmp, writes title, artists,
-// album, lyrics and cover through TagLib, and imports the file exactly like an upload
-// (place): library lock, rescan, a "download" edit_log row and a library event — or, with
-// review, holds it in the staging area (staging.go). Existing files are never overwritten.
-
-// OnlineSource is the part of *lxmusic.Service online downloads use.
 type OnlineSource interface {
 	Candidates(ctx context.Context, platform string, sel lxmusic.Selection) ([]lxmusic.Candidate, error)
 	MusicURL(ctx context.Context, sourceID string, song lxmusic.Song, want string) (link, quality string, err error)
@@ -36,42 +26,37 @@ type OnlineSource interface {
 	Cover(ctx context.Context, song lxmusic.Song) ([]byte, error)
 }
 
-// SetOnlineSource enables StartOnlineDownload.
 func (s *Service) SetOnlineSource(o OnlineSource) { s.online = o }
 
 const (
 	onlineWorkers              = 3
 	maxPendingOnline           = 100
-	maxOnlineSongs             = 50 // per request
+	maxOnlineSongs             = 50
 	maxOnlineFile        int64 = 1 << 30
 	defaultOnlineQuality       = "flac"
-	onlineLinkAttempts         = 2 // links asked from one source when the first one has expired
+	onlineLinkAttempts         = 2
 )
 
-// OnlineDownloadRequest is the body of POST /api/manage/online/downloads.
 type OnlineDownloadRequest struct {
 	Songs     []lxmusic.Song `json:"songs"`
-	Quality   string         `json:"quality"` // the best quality wanted: 128k | 320k | flac (default) | flac24bit
+	Quality   string         `json:"quality"`
 	LibraryID int64          `json:"libraryId"`
 	Dir       string         `json:"dir"`
-	Organize  *bool          `json:"organize"` // omitted: settings.OrganizeByTags decides
-	Review    *bool          `json:"review"`   // hold the files for review; omitted: settings.ReviewDownloads decides
-	Lyrics    bool           `json:"lyrics"`   // embed the catalogue's lyrics (and translation)
-	Cover     bool           `json:"cover"`    // embed the catalogue's cover
+	Organize  *bool          `json:"organize"`
+	Review    *bool          `json:"review"`
+	Lyrics    bool           `json:"lyrics"`
+	Cover     bool           `json:"cover"`
 }
 
-// OnlineJob describes what an online download job fetches.
 type OnlineJob struct {
 	Song    lxmusic.Song `json:"song"`
-	Quality string       `json:"quality"` // requested (the best wanted)
-	Got     string       `json:"got"`     // quality asked from the source that answered ("" until then)
-	Source  string       `json:"source"`  // name of that source
+	Quality string       `json:"quality"`
+	Got     string       `json:"got"`
+	Source  string       `json:"source"`
 	Lyrics  bool         `json:"lyrics"`
 	Cover   bool         `json:"cover"`
 }
 
-// StartOnlineDownload validates req and queues one job per song. Errors wrap
-// store.ErrInvalid (bad input) or store.ErrConflict (too many jobs).
 func (s *Service) StartOnlineDownload(ctx context.Context, u *model.User, req OnlineDownloadRequest) ([]DownloadJob, error) {
 	if s.online == nil {
 		return nil, fmt.Errorf("online downloads are not available: %w", errors.ErrUnsupported)
@@ -232,8 +217,6 @@ func (s *Service) runOnline(j *downloadJob) {
 	s.finishJob(j, status, msg)
 }
 
-// fetchOnline asks the sources in turn for a link and downloads it until one yields audio.
-// It returns the path of the file (named audio.<ext> in dir).
 func (s *Service) fetchOnline(j *downloadJob, dir string, song lxmusic.Song, want string, sel lxmusic.Selection) (string, error) {
 	cands, err := s.online.Candidates(j.ctx, song.Platform, sel)
 	if err != nil {
@@ -259,9 +242,6 @@ func (s *Service) fetchOnline(j *downloadJob, dir string, song lxmusic.Song, wan
 	return "", errors.New(strings.Join(failures, "; "))
 }
 
-// fetchFromSource downloads the song through one source. Like lx-music, a link that has
-// expired (HTTP 401, 403 or 410, or a host that does not resolve) makes it ask the source for
-// a new link once before giving up on the source.
 func (s *Service) fetchFromSource(j *downloadJob, dir string, c lxmusic.Candidate, song lxmusic.Song, want string) (string, error) {
 	var err error
 	for attempt := 0; attempt < onlineLinkAttempts; attempt++ {
@@ -294,7 +274,6 @@ func sourceError(err error) string {
 	return msg
 }
 
-// downloadAudio downloads link and names the file after the audio format it contains.
 func (s *Service) downloadAudio(j *downloadJob, dir, link string) (string, error) {
 	tmp := filepath.Join(dir, "download.part")
 	f, err := os.OpenFile(tmp, os.O_CREATE|os.O_TRUNC|os.O_WRONLY, 0o600)
@@ -337,8 +316,6 @@ func (s *Service) downloadAudio(j *downloadJob, dir, link string) (string, error
 	return path, nil
 }
 
-// sniffAudio returns the file extension for the audio format of a file, judged by its
-// content (links often end in a misleading name, and a failed link may return HTML).
 func sniffAudio(path string) (string, error) {
 	switch format := tags.SniffFormat(path); format {
 	case "flac", "m4a", "ogg", "opus", "wav", "ape", "wv", "mp3":
@@ -357,8 +334,6 @@ func sniffAudio(path string) (string, error) {
 	return "", errors.New("the link did not lead to a playable audio file")
 }
 
-// tagOnline writes the catalogue's metadata, lyrics and cover into a downloaded file.
-// Failures are logged: the file keeps whatever tags it came with.
 func (s *Service) tagOnline(ctx context.Context, path string, info OnlineJob) {
 	song := info.Song
 	changes := map[string][]string{"TITLE": {song.Title}}
@@ -399,8 +374,6 @@ func (s *Service) tagOnline(ctx context.Context, path string, info OnlineJob) {
 	}
 }
 
-// onlineName is the library-relative name of a download that is not organized by tags:
-// "<title> - <artists><ext>" (lx-music's default "歌名 - 歌手").
 func onlineName(song lxmusic.Song, ext string) string {
 	name := song.Title
 	if len(song.Artists) > 0 {
@@ -415,10 +388,6 @@ func onlineName(song lxmusic.Song, ext string) string {
 
 var lrcStamp = regexp.MustCompile(`^((?:\[\d{1,3}:\d{1,2}(?:[.:]\d{1,3})?\])+)(.*)$`)
 
-// pairTranslation merges a translation into LRC text as same-timestamp lines after each
-// original line (the bilingual form Rainy's lyrics view understands). Translation lines
-// whose time has no original line are dropped; without a timed original the text is
-// returned unchanged.
 func pairTranslation(text, translation string) string {
 	text = strings.TrimSpace(strings.ReplaceAll(text, "\r\n", "\n"))
 	if strings.TrimSpace(translation) == "" {
@@ -463,7 +432,6 @@ func splitStamps(s string) []string {
 	return out
 }
 
-// normalizeStamp maps "[1:02.5]" and "[01:02.500]" to the same key (centiseconds).
 func normalizeStamp(stamp string) string {
 	var m, sec, frac int
 	var fracText string

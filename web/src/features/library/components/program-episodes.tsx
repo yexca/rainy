@@ -9,7 +9,6 @@ import { cn } from '@/lib/utils'
 
 import { continueIndex, episodeProgress, hasProgress } from '../lib/program-progress'
 
-/** Played mark, or a thin progress bar with the time left, under an episode's title. */
 export function EpisodeProgressMark({ track, positionMs }: { track: Track; positionMs: number | undefined }) {
   const { t } = useTranslation('library')
   const progress = episodeProgress(track, positionMs)
@@ -40,11 +39,6 @@ export function EpisodeProgressMark({ track, positionMs }: { track: Track; posit
   )
 }
 
-/**
- * The hero button of a program show: "Continue" from the first unfinished episode once the
- * listener started the show, else "Play" from the first one. The episode resumes at its bookmark.
- * It waits (disabled) while the positions are first read.
- */
 export function ProgramPlayButton({
   tracks,
   positions,

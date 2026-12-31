@@ -6,26 +6,13 @@ import { cn } from '@/lib/utils'
 import { useUI } from '@/stores/ui'
 
 export interface DetailNavBarProps {
-  /** Shown once `watch` scrolls under the bar (on phones, in the app header). */
   title: string
-  /** The hero title element; the bar turns into glass with a small title once it is hidden. */
   watch: HTMLElement | null
-  /** Where the back button goes without history to go back through (default Home). */
   parent?: string
-  /** Transparent until collapsed (for pages with an artwork backdrop). */
   className?: string
 }
 
-/**
- * Sticky top bar for detail pages (album, artist, playlist): back button and a title that fades
- * in when the hero title scrolls away. Mirrors `PageHeader`'s bar, for pages whose title lives in
- * a custom hero instead of a large title. Must be a direct child of `<Page>` (or of a wrapper
- * spanning the whole page) so it stays sticky.
- *
- * Phones draw no bar: the app header shows the back button in place of the logo and, once the
- * hero title has scrolled away, the title (`useUI.headerTitle`). An empty band keeps the hero
- * where it sits below a bar.
- */
+// Must be a direct child of <Page> (or of a wrapper spanning the whole page) to stay sticky.
 export function DetailNavBar({ title, watch, parent, className }: DetailNavBarProps) {
   const isMobile = useIsMobile()
   const barRef = useRef<HTMLDivElement>(null)
@@ -35,7 +22,6 @@ export function DetailNavBar({ title, watch, parent, className }: DetailNavBarPr
   useEffect(() => {
     const bar = barRef.current
     if (!bar || !watch || typeof IntersectionObserver === 'undefined') return
-    // The bar's bottom edge: it sticks below the app header (`--app-header-h`).
     const edge = (Number.parseFloat(getComputedStyle(bar).top) || 0) + bar.offsetHeight
     const observer = new IntersectionObserver(
       ([entry]) => setCollapsed(!entry.isIntersecting && entry.boundingClientRect.top < edge),
@@ -63,7 +49,6 @@ export function DetailNavBar({ title, watch, parent, className }: DetailNavBarPr
   if (isMobile) {
     return (
       <>
-        {/* Where a bar would stick: the hero title is collapsed once it has scrolled above this line. */}
         <div ref={barRef} aria-hidden className="sticky top-(--app-header-h) h-0" />
         <div aria-hidden className="h-11" />
       </>

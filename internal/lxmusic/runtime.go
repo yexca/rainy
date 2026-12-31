@@ -18,44 +18,35 @@ import (
 	"github.com/dop251/goja"
 )
 
-// Time limits of a running source script (variables for tests).
 var (
-	initTimeout = 20 * time.Second // until the script sends "inited"
-	callTimeout = 20 * time.Second // one request event (lx-music uses 20 s too)
-	taskTimeout = 10 * time.Second // one uninterrupted run of script code
+	initTimeout = 20 * time.Second
+	callTimeout = 20 * time.Second
+	taskTimeout = 10 * time.Second
 )
 
-// Other limits of a running source script.
 const (
 	maxTimers      = 1000
 	maxQueued      = 10_000
-	maxInflight    = 8 // concurrent lx.request calls
+	maxInflight    = 8
 	maxHTTPTimeout = 60 * time.Second
 	maxResponse    = 10 << 20
 	maxRequestBody = 4 << 20
 	maxErrorText   = 1024
 	maxAlertLog    = 1024
 	maxURLLength   = 2048
-	logBurst       = 60 // console lines logged per minute
-	// maxCallDepth bounds goja's call stack. Without it, recursion through a native function
-	// that calls back into the script (Array.prototype.forEach) nests on the Go stack, which
-	// grows by hundreds of megabytes within taskTimeout: enough to exhaust a container's
-	// memory or reach Go's stack limit, either of which ends the process (recover cannot
-	// catch it). Each nesting counts towards this limit; at 10,000 frames the native callback
-	// paths need at most about 16 MB of Go stack.
+	logBurst       = 60
+	// Nested native callbacks (forEach) also grow the Go stack, whose overflow recover cannot
+	// catch; 10,000 frames need at most about 16 MB of it.
 	maxCallDepth = 10_000
-	// regexTimeout bounds one regular expression match that goja runs on regexp2 (lookahead,
-	// backreferences). That matching is native code that vm.Interrupt cannot stop; goja
-	// reports a match that times out as no match.
+	// vm.Interrupt cannot stop a regexp2 match.
 	regexTimeout = time.Second
 )
 
 //go:embed prelude.js
 var preludeSource string
 
-// preludeProgram is compiled after the regexp2 match timeout is set, because regexp2 reads
-// it when it compiles a pattern and goja compiles regular expression literals with the
-// program. The setting is process-wide; goja is the only user of regexp2 in Rainy.
+// regexp2 reads the timeout when it compiles a pattern, so it is set before goja compiles the
+// prelude. It is process-wide, and only goja uses regexp2.
 var preludeProgram = func() *goja.Program {
 	regexp2.DefaultMatchTimeout = regexTimeout
 	return goja.MustCompile("prelude.js", preludeSource, true)
@@ -66,16 +57,14 @@ var (
 	errStackOverflow = errors.New("maximum call stack size exceeded")
 )
 
-// UpdateAlert is a script's "new version available" notice (lx.send('updateAlert')).
 type UpdateAlert struct {
 	Log string `json:"log"`
 	URL string `json:"url"`
 	At  int64  `json:"at"`
 }
 
-// runtimeConfig configures one script instance.
 type runtimeConfig struct {
-	id      string // source id (logs)
+	id      string
 	info    ScriptInfo
 	script  string
 	client  *http.Client
@@ -94,13 +83,12 @@ type jsTimer struct {
 	interval time.Duration
 }
 
-// runtime is one running source script. The goja interpreter is used by the loop goroutine
-// only; other goroutines hand it work through post.
+// Only the loop goroutine uses the interpreter; others hand it work through post.
 type runtime struct {
 	cfg    runtimeConfig
 	vm     *goja.Runtime
 	log    *slog.Logger
-	ctx    context.Context // cancels HTTP requests when the runtime closes
+	ctx    context.Context
 	cancel context.CancelFunc
 
 	qmu     sync.Mutex
@@ -110,7 +98,7 @@ type runtime struct {
 	wake    chan struct{}
 	done    chan struct{}
 
-	initCh chan initResult // receives the outcome of initialisation once
+	initCh chan initResult
 
 	pmu     sync.Mutex
 	pending map[int64]chan callResult
@@ -141,8 +129,6 @@ type initResult struct {
 	err       error
 }
 
-// startRuntime runs the script and waits until it has initialised (sent "inited"). It
-// returns the qualities the script provides per platform.
 func startRuntime(ctx context.Context, cfg runtimeConfig) (*runtime, map[string][]string, error) {
 	rctx, cancel := context.WithCancel(context.Background())
 	vm := goja.New()
@@ -186,8 +172,6 @@ func startRuntime(ctx context.Context, cfg runtimeConfig) (*runtime, map[string]
 	}
 }
 
-// ---- event loop
-
 func (r *runtime) loop() {
 	defer close(r.done)
 	for {
@@ -209,7 +193,6 @@ func (r *runtime) loop() {
 	}
 }
 
-// post queues fn for the loop goroutine. It reports false when the runtime has stopped.
 func (r *runtime) post(fn func()) bool {
 	r.qmu.Lock()
 	if r.stopped {
@@ -230,12 +213,8 @@ func (r *runtime) post(fn func()) bool {
 	return true
 }
 
-// run executes one task with the time limit. A task that overruns stops the runtime for good
-// at once: close fails the pending calls and interrupts the script, and the runtime is never
-// handed out again, even while native code that ignores the interrupt (a regexp2 match, a
-// deep JSON.stringify) keeps the loop goroutine busy until it returns. The watchdog only
-// acts on the task it was armed for, and the interrupt flag is cleared after every task, so
-// a late watchdog cannot hit the next one.
+// The watchdog acts only on the task it was armed for, and the interrupt flag is cleared after
+// every task, so a late one cannot hit the next.
 func (r *runtime) run(task func()) {
 	tok := r.taskSeq.Add(1)
 	r.imu.Lock()
@@ -262,8 +241,6 @@ func (r *runtime) run(task func()) {
 	r.checkRejections()
 }
 
-// close stops the runtime (idempotent): pending calls fail with err, timers and requests
-// are cancelled.
 func (r *runtime) close(err error) {
 	if err == nil {
 		err = ErrClosed
@@ -302,7 +279,6 @@ func (r *runtime) close(err error) {
 	}()
 }
 
-// alive reports whether the runtime still runs.
 func (r *runtime) alive() bool {
 	r.qmu.Lock()
 	defer r.qmu.Unlock()
@@ -317,8 +293,6 @@ func (r *runtime) err() error {
 	}
 	return r.failure
 }
-
-// ---- boot
 
 func (r *runtime) boot() {
 	vm := r.vm
@@ -357,8 +331,6 @@ func (r *runtime) boot() {
 	}
 }
 
-// trackRejection records promises rejected without a handler (lx-music treats one before
-// "inited" as a failed initialisation).
 func (r *runtime) trackRejection(p *goja.Promise, op goja.PromiseRejectionOperation) {
 	switch op {
 	case goja.PromiseRejectionReject:
@@ -378,7 +350,6 @@ func (r *runtime) checkRejections() {
 	}
 }
 
-// uncaught handles an exception that escaped script code.
 func (r *runtime) uncaught(err error) {
 	var ie *goja.InterruptedError
 	if errors.As(err, &ie) {
@@ -389,8 +360,7 @@ func (r *runtime) uncaught(err error) {
 		r.close(fmt.Errorf("%w: %v", ErrScript, cause))
 		return
 	}
-	// goja unwinds a stack overflow completely (scripts cannot catch it), so the runtime
-	// stays usable: like any uncaught error it fails what was running.
+	// goja unwinds a stack overflow completely, so the runtime stays usable.
 	if errors.As(err, new(*goja.StackOverflowError)) {
 		r.scriptError(errStackOverflow.Error())
 		return
@@ -403,8 +373,6 @@ func (r *runtime) uncaught(err error) {
 	r.scriptError(err.Error())
 }
 
-// scriptError reports an uncaught error: before "inited" it fails the initialisation
-// (like lx-music), afterwards it is only logged.
 func (r *runtime) scriptError(msg string) {
 	msg = truncate(strings.TrimPrefix(strings.TrimPrefix(msg, "Uncaught "), "Error: "), maxErrorText)
 	if !r.inited {
@@ -426,9 +394,6 @@ func (r *runtime) failInit(err error) {
 	}
 }
 
-// ---- requests into the script
-
-// call sends a request event (action musicUrl) and waits for the link.
 func (r *runtime) call(ctx context.Context, platform, quality string, musicInfo map[string]any) (string, error) {
 	payload, err := json.Marshal(map[string]any{
 		"source": platform,
@@ -478,9 +443,6 @@ func (r *runtime) finish(id int64, res callResult) {
 	}
 }
 
-// ---- helpers
-
-// valueMessage turns a thrown JavaScript value into a message.
 func valueMessage(v goja.Value) (msg string) {
 	defer func() {
 		if recover() != nil {
@@ -509,7 +471,6 @@ func errorText(err error) string {
 	return truncate(err.Error(), maxErrorText)
 }
 
-// truncate shortens s to at most n bytes (on a rune boundary) and appends "...".
 func truncate(s string, n int) string {
 	if len(s) <= n {
 		return s

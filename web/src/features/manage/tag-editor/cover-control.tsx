@@ -25,25 +25,18 @@ export interface CoverControlProps {
   disabled?: boolean
 }
 
-/** Pick the first image file from a drop / paste / file input. */
 function firstImage(files: FileList | readonly File[] | null | undefined): File | null {
   if (!files) return null
   for (const file of Array.from(files)) if (file.type.startsWith('image/')) return file
   return null
 }
 
-/**
- * The header cover is the cover control: a click opens its menu (choose, find online, remove,
- * apply to the tracks or the whole album, where to save), and an image dropped on it replaces it.
- * Nothing is written until the editor saves.
- */
 export function CoverControl({ items, pending, onPendingChange, onFindOnline, disabled }: CoverControlProps) {
   const { t } = useTranslation('manage')
   const inputRef = useRef<HTMLInputElement>(null)
   const [open, setOpen] = useState(false)
   const [dragging, setDragging] = useState(false)
   const [pictureFailed, setPictureFailed] = useState(false)
-  // Remember the scope choice even before an image is picked.
   const [idleScope, setIdleScope] = useState<CoverScope>('tracks')
 
   const first = items[0]

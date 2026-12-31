@@ -23,13 +23,8 @@ import (
 	"golang.org/x/text/encoding/htmlindex"
 )
 
-// Byte and string helpers behind lx.utils (Node's Buffer, crypto and zlib as lx-music
-// exposes them) and the browser globals atob, btoa and TextDecoder.
-
-// maxInflated bounds zlib output.
 const maxInflated = 32 << 20
 
-// nodeEncoding normalises a Node.js Buffer encoding name.
 func nodeEncoding(enc string) (string, error) {
 	switch strings.ToLower(strings.TrimSpace(enc)) {
 	case "", "utf8", "utf-8":
@@ -50,7 +45,6 @@ func nodeEncoding(enc string) (string, error) {
 	return "", fmt.Errorf("unknown encoding: %s", enc)
 }
 
-// encodeString converts a string to bytes like Buffer.from(string, encoding).
 func encodeString(s, enc string) ([]byte, error) {
 	enc, err := nodeEncoding(enc)
 	if err != nil {
@@ -89,7 +83,6 @@ func encodeString(s, enc string) ([]byte, error) {
 	return []byte(s), nil
 }
 
-// decodeBytes converts bytes to a string like buffer.toString(encoding).
 func decodeBytes(b []byte, enc string) (string, error) {
 	enc, err := nodeEncoding(enc)
 	if err != nil {
@@ -136,8 +129,7 @@ func latin1String(b []byte) string {
 
 var base64Junk = regexp.MustCompile(`[^A-Za-z0-9+/\-_]`)
 
-// decodeBase64Lenient decodes standard or URL-safe base64, ignoring padding, whitespace and
-// other characters (like Node.js).
+// Like Node.js, ignores padding, whitespace and other characters.
 func decodeBase64Lenient(s string) []byte {
 	s = base64Junk.ReplaceAllString(s, "")
 	s = strings.NewReplacer("-", "+", "_", "/").Replace(s)
@@ -151,7 +143,6 @@ func decodeBase64Lenient(s string) []byte {
 	return out
 }
 
-// btoa implements the browser function: Latin-1 text to base64.
 func btoa(s string) (string, error) {
 	b := make([]byte, 0, len(s))
 	for _, r := range s {
@@ -163,7 +154,6 @@ func btoa(s string) (string, error) {
 	return base64.StdEncoding.EncodeToString(b), nil
 }
 
-// atob implements the browser function: base64 to Latin-1 text.
 func atob(s string) (string, error) {
 	s = strings.Map(func(r rune) rune {
 		if r == ' ' || r == '\t' || r == '\n' || r == '\f' || r == '\r' {
@@ -191,7 +181,6 @@ func isBase64Char(r rune) bool {
 	return r >= 'A' && r <= 'Z' || r >= 'a' && r <= 'z' || r >= '0' && r <= '9' || r == '+' || r == '/'
 }
 
-// textDecode implements TextDecoder.decode for the WHATWG encoding label.
 func textDecode(b []byte, label string) (string, error) {
 	name, err := textEncoding(label)
 	if err != nil {
@@ -211,7 +200,6 @@ func textDecode(b []byte, label string) (string, error) {
 	return string(out), nil
 }
 
-// textEncoding returns the canonical name of a WHATWG encoding label.
 func textEncoding(label string) (string, error) {
 	label = strings.ToLower(strings.TrimSpace(label))
 	if label == "" || label == "utf8" || label == "utf-8" || label == "unicode-1-1-utf-8" {
@@ -228,8 +216,6 @@ func textEncoding(label string) (string, error) {
 	return name, nil
 }
 
-// aesEncrypt implements lx.utils.crypto.aesEncrypt(buffer, mode, key, iv) for the Node.js
-// cipher names aes-128/192/256-ecb, -cbc and -ctr (PKCS#7 padding for ECB and CBC).
 func aesEncrypt(data []byte, mode string, key, iv []byte) ([]byte, error) {
 	name := strings.ToLower(strings.TrimSpace(mode))
 	switch name {
@@ -287,8 +273,7 @@ func pkcs7(data []byte) []byte {
 	return append(append([]byte{}, data...), bytes.Repeat([]byte{byte(pad)}, pad)...)
 }
 
-// rsaEncrypt implements lx.utils.crypto.rsaEncrypt: the data is left-padded with zeros to
-// 128 bytes and encrypted without padding (RSA_NO_PADDING) with a PEM public key.
+// RSA_NO_PADDING: the data is left-padded with zeros to 128 bytes, as in lx-music.
 func rsaEncrypt(data []byte, key string) ([]byte, error) {
 	if len(data) > 128 {
 		return nil, errors.New("the data is longer than 128 bytes")

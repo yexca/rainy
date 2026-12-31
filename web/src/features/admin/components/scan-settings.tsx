@@ -15,10 +15,6 @@ const INTERVAL_PRESETS = ['0', '15m', '30m', '1h', '6h', '12h', '24h'] as const
 
 type ScanFields = Partial<Pick<Settings, 'scanInterval' | 'scanOnStart'>>
 
-/**
- * Admin › Libraries, in the scan panel: when scans run on their own (`scanInterval`,
- * `scanOnStart`). Each control saves as soon as it changes and sends only its own field.
- */
 export function ScanSettings() {
   const { t } = useTranslation('admin')
   const queryClient = useQueryClient()

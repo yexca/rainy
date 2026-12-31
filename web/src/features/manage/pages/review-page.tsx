@@ -44,11 +44,6 @@ function loadPolicy(): StagedConflictPolicy {
   }
 }
 
-/**
- * Add › Review: downloads held for review (links and online music started with "Review
- * before importing"). Their tags can be corrected and their destination changed; importing
- * places them like any other added music.
- */
 export default function ReviewPage() {
   const { t } = useTranslation('manage')
   const header = useSectionHeader(ADD_SECTION)
@@ -217,7 +212,6 @@ export default function ReviewPage() {
   )
 }
 
-/** Toasts the outcome of an import and asks for the tags of tracks that arrived without them. */
 function reportImport(res: StagedImportResult) {
   const t = i18n.t.bind(i18n)
   if (res.imported.length > 0) toast.success(t('manage:review.imported', { count: res.imported.length }))
@@ -354,7 +348,6 @@ function ReviewRow({
   )
 }
 
-/** Edits the tags and destination of one staged download; saving shows the new target. */
 function ReviewDialog({
   item,
   onClose,

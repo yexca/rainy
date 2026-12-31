@@ -39,7 +39,8 @@ player layout variables so content stays reachable.
 Text fields that act while the user types (search, filters, pickers) pass
 their value through `useImeValue` (`web/src/hooks/use-ime-value.ts`), so an
 IME reading such as pinyin or kana stays in the field and only committed text
-reaches queries, URLs, and filters.
+reaches queries, URLs, and filters. Keys that confirm or cancel a reading, such as
+Enter and Escape, do nothing else (`isImeKeyEvent` in `web/src/lib/ime.ts`).
 
 Every visible string uses i18next and `en`, `zh`, and `ja` translations.
 Tags, lyrics, names, and filenames remain untrusted text rendered through

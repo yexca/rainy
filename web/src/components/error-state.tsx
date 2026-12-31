@@ -7,20 +7,15 @@ import { Button } from '@/components/ui/button'
 import { errorMessage, isNetworkError } from '@/lib/errors'
 
 export interface ErrorStateProps {
-  /** The thrown value (ApiError, Error, …) — used for the icon and message. */
   error?: unknown
   title?: ReactNode
-  /** Overrides the message derived from `error`. */
   description?: ReactNode
-  /** Shows a "Try again" button. */
   onRetry?: () => void
-  /** Spinner on the retry button while refetching. */
   retrying?: boolean
   size?: 'default' | 'compact'
   className?: string
 }
 
-/** Error placeholder with a translated message and an optional retry button. */
 export function ErrorState({ error, title, description, onRetry, retrying, size, className }: ErrorStateProps) {
   const { t } = useTranslation()
   const offline = isNetworkError(error)

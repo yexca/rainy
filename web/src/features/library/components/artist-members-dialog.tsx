@@ -14,21 +14,15 @@ import { queryKeys } from '@/lib/query-keys'
 
 import { ResponsiveDialog } from './responsive-dialog'
 
-/** The group whose members are edited: an artist with songs, with its current members. */
 export type ArtistMembersTarget = Pick<Artist, 'id' | 'name'> & { members: readonly Pick<ArtistMember, 'name'>[] }
 
 export interface ArtistMembersDialogProps {
   open: boolean
   onOpenChange: (open: boolean) => void
   artist: ArtistMembersTarget
-  /** After the members are saved (the dialog has closed). */
   onSaved?: () => void
 }
 
-/**
- * Edit a group's members: artist names as chips, in order, added with a comma or Enter (managers). A cross-feature
- * contract (docs/architecture/contract.md §9.2): Maintenance › Groups opens it too.
- */
 export function ArtistMembersDialog({ open, onOpenChange, artist, onSaved }: ArtistMembersDialogProps) {
   const { t } = useTranslation()
   return (
@@ -65,8 +59,6 @@ function MembersForm({
   const queryClient = useQueryClient()
   const id = useId()
   const [names, setNames] = useState<string[]>(() => artist.members.map((member) => member.name))
-  // MusicBrainz suggestions are offered only while an administrator allows online lookups, and
-  // looked up only when the manager asks.
   const online = useQuery({
     // The tag editor's online dialog shares this key.
     queryKey: ['manage', 'metadata', 'status'],
@@ -82,7 +74,6 @@ function MembersForm({
     mutationFn: () => api.manage.setArtistMembers(artist.id, names),
     onSuccess: () => {
       toast.success(t('library:toast.membersSaved'))
-      // The group's page and every member's page show the link.
       void queryClient.invalidateQueries({ queryKey: queryKeys.artists })
       onSaved()
     },
@@ -146,7 +137,6 @@ function MembersForm({
   )
 }
 
-/** One MusicBrainz group that matches the artist, with buttons that fill the list in. */
 function Candidate({ candidate, onUse }: { candidate: GroupCandidate; onUse: (names: string[]) => void }) {
   const { t } = useTranslation()
   const current = candidate.members.filter((member) => !member.former).map((member) => member.name)

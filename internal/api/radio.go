@@ -12,14 +12,11 @@ import (
 	"rainy/internal/model"
 )
 
-// Radio field limits.
 const (
 	maxRadioNameLen = 200
 	maxRadioURLLen  = 2048
 )
 
-// routesRadio registers the /radios endpoints (docs/architecture/contract.md §7.4); mounted behind
-// auth.RequireUser. Creating, updating and deleting stations requires an administrator.
 func (a *API) routesRadio(r chi.Router) {
 	r.Get("/radios", a.radioList)
 	r.With(auth.RequireAdmin).Post("/radios", a.radioCreate)
@@ -33,7 +30,6 @@ type radioBody struct {
 	HomepageURL string `json:"homepageUrl"`
 }
 
-// validHTTPURL reports whether s is an absolute http(s) URL with a host.
 func validHTTPURL(s string) bool {
 	u, err := url.Parse(s)
 	return err == nil && (u.Scheme == "http" || u.Scheme == "https") && u.Host != ""

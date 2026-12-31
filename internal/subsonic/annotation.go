@@ -18,8 +18,6 @@ const (
 	maxScrobbleIDs = 1000
 )
 
-// starTargets groups the star/unstar ids by item type: "id" may be a song, album or
-// artist id; "albumId" and "artistId" are typed. Unknown ids yield error 70.
 func (a *API) starTargets(q *request) (map[string][]string, error) {
 	ids, albumIDs, artistIDs := q.strs("id"), q.strs("albumId"), q.strs("artistId")
 	if len(ids)+len(albumIDs)+len(artistIDs) > maxStarIDs {
@@ -73,7 +71,6 @@ func (a *API) setStarred(q *request, starred bool) (*Response, error) {
 func (a *API) star(q *request) (*Response, error)   { return a.setStarred(q, true) }
 func (a *API) unstar(q *request) (*Response, error) { return a.setStarred(q, false) }
 
-// setRating rates a song, album or artist 1–5; 0 removes the rating.
 func (a *API) setRating(q *request) (*Response, error) {
 	id, err := q.requiredStr("id")
 	if err != nil {
@@ -99,15 +96,11 @@ func (a *API) setRating(q *request) (*Response, error) {
 	return newResponse(), nil
 }
 
-// scrobblePlay is one play of a scrobble submission.
 type scrobblePlay struct {
 	id string
-	at int64 // unix ms
+	at int64
 }
 
-// scrobblePlays pairs the raw id and time values by position: a blank id is dropped with
-// its time, a blank or absent time means now, and a time in the future becomes now. Every
-// time is checked before anything is recorded, so a bad value fails the whole batch.
 func scrobblePlays(rawIDs, rawTimes []string, now int64) ([]scrobblePlay, error) {
 	plays := make([]scrobblePlay, 0, len(rawIDs))
 	for i, raw := range rawIDs {
@@ -130,16 +123,8 @@ func scrobblePlays(rawIDs, rawTimes []string, now int64) ([]scrobblePlay, error)
 	return plays, nil
 }
 
-// maxSkippedLogged bounds the ids a scrobble log line names.
 const maxSkippedLogged = 5
 
-// scrobble registers plays (submission=true, the default; optional time[] in ms, paired
-// with id[] by position) or "now playing" notifications (submission=false).
-//
-// A submission is safe to retry: songs that are unknown, purged or outside the user's
-// libraries are skipped (and logged) and the others recorded, so an offline client's
-// backlog that names a deleted song is answered ok rather than re-sent with the plays
-// already counted.
 func (a *API) scrobble(q *request) (*Response, error) {
 	ids := q.strs("id")
 	if len(ids) == 0 {
@@ -149,8 +134,6 @@ func (a *API) scrobble(q *request) (*Response, error) {
 	if err != nil {
 		return nil, err
 	}
-	// Each submitted play is its own write; the cap leaves room for a client's offline
-	// backlog while keeping one request from monopolising the database writer.
 	if submission && len(ids) > maxScrobbleIDs {
 		return nil, newError(codeGeneric, "Too many ids to scrobble (maximum %d)", maxScrobbleIDs)
 	}

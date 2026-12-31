@@ -10,10 +10,8 @@ import { useToggleStar } from '../lib/star'
 export interface StarButtonProps {
   type: StarType
   item: { id: string; starred: boolean }
-  /** `sm` for table rows, `md` default, `lg` for headers. */
   size?: 'sm' | 'md' | 'lg'
   className?: string
-  /** Don't toast on success (dense lists). */
   silent?: boolean
 }
 
@@ -23,11 +21,10 @@ const SIZES = {
   lg: { button: 'size-11', icon: 'size-[22px]' },
 } as const
 
-/** Favorite toggle with an optimistic update and a small spring "pop". */
 export function StarButton({ type, item, size = 'md', className, silent }: StarButtonProps) {
   const { t } = useTranslation()
   const toggleStar = useToggleStar()
-  // A toggle keeps one name; `aria-pressed` announces the state (the tooltip says what a click does).
+  // A toggle keeps one name; `aria-pressed` announces the state.
   const label = t('common:actions.favorite')
   const hint = item.starred ? t('common:actions.unfavorite') : label
   const s = SIZES[size]

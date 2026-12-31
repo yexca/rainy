@@ -1,11 +1,6 @@
 import { Toaster } from '@/components/ui/sonner'
 import { useIsMobile } from '@/hooks/use-media-query'
 
-/**
- * App-wide toast host (sonner): top-centre below the app header on phones, bottom-right clear of
- * the player chrome elsewhere (`--player-toast-*`, set per player layout in index.css). Use
- * `toast()` from `sonner` anywhere.
- */
 export function AppToaster() {
   const isMobile = useIsMobile()
   return (

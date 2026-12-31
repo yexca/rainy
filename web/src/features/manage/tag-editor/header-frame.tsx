@@ -5,15 +5,12 @@ import { useTranslation } from 'react-i18next'
 import { Button } from '@/components/ui/button'
 
 export interface HeaderFrameProps {
-  /** The cover and what sits on it; an empty tile when left out. */
   cover?: ReactNode
   title: string
-  /** Lines below the title. */
   children?: ReactNode
   onClose: () => void
 }
 
-/** Layout of the editor's header, shared with the host, which shows it while the editor loads. */
 export function HeaderFrame({ cover, title, children, onClose }: HeaderFrameProps) {
   const { t } = useTranslation()
   return (

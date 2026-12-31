@@ -1,18 +1,7 @@
-/**
- * Low-level HTTP client for the native API (`/api`, docs/architecture/contract.md §7).
- *
- * - Same-origin cookie auth (`credentials: 'same-origin'`).
- * - JSON in / JSON out; `FormData`, `Blob`, `URLSearchParams` and strings are sent as-is.
- * - Non-2xx responses throw {@link ApiError} (`{status, code, message, retryAfter}`), network failures throw an
- *   `ApiError` with status 0 / code `network`; aborted requests reject with the native `AbortError`.
- * - A 401 from any non-auth endpoint calls the handler registered with
- *   {@link setUnauthorizedHandler} (the query client uses it to invalidate `['auth']`).
- */
 import type { ApiErrorBody } from './types'
 
 export const API_BASE = '/api'
 
-/** Error codes of the native API (§7) plus client-side `network` / `aborted` / `parse`. */
 export type ApiErrorCode =
   | 'bad_request'
   | 'unauthorized'
@@ -24,17 +13,15 @@ export type ApiErrorCode =
   | 'internal'
   | 'not_implemented'
   | 'unavailable'
-  | 'totp_required' // 401 at login: the password is right; send the two-factor code too
-  | 'totp_invalid' // a wrong, expired or already used two-factor code
+  | 'totp_required'
+  | 'totp_invalid'
   | 'network'
   | 'parse'
   | (string & {})
 
 export class ApiError extends Error {
-  /** HTTP status; 0 when the server could not be reached. */
   readonly status: number
   readonly code: ApiErrorCode
-  /** Seconds to wait before trying again, from a `Retry-After` header in seconds; undefined without one. */
   readonly retryAfter: number | undefined
 
   constructor(status: number, code: ApiErrorCode, message: string, retryAfter?: number) {
@@ -45,7 +32,6 @@ export class ApiError extends Error {
     this.retryAfter = retryAfter
   }
 
-  /** True for 4xx responses (client errors that should not be retried). */
   get isClientError(): boolean {
     return this.status >= 400 && this.status < 500
   }
@@ -59,14 +45,9 @@ export function isAbortError(error: unknown): boolean {
   return error instanceof DOMException && error.name === 'AbortError'
 }
 
-// ---------------------------------------------------------------------------------------------
-// 401 handling
-// ---------------------------------------------------------------------------------------------
-
 type UnauthorizedHandler = (error: ApiError) => void
 let unauthorizedHandler: UnauthorizedHandler | null = null
 
-/** Register the global 401 handler (one at a time). Pass `null` to unregister. */
 export function setUnauthorizedHandler(handler: UnauthorizedHandler | null): void {
   unauthorizedHandler = handler
 }
@@ -75,17 +56,9 @@ function notifyUnauthorized(error: ApiError, skip: boolean | undefined): void {
   if (!skip && error.status === 401) unauthorizedHandler?.(error)
 }
 
-// ---------------------------------------------------------------------------------------------
-// URLs
-// ---------------------------------------------------------------------------------------------
-
 export type QueryValue = string | number | boolean | null | undefined | readonly (string | number)[]
 export type QueryParams = Readonly<Record<string, QueryValue>>
 
-/**
- * Build a query string (`?a=1&b=x`, or `''`). Skips `undefined`, `null`, `''`, `NaN` and empty
- * arrays; arrays are joined with commas; booleans become `true` / `false`.
- */
 export function buildQuery(params?: QueryParams): string {
   if (!params) return ''
   const search = new URLSearchParams()
@@ -103,36 +76,27 @@ export function buildQuery(params?: QueryParams): string {
   return qs ? `?${qs}` : ''
 }
 
-/** Absolute-path URL for an API route: `apiUrl('/albums', {limit: 5})` → `/api/albums?limit=5`. */
 export function apiUrl(path: string, params?: QueryParams): string {
   return `${API_BASE}${path.startsWith('/') ? path : `/${path}`}${buildQuery(params)}`
 }
 
-/** Encode one path segment (ids are opaque strings). */
 export function seg(value: string | number): string {
   return encodeURIComponent(String(value))
 }
 
-// ---------------------------------------------------------------------------------------------
-// fetch wrapper
-// ---------------------------------------------------------------------------------------------
-
 export type HttpMethod = 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE'
 
-/** Options every endpoint function accepts. */
 export interface CallOptions {
   signal?: AbortSignal
-  /** Let the request outlive the page (e.g. saving the queue on `pagehide`). Body ≤ 64 KiB. */
+  // Browsers allow at most 64 KiB of keepalive bodies.
   keepalive?: boolean
 }
 
 export interface RequestOptions extends CallOptions {
   method?: HttpMethod
   query?: QueryParams
-  /** JSON-serialised unless it is FormData / Blob / URLSearchParams / string. */
   body?: unknown
   headers?: Record<string, string>
-  /** Do not trigger the global 401 handler (auth endpoints). */
   skipAuthHandler?: boolean
 }
 
@@ -170,12 +134,10 @@ function isErrorBody(value: unknown): value is ApiErrorBody {
   return typeof err === 'object' && err !== null && 'code' in err && 'message' in err
 }
 
-/** A `Retry-After` header in seconds; the HTTP-date form, which the server does not send, is ignored. */
 function parseRetryAfter(value: string | null): number | undefined {
   return value !== null && /^\s*\d+\s*$/.test(value) ? Number(value) : undefined
 }
 
-/** Build an {@link ApiError} from a raw response body text. */
 function errorFromBody(status: number, statusText: string, text: string, retryAfter?: number): ApiError {
   if (text) {
     try {
@@ -201,10 +163,6 @@ function parseSuccess<T>(text: string, contentType: string | null): T {
   }
 }
 
-/**
- * Perform an API request. `path` is relative to `/api` (e.g. `/albums/123`).
- * Resolves with the parsed JSON body, or `undefined` for 204 / empty responses.
- */
 export async function request<T>(path: string, options: RequestOptions = {}): Promise<T> {
   const { method = 'GET', query, body, headers, signal, keepalive, skipAuthHandler } = options
 
@@ -251,14 +209,11 @@ export async function request<T>(path: string, options: RequestOptions = {}): Pr
   return parseSuccess<T>(text, response.headers.get('Content-Type'))
 }
 
-// ---------------------------------------------------------------------------------------------
-// Upload with progress (XHR — fetch has no upload progress events)
-// ---------------------------------------------------------------------------------------------
+// XHR: fetch reports no upload progress.
 
 export interface UploadProgress {
   loaded: number
   total: number
-  /** 0..1 (0 while the total is unknown). */
   fraction: number
 }
 
@@ -269,7 +224,6 @@ export interface UploadOptions {
   onProgress?: (progress: UploadProgress) => void
 }
 
-/** Send `form` as multipart/form-data to `path` (relative to `/api`), reporting upload progress. */
 export function upload<T>(path: string, form: FormData, options: UploadOptions = {}): Promise<T> {
   const { method = 'POST', query, signal, onProgress } = options
 
@@ -280,7 +234,7 @@ export function upload<T>(path: string, form: FormData, options: UploadOptions =
     }
 
     const xhr = new XMLHttpRequest()
-    xhr.open(method, apiUrl(path, query)) // same-origin: the session cookie is sent automatically
+    xhr.open(method, apiUrl(path, query))
     xhr.setRequestHeader('Accept', 'application/json')
 
     const onAbort = () => xhr.abort()

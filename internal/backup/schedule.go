@@ -12,17 +12,12 @@ import (
 	"time"
 )
 
-// Scheduled snapshots are named auto-<UTC yyyymmdd-hhmmss>, so their names sort in
-// creation order and Prune never matches a snapshot someone named by hand.
 const (
 	scheduledPrefix = "auto-"
 	scheduledLayout = "20060102-150405"
-	// firstCheck delays the first check after startup, past the initial scan.
-	firstCheck = 5 * time.Minute
+	firstCheck      = 5 * time.Minute
 )
 
-// scheduledName, upgradeName and purgeName capture the timestamp of the automatic kinds;
-// they never match each other, so pruning one kind leaves the others alone.
 var (
 	scheduledName = regexp.MustCompile(`^auto-([0-9]{8}-[0-9]{6})$`)
 	upgradeName   = regexp.MustCompile(`^auto-pre-[0-9]{4}-([0-9]{8}-[0-9]{6})$`)
@@ -33,7 +28,6 @@ func reservedName(name string) bool {
 	return len(name) >= len(scheduledPrefix) && strings.EqualFold(name[:len(scheduledPrefix)], scheduledPrefix)
 }
 
-// ScheduleOptions configures Schedule. Interval 0 disables scheduled snapshots.
 type ScheduleOptions struct {
 	DataDir  string
 	Version  string
@@ -41,10 +35,6 @@ type ScheduleOptions struct {
 	Keep     int
 }
 
-// Schedule creates a snapshot whenever the newest scheduled one is older than Interval
-// and keeps the newest Keep, until ctx is done. It checks five minutes after startup,
-// then every quarter interval (at most hourly), so a failed snapshot is retried at the
-// next check. Cancelling ctx stops a running snapshot, which removes its directory.
 func Schedule(ctx context.Context, opt ScheduleOptions) {
 	if opt.Interval <= 0 {
 		return
@@ -72,18 +62,13 @@ func Schedule(ctx context.Context, opt ScheduleOptions) {
 	}
 }
 
-// RunDue creates a scheduled snapshot when no complete one is younger than interval,
-// then prunes. It returns the new snapshot's name ("" when none was due) and how many
-// old snapshots it removed.
 func RunDue(ctx context.Context, dataDir, version string, interval time.Duration, keep int, now time.Time) (string, int, error) {
 	snapshots, err := listKind(dataDir, scheduledName)
 	if err != nil {
 		return "", 0, err
 	}
 	for _, s := range snapshots {
-		// Within one interval either way: a snapshot from the future (the clock moved
-		// back) blocks scheduling for at most one interval, and the snapshot taken then
-		// counts as recent from that point on.
+		// A snapshot from the future (the clock was set back) counts within one interval only.
 		if age := now.Sub(s.at); s.complete && age < interval && -age < interval {
 			return "", 0, nil
 		}
@@ -99,15 +84,10 @@ func RunDue(ctx context.Context, dataDir, version string, interval time.Duration
 	return name, pruned, err
 }
 
-// Prune keeps the newest keep complete scheduled snapshots (at least one) and removes
-// older ones and scheduled directories without a manifest, which an interrupted run left
-// behind. Snapshots named by hand and pre-migration snapshots are never touched.
 func Prune(dataDir string, keep int) (int, error) {
 	return prune(dataDir, scheduledName, keep)
 }
 
-// prune keeps the newest keep complete snapshots whose names match kind and removes the
-// other directories of that kind.
 func prune(dataDir string, kind *regexp.Regexp, keep int) (int, error) {
 	snapshots, err := listKind(dataDir, kind)
 	if err != nil {
@@ -140,8 +120,6 @@ type automatic struct {
 	complete bool
 }
 
-// listKind returns the plain directories under backups/ whose names match kind, newest
-// first by the timestamp kind captures.
 func listKind(dataDir string, kind *regexp.Regexp) ([]automatic, error) {
 	dir, err := safePath(dataDir, "backups")
 	if err != nil {

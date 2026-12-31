@@ -1,13 +1,4 @@
-// Package lyrics parses LRC / plain-text lyrics and loads a track's lyrics from a sidecar
-// .lrc file or its embedded tag (docs/architecture/contract.md §5.10).
-//
-// Supported LRC features: [mm:ss], [mm:ss.x], [mm:ss.xx], [mm:ss.xxx] and [mm:ss:xx] time
-// tags; several time tags on one line ("[00:12.00][01:30.00]chorus"); the [offset:±ms]
-// tag; metadata tags ([ti:], [ar:], [al:], [by:], [la:], [length:], …) which are dropped
-// from the lines; and word time stamps inside a timed line, either enhanced (A2)
-// ("<00:12.50>word") or bracketed ("[00:12.00]one [00:12.50]two"), which are removed from the
-// text and kept as Line.Words. In synced lyrics, untimed text following a timed line (e.g. a
-// translation) takes that line's time. Anything without time tags is treated as plain text.
+// Package lyrics parses lyrics and loads them from a sidecar or a tag: docs/architecture/contract.md §5.10.
 package lyrics
 
 import (
@@ -33,66 +24,49 @@ import (
 	"rainy/internal/model"
 )
 
-// Sources.
 const (
 	SourceLRC      = "lrc"
 	SourceEmbedded = "embedded"
 	SourceNone     = "none"
 )
 
-// maxSidecarSize bounds the .lrc files Load reads.
 const maxSidecarSize = 1 << 20
 
-// Line is one lyrics line; Start is in ms, -1 when unsynced.
 type Line struct {
 	Start int64  `json:"start"`
 	Text  string `json:"text"`
-	Words []Word `json:"words,omitempty"` // the timed words of Text, nil when only the line is timed
+	Words []Word `json:"words,omitempty"`
 }
 
-// Word is a timed part of a line: a word, a syllable or a character with the space after it.
-// The texts of a line's words joined are the line's text, and their times never go back.
 type Word struct {
-	Start int64  `json:"start"` // ms
-	End   int64  `json:"end"`   // ms; -1 when unknown, which only a line's last word can be
-	Text  string `json:"text"`  // never blank
+	Start int64  `json:"start"`
+	End   int64  `json:"end"`
+	Text  string `json:"text"`
 }
 
-// Lyrics is the parsed result.
-//
-// For synced lyrics, the times of lines and words already have the file's [offset:] applied (a
-// positive offset makes lines appear earlier, as in the LRC convention); Offset reports the
-// value found in the file for information only and must not be applied again.
 type Lyrics struct {
 	Synced bool   `json:"synced"`
-	Lines  []Line `json:"lines"`  // never nil
-	Source string `json:"source"` // lrc|embedded|none
-	Raw    string `json:"raw"`    // the original text (BOM removed)
-	Offset int64  `json:"offset"` // ms, from [offset:]
-	Lang   string `json:"lang"`   // from [la:] / [lang:] ("" if absent)
+	Lines  []Line `json:"lines"`
+	Source string `json:"source"`
+	Raw    string `json:"raw"`
+	Offset int64  `json:"offset"`
+	Lang   string `json:"lang"`
 }
 
 var (
-	// timeTag matches one leading LRC time tag: [mm:ss], [mm:ss.xx], [mm:ss:xx], [mm:ss.xxx].
-	timeTag = regexp.MustCompile(`^\[\s*(\d{1,4}):(\d{1,2})(?:[.:](\d{1,3}))?\s*\]`)
-	// metaTag matches an ID tag line such as [ar: Artist] or [offset:+250].
-	metaTag = regexp.MustCompile(`^\[\s*([A-Za-z#]+)\s*:(.*)\]$`)
-	// wordStamp matches enhanced-LRC word time stamps.
+	timeTag   = regexp.MustCompile(`^\[\s*(\d{1,4}):(\d{1,2})(?:[.:](\d{1,3}))?\s*\]`)
+	metaTag   = regexp.MustCompile(`^\[\s*([A-Za-z#]+)\s*:(.*)\]$`)
 	wordStamp = regexp.MustCompile(`<\s*\d{1,4}:\d{1,2}(?:[.:]\d{1,3})?\s*>`)
-	// wordMark matches a word time stamp of either form inside a timed line. A bracketed one
-	// needs a fraction: "[12:30]" in a line is more likely text.
+	// A bracketed stamp needs a fraction: "[12:30]" in a line is more likely text.
 	wordMark = regexp.MustCompile(`<\s*(\d{1,4}):(\d{1,2})(?:[.:](\d{1,3}))?\s*>|\[\s*(\d{1,4}):(\d{1,2})[.:](\d{1,3})\s*\]`)
-	// spaces collapses runs left behind by removed word stamps.
-	spaces = regexp.MustCompile(`[ \t]{2,}`)
+	spaces   = regexp.MustCompile(`[ \t]{2,}`)
 )
 
-// metaKeys are the LRC ID tags consumed as metadata (lower-case).
 var metaKeys = map[string]bool{
 	"ti": true, "ar": true, "al": true, "au": true, "by": true, "re": true, "ve": true,
 	"tool": true, "length": true, "offset": true, "la": true, "lang": true, "language": true, "#": true,
 }
 
-// parseTime converts the groups of a time tag to milliseconds.
 func parseTime(min, sec, frac string) (int64, bool) {
 	m, err1 := strconv.ParseInt(min, 10, 64)
 	s, err2 := strconv.ParseInt(sec, 10, 64)
@@ -115,7 +89,6 @@ func parseTime(min, sec, frac string) (int64, bool) {
 	return ms, true
 }
 
-// cleanText removes word stamps and normalises whitespace of a lyric line.
 func cleanText(s string) string {
 	if strings.IndexByte(s, '<') >= 0 {
 		s = wordStamp.ReplaceAllString(s, "")
@@ -124,10 +97,6 @@ func cleanText(s string) string {
 	return strings.TrimSpace(s)
 }
 
-// splitWords removes the word stamps from the text of a line starting at start and returns the
-// text, normalised like cleanText, with its timed words. A stamp times the text up to the next
-// one; text before the first stamp starts with the line, and a stamp without text ends the word
-// before it. The words are nil without stamps and when a stamp is invalid or goes back in time.
 func splitWords(line string, start int64) (string, []Word) {
 	marks := wordMark.FindAllStringSubmatchIndex(line, -1)
 	if marks == nil {
@@ -136,7 +105,7 @@ func splitWords(line string, start int64) (string, []Word) {
 	var (
 		text  = make([]byte, 0, len(line))
 		words []Word
-		ends  []int // the end of each word in text; a word begins where the one before ends
+		ends  []int // end offsets in text; a word begins where the one before ends
 		valid = true
 	)
 	add := func(at int64, part string) {
@@ -195,11 +164,8 @@ func splitWords(line string, start int64) (string, []Word) {
 	return clean, words
 }
 
-// Parse parses LRC or plain text. The result's Source is "none" when there are no lines,
-// otherwise "embedded" (Load sets "lrc" for sidecar files).
 const (
-	// maxStampsPerLine and maxParsedLines bound Parse against quadratic memory/CPU
-	// amplification (e.g. thousands of leading time tags repeated across thousands of lines).
+	// Bounds against quadratic amplification: thousands of leading time tags on thousands of lines.
 	maxStampsPerLine = 64
 	maxParsedLines   = 10000
 )
@@ -209,14 +175,10 @@ func Parse(text string) *Lyrics {
 	l := &Lyrics{Lines: []Line{}, Raw: text, Source: SourceNone}
 
 	var timed, plain []Line
-	// prevStamps are the time tags of the last timed line with text: untimed text after it
-	// (a translation or a wrapped line) is shown together with it instead of being lost.
 	var prevStamps []int64
-	// byWord: some line has several timed words. Otherwise the stamps inside the lines only say
-	// when a whole line ends.
 	byWord := false
-	// The lines are valid UTF-8 even when the text is not: removing a stamp must not join the
-	// bytes around it to another character, and the offsets of words count bytes.
+	// Removing a stamp must not join the bytes around it to another character, and the offsets of
+	// words count bytes: the lines have to be valid UTF-8.
 	for _, raw := range splitLines(strings.ToValidUTF8(text, string(utf8.RuneError))) {
 		if len(timed) >= maxParsedLines && len(plain) >= maxParsedLines {
 			break
@@ -236,12 +198,12 @@ func Parse(text string) *Lyrics {
 			line = line[len(m[0]):]
 		}
 		if tagged && len(stamps) == 0 {
-			continue // only invalid time tags ("[00:61.00]"): drop the line
+			continue
 		}
 		if len(stamps) > 0 {
 			t, words := splitWords(line, stamps[0])
 			if len(stamps) > 1 {
-				words = nil // sung at several times, the word stamps can only be right for one
+				words = nil
 			}
 			byWord = byWord || len(words) > 1
 			for _, ms := range stamps {
@@ -252,7 +214,7 @@ func Parse(text string) *Lyrics {
 			}
 			prevStamps = stamps
 			if t == "" {
-				prevStamps = nil // an instrumental break has nothing to continue
+				prevStamps = nil
 			}
 			continue
 		}
@@ -308,15 +270,12 @@ func Parse(text string) *Lyrics {
 	return l
 }
 
-// splitLines splits on \n, \r\n and lone \r.
 func splitLines(s string) []string {
 	s = strings.ReplaceAll(s, "\r\n", "\n")
 	s = strings.ReplaceAll(s, "\r", "\n")
 	return strings.Split(s, "\n")
 }
 
-// compactPlain drops leading/trailing blank lines and collapses runs of blank lines (stanza
-// breaks) to one.
 func compactPlain(lines []Line) []Line {
 	out := make([]Line, 0, len(lines))
 	for _, ln := range lines {
@@ -331,22 +290,14 @@ func compactPlain(lines []Line) []Line {
 	return out
 }
 
-// LrcPath returns the sidecar .lrc path for an audio file ("dir/song.flac" → "dir/song.lrc").
 func LrcPath(audioAbsPath string) string {
 	return strings.TrimSuffix(audioAbsPath, filepath.Ext(audioAbsPath)) + ".lrc"
 }
 
-// Load returns the lyrics of a track with the default priority: the sidecar .lrc next to
-// audioAbsPath first (".lrc", then ".LRC"), then the embedded t.Lyrics; Source "none" with
-// empty Lines if neither has any content. Unreadable sidecars are skipped. audioAbsPath
-// may be "" (embedded only).
 func Load(t *model.Track, audioAbsPath string) (*Lyrics, error) {
 	return LoadWithPriority(t, audioAbsPath, model.LyricsPriorityLRC)
 }
 
-// LoadWithPriority returns the lyrics of a track using priority ("lrc" or "embedded",
-// defaulting to "lrc"). When the preferred source has no usable lines, it falls back to
-// the other source; Source "none" with empty Lines if neither has any content.
 func LoadWithPriority(t *model.Track, audioAbsPath, priority string) (*Lyrics, error) {
 	if priority == model.LyricsPriorityEmbedded {
 		if l := loadEmbedded(t); l != nil {
@@ -395,11 +346,9 @@ func loadEmbedded(t *model.Track) *Lyrics {
 	return nil
 }
 
-// errTooLarge is returned by readSidecar for oversized files.
 var errTooLarge = errors.New("lyrics: sidecar file too large")
 
-// readSidecar reads and decodes a regular text file (never following symlinks, at most
-// maxSidecarSize bytes).
+// Never follows a link; SameFile catches one put in place after the Lstat.
 func readSidecar(path string) (string, error) {
 	lfi, err := os.Lstat(path)
 	if err != nil {
@@ -430,9 +379,6 @@ func readSidecar(path string) (string, error) {
 	return DecodeText(b), nil
 }
 
-// DecodeText converts the bytes of a text file to a string: UTF-8 (BOM stripped), UTF-16
-// with a BOM, or — for invalid UTF-8 — the legacy CJK encoding (GB18030, Big5, Shift-JIS)
-// that decodes with the fewest errors.
 func DecodeText(b []byte) string {
 	switch {
 	case bytes.HasPrefix(b, []byte{0xEF, 0xBB, 0xBF}):
@@ -445,8 +391,7 @@ func DecodeText(b []byte) string {
 		return string(b)
 	}
 	replacement := string(utf8.RuneError)
-	// Shift-JIS first: text with kana that decodes cleanly as Shift-JIS is Japanese (GB18030
-	// accepts almost any byte sequence, so it cannot be the first judge).
+	// GB18030 accepts almost any byte sequence, so it cannot be the first judge.
 	if out, err := japanese.ShiftJIS.NewDecoder().Bytes(b); err == nil {
 		if s := string(out); !strings.Contains(s, replacement) && hasKana(s) {
 			return s
@@ -466,7 +411,6 @@ func DecodeText(b []byte) string {
 	return best
 }
 
-// hasKana reports whether s contains full-width hiragana or katakana.
 func hasKana(s string) bool {
 	for _, r := range s {
 		if r >= 0x3041 && r <= 0x30FF {

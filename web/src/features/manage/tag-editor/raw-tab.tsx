@@ -15,23 +15,15 @@ export interface RawTabProps {
   items: readonly TrackTags[]
   edits: Edits
   onEditsChange: (edits: Edits) => void
-  /** Switch to the Tags tab at the field that edits a mapped key. */
   onEditField: (field: FieldId) => void
   disabled?: boolean
 }
 
-/** Shown on hover or keyboard focus of the row; always on touch screens. */
 const REVEAL = 'opacity-0 group-hover:opacity-100 group-focus-within:opacity-100 [@media(hover:none)]:opacity-100'
 
-/**
- * Every tag key as stored in the files (incl. custom keys). Keys a Tags-tab field edits are shown
- * read-only with a link there; the others are edited in place, removed (undoable until saved), or
- * added at the bottom.
- */
 export function RawTab({ items, edits, onEditsChange, onEditField, disabled }: RawTabProps) {
   const { t } = useTranslation('manage')
   const rows = summarizeRawKeys(items, edits, HIDDEN_RAW_KEYS)
-  // Keys whose values differ between the loaded tracks (before any edit).
   const originallyMixed = useMemo(
     () => new Set(summarizeRawKeys(items, {}, HIDDEN_RAW_KEYS).filter((r) => r.mixed).map((r) => r.key)),
     [items],
@@ -68,8 +60,6 @@ export function RawTab({ items, edits, onEditsChange, onEditField, disabled }: R
                 row={row}
                 disabled={disabled}
                 onChange={(values) =>
-                  // Emptying the input of a key whose tracks disagree restores their own values (like
-                  // the Tags tab); removing the key everywhere is the explicit remove button.
                   onEditsChange(
                     originallyMixed.has(row.key) && values.length > 0 && values.every((v) => v.trim() === '')
                       ? revertKeys(edits, [row.key])
@@ -143,7 +133,6 @@ function KeyCell({ row, removed }: { row: RawKeySummary; removed?: boolean }) {
   )
 }
 
-/** A key a Tags-tab field edits: read-only here. */
 function MappedRow({ row, onEdit }: { row: RawKeySummary; onEdit: () => void }) {
   const { t } = useTranslation('manage')
   const text = row.values.filter(Boolean).join(MULTI_SEPARATOR)
@@ -175,9 +164,8 @@ interface RawRowProps {
 
 function RawRow({ row, disabled, onChange, onRevert }: RawRowProps) {
   const { t } = useTranslation('manage')
-  // Removed: no values left (typing an empty value keeps `['']`, so the input stays while editing).
+  // An emptied input is `['']`.
   const removed = !row.mixed && row.values.length === 0
-  // Always show at least one input so a cleared value can be typed again.
   const inputs = row.values.length > 0 ? row.values : ['']
 
   const setAt = (index: number, value: string) => {
@@ -253,7 +241,6 @@ function RawRow({ row, disabled, onChange, onRevert }: RawRowProps) {
               size="icon-sm"
               className={cn(iconButton, 'hover:text-destructive', REVEAL)}
               disabled={disabled}
-              // A key added in this session simply goes away again.
               onClick={() => (row.added ? onRevert() : onChange([]))}
               aria-label={t('raw.deleteKeyOf', { key: row.key })}
               title={t('raw.deleteKeyOf', { key: row.key })}

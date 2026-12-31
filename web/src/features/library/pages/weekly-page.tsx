@@ -5,7 +5,6 @@ import { MixView } from '../components/mix-view'
 import { weekRangeLabel } from '../lib/daily'
 import { weeklyMixQuery } from '../lib/queries'
 
-/** `/weekly`: this week's weekly mix (§9.5a), the same songs from Monday to Sunday. */
 export default function WeeklyPage() {
   const { t } = useTranslation('library')
   const query = useQuery(weeklyMixQuery())

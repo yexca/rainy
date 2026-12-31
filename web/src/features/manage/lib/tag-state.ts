@@ -1,11 +1,3 @@
-/**
- * Pure state helpers for the tag editor.
- *
- * The editor keeps the loaded originals (`TrackTags[]`, in selection order) untouched and records
- * pending changes per track as a sparse tag patch (`edits[trackId][KEY] = values`, `[]` deletes).
- * A patch entry equal to the original value is dropped, so `edits` always is the exact diff that
- * `POST /api/manage/tags` needs.
- */
 import type { TagEdit, TagMap, TrackTags } from '../../../lib/api/types.ts'
 
 import { FIELD_BY_ID, FIELDS, MULTI_SEPARATOR, type FieldContext, type FieldDef, type FieldId } from './tag-fields.ts'
@@ -24,7 +16,6 @@ export function fieldContext(item: TrackTags): FieldContext {
   return { suffix: item.track.suffix || item.file.format || '' }
 }
 
-/** Original tags merged with the pending patch (deleted keys removed). */
 export function effectiveTags(item: TrackTags, edits: Edits): TagMap {
   const patch = edits[item.track.id]
   if (!patch) return item.tags
@@ -36,7 +27,6 @@ export function effectiveTags(item: TrackTags, edits: Edits): TagMap {
   return out
 }
 
-/** Apply `patch` to one track's pending edits, dropping entries equal to the original. */
 function mergePatch(item: TrackTags, current: TagMap | undefined, patch: TagMap): TagMap | undefined {
   const next: TagMap = { ...(current ?? {}) }
   for (const [key, values] of Object.entries(patch)) {
@@ -47,7 +37,6 @@ function mergePatch(item: TrackTags, current: TagMap | undefined, patch: TagMap)
   return Object.keys(next).length > 0 ? next : undefined
 }
 
-/** Apply per-track patches (`trackId → TagMap`). */
 export function applyPatches(items: readonly TrackTags[], edits: Edits, patches: Readonly<Record<string, TagMap>>): Edits {
   const next: Record<string, TagMap> = { ...edits }
   for (const item of items) {
@@ -60,7 +49,6 @@ export function applyPatches(items: readonly TrackTags[], edits: Edits, patches:
   return next
 }
 
-/** Set a logical field on every item to `value`. */
 export function setField(items: readonly TrackTags[], edits: Edits, field: FieldDef, value: string): Edits {
   const patches: Record<string, TagMap> = {}
   for (const item of items) {
@@ -69,11 +57,6 @@ export function setField(items: readonly TrackTags[], edits: Edits, field: Field
   return applyPatches(items, edits, patches)
 }
 
-/**
- * Apply an edit from a Details input. Emptying a field whose tracks originally disagreed means
- * "leave them alone" (the input just shows the "Multiple values" placeholder again), not "delete
- * the tag on every track" — clearing is explicit via the Clear-field tool or the All-tags tab.
- */
 export function changeField(items: readonly TrackTags[], edits: Edits, def: FieldDef, value: string): Edits {
   if (value.trim() === '' && def.kind !== 'bool' && summarizeField(items, {}, def).mixed) {
     return revertKeys(edits, def.keys)
@@ -81,7 +64,6 @@ export function changeField(items: readonly TrackTags[], edits: Edits, def: Fiel
   return setField(items, edits, def, value)
 }
 
-/** Set logical field values per track (`trackId → fieldId → value`), in field order. */
 export function setFieldValues(
   items: readonly TrackTags[],
   edits: Edits,
@@ -100,7 +82,6 @@ export function setFieldValues(
   return next
 }
 
-/** Drop pending changes to the given keys on every track. */
 export function revertKeys(edits: Edits, keys: readonly string[]): Edits {
   const next: Record<string, TagMap> = {}
   for (const [id, patch] of Object.entries(edits)) {
@@ -112,11 +93,8 @@ export function revertKeys(edits: Edits, keys: readonly string[]): Edits {
 }
 
 export interface FieldSummary {
-  /** Common value, or `''` when mixed. */
   value: string
-  /** Tracks disagree on this field. */
   mixed: boolean
-  /** The field has pending changes on at least one track. */
   dirty: boolean
 }
 
@@ -136,22 +114,17 @@ export function summarizeField(items: readonly TrackTags[], edits: Edits, field:
 
 export interface RawKeySummary {
   key: string
-  /** Common values, or `[]` when mixed. */
   values: string[]
   mixed: boolean
-  /** Present on only some of the tracks. */
   partial: boolean
   dirty: boolean
-  /** Added in this session (not present in any original). */
   added: boolean
 }
 
-/** Union of all raw keys across tracks (sorted), with common values. */
 export function summarizeRawKeys(items: readonly TrackTags[], edits: Edits, hidden: ReadonlySet<string>): RawKeySummary[] {
   const effective = items.map((item) => effectiveTags(item, edits))
   const keys = new Set<string>()
   for (const tags of effective) for (const key of Object.keys(tags)) if (!hidden.has(key)) keys.add(key)
-  // Keys deleted on every track still show (struck through) so the deletion can be reverted.
   for (const patch of Object.values(edits)) for (const key of Object.keys(patch)) if (!hidden.has(key)) keys.add(key)
 
   const originalKeys = new Set<string>()
@@ -179,14 +152,12 @@ export function summarizeRawKeys(items: readonly TrackTags[], edits: Edits, hidd
   })
 }
 
-/** Set a raw key to the same values on every track. */
 export function setRawKey(items: readonly TrackTags[], edits: Edits, key: string, values: string[]): Edits {
   const patches: Record<string, TagMap> = {}
   for (const item of items) patches[item.track.id] = { [key]: values }
   return applyPatches(items, edits, patches)
 }
 
-/** The request body for `POST /api/manage/tags`: only tracks with changes. */
 export function buildTagEdits(items: readonly TrackTags[], edits: Edits): TagEdit[] {
   const out: TagEdit[] = []
   for (const item of items) {
@@ -194,7 +165,7 @@ export function buildTagEdits(items: readonly TrackTags[], edits: Edits): TagEdi
     if (!patch) continue
     const tags: TagMap = {}
     for (const [key, values] of Object.entries(patch)) {
-      // The raw editor keeps empty inputs while typing; they never reach the files.
+      // Empty inputs exist only while typing in the raw editor.
       const clean = values.filter((v) => v !== '')
       if (!sameValues(clean, item.tags[key])) tags[key] = clean
     }
@@ -209,14 +180,9 @@ export function changedTrackCount(items: readonly TrackTags[], edits: Edits): nu
 
 export interface FieldChoice {
   value: string
-  /** Tracks holding this value. */
   count: number
 }
 
-/**
- * The distinct values a field holds across the tracks, most common first, for the "N values"
- * picker; `null` when there are more than `limit` (picking one of many is not a useful shortcut).
- */
 export function fieldChoices(items: readonly TrackTags[], edits: Edits, field: FieldDef, limit = 5): FieldChoice[] | null {
   const counts = new Map<string, number>()
   for (const item of items) {
@@ -227,13 +193,11 @@ export function fieldChoices(items: readonly TrackTags[], edits: Edits, field: F
   return [...counts].map(([value, count]) => ({ value, count })).sort((a, b) => b.count - a.count)
 }
 
-/** One track's current value of a field and whether it differs from the file. */
 export function trackField(item: TrackTags, edits: Edits, field: FieldDef): { value: string; dirty: boolean } {
   const value = field.get(effectiveTags(item, edits))
   return { value, dirty: value !== field.get(item.tags) }
 }
 
-/** Drop one track's pending changes to the given keys. */
 export function revertTrackKeys(edits: Edits, trackId: string, keys: readonly string[]): Edits {
   const patch = edits[trackId]
   if (!patch) return edits
@@ -245,19 +209,16 @@ export function revertTrackKeys(edits: Edits, trackId: string, keys: readonly st
   return next
 }
 
-/** A value across the tracks: the common one, or `mixed`. */
 export interface CommonValue {
   value: string
   mixed: boolean
 }
 
 export interface TagChange {
-  /** A Tags-tab field, or a raw key whose change no listed field shows. */
   field?: FieldId
   key?: string
   from: CommonValue
   to: CommonValue
-  /** Tracks whose value changes. */
   tracks: number
 }
 
@@ -270,13 +231,6 @@ function cleanValues(values: readonly string[] | undefined): string[] {
   return (values ?? []).filter((v) => v !== '')
 }
 
-/**
- * What saving would change, for the review list: every Tags-tab field whose value differs on at
- * least one track (compared by value, so a total rewritten into `TRACKNUMBER` does not also list
- * the track number), then every raw key that saving writes and no listed field covers, such as a
- * duplicate `TOTALTRACKS` a field edit cleans up while its value stays. A key counts as changed
- * exactly as `buildTagEdits` writes it, so every pending tag edit shows here.
- */
 export function reviewTagChanges(items: readonly TrackTags[], edits: Edits, hidden: ReadonlySet<string>): TagChange[] {
   const out: TagChange[] = []
   const listed = new Set<string>()
@@ -306,7 +260,6 @@ export function reviewTagChanges(items: readonly TrackTags[], edits: Edits, hidd
   return out
 }
 
-/** Keep only edits for the given track ids (e.g. the ones that failed to save). */
 export function keepEdits(edits: Edits, ids: ReadonlySet<string>): Edits {
   const next: Record<string, TagMap> = {}
   for (const [id, patch] of Object.entries(edits)) if (ids.has(id)) next[id] = patch

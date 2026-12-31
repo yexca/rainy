@@ -15,8 +15,6 @@ import (
 	"rainy/internal/util"
 )
 
-// discDirRe matches per-disc sub-folders ("CD1", "Disc 2", "disk-3", "DVD 1 - Live"), whose
-// parent folder usually holds the album cover.
 var discDirRe = regexp.MustCompile(`(?i)^(cd|disc|disk|dvd|vinyl)[\s._-]*\d{1,3}(\D.*)?$`)
 
 type albumDirRow struct {
@@ -24,12 +22,10 @@ type albumDirRow struct {
 	LibraryID int64  `db:"library_id"`
 	Dir       string `db:"dir"`
 	N         int    `db:"n"`
-	DiscLo    int    `db:"disc_lo"` // lowest and highest disc number of the tracks (0 → 1)
+	DiscLo    int    `db:"disc_lo"`
 	DiscHi    int    `db:"disc_hi"`
 }
 
-// albumDirs returns the directories holding non-missing tracks of the given albums (nil =
-// all albums), most populated first.
 func (s *Scanner) albumDirs(ctx context.Context, albumIDs []string) ([]albumDirRow, error) {
 	q := `SELECT album_id, library_id, dir, COUNT(*) AS n,
 		MIN(MAX(disc_number, 1)) AS disc_lo, MAX(MAX(disc_number, 1)) AS disc_hi FROM tracks WHERE missing = 0`
@@ -61,11 +57,6 @@ func (s *Scanner) albumDirs(ctx context.Context, albumIDs []string) ([]albumDirR
 	return rows, nil
 }
 
-// updateCovers sets albums.cover_path (folder image in the album's directories, or in the
-// parent of per-disc folders), the album's disc art (findDiscArt, same folders) and
-// artists.image_path (updateArtistImages) for the given albums (nil = all) and their album
-// artists. Libraries in skipLibs (whose scan failed) and libraries whose root is
-// unavailable are left untouched. It reports whether any of them changed.
 func (s *Scanner) updateCovers(ctx context.Context, albumIDs []string, set model.Settings, cache *dirCache, skipLibs map[int64]bool) (changed bool, err error) {
 	if albumIDs != nil && len(albumIDs) == 0 {
 		return false, nil
@@ -74,15 +65,12 @@ func (s *Scanner) updateCovers(ctx context.Context, albumIDs []string, set model
 	if err != nil {
 		return false, err
 	}
-	// Libraries whose root is unavailable (share offline) are left alone: their albums keep
-	// their current cover paths instead of being cleared.
 	roots := make(map[int64]string, len(libs))
 	for _, l := range libs {
 		if !skipLibs[l.ID] && checkRoot(l.Path) == nil {
 			roots[l.ID] = l.Path
 		}
 	}
-	// Linked images count only when they resolve inside their library.
 	cache.setRoots(slices.Collect(maps.Values(roots)))
 	unavailable := func(libID int64) bool { _, ok := roots[libID]; return !ok }
 	abs := func(libID int64, rel string) string {
@@ -111,12 +99,11 @@ func (s *Scanner) updateCovers(ctx context.Context, albumIDs []string, set model
 		return false, fmt.Errorf("listing album folders: %w", err)
 	}
 	type albumInfo struct {
-		cands []string // absolute directories in priority order
-		seen  map[string]int
-		discs []discDir // cands with the disc of their numberless disc art
-		// lowest and highest disc number of the album's tracks
+		cands          []string
+		seen           map[string]int
+		discs          []discDir
 		loDisc, hiDisc int
-		skip           bool // some tracks live in an unavailable library
+		skip           bool
 	}
 	albums := map[string]*albumInfo{}
 	var order []string
@@ -155,8 +142,6 @@ func (s *Scanner) updateCovers(ctx context.Context, albumIDs []string, set model
 			}
 		}
 	}
-	// Albums explicitly requested but without tracks any more have been deleted by the
-	// refresh; nothing to do for them.
 	var errs []error
 	for _, id := range order {
 		if err := ctx.Err(); err != nil {
@@ -188,10 +173,6 @@ func (s *Scanner) updateCovers(ctx context.Context, albumIDs []string, set model
 	return changed || images, errors.Join(errs...)
 }
 
-// findFirst returns the first image matching patterns in dirs (in priority order). known
-// is false when no image was found and a directory that could have held one was
-// unreadable (share offline): the current value must then be kept, not cleared — nor
-// replaced by a lower-priority match.
 func findFirst(cache *dirCache, dirs, patterns []string) (img string, known bool) {
 	for _, dir := range dirs {
 		m, ok := cache.find(dir, patterns)
@@ -231,7 +212,6 @@ func chunkStrings(v []string, n int) [][]string {
 	return out
 }
 
-// pathColumn loads an id → path map (query must select columns id and p).
 func (s *Scanner) pathColumn(ctx context.Context, query string) (map[string]string, error) {
 	var rows []struct {
 		ID string `db:"id"`

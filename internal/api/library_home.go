@@ -10,20 +10,16 @@ import (
 	"rainy/internal/store"
 )
 
-// homeShelfSize is the number of albums per home shelf.
 const homeShelfSize = 12
 
-// homeRecentWindow is how long a newly added album stays on the home "Recently added" shelf.
 const homeRecentWindow = 14 * 24 * time.Hour
 
-// homeStats are the library totals shown on the home page.
 type homeStats struct {
 	Tracks  int `json:"tracks"`
 	Albums  int `json:"albums"`
 	Artists int `json:"artists"`
 }
 
-// home is the GET /api/home response.
 type home struct {
 	RecentlyAdded  []model.Album `json:"recentlyAdded"`
 	RecentlyPlayed []model.Album `json:"recentlyPlayed"`
@@ -31,9 +27,6 @@ type home struct {
 	Stats          homeStats     `json:"stats"`
 }
 
-// libHome serves the home page shelves and totals, leaving program shows and episodes out;
-// the queries run concurrently on the reader pool. Discover keeps its albums for discoverTTL
-// unless ?reshuffle=1 asks for new ones.
 func (a *API) libHome(w http.ResponseWriter, r *http.Request) {
 	uid := userFrom(r).ID
 	st := a.app.Store

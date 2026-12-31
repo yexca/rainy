@@ -102,7 +102,6 @@ export default function PlaylistPage() {
   ) : null
 
   return (
-    // Like album pages, the app takes on the artwork's colours in immersive mode.
     <Page {...coverTheme}>
       <div className="relative isolate">
         {playlist && playlist.songCount > 0 ? (
@@ -201,7 +200,6 @@ function PlaylistContent({
     mutationFn: ({ plan }: { plan: PlaylistEditPlan; tracks: Track[] }) =>
       applyPlaylistEdit(plan, { replace: (trackIds) => api.playlists.setTracks(playlist.id, trackIds) }),
     onSuccess: (_, { tracks: next }) => {
-      // Show the result right away (the refetch below confirms it).
       queryClient.setQueryData<PlaylistDetail>(queryKeys.playlist(playlist.id), (old) =>
         old ? withTracks(old, next) : old,
       )
@@ -209,7 +207,6 @@ function PlaylistContent({
       onEditingChange(false)
     },
     onError: (error) => toast.error(errorMessage(error, t)),
-    // Also after a failure: show whatever the server has now.
     onSettled: () => queryClient.invalidateQueries({ queryKey: queryKeys.playlists }),
   })
   const listContext = useMemo(() => ({ id: playlist.id, editable }), [playlist.id, editable])

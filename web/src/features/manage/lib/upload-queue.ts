@@ -1,7 +1,3 @@
-/**
- * Upload queue (module-level zustand store): uploads keep running while the user browses other
- * pages, one request per file (per-file progress via XHR), two at a time.
- */
 import { toast } from 'sonner'
 import { create } from 'zustand'
 
@@ -20,7 +16,6 @@ const CONCURRENCY = 2
 
 export type UploadStatus = 'queued' | 'uploading' | 'done' | 'error' | 'canceled'
 
-/** Where a file goes; the server decides whether it is organized by tags (`settings.organizeByTags`). */
 export interface UploadTarget {
   libraryId: number
   dir: string
@@ -31,15 +26,12 @@ export interface UploadEntry {
   file: File
   path: string
   size: number
-  /** The `add` call that queued this file; higher is newer. */
   batch: number
   target: UploadTarget
   status: UploadStatus
   loaded: number
   error?: string
-  /** Tracks created/updated by this upload (audio files). */
   trackIds: string[]
-  /** Those of `trackIds` that arrived without an artist or album tag. */
   untagged: string[]
 }
 
@@ -107,7 +99,6 @@ async function upload(entry: UploadEntry): Promise<void> {
   }
 }
 
-/** Outcome counters of the current batch (reset after it is announced). */
 let batch: { done: number; failed: number; untagged: string[] } = { done: 0, failed: 0, untagged: [] }
 
 function announce(): void {
@@ -123,7 +114,7 @@ function pump(): void {
     const next = useUploadQueue.getState().entries.find((e) => e.status === 'queued')
     if (!next) break
     active++
-    // Mark synchronously so the next loop iteration doesn't pick the same entry.
+    // Mark at once, or the next iteration picks the same entry.
     patch(next.id, { status: 'uploading' })
     syncUnloadGuard()
     void upload(next).finally(() => {

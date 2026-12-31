@@ -1,4 +1,4 @@
-// Package dbtest provides a migrated, file-backed SQLite database for tests.
+// Package dbtest gives tests a migrated database: docs/architecture/contract.md §5.1.
 package dbtest
 
 import (
@@ -39,9 +39,8 @@ func loadSeed() ([]byte, error) {
 			seedErr = fmt.Errorf("dbtest: seed migrate: %w", err)
 			return
 		}
-		// Close the reader pool first so the writer is the sole connection, then fold WAL
-		// into the main file and leave WAL mode so the snapshot is a single self-contained
-		// file. db.Open re-enables WAL when opening each test's copy.
+		// The reader closes first and WAL mode ends, so that the main file alone holds everything;
+		// db.Open turns WAL on again for each copy.
 		if err := d.R.Close(); err != nil {
 			_ = d.W.Close()
 			seedErr = fmt.Errorf("dbtest: seed close reader: %w", err)
@@ -77,9 +76,6 @@ func loadSeed() ([]byte, error) {
 	return seedBytes, seedErr
 }
 
-// SeedFile writes a freshly migrated SQLite database file to path (creating parent
-// directories as needed). Tests that boot through app.New can seed cfg.DBPath() first so
-// each test does not re-run every migration from scratch.
 func SeedFile(t testing.TB, path string) {
 	t.Helper()
 	b, err := loadSeed()
@@ -94,8 +90,6 @@ func SeedFile(t testing.TB, path string) {
 	}
 }
 
-// New returns a freshly migrated database in a temporary directory. It is closed
-// automatically when the test finishes.
 func New(t testing.TB) *db.DB {
 	t.Helper()
 	path := filepath.Join(t.TempDir(), "test.db")

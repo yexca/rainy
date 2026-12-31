@@ -1,6 +1,3 @@
-/**
- * Browser audio capability detection (evaluated lazily, cached).
- */
 import { isIOS } from '@/lib/platform'
 
 import type { PlayableTrack, TranscodeFormat } from '../types'
@@ -14,7 +11,6 @@ function probeElement(): HTMLAudioElement | null {
   return probe
 }
 
-/** `canPlayType` as a boolean ("maybe" counts as yes), cached per MIME string. */
 export function canPlayMime(mime: string): boolean {
   if (!mime) return false
   const cached = cache.get(mime)
@@ -25,7 +21,6 @@ export function canPlayMime(mime: string): boolean {
   return result
 }
 
-/** The most specific MIME type (with codecs) we can derive for a track. */
 export function playbackMime(track: Pick<PlayableTrack, 'suffix' | 'codec' | 'contentType'>): string {
   const suffix = track.suffix.toLowerCase()
   const codec = track.codec.toLowerCase()
@@ -60,7 +55,6 @@ export function playbackMime(track: Pick<PlayableTrack, 'suffix' | 'codec' | 'co
   }
 }
 
-/** Whether the browser can play the original file without transcoding. */
 export function canPlayNatively(track: Pick<PlayableTrack, 'suffix' | 'codec' | 'contentType'>): boolean {
   return canPlayMime(playbackMime(track))
 }
@@ -71,14 +65,12 @@ const FORMAT_MIME: Record<TranscodeFormat, string> = {
   aac: 'audio/aac',
 }
 
-/** Whether the browser can play a transcoded stream in `format`. */
 export function canPlayFormat(format: TranscodeFormat): boolean {
   if (format === 'mp3') return true
   if (format === 'aac') return canPlayMime(FORMAT_MIME.aac) || canPlayMime('audio/mp4; codecs="mp4a.40.2"')
   return canPlayMime(FORMAT_MIME[format])
 }
 
-/** The preferred transcode format if playable here, else AAC (Apple) / MP3. */
 export function playableFormat(preferred: TranscodeFormat): TranscodeFormat {
   if (canPlayFormat(preferred)) return preferred
   if (isIOS && canPlayFormat('aac')) return 'aac'
@@ -87,10 +79,7 @@ export function playableFormat(preferred: TranscodeFormat): TranscodeFormat {
 
 let volumeControllable: boolean | undefined
 
-/**
- * Whether `audio.volume` can be changed. iOS ignores it (hardware volume only), so the volume
- * slider and ReplayGain are disabled there.
- */
+/** iOS ignores writes to `audio.volume`. */
 export function canControlVolume(): boolean {
   if (volumeControllable !== undefined) return volumeControllable
   if (isIOS) {
@@ -110,7 +99,6 @@ export function canControlVolume(): boolean {
   return volumeControllable
 }
 
-/** Safari exposes AirPlay target picking on media elements. */
 export function supportsAirPlay(): boolean {
   return typeof window !== 'undefined' && 'WebKitPlaybackTargetAvailabilityEvent' in window
 }

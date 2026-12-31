@@ -12,20 +12,11 @@ import (
 	"rainy/internal/util"
 )
 
-// Group members (artist_members, docs/architecture/contract.md §5.4): a manager lists the
-// members of a group; the group's page shows them and each member's page shows the group.
-// Rows key on artist ids (hashes of the names) and keep the names, so they outlive rescans
-// and list members that have no songs.
-
-// Limits of SetArtistMembers.
 const (
 	MaxArtistMembers    = 50
-	MaxArtistNameLength = 200 // runes
+	MaxArtistNameLength = 200
 )
 
-// SetArtistMembers replaces the member list of the group (groupID, groupName) with names, in
-// order: trimmed, empty names dropped, case-insensitive duplicates dropped. ErrInvalid when
-// a name is the group's own, too long, or there are too many.
 func (s *Store) SetArtistMembers(ctx context.Context, groupID, groupName string, names []string) error {
 	type member struct{ id, name string }
 	var members []member
@@ -65,11 +56,6 @@ func (s *Store) SetArtistMembers(ctx context.Context, groupID, groupName string,
 	})
 }
 
-// ArtistMembers returns the members of the artist (in list order) and the groups it is a
-// member of (by name), also those listed under the artist's aliases. Each is the artist as the
-// user sees it when it has songs the user can see, else only its stored id and name; an
-// artist whose songs are all in libraries or folders the user cannot read is left out.
-// Slices are never nil.
 func (s *Store) ArtistMembers(ctx context.Context, artistID, userID string) (members, groups []model.ArtistMember, err error) {
 	var memberRefs, groupRefs []artistRef
 	if err := s.db.R.SelectContext(ctx, &memberRefs, `SELECT member_id AS id, member_name AS name FROM artist_members
@@ -87,12 +73,8 @@ func (s *Store) ArtistMembers(ctx context.Context, artistID, userID string) (mem
 	return resolve(memberRefs), resolve(groupRefs), nil
 }
 
-// GroupAlbums returns the albums of the groups the artist is a member of (as album artist)
-// that are neither the artist's own albums nor albums it appears on (a readable track linked
-// to it as artist), outside program folders, newest first. Never nil.
 func (s *Store) GroupAlbums(ctx context.Context, artistID, userID string) ([]model.Album, error) {
 	w := &where{}
-	// The groups of the artist and of its aliases, each as the artist it may be merged into.
 	groups := `SELECT COALESCE(ga.artist_id, m.group_id) FROM artist_members m LEFT JOIN artist_aliases ga ON ga.alias_id = m.group_id
 		WHERE m.member_id IN (` + ownNames + `)`
 	w.add(`(al.album_artist_id IN (`+groups+`)
@@ -111,8 +93,6 @@ func (s *Store) GroupAlbums(ctx context.Context, artistID, userID string) ([]mod
 	return fillAlbums(albums), nil
 }
 
-// ArtistGroups returns every group with members, by name, each with its members in list
-// order; groups and members are resolved as in ArtistMembers. Never nil.
 func (s *Store) ArtistGroups(ctx context.Context, userID string) ([]model.ArtistGroup, error) {
 	var rows []struct {
 		GroupID    string `db:"group_id"`
@@ -148,26 +128,19 @@ func (s *Store) ArtistGroups(ctx context.Context, userID string) ([]model.Artist
 	return out, nil
 }
 
-// DeleteArtistMembers removes the member list of the group groupID, whether or not the group
-// still has songs. ErrNotFound when it has no members.
 func (s *Store) DeleteArtistMembers(ctx context.Context, groupID string) error {
 	return requireAffected(s.db.W.ExecContext(ctx, `DELETE FROM artist_members WHERE group_id = ?`, groupID))
 }
 
-// ownNames is the list of an artist id bound twice and the ids of its aliases.
+// Binds the artist id twice.
 const ownNames = `SELECT ? UNION SELECT alias_id FROM artist_aliases WHERE artist_id = ?`
 
-// artistRef is an artist id with the name artist_members stores for it.
 type artistRef struct {
 	ID   string `db:"id"`
 	Name string `db:"name"`
 }
 
-// artistResolver loads the artists of refs that have songs the user can see and returns a
-// function that turns refs into members: the artist as the user sees it (an alias as the
-// artist it is merged into, listed once), else only its stored id and name. For a reader
-// limited to some libraries, an artist with songs only in libraries or folders it cannot
-// read is left out, so its name does not leak.
+// Artists with songs the reader cannot read are left out, so that their names do not leak.
 func (s *Store) artistResolver(ctx context.Context, userID string, refs []artistRef) (func([]artistRef) []model.ArtistMember, error) {
 	aliases, err := loadAliasMap(ctx, s.db.R)
 	if err != nil {

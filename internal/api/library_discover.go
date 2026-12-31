@@ -9,12 +9,8 @@ import (
 	"rainy/internal/store"
 )
 
-// discoverTTL is how long the home "Discover" shelf keeps its random albums before it picks
-// new ones (the shelf's refresh button picks new ones at once).
 const discoverTTL = time.Hour
 
-// discoverCache remembers each user's Discover album ids, so the shelf stays put across
-// visits and the random pick (a sort of every album) runs at most once per user and TTL.
 type discoverCache struct {
 	mu    sync.Mutex
 	users map[string]discoverPick
@@ -35,7 +31,6 @@ func (c *discoverCache) get(userID string, now time.Time) ([]string, bool) {
 	return p.ids, true
 }
 
-// put stores a pick and drops the expired ones.
 func (c *discoverCache) put(userID string, ids []string, now time.Time) {
 	c.mu.Lock()
 	defer c.mu.Unlock()
@@ -50,10 +45,6 @@ func (c *discoverCache) put(userID string, ids []string, now time.Time) {
 	c.users[userID] = discoverPick{ids: ids, expires: now.Add(discoverTTL)}
 }
 
-// discoverShelf returns the user's Discover albums: the remembered pick, read again so stars,
-// plays and names are current, or a new random pick when there is none, it has expired,
-// reshuffle asks for one, or the remembered albums no longer match the library (an album is
-// gone or no longer readable, or a short pick of a small library missed albums added since).
 func (a *API) discoverShelf(ctx context.Context, userID string, reshuffle bool) ([]model.Album, error) {
 	st := a.app.Store
 	q := store.AlbumQuery{UserID: userID, Limit: homeShelfSize, Programs: store.ProgramsExclude, NoTotal: true}
@@ -92,7 +83,6 @@ func (a *API) discoverShelf(ctx context.Context, userID string, reshuffle bool) 
 	return albums, nil
 }
 
-// orderAlbumsByIDs orders albums like ids (albums not in ids dropped).
 func orderAlbumsByIDs(albums []model.Album, ids []string) []model.Album {
 	byID := make(map[string]model.Album, len(albums))
 	for _, al := range albums {

@@ -6,11 +6,6 @@ import { cn } from '@/lib/utils'
 import { isTabActive, MANAGE_TAB } from './nav'
 import { useManageLink, useMobileNav } from './use-mobile-nav'
 
-/**
- * iOS-style bottom tab bar (phones), safe-area aware. It draws no surface or hairline:
- * `<PhoneChromeSky/>` paints the page background (the cover's colour fields in immersive mode)
- * behind it.
- */
 export function MobileTabBar() {
   const { t } = useTranslation()
   const { pathname } = useLocation()

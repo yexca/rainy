@@ -23,9 +23,6 @@ import (
 	"rainy/internal/util"
 )
 
-// Audio formats. FormatBest keeps the original audio stream (Opus from YouTube, AAC from
-// bilibili, AAC or the uploader's original file from SoundCloud) without re-encoding; the
-// others convert with ffmpeg.
 const (
 	FormatBest = "best"
 	FormatM4A  = "m4a"
@@ -33,7 +30,6 @@ const (
 	FormatOpus = "opus"
 )
 
-// ValidFormat reports whether f is a supported format ("" means FormatBest).
 func ValidFormat(f string) bool {
 	switch f {
 	case "", FormatBest, FormatM4A, FormatMP3, FormatOpus:
@@ -43,38 +39,34 @@ func ValidFormat(f string) bool {
 }
 
 const (
-	// MaxPlaylistItems caps the entries of one playlist download.
 	MaxPlaylistItems = 100
-	// maxFileSize is passed to yt-dlp (the upload limit per file).
+	// equals manage.MaxUploadFileSize
 	maxFileSize = "2G"
 	waitDelay   = 10 * time.Second
 )
 
-// Request describes one download.
 type Request struct {
 	Target   Target
-	Format   string // FormatBest (default), FormatM4A, FormatMP3 or FormatOpus
-	Playlist bool   // download every entry (up to MaxPlaylistItems) instead of just the linked one
-	Dir      string // empty work directory owned by the caller; removed by the caller
+	Format   string
+	Playlist bool
+	Dir      string
 }
 
-// Item is one downloaded audio file with the metadata yt-dlp reported for it.
 type Item struct {
-	Path          string // absolute, inside Request.Dir
-	Thumbnail     string // absolute path of the downloaded thumbnail (JPEG), "" if none
+	Path          string
+	Thumbnail     string
 	ID            string
 	Title         string
 	Artists       []string
 	Album         string
 	AlbumArtists  []string
 	TrackNumber   int
-	Date          string // YYYY-MM-DD or YYYY
+	Date          string
 	WebpageURL    string
 	PlaylistTitle string
 	PlaylistIndex int
 }
 
-// Tags returns the TagLib properties Rainy writes into the file (only non-empty ones).
 func (it Item) Tags() map[string][]string {
 	out := map[string][]string{}
 	set := func(k string, v ...string) {
@@ -100,31 +92,27 @@ func (it Item) Tags() map[string][]string {
 	return out
 }
 
-// Progress reports a running download.
 type Progress struct {
-	Phase    string  // PhaseDownloading or PhaseProcessing
-	Item     int     // 1-based entry being downloaded (playlists), 0 = unknown
-	Items    int     // number of entries, 0 = unknown
-	Title    string  // title of the current entry
-	Fraction float64 // 0…1 of the current entry, -1 = unknown
-	Speed    float64 // bytes per second, 0 = unknown
-	ETA      int     // seconds, -1 = unknown
+	Phase    string
+	Item     int
+	Items    int
+	Title    string
+	Fraction float64
+	Speed    float64
+	ETA      int
 }
 
-// Download phases.
 const (
 	PhaseDownloading = "downloading"
 	PhaseProcessing  = "processing"
 )
 
-// argsInput is everything buildArgs needs.
 type argsInput struct {
 	url, format, out, cache, ffmpeg, cookies string
 	jsName, jsPath                           string
 	playlist                                 bool
 }
 
-// Output markers printed through --print and --progress-template.
 const (
 	markStart    = "[rainy-start]"
 	markProgress = "[rainy-progress]"
@@ -132,7 +120,6 @@ const (
 	markItem     = "[rainy-item]"
 )
 
-// buildArgs returns yt-dlp's fixed argument list; the link is the last argument, after "--".
 func buildArgs(in argsInput) []string {
 	a := []string{
 		"--ignore-config", "--no-plugin-dirs",
@@ -160,9 +147,6 @@ func buildArgs(in argsInput) []string {
 	if in.playlist {
 		a = append(a, "--yes-playlist", "--playlist-items", "1:"+strconv.Itoa(MaxPlaylistItems))
 	} else {
-		// --no-playlist only picks the video of a link to a video in a playlist; a link to the
-		// playlist itself still lists its entries, so at most the first one is taken (and
-		// Download stops before it, see parser.single).
 		a = append(a, "--no-playlist", "--playlist-items", "1")
 	}
 	if in.jsName != "" {
@@ -174,9 +158,6 @@ func buildArgs(in argsInput) []string {
 	return append(a, "--", in.url)
 }
 
-// Download runs yt-dlp for req and returns the downloaded audio files. With playlists some
-// entries may fail: the items that did succeed are returned together with the error. Without
-// req.Playlist, a link to a playlist itself downloads nothing and returns ErrPlaylist.
 func (s *Service) Download(ctx context.Context, req Request, progress func(Progress)) ([]Item, error) {
 	if progress == nil {
 		progress = func(Progress) {}
@@ -218,7 +199,6 @@ func (s *Service) Download(ctx context.Context, req Request, progress func(Progr
 		jsName: jsName, jsPath: jsPath, playlist: req.Playlist,
 	})
 
-	// runCtx also ends the run when the parser finds a playlist that was not asked for.
 	runCtx, stop := context.WithCancel(ctx)
 	defer stop()
 	cmd := exec.CommandContext(runCtx, bin, args...)
@@ -237,9 +217,7 @@ func (s *Service) Download(ctx context.Context, req Request, progress func(Progr
 	if err := cmd.Start(); err != nil {
 		return nil, fmt.Errorf("starting yt-dlp: %w", err)
 	}
-	// Ensure grandchildren holding stdout/stderr open cannot deadlock wg.Wait() after ctx
-	// cancels: cmd.Cancel sends SIGTERM to the process group, and if the process has not
-	// exited within waitDelay we escalate to SIGKILL on the whole group so pipes reach EOF.
+	// Grandchildren can keep the pipes open, so wg.Wait returns only once the whole group is gone.
 	finished := make(chan struct{})
 	go func() {
 		select {
@@ -292,8 +270,6 @@ func (s *Service) Download(ctx context.Context, req Request, progress func(Progr
 	return items, nil
 }
 
-// resolveShort follows one redirect of a share link (b23.tv, on.soundcloud.com) and checks
-// that it leads to the same site.
 func (s *Service) resolveShort(ctx context.Context, t Target) (Target, error) {
 	wrong := fmt.Errorf("%w: the share link does not lead to %s", ErrInvalid, sites[t.Site].shareTarget)
 	ctx, cancel := context.WithTimeout(ctx, 20*time.Second)
@@ -325,22 +301,18 @@ func (s *Service) resolveShort(ctx context.Context, t Target) (Target, error) {
 	return next, nil
 }
 
-// parser consumes yt-dlp's output lines.
 type parser struct {
 	out      string
 	progress func(Progress)
-	// single is set when the request is not for a playlist: an entry that yt-dlp is about to
-	// download from a playlist of more than one entry (or of unknown size) means the link
-	// is a playlist itself, so the parser records it and calls stop before the download.
-	single bool
-	stop   func()
+	single   bool
+	stop     func()
 
 	mu       sync.Mutex
 	cur      Progress
 	items    []Item
-	errs     []string // "ERROR:" lines
-	tail     []string // last other lines of output
-	playlist bool     // a playlist was found while single
+	errs     []string
+	tail     []string
+	playlist bool
 }
 
 func (p *parser) read(r io.Reader) {
@@ -389,8 +361,7 @@ func (p *parser) line(l string) {
 		if json.Unmarshal([]byte(strings.TrimPrefix(l, markStart)), &v) != nil {
 			return
 		}
-		// A link to a video in a playlist has no playlist_index with --no-playlist; an entry
-		// of the linked playlist itself has one. A playlist of exactly one entry is the video.
+		// With --no-playlist, only an entry of a linked playlist itself has a playlist_index.
 		if p.single && v.PlaylistIndex > 0 && v.PlaylistCount != 1 {
 			p.playlist = true
 			if p.stop != nil {
@@ -422,8 +393,6 @@ func (p *parser) line(l string) {
 	}
 }
 
-// parseItem reads an after_move line and checks that the file is an audio file inside the
-// output directory.
 func (p *parser) parseItem(js string) (Item, bool) {
 	var v struct {
 		Filepath      string   `json:"filepath"`
@@ -488,7 +457,6 @@ func (p *parser) parseItem(js string) (Item, bool) {
 	return it, true
 }
 
-// playlistFound reports that the run was stopped because the link is a playlist.
 func (p *parser) playlistFound() bool {
 	p.mu.Lock()
 	defer p.mu.Unlock()
@@ -501,7 +469,6 @@ func (p *parser) result() []Item {
 	return append([]Item(nil), p.items...)
 }
 
-// errorMessage summarizes why yt-dlp failed.
 func (p *parser) errorMessage() string {
 	p.mu.Lock()
 	defer p.mu.Unlock()
@@ -518,7 +485,6 @@ func (p *parser) errorMessage() string {
 	return ""
 }
 
-// flexInt decodes a JSON number, numeric string or null.
 type flexInt int
 
 func (f *flexInt) UnmarshalJSON(b []byte) error {
@@ -529,7 +495,7 @@ func (f *flexInt) UnmarshalJSON(b []byte) error {
 	return nil
 }
 
-// num parses a progress field ("NA" → -1).
+// yt-dlp prints "NA" for an unknown field.
 func num(s string) float64 {
 	v, err := strconv.ParseFloat(strings.TrimSpace(s), 64)
 	if err != nil {
@@ -545,7 +511,6 @@ func ytDate(d string) string {
 	return d[:4] + "-" + d[4:6] + "-" + d[6:]
 }
 
-// cleanUploader turns YouTube's auto-generated "Artist - Topic" channels into the artist.
 func cleanUploader(s string) string { return strings.TrimSpace(strings.TrimSuffix(s, " - Topic")) }
 
 func split(s string) []string {

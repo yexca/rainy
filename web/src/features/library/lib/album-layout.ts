@@ -1,4 +1,3 @@
-/** The layout this browser shows each album page in (`lib/timeline.ts`), kept in localStorage. */
 import { useCallback, useSyncExternalStore } from 'react'
 
 import { STORAGE_KEY, timelineAlbumStore, type AlbumLayout } from './timeline-albums'
@@ -25,7 +24,6 @@ function subscribe(listener: () => void) {
   }
 }
 
-/** The layout this browser shows an album in (`album` until the user picks the timeline). */
 export function useAlbumLayout(albumId: string): [AlbumLayout, (layout: AlbumLayout) => void] {
   const timeline = useSyncExternalStore(
     subscribe,

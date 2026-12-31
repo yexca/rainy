@@ -32,7 +32,6 @@ import { ProgramFolderMenuItem } from './program-folder'
 
 export interface FolderActionsMenuProps {
   isMobile: boolean
-  /** Folder path; the program-folder item is left out at the root. */
   dir: string
   writable: boolean
   managerLink: string
@@ -41,14 +40,12 @@ export interface FolderActionsMenuProps {
   program: ProgramStatus
   programPending: boolean
   onToggleProgram: (mark: boolean) => void
-  /** The open folder's playable tracks, in order. */
   trackIds: readonly string[]
   selection: FolderSelection
   onEditTags: (ids: string[]) => void
   onDialog: (dialog: BatchDialogState) => void
 }
 
-/** The Folders bar's Actions menu: rescan, open in the manager, program folder, and the track actions. */
 export function FolderActionsMenu({
   isMobile,
   dir,
@@ -66,7 +63,6 @@ export function FolderActionsMenu({
 }: FolderActionsMenuProps) {
   const { t } = useTranslation('manage')
   const { selectedIds } = selection
-  // With nothing checked, the track actions apply to the whole folder.
   const targetIds = selectedIds.length > 0 ? selectedIds : [...trackIds]
   return (
     <DropdownMenu>
@@ -141,7 +137,6 @@ export interface FolderSelectionBarProps {
   onDialog: (dialog: BatchDialogState) => void
 }
 
-/** The tinted bar above a folder's contents while some of its tracks are checked. */
 export function FolderSelectionBar({ selection, writable, onEditTags, onDialog }: FolderSelectionBarProps) {
   const { t } = useTranslation('manage')
   const { selectedIds } = selection

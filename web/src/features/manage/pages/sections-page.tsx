@@ -13,11 +13,6 @@ import { cn } from '@/lib/utils'
 
 import { stagingCountQuery, trackCountQuery } from '../queries'
 
-/**
- * The Manage tab on phones (`/manage/sections`): the manager sections the user's role can see, as
- * grouped rows (library work, then administration), each with its live count where one is at hand.
- * Every section page has a back button to this list.
- */
 export default function SectionsPage() {
   const { t } = useTranslation()
   const { isAdmin } = useAuth()

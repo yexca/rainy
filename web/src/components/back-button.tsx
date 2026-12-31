@@ -7,11 +7,6 @@ import { useIsMobile } from '@/hooks/use-media-query'
 import { cn } from '@/lib/utils'
 import type { BackTarget } from '@/stores/ui'
 
-/**
- * Back button of a page's top bar, or of the app header on phones (`useUI.headerTitle.back`):
- * history back, or the page `target.to` names; without history to go back through, `target.fallback`
- * (Home by default).
- */
 export function BackButton({ target, className }: { target: BackTarget; className?: string }) {
   const { t } = useTranslation()
   const isMobile = useIsMobile()

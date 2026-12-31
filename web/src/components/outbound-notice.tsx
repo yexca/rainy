@@ -4,7 +4,6 @@ import { useTranslation } from 'react-i18next'
 
 import { cn } from '@/lib/utils'
 
-/** Services an opt-in feature makes the server contact (docs/privacy.md); names in `common:outbound.services`. */
 export type OutboundService =
   | 'netease'
   | 'qqmusic'
@@ -20,10 +19,6 @@ export type OutboundService =
   | 'lastfm'
   | 'listenbrainz'
 
-/**
- * What switching on an outbound feature means, below its switch: one short line saying when the
- * server makes contact, then the services it contacts as chips (docs/development/design.md, Principles).
- */
 export function OutboundNotice({ when, services, className }: { when: ReactNode; services: readonly OutboundService[]; className?: string }) {
   const { t } = useTranslation()
   return (

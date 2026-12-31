@@ -1,11 +1,4 @@
-// Package subsonic implements the Subsonic / OpenSubsonic API under /rest
-// (docs/architecture/contract.md §6).
-//
-// Every method is reachable as /rest/<method> and /rest/<method>.view, via GET, POST
-// (application/x-www-form-urlencoded, merged with the query string — OpenSubsonic
-// formPost) or HEAD. Responses are XML (default), JSON (f=json) or JSONP (f=jsonp with
-// callback=<fn>). Folder browsing is simulated from tags: getIndexes lists album artists,
-// an artist "directory" holds its albums and an album "directory" holds its songs.
+// Package subsonic serves the Subsonic and OpenSubsonic API: docs/architecture/contract.md §6.
 package subsonic
 
 import (
@@ -25,44 +18,35 @@ import (
 	"rainy/internal/model"
 )
 
-// maxFormBytes bounds a POSTed form body (large queues/playlists fit comfortably).
 const maxFormBytes = 4 << 20
 
-// API serves /rest.
 type API struct {
 	app       *app.App
 	endpoints map[string]endpoint
 	limiter   *auth.Limiter
 
 	seenMu sync.Mutex
-	seen   map[string]time.Time // user id → last TouchUserSeen
+	seen   map[string]time.Time
 }
 
-// handlerFunc handles one method. It returns the response to serialise, or (nil, nil)
-// when it already wrote a (binary) response itself.
 type handlerFunc func(*request) (*Response, error)
 
 type endpoint struct {
 	h      handlerFunc
-	public bool // no authentication required
-	read   bool // changes nothing; demo mode refuses every other method
+	public bool
+	read   bool
 }
 
-// New creates the Subsonic API.
 func New(a *app.App) *API {
 	api := &API{app: a, limiter: auth.NewLimiter(limitMaxFailures, limitWindow, limitLockout, time.Now), seen: map[string]time.Time{}}
 	api.endpoints = api.routes()
 	return api
 }
 
-// routes is the method table.
 func (a *API) routes() map[string]endpoint {
-	// Every method is a read (rd) or a write (wr); demo mode refuses writes, so a method
-	// that changes anything, even only the caller's own state, is a write.
 	rd := func(f handlerFunc) endpoint { return endpoint{h: f, read: true} }
 	wr := func(f handlerFunc) endpoint { return endpoint{h: f} }
 	return map[string]endpoint{
-		// system
 		"ping":                      rd(a.ping),
 		"getLicense":                rd(a.getLicense),
 		"getOpenSubsonicExtensions": {h: a.getOpenSubsonicExtensions, public: true, read: true},
@@ -70,7 +54,6 @@ func (a *API) routes() map[string]endpoint {
 		"getScanStatus":             rd(a.getScanStatus),
 		"startScan":                 wr(a.startScan),
 
-		// browsing
 		"getMusicFolders":   rd(a.getMusicFolders),
 		"getIndexes":        rd(a.getIndexes),
 		"getMusicDirectory": rd(a.getMusicDirectory),
@@ -87,7 +70,6 @@ func (a *API) routes() map[string]endpoint {
 		"getSimilarSongs2":  rd(a.getSimilarSongs2),
 		"getTopSongs":       rd(a.getTopSongs),
 
-		// lists
 		"getAlbumList":    rd(a.getAlbumList),
 		"getAlbumList2":   rd(a.getAlbumList2),
 		"getRandomSongs":  rd(a.getRandomSongs),
@@ -96,19 +78,16 @@ func (a *API) routes() map[string]endpoint {
 		"getStarred":      rd(a.getStarred),
 		"getStarred2":     rd(a.getStarred2),
 
-		// search
 		"search":  rd(a.search),
 		"search2": rd(a.search2),
 		"search3": rd(a.search3),
 
-		// playlists
 		"getPlaylists":   rd(a.getPlaylists),
 		"getPlaylist":    rd(a.getPlaylist),
 		"createPlaylist": wr(a.createPlaylist),
 		"updatePlaylist": wr(a.updatePlaylist),
 		"deletePlaylist": wr(a.deletePlaylist),
 
-		// media
 		"stream":            rd(a.stream),
 		"download":          rd(a.download),
 		"getCoverArt":       rd(a.getCoverArt),
@@ -116,13 +95,11 @@ func (a *API) routes() map[string]endpoint {
 		"getLyricsBySongId": rd(a.getLyricsBySongID),
 		"getAvatar":         rd(a.getAvatar),
 
-		// annotation
 		"star":      wr(a.star),
 		"unstar":    wr(a.unstar),
 		"setRating": wr(a.setRating),
 		"scrobble":  wr(a.scrobble),
 
-		// bookmarks & play queue
 		"getBookmarks":         rd(a.getBookmarks),
 		"createBookmark":       wr(a.createBookmark),
 		"deleteBookmark":       wr(a.deleteBookmark),
@@ -131,7 +108,6 @@ func (a *API) routes() map[string]endpoint {
 		"getPlayQueueByIndex":  rd(a.getPlayQueueByIndex),
 		"savePlayQueueByIndex": wr(a.savePlayQueueByIndex),
 
-		// users
 		"getUser":        rd(a.getUser),
 		"getUsers":       rd(a.getUsers),
 		"createUser":     wr(a.createUser),
@@ -139,13 +115,11 @@ func (a *API) routes() map[string]endpoint {
 		"deleteUser":     wr(a.deleteUser),
 		"changePassword": wr(a.changePassword),
 
-		// internet radio
 		"getInternetRadioStations":   rd(a.getInternetRadioStations),
 		"createInternetRadioStation": wr(a.createInternetRadioStation),
 		"updateInternetRadioStation": wr(a.updateInternetRadioStation),
 		"deleteInternetRadioStation": wr(a.deleteInternetRadioStation),
 
-		// unsupported features: empty lists / "not supported"
 		"getPodcasts":            rd(a.getPodcasts),
 		"getNewestPodcasts":      rd(a.getNewestPodcasts),
 		"getPodcastEpisode":      rd(notFoundStub("Podcast episode")),
@@ -166,7 +140,6 @@ func (a *API) routes() map[string]endpoint {
 	}
 }
 
-// Routes returns the /rest handler.
 func (a *API) Routes() http.Handler {
 	r := chi.NewRouter()
 	r.MethodFunc(http.MethodGet, "/{method}", a.serve)
@@ -185,19 +158,14 @@ func (a *API) Routes() http.Handler {
 	return r
 }
 
-// request is the per-call state passed to handlers.
 type request struct {
-	api    *API
-	w      http.ResponseWriter
-	r      *http.Request
-	ctx    context.Context
-	params url.Values
-	user   *model.User
-	// viaPassword marks a sign-in with u+p (plain or enc:), the only one that may make
-	// account changes (requireAccountAuth).
-	viaPassword bool
-	// viaAppPassword marks a sign-in with the app password of a user with two-factor sign-in
-	// on; account changes are refused then (requireAccountAuth).
+	api            *API
+	w              http.ResponseWriter
+	r              *http.Request
+	ctx            context.Context
+	params         url.Values
+	user           *model.User
+	viaPassword    bool
 	viaAppPassword bool
 	client         string
 	format         string
@@ -253,7 +221,7 @@ func (a *API) serve(w http.ResponseWriter, r *http.Request) {
 			}
 		} else {
 			req.user = u
-			// The user's library scope applies to every store read of this request.
+			// Store reads take q.ctx, which carries the user's library scope, never the request's own.
 			req.ctx = auth.WithUser(req.ctx, u)
 			req.r = r.WithContext(req.ctx)
 			a.touchSeen(req.ctx, u.ID)
@@ -266,18 +234,15 @@ func (a *API) serve(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if resp == nil {
-		return // handler wrote the response itself
+		return
 	}
 	writeResponse(w, req.format, req.callback, http.StatusOK, resp)
 }
 
-// fail writes a failed envelope (HTTP 200, as Subsonic clients expect).
 func (q *request) fail(e *apiError) {
 	writeResponse(q.w, q.format, q.callback, http.StatusOK, failedResponse(e))
 }
 
-// touchSeen updates the user's last-seen time at most once per minute (never in demo
-// mode, which writes nothing for a request).
 func (a *API) touchSeen(ctx context.Context, userID string) {
 	if a.app.Cfg.Demo() {
 		return
@@ -294,24 +259,18 @@ func (a *API) touchSeen(ctx context.Context, userID string) {
 	_ = a.app.Store.TouchUserSeen(ctx, userID)
 }
 
-// appSettings returns the runtime settings (read once per request).
 func (q *request) appSettings() model.Settings {
 	q.settingsOnce.Do(func() { q.settings = q.api.app.Settings(q.ctx) })
 	return q.settings
 }
 
-// ---- parameters
-
-// has reports whether a parameter is present (possibly empty).
 func (q *request) has(name string) bool {
 	_, ok := q.params[name]
 	return ok
 }
 
-// str returns a parameter value ("" when absent).
 func (q *request) str(name string) string { return strings.TrimSpace(q.params.Get(name)) }
 
-// requiredStr returns a non-empty parameter or error 10.
 func (q *request) requiredStr(name string) (string, error) {
 	v := q.str(name)
 	if v == "" {
@@ -320,7 +279,6 @@ func (q *request) requiredStr(name string) (string, error) {
 	return v, nil
 }
 
-// strs returns all non-empty values of a repeated parameter.
 func (q *request) strs(name string) []string {
 	var out []string
 	for _, v := range q.params[name] {
@@ -331,7 +289,6 @@ func (q *request) strs(name string) []string {
 	return out
 }
 
-// intParam parses an integer parameter, returning def when absent or empty.
 func (q *request) intParam(name string, def int) (int, error) {
 	v := q.str(name)
 	if v == "" {
@@ -344,7 +301,6 @@ func (q *request) intParam(name string, def int) (int, error) {
 	return n, nil
 }
 
-// int64Param parses an int64 parameter, returning def when absent or empty.
 func (q *request) int64Param(name string, def int64) (int64, error) {
 	v := q.str(name)
 	if v == "" {
@@ -357,7 +313,6 @@ func (q *request) int64Param(name string, def int64) (int64, error) {
 	return n, nil
 }
 
-// floatParam parses a float parameter, returning def when absent or empty.
 func (q *request) floatParam(name string, def float64) (float64, error) {
 	v := q.str(name)
 	if v == "" {
@@ -370,7 +325,6 @@ func (q *request) floatParam(name string, def float64) (float64, error) {
 	return f, nil
 }
 
-// boolParam parses a boolean parameter ("true"/"false"/"1"/"0"), def when absent.
 func (q *request) boolParam(name string, def bool) (bool, error) {
 	v := strings.ToLower(q.str(name))
 	switch v {
@@ -384,7 +338,6 @@ func (q *request) boolParam(name string, def bool) (bool, error) {
 	return false, newError(codeGeneric, "Invalid value for parameter %s: %q", name, v)
 }
 
-// optBool returns a pointer to the parsed boolean, or nil when absent.
 func (q *request) optBool(name string) (*bool, error) {
 	if q.str(name) == "" {
 		return nil, nil
@@ -396,8 +349,6 @@ func (q *request) optBool(name string) (*bool, error) {
 	return &b, nil
 }
 
-// pageParams parses a count/offset pair: count defaults to def and is clamped to
-// [0, max]; offset must be ≥ 0.
 func (q *request) pageParams(countName, offsetName string, def, max int) (count, offset int, err error) {
 	if count, err = q.intParam(countName, def); err != nil {
 		return 0, 0, err
@@ -417,8 +368,6 @@ func (q *request) pageParams(countName, offsetName string, def, max int) (count,
 	return count, offset, nil
 }
 
-// musicFolder returns the musicFolderId filter (0 = all libraries); an unknown id yields
-// error 70.
 func (q *request) musicFolder() (int64, error) {
 	v := q.str("musicFolderId")
 	if v == "" {

@@ -1,4 +1,3 @@
-/** Toast helpers for `BatchResult` responses of the manage API. */
 import { toast } from 'sonner'
 
 import { isApiError } from '@/lib/api/client'
@@ -6,7 +5,6 @@ import type { BatchResult, ItemError } from '@/lib/api/types'
 import { errorMessage } from '@/lib/errors'
 import i18n from '@/lib/i18n'
 
-/** Whether an item error / API error is caused by a read-only file system. */
 export function isReadonlyMessage(message: string): boolean {
   return /read[- ]?only|permission denied|EROFS|access is denied/i.test(message)
 }
@@ -15,10 +13,6 @@ export function isReadonlyError(error: unknown): boolean {
   return isApiError(error) && error.code === 'readonly'
 }
 
-/**
- * Report a batch result: success toast with `successKey` (plural, `{{count}}`), or a warning
- * listing the first failures. Returns the item errors.
- */
 export function reportBatch(result: BatchResult, successKey: string): ItemError[] {
   const t = i18n.t.bind(i18n)
   const errors = result.errors ?? []
@@ -37,7 +31,6 @@ export function reportBatch(result: BatchResult, successKey: string): ItemError[
   return errors
 }
 
-/** Toast for a thrown error (readonly errors get the volume-mount explanation). */
 export function toastError(error: unknown): void {
   const t = i18n.t.bind(i18n)
   if (isReadonlyError(error)) {

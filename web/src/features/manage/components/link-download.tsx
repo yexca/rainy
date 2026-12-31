@@ -35,21 +35,13 @@ function loadFormat(): DownloadFormat {
 }
 
 export interface LinkDownloadProps {
-  /** `0`: no library to download into yet. */
   libraryId: number
   dir: string
   invalidDir: boolean
-  /** Hold the files in Add › Review instead of importing them; `undefined`: the server setting decides. */
   review: boolean | undefined
-  /** Administrators: opens the page's settings sheet (yt-dlp not installed yet). */
   onOpenSettings?: () => void
 }
 
-/**
- * The Links tab (Add › Links): the server downloads the audio of a YouTube or bilibili
- * video or a SoundCloud track with yt-dlp and imports it like an upload (same destination, organized by
- * tags when the server setting says so). Jobs run on the server, so they keep going when the page is closed.
- */
 export function LinkDownload({ libraryId, dir, invalidDir, review, onOpenSettings }: LinkDownloadProps) {
   const { t } = useTranslation('manage')
   const { isAdmin } = useAuth()

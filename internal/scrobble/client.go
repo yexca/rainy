@@ -14,21 +14,18 @@ import (
 
 const (
 	requestTimeout = 15 * time.Second
-	maxResponse    = 1 << 20 // 1 MiB
+	maxResponse    = 1 << 20
 )
 
-// errKind says what a failed request means for the queue and the account.
 type errKind int
 
 const (
-	kindRetry    errKind = iota // network trouble, rate limits, outages: try again later
-	kindAuth                    // the stored credential was revoked: the user must link again
-	kindConfig                  // the administrator's API key or secret is wrong: keep the queue
-	kindRejected                // the service refused the request itself: drop it
+	kindRetry errKind = iota
+	kindAuth
+	kindConfig
+	kindRejected
 )
 
-// Error is a failed request to a scrobbling service. Message is the service's own text
-// (untrusted; shown to the user as plain text).
 type Error struct {
 	Service string
 	Code    int
@@ -43,8 +40,6 @@ func (e *Error) Error() string {
 	return fmt.Sprintf("%s: %s", serviceName(e.Service), e.Message)
 }
 
-// Retryable reports whether the request may succeed later (network trouble, rate limits,
-// outages) rather than being refused.
 func (e *Error) Retryable() bool { return e.kind == kindRetry }
 
 func kindOf(err error) errKind {
@@ -65,8 +60,6 @@ func serviceName(service string) string {
 	return service
 }
 
-// newHTTPClient returns the client for the scrobbling APIs: bounded time, HTTPS_PROXY /
-// HTTP_PROXY honoured, no redirects (the APIs never redirect).
 func newHTTPClient() *http.Client {
 	return outbound.NewClient(outbound.Options{
 		Timeout:   requestTimeout,
@@ -74,8 +67,7 @@ func newHTTPClient() *http.Client {
 	})
 }
 
-// do sends req and returns the status and at most maxResponse bytes of the body. Transport
-// failures are retryable Errors that never include the request (it may carry credentials).
+// The transport error is dropped: it may name the request, which carries credentials.
 func do(c *http.Client, req *http.Request, service string) (int, []byte, error) {
 	resp, err := c.Do(req)
 	if err != nil {
@@ -96,7 +88,6 @@ func do(c *http.Client, req *http.Request, service string) (int, []byte, error) 
 	return resp.StatusCode, body, nil
 }
 
-// clip bounds untrusted text from a service before it is stored or logged.
 func clip(s string, n int) string {
 	s = strings.TrimSpace(strings.ToValidUTF8(s, ""))
 	if utf8.RuneCountInString(s) <= n {

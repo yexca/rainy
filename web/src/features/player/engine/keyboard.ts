@@ -1,10 +1,3 @@
-/**
- * Global keyboard shortcuts (docs/architecture/contract.md §9.4):
- * Space play/pause · ←/→ seek 5 s · Shift+←/→ previous/next · M mute · Esc leaves the focused
- * element. Ignored while typing, while a modifier (other than Shift) is held, and when a control
- * with keyboard focus handles the key itself; a control focused by a click gives them up
- * (`lib/shortcut-keys.ts`).
- */
 import { isImeKeyEvent } from '@/lib/ime'
 
 import {
@@ -59,28 +52,19 @@ function focusKind(target: EventTarget | null): FocusKind {
   return 'button'
 }
 
-/** A modal (dialog, sheet, menu, a select's options) is open: its own keyboard handling wins. */
 function modalOpen(): boolean {
   return document.querySelector(MODAL_SELECTOR) !== null
 }
 
-/** Something Escape closes is open, Now Playing included. */
 function overlayOpen(): boolean {
   return document.querySelector(OVERLAY_SELECTOR) !== null
 }
 
-/**
- * Keys that move focus on purpose. Escape or Enter closing a menu or dialog also moves focus,
- * back to what opened it, which keeps the origin of the press that opened it.
- */
 const NAVIGATION_KEYS = new Set(['Tab', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Home', 'End', 'PageUp', 'PageDown'])
 
-/** Whether the last input that moved focus was a pointer press (vs. a navigation key). */
 let lastInputPointer = false
-/** Elements that got focus from a pointer press. */
 const pointerFocused = new WeakSet<Element>()
 
-/** The window lost focus: the element focused again when it comes back keeps its origin. */
 let windowLeft = false
 
 function onPointerDown(): void {
@@ -143,22 +127,19 @@ function ignored(event: KeyboardEvent): boolean {
   return event.ctrlKey || event.metaKey || event.altKey || isImeKeyEvent(event)
 }
 
-/** Capture phase: note keyboard navigation, and give keys a pointer-focused control would take to the player. */
 function onKeyDownCapture(event: KeyboardEvent): void {
   if (NAVIGATION_KEYS.has(event.key)) lastInputPointer = false
   windowLeft = false
   if (ignored(event)) return
   const shortcut = shortcutFor(event, context(event.target))
   if (!shortcut?.intercept) return
-  // The control never sees the key, so it neither presses itself nor moves its value. It also
-  // gives up focus: a key press would otherwise show its focus ring (`:focus-visible`).
+  // Also gives up focus: a key press would otherwise show its focus ring (`:focus-visible`).
   event.preventDefault()
   event.stopPropagation()
   if (event.target instanceof HTMLElement) event.target.blur()
   run(shortcut.action, event.target)
 }
 
-/** Bubble phase: everything else, after the focused element had its chance. */
 function onKeyDown(event: KeyboardEvent): void {
   if (event.defaultPrevented || ignored(event)) return
   const shortcut = shortcutFor(event, context(event.target))
@@ -167,7 +148,6 @@ function onKeyDown(event: KeyboardEvent): void {
   run(shortcut.action, event.target)
 }
 
-/** Install the shortcuts; returns the uninstaller. */
 export function installKeyboardShortcuts(): () => void {
   window.addEventListener('pointerdown', onPointerDown, true)
   window.addEventListener('blur', onWindowBlur)

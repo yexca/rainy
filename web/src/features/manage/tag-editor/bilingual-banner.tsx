@@ -6,7 +6,6 @@ import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { guessLang, type BilingualAnalysis } from '@/lib/lyrics/bilingual'
 
-/** Preview rows shown before "…and N more". */
 const PREVIEW_LIMIT = 60
 
 interface BilingualBannerProps {
@@ -16,11 +15,6 @@ interface BilingualBannerProps {
   disabled?: boolean
 }
 
-/**
- * Shown when the lyrics text looks like space-separated bilingual lyrics ("original 中文"): a
- * preview of the detected split and, for timed lines, a button that rewrites them as paired LRC
- * lines. Nothing changes until the user asks for it.
- */
 export function BilingualBanner({ analysis, onSplit, onDismiss, disabled }: BilingualBannerProps) {
   const { t } = useTranslation('manage')
   const [preview, setPreview] = useState(false)

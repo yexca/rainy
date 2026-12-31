@@ -36,7 +36,7 @@ are documented in [Database](../operations/database.md#backups).
 
 | Package | Responsibility |
 | --- | --- |
-| `buildinfo` | Version, commit, and build date injected through `-ldflags` |
+| `buildinfo` | Version (`dev` by default), commit, and build date injected through `-ldflags`; without them, the commit (12 characters, `-dirty` for a modified tree) and date Go records from Git |
 | `backup` | Application-state snapshots and restore checks for the maintenance CLI, plus the scheduled and pre-migration snapshots the server takes |
 | `config` | Loads `RAINY_*` environment variables and derives data-directory paths |
 | `db` | Opens SQLite, applies embedded migrations; `db/dbtest` gives tests a migrated temporary database |

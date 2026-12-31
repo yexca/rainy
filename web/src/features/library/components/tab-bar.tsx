@@ -8,9 +8,6 @@ export interface TabItem<T extends string> {
   label: ReactNode
 }
 
-/**
- * Segmented control (iOS style) for page tabs; full width on phones. Render inside `<Tabs>`.
- */
 export function SegmentedTabs<T extends string>({ items, className }: { items: readonly TabItem<T>[]; className?: string }) {
   return (
     <TabsList className={cn('mb-5 h-9 w-full rounded-[10px] p-0.5 md:mb-6 md:w-fit', className)}>

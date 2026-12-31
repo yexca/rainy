@@ -5,7 +5,6 @@ import { MixView } from '../components/mix-view'
 import { dailyDateLabel } from '../lib/daily'
 import { dailyMixQuery } from '../lib/queries'
 
-/** `/daily`: today's daily mix (§9.5a), the same songs all day. */
 export default function DailyPage() {
   const { t } = useTranslation('library')
   const query = useQuery(dailyMixQuery())

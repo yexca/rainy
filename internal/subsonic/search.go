@@ -6,11 +6,8 @@ import (
 	"rainy/internal/store"
 )
 
-// maxSearchPage bounds each kind's page size (search3 full sync uses large pages).
 const maxSearchPage = 10000
 
-// runSearch executes search2/search3: query ("" or `""` = everything), artistCount,
-// artistOffset, albumCount, albumOffset, songCount, songOffset, musicFolderId.
 func (a *API) runSearch(q *request) (*store.SearchResult, error) {
 	sq := store.SearchQuery{UserID: q.user.ID, Q: searchQuery(q.str("query"))}
 	var err error
@@ -57,8 +54,6 @@ func (a *API) search3(q *request) (*Response, error) {
 	return resp, nil
 }
 
-// search is the deprecated song search: artist, album, title and any are combined into
-// one token query; count (default 20) and offset page the matches (newerThan is ignored).
 func (a *API) search(q *request) (*Response, error) {
 	var parts []string
 	for _, p := range []string{"any", "artist", "album", "title"} {

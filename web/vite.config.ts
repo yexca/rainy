@@ -11,11 +11,7 @@ import { pwaOptions } from './pwa.config.ts'
 const backend = process.env.RAINY_BACKEND ?? 'http://localhost:7650'
 const outDir = path.resolve(import.meta.dirname, 'dist')
 
-/**
- * `emptyOutDir` wipes `dist/`, but the Go side embeds `web/dist` and needs the directory
- * (with its tracked `.gitkeep`) to exist even before the first frontend build.
- * Re-create the placeholder once the bundle has been written.
- */
+// `emptyOutDir` wipes the tracked dist/.gitkeep, which web/embed.go needs before the first build.
 function keepDistPlaceholder(): Plugin {
   return {
     name: 'rainy:keep-dist-placeholder',
@@ -27,7 +23,6 @@ function keepDistPlaceholder(): Plugin {
   }
 }
 
-// https://vite.dev/config/
 export default defineConfig({
   plugins: [react(), tailwindcss(), VitePWA(pwaOptions), keepDistPlaceholder()],
   resolve: {

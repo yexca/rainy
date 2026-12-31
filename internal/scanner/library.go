@@ -22,7 +22,6 @@ import (
 	"rainy/internal/util"
 )
 
-// trackState is the scanner's view of a stored track.
 type trackState struct {
 	ID            string  `db:"id"`
 	Path          string  `db:"path"`
@@ -38,18 +37,14 @@ type trackState struct {
 	SegmentsSig   string  `db:"segments_sig"`
 	HasCover      bool    `db:"has_cover"`
 	CoverHash     string  `db:"cover_hash"`
-	ArtistIDs     string  `db:"artist_ids"` // every linked artist id, comma separated
-	Trashed       bool    `db:"trashed"`    // referenced by a restorable trash entry
+	ArtistIDs     string  `db:"artist_ids"`
+	Trashed       bool    `db:"trashed"`
 }
 
-// unhashedCover reports an embedded picture indexed before scans hashed pictures (migration
-// 0017): the file is read again so its track can share the picture's cover-art id.
 func (st *trackState) unhashedCover() bool {
 	return st.HasCover && st.CoverHash == ""
 }
 
-// fileState returns the row a file at this path can keep. A missing row in the
-// trash is reserved for the file in the trash, even if its old path is reused.
 func (st *trackState) fileState() *trackState {
 	if st != nil && st.Missing && st.Trashed {
 		return nil
@@ -62,8 +57,6 @@ const trackStateCols = `id, path, size, mtime, missing, has_lrc, title, duration
 	COALESCE((SELECT group_concat(artist_id) FROM track_artists WHERE track_id = tracks.id), '') AS artist_ids,
 	EXISTS(SELECT 1 FROM trash WHERE track_id = tracks.id) AS trashed`
 
-// loadStates returns the stored tracks of a library (optionally only those under dir),
-// keyed by path.
 func (s *Scanner) loadStates(ctx context.Context, libraryID int64, dir string) (map[string]*trackState, error) {
 	q := `SELECT ` + trackStateCols + ` FROM tracks WHERE library_id = ?`
 	args := []any{libraryID}
@@ -77,8 +70,8 @@ func (s *Scanner) loadStates(ctx context.Context, libraryID int64, dir string) (
 	}
 	out := make(map[string]*trackState, len(rows))
 	for _, r := range rows {
-		// LIKE is case-insensitive for ASCII: "Rock/%" also matches "rock/…", a different
-		// folder on case-sensitive file systems whose tracks must not be marked missing.
+		// LIKE ignores case for ASCII: "Rock/%" also matches "rock/…", another folder on
+		// case-sensitive file systems whose tracks must not be marked missing.
 		if dir != "" && !strings.HasPrefix(r.Path, dir+"/") {
 			continue
 		}
@@ -87,13 +80,12 @@ func (s *Scanner) loadStates(ctx context.Context, libraryID int64, dir string) (
 	return out, nil
 }
 
-// scanResult counts what a library scan changed and which aggregates it touched.
 type scanResult struct {
 	added, updated, removed, moved, errors int
-	albums, artists                        map[string]bool // old and new ids of changed tracks
-	dirs                                   map[string]bool // old and new folders of changed tracks
-	addedIDs, vanishedIDs                  []string        // new rows, and rows marked missing (reconcile)
-	coverHashes                            int             // rows that only got a picture hash (not counted as updated)
+	albums, artists                        map[string]bool
+	dirs                                   map[string]bool
+	addedIDs, vanishedIDs                  []string
+	coverHashes                            int
 }
 
 func newScanResult() scanResult {
@@ -120,7 +112,6 @@ func (r *scanResult) touch(albumID string, artistIDs ...string) {
 	}
 }
 
-// merge adds the albums and artists another result touched.
 func (r *scanResult) merge(o *scanResult) {
 	maps.Copy(r.albums, o.albums)
 	maps.Copy(r.artists, o.artists)
@@ -139,35 +130,32 @@ func (r *scanResult) touchTrack(t *model.Track) {
 	r.touchDir(t.Path)
 }
 
-// libScan scans one library (or a subtree of it).
 type libScan struct {
 	s        *Scanner
 	lib      model.Library
 	full     bool
 	set      model.Settings
 	cache    *dirCache
-	progress bool // report progress in the scanner status
+	progress bool
 	res      scanResult
 }
 
-// readJob / readResult flow through the tag-reading worker pool.
 type readJob struct {
 	f     fileInfo
-	state *trackState // nil for new files
+	state *trackState
 }
 
 type readResult struct {
 	track     model.Track
 	state     *trackState
 	err       error
-	reason    string // Failure.Reason and Failure.Format when err != nil
+	reason    string
 	format    string
 	path      string
-	unchanged bool // identical to the stored row
-	hashOnly  bool // identical to the stored row but for the picture hash
+	unchanged bool
+	hashOnly  bool
 }
 
-// scan synchronises the tracks under sub ("" = whole library) with the file system.
 func (ls *libScan) scan(ctx context.Context, sub string) (*scanResult, error) {
 	s := ls.s
 	ls.res = newScanResult()
@@ -181,7 +169,6 @@ func (ls *libScan) scan(ctx context.Context, sub string) (*scanResult, error) {
 		return nil, err
 	}
 
-	// 1. Walk.
 	w := &walker{root: ls.lib.Path, cache: ls.cache}
 	if ls.progress {
 		w.onDir = func(n int) {
@@ -213,7 +200,6 @@ func (ls *libScan) scan(ctx context.Context, sub string) (*scanResult, error) {
 		}
 	}
 
-	// 2. Classify.
 	guardEmptyDirs(walked, stored)
 	seen := make(map[string]bool, len(walked.files))
 	var jobs []readJob
@@ -229,15 +215,12 @@ func (ls *libScan) scan(ctx context.Context, sub string) (*scanResult, error) {
 			lrcChanged = append(lrcChanged, st)
 		}
 	}
-	// Tracks whose file is gone (moved-file candidates) and those that must be marked missing.
 	candidates := map[int64][]*trackState{}
 	var vanished []*trackState
 	for p, st := range stored {
 		if seen[p] || walked.underFailed(p) {
 			continue
 		}
-		// Trashed tracks belong to a restorable trash entry and must never have their ID
-		// stolen by a new file appearing elsewhere in the library.
 		if !st.Trashed {
 			candidates[st.Size] = append(candidates[st.Size], st)
 		}
@@ -253,22 +236,18 @@ func (ls *libScan) scan(ctx context.Context, sub string) (*scanResult, error) {
 	complete := false
 	defer s.staleUnless(&complete)
 
-	// 3. Read tags (worker pool) and write (single writer, batches of batchSize).
-	used := map[string]bool{} // candidate ids reused by moves
+	used := map[string]bool{}
 	if err := ls.readAndWrite(ctx, jobs, candidates, used); err != nil {
 		return nil, err
 	}
 
-	// 4. Sidecar .lrc changes (no tag re-read needed).
 	if err := ls.updateLrc(ctx, lrcChanged); err != nil {
 		return nil, err
 	}
-	// 4b. Segments from sidecar cue sheets.
 	if err := ls.updateSegments(ctx, sub, walked, stored); err != nil {
 		return nil, err
 	}
 
-	// 5. Mark vanished tracks missing.
 	var missing []string
 	for _, st := range vanished {
 		if !used[st.ID] {
@@ -288,9 +267,6 @@ func (ls *libScan) scan(ctx context.Context, sub string) (*scanResult, error) {
 		s.update(false, func(st *Status) { st.Removed += len(missing) })
 	}
 
-	// 6. Albums that depend on other tracks: MusicBrainz album ids, and album artists of tracks
-	// without ALBUMARTIST from their album folder (every folder on a library scan, so existing
-	// rows are settled too).
 	if err := s.inferAlbums(ctx, ls.lib.ID, res, sub == ""); err != nil {
 		return nil, err
 	}
@@ -298,11 +274,6 @@ func (ls *libScan) scan(ctx context.Context, sub string) (*scanResult, error) {
 	return res, nil
 }
 
-// guardEmptyDirs treats a directory that is now completely empty but held at least
-// offlineDirMinTracks live tracks like an unreadable one (its tracks are left alone): an
-// unmounted docker bind mount or NAS share inside the library shows up as an empty
-// directory, and marking a whole share missing would needlessly churn albums and covers.
-// Deleting the directory itself (or leaving any entry in it) marks the tracks missing.
 func guardEmptyDirs(walked *walkResult, stored map[string]*trackState) {
 	if len(walked.empty) == 0 {
 		return
@@ -332,9 +303,6 @@ func guardEmptyDirs(walked *walkResult, stored map[string]*trackState) {
 	}
 }
 
-// readAndWrite reads the tags of jobs with a worker pool and upserts the tracks in
-// batches. New files that could be moved tracks (same size as a vanished track) are held
-// back until every file was read, then matched against the candidates.
 func (ls *libScan) readAndWrite(ctx context.Context, jobs []readJob, candidates map[int64][]*trackState, used map[string]bool) error {
 	if len(jobs) == 0 {
 		return nil
@@ -377,8 +345,8 @@ func (ls *libScan) readAndWrite(ctx context.Context, jobs []readJob, candidates 
 	})
 
 	var batch []model.Track
-	var pending []readResult      // possible moves
-	hashes := map[string]string{} // track id → picture hash, for rows that keep everything else
+	var pending []readResult
+	hashes := map[string]string{}
 	flush := func(ctx context.Context) error {
 		if len(batch) == 0 {
 			return nil
@@ -401,8 +369,6 @@ func (ls *libScan) readAndWrite(ctx context.Context, jobs []readJob, candidates 
 				hashes[r.track.ID] = r.track.CoverHash
 				continue
 			}
-			// A new file, or one at the path of a non-trashed missing row (which a live track
-			// moved onto that path must not revive), may be a moved track.
 			if (r.state == nil || (r.state.Missing && !r.state.Trashed)) && len(candidates[r.track.Size]) > 0 {
 				pending = append(pending, r)
 				continue
@@ -425,16 +391,11 @@ func (ls *libScan) readAndWrite(ctx context.Context, jobs []readJob, candidates 
 	}
 	ls.res.coverHashes += len(hashes)
 
-	// Moved-file detection: a new file matching a vanished track by size, duration (±1 s)
-	// and title takes over that track's id (and with it annotations, playlists, created_at).
-	// Files keeping their name (folder renames) are matched first, so that duplicate copies
-	// of a song keep their own ids; the order is deterministic.
 	sort.Slice(pending, func(i, j int) bool { return pending[i].path < pending[j].path })
 	matched := make([]*trackState, len(pending))
 	for _, sameName := range []bool{true, false} {
 		for i := range pending {
 			if matched[i] == nil {
-				// A file at a missing row's path only takes over a track that vanished just now.
 				liveOnly := pending[i].state != nil
 				if c := pickMove(candidates[pending[i].track.Size], used, &pending[i].track, sameName, liveOnly); c != nil {
 					used[c.ID] = true
@@ -443,8 +404,7 @@ func (ls *libScan) readAndWrite(ctx context.Context, jobs []readJob, candidates 
 			}
 		}
 	}
-	// Stale missing rows whose path a moved track takes over are purged first (the path is
-	// unique; such a row could never come back anyway).
+	// Purged first, as (library_id, path) is unique.
 	var stale []string
 	for i, r := range pending {
 		if matched[i] != nil && r.state != nil {
@@ -479,12 +439,6 @@ func (ls *libScan) readAndWrite(ctx context.Context, jobs []readJob, candidates 
 	return flush(ctx)
 }
 
-// pickMove returns the vanished track a new file t most likely is (docs/architecture/contract.md §5.8: same
-// size, duration ±1 s and title), or nil. With sameName only candidates that had the same
-// file name qualify. Among several matches a track that vanished just now beats one that
-// was already missing (an old copy must not steal the live track's id), then the one in
-// the same directory wins, then the smallest path (deterministic).
-// With liveOnly, tracks that were already missing do not qualify.
 func pickMove(cands []*trackState, used map[string]bool, t *model.Track, sameName, liveOnly bool) *trackState {
 	dir, name, _ := util.PathParts(t.Path)
 	var best *trackState
@@ -516,7 +470,6 @@ func pickMove(cands []*trackState, used map[string]bool, t *model.Track, sameNam
 	return best
 }
 
-// count records an added / updated / moved track.
 func (ls *libScan) count(r readResult, moved bool) {
 	s := ls.s
 	ls.res.touchTrack(&r.track)
@@ -544,7 +497,6 @@ func (ls *libScan) count(r readResult, moved bool) {
 	}
 }
 
-// fail counts a file the scan could not index and lists it in the status.
 func (ls *libScan) fail(rel, reason, format string) {
 	ls.res.errors++
 	if ls.progress {
@@ -554,9 +506,6 @@ func (ls *libScan) fail(rel, reason, format string) {
 	}
 }
 
-// readFailure maps a tag-reading error of the file at abs to a Failure reason. A file whose
-// content is a known audio format other than its extension says is FailWrongExtension, with
-// the extension that format uses.
 func readFailure(abs string, err error) (reason, format string) {
 	switch {
 	case errors.Is(err, fs.ErrPermission):
@@ -573,7 +522,6 @@ func readFailure(abs string, err error) (reason, format string) {
 	return FailUnreadable, ""
 }
 
-// read reads one file and builds its track.
 func (ls *libScan) read(ctx context.Context, j readJob) readResult {
 	meta, err := tags.Read(j.f.abs, tags.ReadOptions{FixEncoding: ls.set.FixEncodingOnScan, HashPicture: true})
 	if err != nil {
@@ -591,7 +539,6 @@ func (ls *libScan) read(ctx context.Context, j readJob) readResult {
 		if (ls.full || j.state.unhashedCover()) && !j.state.Missing {
 			old, err := ls.s.st.GetTrack(ctx, j.state.ID, "")
 			if err == nil && sameContent(old, &r.track) {
-				// A file read only for its picture hash keeps its row and updated_at.
 				r.unchanged = old.CoverHash == r.track.CoverHash
 				r.hashOnly = !r.unchanged
 			}
@@ -600,9 +547,8 @@ func (ls *libScan) read(ctx context.Context, j readJob) readResult {
 	return r
 }
 
-// upsert writes a batch; on a path conflict (another row already owns a path — only
-// possible when the database changed behind the scanner's back) it retries track by track,
-// adopting the id of the row that owns the path.
+// A path conflict means the database changed behind the scanner's back: it retries track by track
+// and adopts the id of the row that owns the path.
 func (ls *libScan) upsert(ctx context.Context, batch []model.Track) error {
 	return upsertResilient(ctx, ls.s.st, ls.lib.ID, batch, func(t *model.Track, err error) {
 		ls.fail(t.Path, FailSave, "")
@@ -639,7 +585,6 @@ func upsertResilient(ctx context.Context, st *store.Store, libraryID int64, batc
 	return nil
 }
 
-// updateLrc stores changed sidecar-lyrics flags.
 func (ls *libScan) updateLrc(ctx context.Context, states []*trackState) error {
 	if len(states) == 0 {
 		return nil

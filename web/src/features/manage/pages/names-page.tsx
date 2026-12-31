@@ -28,7 +28,6 @@ import { toastError } from '@/lib/batch'
 import { ArtistPicker } from '../components/artist-picker'
 import { invalidateLibrary, manageKeys } from '../queries'
 
-/** Maintenance › Names: every artist with other names merged into it, to review, edit and split them in one place. */
 export default function NamesPage() {
   const { t } = useTranslation('manage')
   const header = useSectionHeader(MAINTENANCE_SECTION)
@@ -50,7 +49,6 @@ export default function NamesPage() {
     [list, q],
   )
 
-  // Songs, albums and artists all move: refresh every library view (this list included).
   const refresh = () => void invalidateLibrary(queryClient)
 
   const split = useMutation({

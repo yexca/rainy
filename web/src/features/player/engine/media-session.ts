@@ -1,6 +1,3 @@
-/**
- * Media Session integration: lock screen / notification / hardware key controls.
- */
 import i18n from '@/lib/i18n'
 import { coverUrlForPixels } from '@/lib/cover'
 import { placeholderArt } from '@/lib/placeholder-art'
@@ -27,16 +24,11 @@ function setHandler(ms: MediaSession, action: MediaSessionAction, handler: Media
   try {
     ms.setActionHandler(action, handler)
   } catch {
-    // Action not supported by this browser.
+    // Not supported here.
   }
 }
 
-/**
- * Register (or, with `null`, remove) every action handler. `live` disables seeking.
- *
- * No `seekbackward` / `seekforward`: iOS shows them in place of previous / next track on the
- * lock screen. Its scrubber seeks through `seekto`.
- */
+/** No `seekbackward` / `seekforward`: iOS shows them in place of previous / next track. */
 export function setMediaSessionHandlers(handlers: MediaSessionHandlers | null, live = false): void {
   const ms = session()
   if (!ms) return
@@ -65,7 +57,6 @@ export function setMediaSessionMetadata(track: PlayableTrack | undefined): void 
     ms.metadata = null
     return
   }
-  // Without a cover, the lock screen shows the mascot placeholder (unless illustrations are off).
   const artwork = track.coverArt
     ? ARTWORK_SIZES.map((size) => ({
         src: new URL(coverUrlForPixels(track.coverArt, size), window.location.href).href,
@@ -94,7 +85,6 @@ export function setMediaSessionPlaybackState(state: MediaSessionPlaybackState): 
   if (ms) ms.playbackState = state
 }
 
-/** Position for the lock screen scrubber; cleared for live streams / unknown duration. */
 export function setMediaSessionPosition(position: number, duration: number, rate = 1): void {
   const ms = session()
   if (!ms || typeof ms.setPositionState !== 'function') return
@@ -109,6 +99,6 @@ export function setMediaSessionPosition(position: number, duration: number, rate
       playbackRate: rate > 0 ? rate : 1,
     })
   } catch {
-    // Invalid state (e.g. duration not yet known): ignore.
+    // Invalid state, such as a duration not known yet.
   }
 }

@@ -11,23 +11,16 @@ import (
 	"rainy/internal/util/qrsvg"
 )
 
-// Two-factor sign-in (docs/architecture/contract.md §7.1). A user turns it on in two
-// steps: POST /me/totp/setup returns a new secret and its QR code, and PUT /me/totp
-// confirms it with a code and the account password and returns the app password Subsonic
-// clients use from then on. The secret is returned only by the setup; the app password only
-// when it is made.
-
-// Error codes of the two-factor sign-in.
 const (
-	CodeTOTPRequired = "totp_required" // 401: the password is right; send the code too
-	CodeTOTPInvalid  = "totp_invalid"  // 401 at login, 400 elsewhere: wrong, expired or used code
+	CodeTOTPRequired = "totp_required"
+	CodeTOTPInvalid  = "totp_invalid"
 )
 
 type totpSetupResponse struct {
-	Secret    string         `json:"secret"` // base32, for typing into an authenticator app
-	URI       string         `json:"uri"`    // otpauth:// address the QR code holds
+	Secret    string         `json:"secret"`
+	URI       string         `json:"uri"`
 	QR        *qrsvg.Picture `json:"qr"`
-	ExpiresAt int64          `json:"expiresAt"` // ms
+	ExpiresAt int64          `json:"expiresAt"`
 }
 
 type totpBody struct {
@@ -39,7 +32,6 @@ type appPasswordResponse struct {
 	AppPassword string `json:"appPassword"`
 }
 
-// writeTOTPErr maps the two-factor errors of the /me endpoints.
 func writeTOTPErr(w http.ResponseWriter, r *http.Request, err error) {
 	switch {
 	case errors.Is(err, auth.ErrInvalidCredentials):
@@ -55,7 +47,6 @@ func writeTOTPErr(w http.ResponseWriter, r *http.Request, err error) {
 	}
 }
 
-// meStartTOTP opens a two-factor setup with a new secret (replacing an open one).
 func (a *API) meStartTOTP(w http.ResponseWriter, r *http.Request) {
 	u, err := a.freshMe(r)
 	if err != nil {
@@ -75,13 +66,11 @@ func (a *API) meStartTOTP(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, totpSetupResponse{Secret: e.Secret, URI: e.URI, QR: picture, ExpiresAt: e.ExpiresAt.UnixMilli()})
 }
 
-// meCancelTOTP ends the open setup.
 func (a *API) meCancelTOTP(w http.ResponseWriter, r *http.Request) {
 	a.app.Auth.CancelTwoFactor(userFrom(r).ID)
 	writeNoContent(w)
 }
 
-// meEnableTOTP turns two-factor sign-in on and ends the user's other sessions.
 func (a *API) meEnableTOTP(w http.ResponseWriter, r *http.Request) {
 	var body totpBody
 	if err := decodeJSON(w, r, &body); err != nil {
@@ -109,7 +98,6 @@ func (a *API) meEnableTOTP(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, appPasswordResponse{AppPassword: appPassword})
 }
 
-// meDisableTOTP turns two-factor sign-in off (password and a current code required).
 func (a *API) meDisableTOTP(w http.ResponseWriter, r *http.Request) {
 	var body totpBody
 	if err := decodeJSON(w, r, &body); err != nil {
@@ -136,7 +124,6 @@ func (a *API) meDisableTOTP(w http.ResponseWriter, r *http.Request) {
 	a.meGet(w, r)
 }
 
-// meNewAppPassword replaces the app password; the old one stops working at once.
 func (a *API) meNewAppPassword(w http.ResponseWriter, r *http.Request) {
 	u, err := a.freshMe(r)
 	if err != nil {
@@ -151,7 +138,6 @@ func (a *API) meNewAppPassword(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, appPasswordResponse{AppPassword: appPassword})
 }
 
-// endOtherSessions deletes the user's web sessions except the caller's.
 func (a *API) endOtherSessions(r *http.Request, userID string) {
 	keepHash := ""
 	if token, _ := auth.RequestToken(r); token != "" {
@@ -162,11 +148,7 @@ func (a *API) endOtherSessions(r *http.Request, userID string) {
 	}
 }
 
-// adminResetTOTP turns another user's two-factor sign-in off, for a lost authenticator.
-// The user signs in with the password alone afterwards and Subsonic takes it again. An
-// administrator's own is refused: turning it off needs the password and a code (meDisableTOTP),
-// so a stolen session must not be able to skip them here. An administrator who lost their
-// authenticator asks another administrator, or runs `rainy user reset-totp` on the host.
+// Not for your own account: a stolen session must not skip the password and code meDisableTOTP asks for.
 func (a *API) adminResetTOTP(w http.ResponseWriter, r *http.Request) {
 	ctx := r.Context()
 	id := chi.URLParam(r, "id")

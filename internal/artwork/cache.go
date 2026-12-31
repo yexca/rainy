@@ -14,21 +14,16 @@ import (
 )
 
 const (
-	cacheExt = ".img"
-	// touchAfter: cache hits refresh the file mtime at most this often (approximate LRU
-	// without a write per hit).
-	touchAfter = 24 * time.Hour
-	// pruneTarget is the fraction of maxCache kept after pruning (hysteresis).
+	cacheExt    = ".img"
+	touchAfter  = 24 * time.Hour
 	pruneTarget = 0.9
-	// staleTemp is the age after which leftover temp files are removed by pruning.
-	staleTemp = time.Hour
+	staleTemp   = time.Hour
 )
 
 func (s *Service) cachePath(key string) string {
 	return filepath.Join(s.cacheDir, key[:2], key+cacheExt)
 }
 
-// readCache returns a cached image or nil.
 func (s *Service) readCache(key string, modTime time.Time) *Image {
 	if s.cacheDir == "" {
 		return nil
@@ -45,8 +40,6 @@ func (s *Service) readCache(key string, modTime time.Time) *Image {
 	return &Image{Data: data, ContentType: sniff(data), ModTime: modTime}
 }
 
-// writeCache stores data atomically (temp file + rename) and schedules pruning when the
-// cache grows beyond its limit. Failures are logged, never fatal.
 func (s *Service) writeCache(key string, data []byte) {
 	if s.cacheDir == "" {
 		return
@@ -85,7 +78,6 @@ func (s *Service) writeCache(key string, data []byte) {
 	}
 }
 
-// startPrune runs prune in the background unless one is already running.
 func (s *Service) startPrune() {
 	if !s.pruning.CompareAndSwap(false, true) {
 		return
@@ -106,8 +98,6 @@ type cacheFile struct {
 	modTime time.Time
 }
 
-// prune measures the cache and, when it exceeds maxCache, deletes the least recently
-// used files until it is below pruneTarget×maxCache. Stale temp files are removed.
 func (s *Service) prune() error {
 	var files []cacheFile
 	var total int64
@@ -157,7 +147,6 @@ func (s *Service) prune() error {
 	return nil
 }
 
-// ClearCache deletes the resized-image cache and returns the bytes freed.
 func (s *Service) ClearCache() (freed int64, err error) {
 	if s.cacheDir == "" {
 		return 0, nil
@@ -183,7 +172,6 @@ func (s *Service) ClearCache() (freed int64, err error) {
 	return freed, errors.Join(errs...)
 }
 
-// CacheSize returns the size of the resized-image cache in bytes.
 func (s *Service) CacheSize() (int64, error) {
 	if s.cacheDir == "" {
 		return 0, nil

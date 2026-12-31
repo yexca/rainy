@@ -175,7 +175,6 @@ export default function UsersPage() {
                             <Pencil />
                             {t('common:actions.edit')}
                           </DropdownMenuItem>
-                          {/* Your own password and two-factor sign-in need proof: Settings → Account. */}
                           {!a.isSelf ? (
                             <DropdownMenuItem onSelect={a.reset}>
                               <KeyRound />
@@ -262,7 +261,6 @@ function RoleBadges({ user }: { user: User }) {
     if (user.canDownload) roles.push(t('roles.download'))
   }
   if (roles.length === 0) roles.push(t('roles.listener'))
-  // Administrators and managers always see every library.
   if (user.restrictLibraries && !user.isAdmin && !user.canManage) {
     const folders = user.libraryFolders.length
     if (user.libraryIds.length || !folders) roles.push(t('libraries.count', { count: user.libraryIds.length }))

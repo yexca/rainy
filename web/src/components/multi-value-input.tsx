@@ -7,30 +7,16 @@ import { cn } from '@/lib/utils'
 
 export interface MultiValueInputProps {
   id?: string
-  /** The values in order. */
   values: readonly string[]
   onChange: (values: string[]) => void
   placeholder?: string
-  /** Placeholder of the text field once there is at least one value. */
   addPlaceholder?: string
-  /** Offered as completions. */
   suggestions?: readonly string[]
-  /**
-   * Also split new text on commas and `、` (genres, member names; tag artist names may contain
-   * them). A value being edited from its chip keeps its commas.
-   */
   splitComma?: boolean
   disabled?: boolean
   autoFocus?: boolean
 }
 
-/**
- * Multi-value editor: every value is a chip, so the field shows that it holds several values
- * without a caption. Typing `;` (or `,` with `splitComma`, or Enter, or leaving the field) adds a
- * chip, and pasted text splits the same way; a click on a chip takes it back into the text field
- * for editing, where commas stay part of the value, and committing puts it back in its place (the
- * first artist stays first); Backspace on an empty field removes the last one.
- */
 export function MultiValueInput({
   id,
   values,
@@ -47,9 +33,7 @@ export function MultiValueInput({
   const inputRef = useRef<HTMLInputElement>(null)
   const composing = useRef(false)
   const [text, setText] = useState('')
-  /** Where the text goes back when it came from a chip (`null`: new values go last). */
   const [editAt, setEditAt] = useState<number | null>(null)
-  // A value being edited from its chip keeps its commas (`Artist, With Comma`).
   const commaSplits = splitComma && editAt === null
   const separator = commaSplits ? /[;,；，、]$/ : /[;；]$/
 
@@ -66,7 +50,6 @@ export function MultiValueInput({
   }
 
   const edit = (index: number) => {
-    // What was being typed stays as its own value rather than being lost.
     const next = startEdit(values, index, parseValues(text, commaSplits), editAt)
     onChange(next.values)
     setText(next.text)
@@ -128,8 +111,6 @@ export function MultiValueInput({
           else setText(v)
         }}
         onPaste={(e) => {
-          // A pasted list (one per line, or separated) becomes chips at once; a single value is
-          // pasted as text to keep editing.
           const pasted = e.clipboardData.getData('text')
           const lines = pasted.split(/\r?\n/)
           if (lines.length < 2 && parseValues(pasted, commaSplits).length < 2) return

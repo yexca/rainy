@@ -11,8 +11,6 @@ import (
 	"rainy/internal/util"
 )
 
-// playlistSelect selects playlists; their song count, duration and album version cover the
-// entries visible to ctx (present tracks in its library scope).
 func playlistSelect(ctx context.Context) string {
 	return `SELECT p.id, p.name, p.comment, p.owner_id, COALESCE(u.username, '') AS owner_name, p.public,
 	COALESCE(agg.song_count, 0) AS song_count, COALESCE(agg.duration, 0) AS duration, p.created_at, p.updated_at,
@@ -28,7 +26,6 @@ func playlistSelect(ctx context.Context) string {
 	) agg ON agg.playlist_id = p.id`
 }
 
-// ListPlaylists returns the user's own playlists plus everyone's public ones, by name.
 func (s *Store) ListPlaylists(ctx context.Context, userID string) ([]model.Playlist, error) {
 	pls := []model.Playlist{}
 	err := s.db.R.SelectContext(ctx, &pls, playlistSelect(ctx)+` WHERE p.owner_id = ? OR p.public = 1
@@ -42,7 +39,6 @@ func (s *Store) ListPlaylists(ctx context.Context, userID string) ([]model.Playl
 	return pls, nil
 }
 
-// GetPlaylist returns a playlist (no visibility check; callers enforce owner/public).
 func (s *Store) GetPlaylist(ctx context.Context, id string) (*model.Playlist, error) {
 	var p model.Playlist
 	if err := s.db.R.GetContext(ctx, &p, playlistSelect(ctx)+` WHERE p.id = ?`, id); err != nil {
@@ -52,8 +48,6 @@ func (s *Store) GetPlaylist(ctx context.Context, id string) (*model.Playlist, er
 	return &p, nil
 }
 
-// PlaylistTracks returns the playlist's visible tracks (present and in the library scope) in
-// playlist order (duplicates kept). Indexes into this list are what RemovePlaylistPositions expects.
 func (s *Store) PlaylistTracks(ctx context.Context, id, userID string) ([]model.Track, error) {
 	var tracks []model.Track
 	q := s.trackSelect(ctx, `playlist_tracks pt JOIN `+TracksFrom(ctx)+` t ON t.id = pt.track_id AND t.missing = 0`, false) +
@@ -64,8 +58,6 @@ func (s *Store) PlaylistTracks(ctx context.Context, id, userID string) ([]model.
 	return fillTracks(tracks), nil
 }
 
-// existingTrackIDs filters ids down to those present in the tracks table and readable in
-// the library scope (order and duplicates preserved).
 func existingTrackIDs(ctx context.Context, tx *sqlx.Tx, ids []string) ([]string, error) {
 	known := map[string]bool{}
 	for _, chunk := range chunks(dedupe(ids)) {
@@ -108,8 +100,6 @@ func touchPlaylist(ctx context.Context, tx *sqlx.Tx, id string) error {
 	return requireAffected(tx.ExecContext(ctx, `UPDATE playlists SET updated_at = `+bumpVersion+` WHERE id = ?`, now, now, id))
 }
 
-// CreatePlaylist inserts p (ID and timestamps set when empty) with the given tracks
-// (unknown track ids are dropped).
 func (s *Store) CreatePlaylist(ctx context.Context, p *model.Playlist, trackIDs []string) error {
 	if p.ID == "" {
 		p.ID = util.NewID()
@@ -140,22 +130,16 @@ func (s *Store) CreatePlaylist(ctx context.Context, p *model.Playlist, trackIDs 
 	return nil
 }
 
-// UpdatePlaylist saves name, comment and public.
 func (s *Store) UpdatePlaylist(ctx context.Context, p *model.Playlist) error {
 	now := util.NowMs()
 	return requireAffected(s.db.W.ExecContext(ctx, `UPDATE playlists SET name = ?, comment = ?, public = ?,
 		updated_at = `+bumpVersion+` WHERE id = ?`, p.Name, p.Comment, p.Public, now, now, p.ID))
 }
 
-// DeletePlaylist removes a playlist and its entries.
 func (s *Store) DeletePlaylist(ctx context.Context, id string) error {
 	return requireAffected(s.db.W.ExecContext(ctx, `DELETE FROM playlists WHERE id = ?`, id))
 }
 
-// SetPlaylistTracks replaces the playlist's visible order with trackIDs (unknown ids
-// dropped). Entries whose track is currently missing or outside the library scope are
-// invisible to the client, so they are preserved: each stays right after the visible entry it followed before (or at the
-// start); if that entry was removed, it moves to the end. Entries of purged tracks are dropped.
 func (s *Store) SetPlaylistTracks(ctx context.Context, id string, trackIDs []string) error {
 	return s.db.Tx(ctx, func(tx *sqlx.Tx) error {
 		if err := touchPlaylist(ctx, tx, id); err != nil {
@@ -184,12 +168,9 @@ func (s *Store) SetPlaylistTracks(ctx context.Context, id string, trackIDs []str
 
 type playlistEntry struct {
 	TrackID string `db:"track_id"`
-	Hidden  bool   `db:"hidden"` // missing, or outside the library scope
+	Hidden  bool   `db:"hidden"`
 }
 
-// mergeHiddenEntries re-inserts the hidden (missing or out-of-scope) entries of old into the new visible
-// order. Hidden entries are anchored to the visible entry preceding them in old (the n-th
-// occurrence of a track id anchors to the n-th occurrence in visible).
 func mergeHiddenEntries(old []playlistEntry, visible []string) []string {
 	type anchor struct {
 		id  string
@@ -233,12 +214,8 @@ func mergeHiddenEntries(old []playlistEntry, visible []string) []string {
 	return out
 }
 
-// MaxPlaylistTracks caps the entries of one playlist so repeated appends cannot grow it
-// without bound (every read, cover mosaic and zip download walks all of them).
 const MaxPlaylistTracks = 10000
 
-// checkPlaylistSize refuses a write that leaves a playlist with more than MaxPlaylistTracks
-// entries, unless it does not grow one that is already larger (so it can still be edited).
 func checkPlaylistSize(total, before int) error {
 	if total > MaxPlaylistTracks && total > before {
 		return fmt.Errorf("%w: a playlist may have at most %d tracks", ErrInvalid, MaxPlaylistTracks)
@@ -246,7 +223,6 @@ func checkPlaylistSize(total, before int) error {
 	return nil
 }
 
-// AppendPlaylistTracks appends tracks at the end (unknown ids dropped).
 func (s *Store) AppendPlaylistTracks(ctx context.Context, id string, trackIDs []string) error {
 	return s.db.Tx(ctx, func(tx *sqlx.Tx) error {
 		if err := touchPlaylist(ctx, tx, id); err != nil {
@@ -269,10 +245,6 @@ func (s *Store) AppendPlaylistTracks(ctx context.Context, id string, trackIDs []
 	})
 }
 
-// RemovePlaylistPositions removes entries by their index in the visible track list (as
-// returned by PlaylistTracks / Subsonic getPlaylist, i.e. skipping missing and out-of-scope
-// tracks), then
-// renumbers all positions contiguously. Out-of-range indexes are ignored.
 func (s *Store) RemovePlaylistPositions(ctx context.Context, id string, positions []int) error {
 	return s.db.Tx(ctx, func(tx *sqlx.Tx) error {
 		if err := touchPlaylist(ctx, tx, id); err != nil {

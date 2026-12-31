@@ -12,7 +12,8 @@ pages are tabs at the top of the page:
   bilibili, and SoundCloud, **Online** for online music, and **Review** for
   downloads waiting to be checked. The number waiting shows on the Review tab
   and on the sidebar's Add entry.
-- **Maintenance** has **Groups**, **Doctor**, **Trash**, and **History**.
+- **Maintenance** has **Groups**, **Names**, **Doctor**, **Trash**, and
+  **History**.
 - **Admin** has **Libraries**, **Users**, **Settings**, and **Status**.
 
 A feature's own settings sit beside it: the gear in the header of **Links**
@@ -31,13 +32,13 @@ open. Every change writes to your files, so:
 - Keep a backup of your music. Rainy's trash and edit history help undo
   mistakes, but they do not replace a backup.
 
-The web app requires two explicit confirmation stages before saving tags, covers,
-lyrics, renaming files, repairing/rebuilding tags, deleting music to trash, or
+The web app requires two explicit confirmation stages before the **Cover** action,
+renaming files, repairing/rebuilding tags, deleting music to trash, or
 permanently deleting trash. The first stage reviews the operation; the second
 requires an acknowledgement and the final action. Canceling either stage sends
-no mutation request. Save keyboard shortcuts use the same flow. These confirmations
-are a web interaction contract; direct API clients still use manager authorization
-and the usual filesystem guards.
+no mutation request. The tag editor saves directly; its footer lists the changes
+first. These confirmations are a web interaction contract; direct API clients
+still use manager authorization and the usual filesystem guards.
 
 ## Track List
 
@@ -141,7 +142,8 @@ updates the index without changing files.
 From the **Cover** action or the tag editor's cover, you can embed a picture in
 the audio files, save it as `cover.jpg` or `cover.png` in the album folder, or
 both. WebP, GIF, and BMP images, and JPEG or PNG images larger than 1600
-pixels or 3 MB, are first converted to a JPEG of at most 1400 pixels. Saving a
+pixels or 3 MB, are first converted to a JPEG of at most 1400 pixels, with
+white in place of transparency. Saving a
 folder image moves every existing `cover.*` image of that folder to the trash,
 so it can be restored. **Remove cover** removes the embedded pictures and can
 also move the folder image to the trash.
@@ -213,7 +215,8 @@ removes the sheet. Editing an existing sheet changes only its songs: album
 details, dates, and the codes of songs whose start stays the same are kept. A
 sheet that describes several files (a CD image split into one file per track)
 cannot be edited here. Cue sheets added to the library by other means are read
-on the next scan; the history keeps the previous sheet of every change.
+on the next scan; the history keeps the previous sheet of every change (its
+first 8 KB when it is longer).
 
 ## Rename and Organize
 

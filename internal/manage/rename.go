@@ -16,7 +16,6 @@ import (
 	"rainy/internal/util"
 )
 
-// Rename plan statuses.
 const (
 	PlanOK        = "ok"
 	PlanUnchanged = "unchanged"
@@ -24,7 +23,6 @@ const (
 	PlanInvalid   = "invalid"
 )
 
-// RenamePlan is one row of a rename preview.
 type RenamePlan struct {
 	TrackID string `json:"trackId"`
 	From    string `json:"from"`
@@ -40,7 +38,6 @@ type RenamePlan struct {
 
 func (p *RenamePlan) set(status, msg string) { p.Status, p.Message = status, msg }
 
-// PreviewRename computes where each track would move with pattern. Nothing is written.
 func (s *Service) PreviewRename(ctx context.Context, trackIDs []string, pattern string) ([]RenamePlan, error) {
 	p, err := ParsePattern(pattern)
 	if err != nil {
@@ -57,9 +54,6 @@ func (s *Service) PreviewRename(ctx context.Context, trackIDs []string, pattern 
 	return out, nil
 }
 
-// planRename renders the target path of every track and classifies it (ok, unchanged,
-// conflict with an existing file or another item of the batch — compared
-// case-insensitively — or invalid).
 func (s *Service) planRename(ctx context.Context, trackIDs []string, p *Pattern) ([]*RenamePlan, error) {
 	trackIDs = dedupe(trackIDs)
 	if err := checkBatch(len(trackIDs), "trackIds"); err != nil {
@@ -124,7 +118,6 @@ func (s *Service) planRename(ctx context.Context, trackIDs []string, p *Pattern)
 		pl.set(PlanOK, "")
 	}
 
-	// Collisions inside the batch.
 	count := map[string]int{}
 	key := func(pl *RenamePlan) string { return fmt.Sprint(pl.t.LibraryID) + "\x00" + strings.ToLower(pl.To) }
 	for _, pl := range plans {
@@ -135,15 +128,14 @@ func (s *Service) planRename(ctx context.Context, trackIDs []string, p *Pattern)
 	idx := newNameIndex()
 	for _, pl := range plans {
 		if pl.Status != PlanOK {
-			continue // an unchanged track keeps its name; the others collide with it
+			continue
 		}
 		if count[key(pl)] > 1 {
 			pl.set(PlanConflict, "several tracks would get this name")
 			continue
 		}
 		if strings.EqualFold(pl.From, pl.To) {
-			// Case-only rename: fine unless a distinct file with the new spelling exists
-			// (possible on case-sensitive file systems).
+			// Where case is ignored, idx would find the file itself.
 			if exists(pl.toAbs) && !sameFile(pl.fromAbs, pl.toAbs) {
 				pl.set(PlanConflict, "a file with this name already exists")
 			}
@@ -160,10 +152,6 @@ func (s *Service) planRename(ctx context.Context, trackIDs []string, p *Pattern)
 	return plans, nil
 }
 
-// Rename moves the files of tracks to the paths produced by pattern (see planRename).
-// Sidecar .lrc files move with their track; when every audio file of a directory moves
-// to the same new directory, the folder images move too; directories left empty are
-// removed. Track ids are kept.
 func (s *Service) Rename(ctx context.Context, u *model.User, trackIDs []string, pattern string) (*BatchResult, error) {
 	p, err := ParsePattern(pattern)
 	if err != nil {
@@ -217,10 +205,8 @@ func (s *Service) Rename(ctx context.Context, u *model.User, trackIDs []string, 
 
 	byLib := map[int64][]string{}
 	for _, pl := range moved {
-		// Old and new paths: the scanner then also refreshes what depended on the old
-		// location (sidecars, folder covers).
-		// (Not for case-only renames: on case-insensitive file systems the old spelling
-		// still resolves to the file and would be added as a second track.)
+		// Not the old path of a case-only rename: where case is ignored it still finds the file, and
+		// the scan would add it a second time.
 		if !strings.EqualFold(pl.From, pl.To) {
 			byLib[pl.t.LibraryID] = append(byLib[pl.t.LibraryID], pl.From)
 		}
@@ -249,8 +235,7 @@ func (s *Service) Rename(ctx context.Context, u *model.User, trackIDs []string, 
 	return res, nil
 }
 
-// applyRename moves one file (and its sidecar) and updates the track path, rolling the
-// move back when the database update fails.
+// The sidecars move last: when the database refuses the path, only the audio file moves back.
 func (s *Service) applyRename(ctx context.Context, pl *RenamePlan) error {
 	if err := os.MkdirAll(filepath.Dir(pl.toAbs), 0o755); err != nil {
 		return err
@@ -284,19 +269,14 @@ func (s *Service) applyRename(ctx context.Context, pl *RenamePlan) error {
 			slog.Warn("manage: moving sidecar", "path", side, "err", err)
 		}
 		if err == nil && ext == ".cue" {
-			// Other players find the audio by the sheet's FILE entry.
 			retargetCue(dst, filepath.Base(pl.fromAbs), filepath.Base(pl.toAbs))
 		}
 	}
 	return nil
 }
 
-// folderImageMoves returns source dir → target dir for directories whose audio files
-// were all moved (no audio file is left) into one common new directory. The library root
-// and directories whose sub-directories still hold audio (an artist folder with
-// artist.jpg next to its album folders) never give their images away.
 func folderImageMoves(moved []*RenamePlan) map[string]string {
-	target := map[string]string{} // src dir → dst dir ("" when ambiguous)
+	target := map[string]string{} // "" = several targets
 	for _, pl := range moved {
 		src, dst := filepath.Dir(pl.fromAbs), filepath.Dir(pl.toAbs)
 		if strings.EqualFold(filepath.Clean(src), filepath.Clean(pl.lib.Path)) {
@@ -331,8 +311,6 @@ func folderImageMoves(moved []*RenamePlan) map[string]string {
 	return out
 }
 
-// subdirsHoldAudio reports whether any (non-hidden) directory below dir contains an audio
-// file. Unreadable directories count as holding audio (keep the images where they are).
 func subdirsHoldAudio(dir string) bool {
 	found := errors.New("found")
 	err := filepath.WalkDir(dir, func(p string, d fs.DirEntry, err error) error {
@@ -356,8 +334,6 @@ func subdirsHoldAudio(dir string) bool {
 	return err != nil
 }
 
-// moveFolderImages moves the image files of src into dst (never overwriting) and returns
-// how many moved.
 func moveFolderImages(src, dst string) int {
 	entries, err := os.ReadDir(src)
 	if err != nil {

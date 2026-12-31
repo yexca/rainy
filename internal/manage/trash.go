@@ -16,14 +16,11 @@ import (
 	"rainy/internal/util"
 )
 
-// trashRoot returns <data>/trash/<libraryID>.
 func (s *Service) trashRoot(libraryID int64) string {
 	return filepath.Join(s.cfg.TrashDir(), strconv.FormatInt(libraryID, 10))
 }
 
-// moveToTrash moves the library file entry.OriginalPath and its sidecars to
-// <trash>/<libraryId>/<original path> (made unique with " (n)"), fills entry.TrashPath /
-// Size and records the trash row. Must be called with the library lock held.
+// Callers hold the library lock.
 func (s *Service) moveToTrash(ctx context.Context, lib *model.Library, entry *model.TrashEntry) error {
 	src, err := libPath(lib.Path, entry.OriginalPath)
 	if err != nil {
@@ -54,8 +51,7 @@ func (s *Service) moveToTrash(ctx context.Context, lib *model.Library, entry *mo
 	idx := newNameIndex()
 	want := dst
 	dst = idx.unique(want)
-	// Every trashed file gets a stem of its own ("Song.mp3" and a later "Song.flac" do not
-	// share "Song.lrc"): purge and restore address the sidecar by stem.
+	// Restore and purge find the sidecars by stem, so no other trashed file may have this one.
 	for stemTaken(dst) {
 		dst = idx.unique(want)
 	}
@@ -86,9 +82,6 @@ func (s *Service) moveToTrash(ctx context.Context, lib *model.Library, entry *mo
 	return nil
 }
 
-// Delete moves the files of tracks to the trash. The track rows are kept (marked
-// missing) so that a restore brings back the same id with its annotations and
-// playlist entries.
 func (s *Service) Delete(ctx context.Context, u *model.User, trackIDs []string) (*BatchResult, error) {
 	trackIDs = dedupe(trackIDs)
 	if err := checkBatch(len(trackIDs), "trackIds"); err != nil {
@@ -148,13 +141,10 @@ func (s *Service) Delete(ctx context.Context, u *model.User, trackIDs []string) 
 	return res, nil
 }
 
-// ListTrash returns the trash entries, newest first.
 func (s *Service) ListTrash(ctx context.Context) ([]model.TrashEntry, error) {
 	return s.st.ListTrash(ctx)
 }
 
-// Restore moves trashed files back to their original location and rescans them.
-// An existing file at an audio, sidecar or cover destination is a conflict.
 func (s *Service) Restore(ctx context.Context, u *model.User, ids []string) (*BatchResult, error) {
 	ids = dedupe(ids)
 	if err := checkBatch(len(ids), "ids"); err != nil {
@@ -168,7 +158,7 @@ func (s *Service) Restore(ctx context.Context, u *model.User, ids []string) (*Ba
 	ctx = context.WithoutCancel(ctx)
 	res := newBatch()
 	libs := s.libs()
-	restored := map[int64][]string{} // library → restored audio paths
+	restored := map[int64][]string{}
 	var logged []*model.TrashEntry
 	imageDirs := map[int64][]string{}
 	for _, id := range ids {
@@ -297,9 +287,6 @@ func (s *Service) restoreOne(ctx context.Context, libs *libraries, e *model.Tras
 	return nil
 }
 
-// PurgeTrash permanently deletes trashed files and the rows of their (missing) tracks.
-// ids == nil (omitted in the request) empties the whole trash; an empty non-nil list
-// purges nothing.
 func (s *Service) PurgeTrash(ctx context.Context, u *model.User, ids []string) (int, error) {
 	var entries []model.TrashEntry
 	if ids == nil {
@@ -332,8 +319,8 @@ func (s *Service) PurgeTrash(ctx context.Context, u *model.User, ids []string) (
 	}
 	defer unlock()
 	ctx = context.WithoutCancel(ctx)
-	// Re-read the entries under the lock: while waiting, some may have been restored or
-	// purged and their trash paths reused by newer deletions.
+	// While this waited for the lock, entries may have been restored or purged and their trash
+	// paths reused by newer deletions.
 	current, err := s.st.ListTrash(ctx)
 	if err != nil {
 		return 0, err
@@ -404,7 +391,6 @@ func cmpErr(first, err error) error {
 	return err
 }
 
-// deleteMissingRows purges the rows of tracks that are (still) missing.
 func (s *Service) deleteMissingRows(ctx context.Context, ids []string) error {
 	ids = dedupe(ids)
 	if len(ids) == 0 {
@@ -432,15 +418,11 @@ func (s *Service) deleteMissingRows(ctx context.Context, ids []string) error {
 	return nil
 }
 
-// PurgeMissing removes the rows of missing tracks: all of them when trackIDs == nil
-// (omitted in the request), none for an empty non-nil list. Tracks whose file is in the
-// trash are kept so they can still be restored.
 func (s *Service) PurgeMissing(ctx context.Context, u *model.User, trackIDs []string) (int, error) {
 	if trackIDs != nil && len(dedupe(trackIDs)) == 0 {
 		return 0, nil
 	}
-	// Hold the library lock: a running scan may be re-attaching a moved file to one of
-	// these rows right now.
+	// The lock keeps out a scan that is giving one of these rows its moved file.
 	unlock, err := s.lock(ctx)
 	if err != nil {
 		return 0, err
@@ -476,9 +458,6 @@ type idPath struct {
 	Path string `db:"path"`
 }
 
-// missingNotTrashed returns the missing tracks of Manage → Missing files (missingFilesWhere,
-// restricted to ids when given): the songs of removed libraries are only purged with their
-// library.
 func (s *Service) missingNotTrashed(ctx context.Context, ids []string) ([]idPath, error) {
 	const q = `SELECT id, path FROM tracks WHERE ` + missingFilesWhere
 	var rows []idPath

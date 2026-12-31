@@ -33,9 +33,11 @@ TypeScript types are in
   working and the file is deleted.
 - Failed sign-ins are rate limited in memory: 10 failures within 10 minutes
   for one client IP or one username lock that key for 5 minutes. Password
-  changes have their own limit: 5 wrong current passwords within 15 minutes
-  lock that user's password changes for 15 minutes. Wrong setup codes have
-  theirs: 5 within 15 minutes lock that client IP out of setup for 15 minutes.
+  changes and turning two-factor sign-in on or off share a limit of their
+  own, so a stolen session cannot guess the password: 5 wrong passwords or
+  codes within 15 minutes lock them for that user for 15 minutes. Wrong setup
+  codes have theirs: 5 within 15 minutes lock that client IP out of setup for
+  15 minutes.
 
 ## Authorization
 

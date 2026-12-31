@@ -20,12 +20,10 @@ import { invalidateLibrary } from '../queries'
 export interface EncodingDialogProps {
   open: boolean
   onOpenChange: (open: boolean) => void
-  /** Tracks to check; empty = every track the library doctor flagged (server semantics). */
   trackIds: readonly string[]
   onDone?: () => void
 }
 
-/** Preview mojibake repairs (GBK / Big5 / Shift-JIS) for a selection, then write the chosen ones. */
 export function EncodingDialog({ open, onOpenChange, trackIds, onDone }: EncodingDialogProps) {
   const { t } = useTranslation('manage')
   return (

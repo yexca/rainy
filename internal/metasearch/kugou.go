@@ -10,11 +10,9 @@ import (
 	"strings"
 )
 
-// kugou searches Kugou's mobile catalogue. It has no track numbers or dates.
 type kugou struct{}
 
 const (
-	// The mobile search endpoint is only served over plain HTTP.
 	kugouSearchURL        = "http://mobilecdn.kugou.com/api/v3/search/song"
 	kugouLyricSearchURL   = "https://lyrics.kugou.com/search"
 	kugouLyricDownloadURL = "https://lyrics.kugou.com/download"

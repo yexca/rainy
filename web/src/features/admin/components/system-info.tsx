@@ -12,7 +12,6 @@ import { api } from '@/lib/api/endpoints'
 import { errorMessage } from '@/lib/errors'
 import { formatBytes, formatDateTime, formatDurationLong, formatNumber } from '@/lib/format'
 
-/** Versions, ffmpeg, storage sizes, library statistics, cache clearing. */
 export function SystemInfo() {
   const { t } = useTranslation('admin')
   const queryClient = useQueryClient()

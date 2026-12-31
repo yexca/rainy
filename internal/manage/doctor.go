@@ -19,7 +19,6 @@ import (
 	"rainy/internal/util"
 )
 
-// Issue types of the library doctor.
 const (
 	IssueMissingTags  = "missing_tags"
 	IssueNoCover      = "no_cover"
@@ -29,37 +28,26 @@ const (
 	IssueEncoding     = "encoding"
 )
 
-// IssueTypes lists every issue type (summary order).
 var IssueTypes = []string{IssueMissingTags, IssueNoCover, IssueDuplicates, IssueAlbumDupes, IssueMissingFiles, IssueEncoding}
 
-// What the tracks of an album_duplicates issue share (Issue.Shared).
 const (
 	SharedTitle  = "title"
 	SharedNumber = "number"
 	SharedEither = "either"
 )
 
-// Issue is one finding of the library doctor. Message says it in English; Fields, Encoding and
-// Shared carry the same facts as codes, for clients that word it in the user's language.
 type Issue struct {
-	Key     string        `json:"key"`
-	Type    string        `json:"type"`
-	Message string        `json:"message"`
-	Tracks  []model.Track `json:"tracks"`
-	Album   *model.Album  `json:"album,omitempty"`
-	// Fields lists the tag keys concerned: the missing ones (missing_tags) or the garbled ones
-	// (encoding).
-	Fields []string `json:"fields,omitempty"`
-	// Encoding is the character set garbled tags were written in (encoding).
-	Encoding string `json:"encoding,omitempty"`
-	// Shared says what the tracks have in common (album_duplicates).
-	Shared string `json:"shared,omitempty"`
-	// HasUserData marks a missing file whose track someone starred, rated, played, bookmarked or
-	// put in a playlist (store.TracksWithUserData); it never says who.
-	HasUserData bool `json:"hasUserData,omitempty"`
+	Key         string        `json:"key"`
+	Type        string        `json:"type"`
+	Message     string        `json:"message"`
+	Tracks      []model.Track `json:"tracks"`
+	Album       *model.Album  `json:"album,omitempty"`
+	Fields      []string      `json:"fields,omitempty"`
+	Encoding    string        `json:"encoding,omitempty"`
+	Shared      string        `json:"shared,omitempty"`
+	HasUserData bool          `json:"hasUserData,omitempty"`
 }
 
-// EncodingFix is the mojibake repair proposed for one track.
 type EncodingFix struct {
 	TrackID  string            `json:"trackId"`
 	Path     string            `json:"path"`
@@ -67,34 +55,25 @@ type EncodingFix struct {
 	Changes  map[string]Change `json:"changes"`
 }
 
-// EncodingResult is the response of POST /api/manage/encoding.
 type EncodingResult struct {
 	Items  []EncodingFix `json:"items"`
 	Result *BatchResult  `json:"result,omitempty"`
 }
 
 const (
-	unknownAlbum  = "[Unknown Album]"
-	unknownArtist = "[Unknown Artist]"
-	// duplicateTolerance is the maximum duration difference (seconds) of duplicates.
+	unknownAlbum       = "[Unknown Album]"
+	unknownArtist      = "[Unknown Artist]"
 	duplicateTolerance = 2.0
 )
 
-// missingTagsWhere selects tracks with fallback values or no track number.
 const missingTagsWhere = `missing = 0 AND (album = '` + unknownAlbum + `' OR artist = '` + unknownArtist + `'
 	OR track_number = 0 OR title = substr(filename, 1, length(filename) - length(suffix) - 1))`
 
-// noCoverWhere selects albums with no folder image, embedded picture or disc art.
 const noCoverWhere = `cover_path = '' AND cover_track_id = '' AND id NOT IN (SELECT album_id FROM album_discs)`
 
-// missingFilesWhere selects missing tracks that are not in the trash and not kept by a removed
-// library (those wait for their files or a purge of the library).
 const missingFilesWhere = `missing = 1 AND id NOT IN (SELECT track_id FROM trash WHERE track_id != '')
 	AND library_id NOT IN (SELECT id FROM libraries WHERE removed_at != 0)`
 
-// Issues returns a page of the issues of one type found by the last check in ctx's library
-// scope (none before the first check). The issues on the page are checked again first;
-// those fixed since leave the report.
 func (s *Service) Issues(ctx context.Context, userID, typ string, offset, limit int) ([]Issue, int, error) {
 	if !slices.Contains(IssueTypes, typ) {
 		return nil, 0, fmt.Errorf("%w: unknown issue type %q (%s)", store.ErrInvalid, typ, strings.Join(IssueTypes, ", "))
@@ -122,8 +101,6 @@ func (s *Service) Issues(ctx context.Context, userID, typ string, offset, limit 
 	}
 }
 
-// trackIssues pages a list of track ids that matched where, keeping those that still do;
-// describe fills in what each issue says about its track.
 func (s *Service) trackIssues(ctx context.Context, userID, typ, where string, rep *doctorReport, list *[]string, offset, limit int, describe func(*Issue, *model.Track)) ([]Issue, int, error) {
 	from := store.TracksFrom(ctx) + " tracks"
 	ids, total, err := prunePage(rep, list, offset, limit, func(batch []string) ([][]string, error) {
@@ -147,7 +124,6 @@ func (s *Service) trackIssues(ctx context.Context, userID, typ, where string, re
 	return out, total, nil
 }
 
-// missingTags lists the tag keys t has no value of its own for.
 func missingTags(t *model.Track) []string {
 	var miss []string
 	if t.Title == stem(t.Filename) {
@@ -204,9 +180,6 @@ func (s *Service) noCoverIssues(ctx context.Context, userID string, rep *doctorR
 	return out, total, nil
 }
 
-// ---- duplicates
-
-// dupRow is a live track as the duplicate checks see it.
 type dupRow struct {
 	ID       string  `db:"id"`
 	AlbumID  string  `db:"album_id"`
@@ -217,11 +190,9 @@ type dupRow struct {
 	Disc     int     `db:"disc_number"`
 	Track    int     `db:"track_number"`
 
-	title, artist string // normalized (util.NormalizeSearch)
+	title, artist string // of Title and Artist, util.NormalizeSearch
 }
 
-// dupRows loads the live tracks (every one, or with ids != nil those of ids) for the
-// duplicate checks, normalized, in album sort-name, album, disc, track and path order.
 func (s *Service) dupRows(ctx context.Context, ids []string) ([]dupRow, error) {
 	q := `SELECT t.id, t.album_id, t.path, t.artist, t.title, t.duration, t.disc_number, t.track_number
 		FROM ` + store.TracksFrom(ctx) + ` t LEFT JOIN albums a ON a.id = t.album_id WHERE t.missing = 0`
@@ -244,8 +215,7 @@ func (s *Service) dupRows(ctx context.Context, ids []string) ([]dupRow, error) {
 	return rows, nil
 }
 
-// normalizeDupRows fills the normalized titles and artists, on several cores for large
-// libraries (NormalizeSearch is the costly part of the duplicate checks).
+// NormalizeSearch is the costly part of the duplicate checks.
 func normalizeDupRows(rows []dupRow) {
 	workers := 1
 	if len(rows) >= 4096 {
@@ -264,8 +234,6 @@ func normalizeDupRows(rows []dupRow) {
 	wg.Wait()
 }
 
-// duplicateClusters returns groups of ≥ 2 rows with the same normalized artist + title
-// whose durations are within duplicateTolerance of each other, ordered by artist/title.
 func duplicateClusters(rows []dupRow) [][]string {
 	byKey := map[string][]dupRow{}
 	for _, r := range rows {
@@ -308,7 +276,6 @@ func duplicateClusters(rows []dupRow) [][]string {
 	return groups
 }
 
-// byID indexes rows by track id.
 func byID(rows []dupRow) map[string]dupRow {
 	m := make(map[string]dupRow, len(rows))
 	for _, r := range rows {
@@ -354,15 +321,11 @@ func (s *Service) duplicateIssues(ctx context.Context, userID string, rep *docto
 	return out, total, nil
 }
 
-// ---- duplicates inside one album
-
-// albumDupGroup is a set of ≥ 2 tracks of one album that look like the same song.
 type albumDupGroup struct {
 	albumID string
-	ids     []string // in disc, track, path order
+	ids     []string
 }
 
-// dupIndex maps the tracks of duplicate groups to their group.
 func dupIndex(dups [][]string) map[string]int {
 	dupOf := map[string]int{}
 	for i, g := range dups {
@@ -373,12 +336,7 @@ func dupIndex(dups [][]string) map[string]int {
 	return dupOf
 }
 
-// albumDuplicates returns, per album, the tracks that share a normalized title with a
-// duration within duplicateTolerance, or share a disc and track number (track number > 0),
-// whatever their artists. Overlapping matches form one group. A group whose tracks all
-// belong to one duplicate group (dupOf, see dupIndex) is left out: that check reports it
-// already. rows are in dupRows order, so groups come by album sort name, then by their
-// first track.
+// rows are in the order of dupRows, which keeps the tracks of an album together.
 func albumDuplicates(rows []dupRow, dupOf map[string]int) []albumDupGroup {
 	var out []albumDupGroup
 	for start := 0; start < len(rows); {
@@ -398,8 +356,6 @@ func albumDuplicates(rows []dupRow, dupOf map[string]int) []albumDupGroup {
 	return out
 }
 
-// albumGroups clusters the rows of one album (in track order) and returns the clusters of
-// ≥ 2 rows, ordered by their first row.
 func albumGroups(rows []dupRow) [][]string {
 	if len(rows) < 2 {
 		return nil
@@ -464,7 +420,6 @@ func albumGroups(rows []dupRow) [][]string {
 	return out
 }
 
-// coveredByOne reports whether every id belongs to the same duplicate group.
 func coveredByOne(ids []string, dupOf map[string]int) bool {
 	first, ok := dupOf[ids[0]]
 	if !ok {
@@ -523,7 +478,7 @@ func (s *Service) albumDuplicateIssues(ctx context.Context, userID string, rep *
 		}
 		al, err := s.st.GetAlbum(ctx, g.albumID, userID)
 		if err != nil {
-			al = nil // the card falls back to the message
+			al = nil
 		}
 		shared := sharedByAlbumDuplicates(tracks)
 		out = append(out, Issue{Key: IssueAlbumDupes + ":" + g.ids[0], Type: IssueAlbumDupes,
@@ -532,7 +487,7 @@ func (s *Service) albumDuplicateIssues(ctx context.Context, userID string, rep *
 	return out, total, nil
 }
 
-// trackOrder orders the tracks of one album by disc, track number, path and id.
+// The order of dupRows within one album.
 func trackOrder(a, b dupRow) bool {
 	if a.Disc != b.Disc {
 		return a.Disc < b.Disc
@@ -546,7 +501,6 @@ func trackOrder(a, b dupRow) bool {
 	return a.ID < b.ID
 }
 
-// sharedByAlbumDuplicates tells what every track of an album group shares.
 func sharedByAlbumDuplicates(tracks []model.Track) string {
 	sameTitle, sameNumber := true, true
 	title := util.NormalizeSearch(tracks[0].Title)
@@ -576,21 +530,14 @@ func albumDuplicateMessage(shared string, tracks []model.Track) string {
 	return fmt.Sprintf("%d tracks share a title or a track number", n)
 }
 
-// ---- encoding (mojibake)
-
-// encCacheEntry caches the raw-tag analysis of a file (keyed by path; valid while size
-// and mtime are unchanged).
 type encCacheEntry struct {
 	size, mtime int64
 	fix         *EncodingFix // nil = nothing to fix
 }
 
-// id3Suffixes are formats whose tags may carry legacy (non-UTF-8) text, i.e. ID3 / ID3v1
-// capable containers. Other formats store UTF-8 by specification.
 var id3Suffixes = map[string]bool{"mp3": true, "mp2": true, "aif": true, "aiff": true, "wav": true,
 	"ape": true, "wv": true, "mpc": true, "tta": true}
 
-// encRow holds the stored text fields of a track checked for mojibake.
 type encRow struct {
 	ID          string `db:"id"`
 	LibraryID   int64  `db:"library_id"`
@@ -618,8 +565,6 @@ func hasNonASCII(s string) bool {
 	return false
 }
 
-// dbFix checks the stored text fields (these reflect raw tags when FixEncodingOnScan is
-// off).
 func (r *encRow) dbFix() *EncodingFix {
 	fix := &EncodingFix{TrackID: r.ID, Path: r.Path, Changes: map[string]Change{}}
 	for key, v := range r.fields() {
@@ -636,7 +581,6 @@ func (r *encRow) dbFix() *EncodingFix {
 	return fix
 }
 
-// rawFix analyses the raw tags of a file (every value of every key).
 func rawFix(raw map[string][]string) (map[string]Change, string) {
 	changes := map[string]Change{}
 	encoding := ""
@@ -666,10 +610,7 @@ func rawFix(raw map[string][]string) (map[string]Change, string) {
 	return changes, encoding
 }
 
-// fileFix analyses the raw tags of the file of r in the library at root, using the cache.
-// A file whose size and modification time match its cache entry is not read again; only a
-// file that is read is first checked to resolve inside the library (util.EnsureWithinRoot,
-// whose symlink resolution is the costly part of a check where most files are unchanged).
+// The link check is the costly part, so the cache comes first: a cached answer reads no file.
 func (s *Service) fileFix(root string, r *encRow) (*EncodingFix, string, error) {
 	abs, err := util.SafeJoin(root, r.Path)
 	if err != nil {
@@ -702,8 +643,7 @@ func (s *Service) fileFix(root string, r *encRow) (*EncodingFix, string, error) 
 	return withTrack(fix, r), abs, nil
 }
 
-// withTrack returns a copy of a cached fix for the track of r (nil stays nil): the cache is
-// keyed by file, and another track may have taken the file over since.
+// The cache is keyed by file, and another track may have taken the file over since.
 func withTrack(fix *EncodingFix, r *encRow) *EncodingFix {
 	if fix == nil {
 		return nil
@@ -713,15 +653,12 @@ func withTrack(fix *EncodingFix, r *encRow) *EncodingFix {
 	return &out
 }
 
-// forgetEncoding drops the cached analysis of a file (after writing its tags).
 func (s *Service) forgetEncoding(abs string) {
 	s.encMu.Lock()
 	delete(s.encCache, abs)
 	s.encMu.Unlock()
 }
 
-// encRows loads the live tracks checked for mojibake: every one in path order, or with
-// ids != nil those of ids.
 func (s *Service) encRows(ctx context.Context, ids []string) ([]encRow, error) {
 	q := `SELECT id, library_id, path, suffix, title, artist, album, album_artist, composer, genre
 		FROM ` + store.TracksFrom(ctx) + ` tracks WHERE missing = 0`
@@ -741,10 +678,6 @@ func (s *Service) encRows(ctx context.Context, ids []string) ([]encRow, error) {
 	return rows, nil
 }
 
-// encodingFixes returns the mojibake repair of every row (nil: nothing to fix) and the files
-// whose raw tags were analysed. Stored fields are checked directly; with FixEncodingOnScan
-// on (stored fields already repaired) the raw tags of ID3-capable files with non-ASCII text
-// are analysed, cached by path, size and mtime. Rows are checked on several cores.
 func (s *Service) encodingFixes(ctx context.Context, rows []encRow) ([]*EncodingFix, map[string]bool, error) {
 	checkRaw := s.settings(ctx).FixEncodingOnScan
 	roots := map[int64]string{}
@@ -812,8 +745,6 @@ func (r *encRow) nonASCII() bool {
 	return false
 }
 
-// encodingIssues finds every live track whose tags look like mojibake (see encodingFixes).
-// Run over every library, it also drops the cache entries of files no track uses any more.
 func (s *Service) encodingIssues(ctx context.Context) ([]EncodingFix, error) {
 	rows, err := s.encRows(ctx, nil)
 	if err != nil {
@@ -903,10 +834,6 @@ func (s *Service) encodingIssuePage(ctx context.Context, userID string, rep *doc
 	return out, total, nil
 }
 
-// Encoding previews (apply=false) or applies mojibake repairs to the raw tags of tracks
-// (written back as UTF-8). trackIDs == nil (omitted in the request) uses every encoding
-// issue of the last doctor check, or of a fresh scan before the first; an empty non-nil
-// list does nothing.
 func (s *Service) Encoding(ctx context.Context, u *model.User, trackIDs []string, apply bool) (*EncodingResult, error) {
 	all := trackIDs == nil
 	trackIDs = dedupe(trackIDs)
@@ -990,8 +917,7 @@ func (s *Service) Encoding(ctx context.Context, u *model.User, trackIDs []string
 	}
 	var ok []done
 	for i, prev := range todo {
-		// Re-load the track and re-analyse under the lock: it may have been renamed,
-		// deleted or edited since the preview.
+		// Again under the lock: the track may have been renamed, deleted or edited since the preview.
 		fresh, err := s.st.GetTrack(ctx, prev.ID, "")
 		if err != nil {
 			res.fail(prev.ID, prev.Path, notFoundTrack(err))
@@ -1015,7 +941,7 @@ func (s *Service) Encoding(ctx context.Context, u *model.User, trackIDs []string
 			continue
 		}
 		if len(diff) == 0 {
-			continue // already fixed meanwhile
+			continue
 		}
 		ok = append(ok, done{t, diff, enc})
 	}
@@ -1042,7 +968,6 @@ func (s *Service) Encoding(ctx context.Context, u *model.User, trackIDs []string
 	return out, nil
 }
 
-// EditLog returns a page of the edit log (optionally for one track), newest first.
 func (s *Service) EditLog(ctx context.Context, trackID string, offset, limit int) ([]model.EditLogEntry, int, error) {
 	entries, total, err := s.st.ListEditLog(ctx, trackID, offset, limit)
 	if entries == nil {
@@ -1051,7 +976,6 @@ func (s *Service) EditLog(ctx context.Context, trackID string, offset, limit int
 	return entries, total, err
 }
 
-// missingFileIssues lists missing files, flagging those whose track carries user data.
 func (s *Service) missingFileIssues(ctx context.Context, userID string, rep *doctorReport, offset, limit int) ([]Issue, int, error) {
 	issues, total, err := s.trackIssues(ctx, userID, IssueMissingFiles, missingFilesWhere, rep, &rep.missingFiles, offset, limit, func(is *Issue, t *model.Track) {
 		is.Message = "The file is missing: " + t.Path

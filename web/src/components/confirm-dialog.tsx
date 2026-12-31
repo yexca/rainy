@@ -20,17 +20,13 @@ export interface ConfirmDialogProps {
   onOpenChange: (open: boolean) => void
   title: ReactNode
   description?: ReactNode
-  /** Extra content between the description and the buttons. */
   children?: ReactNode
   confirmLabel: ReactNode
   destructive?: boolean
-  /** File mutations require a review and a separate final confirmation. */
   twoStep?: boolean
-  /** May be async: the dialog shows a spinner and closes when it resolves (stays open on throw). */
   onConfirm: () => unknown
 }
 
-/** Confirmation dialog for destructive or irreversible actions. */
 export function ConfirmDialog({
   open,
   onOpenChange,
@@ -49,7 +45,6 @@ export function ConfirmDialog({
   const cancelRef = useRef<HTMLButtonElement>(null)
   const pendingRef = useRef(false)
 
-  // Reset a completed/cancelled session before the next opening, even while mounted.
   const [wasOpen, setWasOpen] = useState(open)
   if (wasOpen !== open) {
     setWasOpen(open)
@@ -72,7 +67,6 @@ export function ConfirmDialog({
       await onConfirm()
       onOpenChange(false)
     } catch {
-      // the caller reports the error; keep the dialog open so the user can retry or cancel
       setFinalStep(false)
       setAcknowledged(false)
     } finally {

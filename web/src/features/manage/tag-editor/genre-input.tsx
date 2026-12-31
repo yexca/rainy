@@ -9,14 +9,12 @@ import { MULTI_SEPARATOR, splitMulti } from '../lib/tag-fields'
 
 export interface GenreInputProps {
   id?: string
-  /** `"Rock; Pop"` */
   value: string
   onChange: (value: string) => void
   placeholder?: string
   disabled?: boolean
 }
 
-/** Multi-value genre editor with suggestions from the library's genres. */
 export function GenreInput({ id, value, onChange, placeholder, disabled }: GenreInputProps) {
   const { t } = useTranslation('manage')
   const genres = useQuery({

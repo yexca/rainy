@@ -28,7 +28,6 @@ function useNow(enabled: boolean): number {
   return now
 }
 
-/** Admin › Libraries: the scan status, quick / full scan of every library, and when scans run on their own. */
 export function ScanPanel({ libraries }: { libraries: LibraryInfo[] }) {
   const { t } = useTranslation('admin')
   const showArt = useMascotArt()
@@ -39,7 +38,6 @@ export function ScanPanel({ libraries }: { libraries: LibraryInfo[] }) {
   const scanning = !!s?.scanning
   const now = useNow(scanning)
 
-  // Refresh library cards (track counts, last scan) when a scan finishes.
   const wasScanning = useRef(scanning)
   useEffect(() => {
     if (wasScanning.current && !scanning) void queryClient.invalidateQueries({ queryKey: adminKeys.libraries })
@@ -49,7 +47,6 @@ export function ScanPanel({ libraries }: { libraries: LibraryInfo[] }) {
   const scopeName = s && s.libraryId ? libraries.find((l) => l.id === s.libraryId)?.name : undefined
   const elapsed = s?.startedAt ? ((scanning ? now : s.finishedAt || now) - s.startedAt) / 1000 : 0
 
-  // Only what changed; the number of files goes in the summary line once the scan is over.
   const changes: [string, number][] = s
     ? (
         [

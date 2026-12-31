@@ -31,7 +31,6 @@ import { ArtistPicker } from '../components/artist-picker'
 import { SplittingRules } from '../components/splitting-rules'
 import { manageKeys } from '../queries'
 
-/** Maintenance › Groups: every group with a member list, to review and edit them in one place. */
 export default function GroupsPage() {
   const { t } = useTranslation('manage')
   const header = useSectionHeader(MAINTENANCE_SECTION)
@@ -205,7 +204,6 @@ function GroupRow({ group, onEdit, onRemove }: { group: ArtistGroup; onEdit: () 
   )
 }
 
-/** An artist's page link, or its name alone when it has no songs the user can see. */
 function ArtistName({ artist, className }: { artist: ArtistMember; className?: string }) {
   if (!artist.hasPage) return <span className={className}>{artist.name}</span>
   return (
@@ -221,10 +219,6 @@ function ArtistName({ artist, className }: { artist: ArtistMember; className?: s
   )
 }
 
-/**
- * Pick the artist that is the group; its members are edited next. The search list sits in the
- * dialog itself (a popover would fall outside the phone sheet and close it).
- */
 function AddGroupDialog({
   open,
   onOpenChange,

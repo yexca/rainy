@@ -14,7 +14,6 @@ import (
 	"rainy/internal/util"
 )
 
-// List limits (docs/architecture/contract.md §7).
 const (
 	defaultPageLimit = 50
 	maxPageLimit     = 1000
@@ -26,8 +25,6 @@ const (
 	maxSimilar       = 50
 )
 
-// routesLibrary registers the library browsing endpoints (docs/architecture/contract.md §7.2); mounted
-// behind auth.RequireUser.
 func (a *API) routesLibrary(r chi.Router) {
 	r.Get("/home", a.libHome)
 	r.Get("/albums", a.libAlbums)
@@ -46,12 +43,9 @@ func (a *API) routesLibrary(r chi.Router) {
 	r.Get("/recent-tracks", a.libRecentTracks)
 }
 
-// yearRange reads ?fromYear and ?toYear (0 = unbounded).
 func yearRange(r *http.Request) (from, to int) {
 	return max(queryInt(r, "fromYear", 0), 0), max(queryInt(r, "toYear", 0), 0)
 }
-
-// ---- albums
 
 func (a *API) libAlbums(w http.ResponseWriter, r *http.Request) {
 	offset, limit, sort, order := pageParams(r, defaultPageLimit, maxPageLimit)
@@ -85,15 +79,12 @@ func (a *API) libAlbums(w http.ResponseWriter, r *http.Request) {
 	writePage(w, albums, total)
 }
 
-// albumDetail is `Album & {tracks, discs, discArt, coverIsDisc}`.
 type albumDetail struct {
 	model.Album
-	Tracks  []model.Track   `json:"tracks"`
-	Discs   []int           `json:"discs"`
-	DiscArt []model.DiscArt `json:"discArt"`
-	// CoverIsDisc: the album has no folder image or embedded picture, so its cover is the
-	// disc art of its lowest disc.
-	CoverIsDisc bool `json:"coverIsDisc"`
+	Tracks      []model.Track   `json:"tracks"`
+	Discs       []int           `json:"discs"`
+	DiscArt     []model.DiscArt `json:"discArt"`
+	CoverIsDisc bool            `json:"coverIsDisc"`
 }
 
 func (a *API) libAlbum(w http.ResponseWriter, r *http.Request) {
@@ -135,7 +126,6 @@ func (a *API) libAlbum(w http.ResponseWriter, r *http.Request) {
 	})
 }
 
-// discNumbers returns the distinct disc numbers of tracks in ascending order (never nil).
 func discNumbers(tracks []model.Track) []int {
 	discs := []int{}
 	for _, t := range tracks {
@@ -147,10 +137,6 @@ func discNumbers(tracks []model.Track) []int {
 	return discs
 }
 
-// ---- artists
-
-// artistQuery reads the filters, sort and page of an artist list request; /artists/index
-// reads the same filters, so its letters match the list.
 func artistQuery(r *http.Request) (store.ArtistQuery, error) {
 	offset, limit, sort, order := pageParams(r, defaultPageLimit, maxPageLimit)
 	seed, err := randomSeed(r)
@@ -183,8 +169,6 @@ func (a *API) libArtists(w http.ResponseWriter, r *http.Request) {
 	writePage(w, artists, total)
 }
 
-// libArtistIndex returns the letters of the artist list sorted by name, with the same
-// filters as /artists: the A–Z rail of the web artists page.
 func (a *API) libArtistIndex(w http.ResponseWriter, r *http.Request) {
 	q, err := artistQuery(r)
 	if err != nil {
@@ -200,17 +184,16 @@ func (a *API) libArtistIndex(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, letters)
 }
 
-// artistDetail is `Artist & {albums, appearsOn, groupAlbums, programs, topTracks, members, memberOf, names}`.
 type artistDetail struct {
 	model.Artist
 	Albums      []model.Album        `json:"albums"`
 	AppearsOn   []model.Album        `json:"appearsOn"`
-	GroupAlbums []model.Album        `json:"groupAlbums"` // of the groups in MemberOf, neither in Albums nor AppearsOn
-	Programs    []model.Album        `json:"programs"`    // program shows of the artist, then those it appears in
+	GroupAlbums []model.Album        `json:"groupAlbums"`
+	Programs    []model.Album        `json:"programs"`
 	TopTracks   []model.Track        `json:"topTracks"`
-	Members     []model.ArtistMember `json:"members"`  // when the artist is a group
-	MemberOf    []model.ArtistMember `json:"memberOf"` // the groups the artist is a member of
-	Names       *model.ArtistAliases `json:"names"`    // when other names are merged into the artist, else null
+	Members     []model.ArtistMember `json:"members"`
+	MemberOf    []model.ArtistMember `json:"memberOf"`
+	Names       *model.ArtistAliases `json:"names"`
 }
 
 func (a *API) libArtist(w http.ResponseWriter, r *http.Request) {
@@ -226,13 +209,10 @@ func (a *API) libArtist(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, r, err)
 		return
 	}
-	// The page counts music only, like its albums and top songs.
 	if artist.AlbumCount, artist.SongCount, err = a.app.Store.ArtistMusicCounts(ctx, artist.ID); err != nil {
 		writeErr(w, r, err)
 		return
 	}
-	// Program shows stay out of the albums and top songs but get a list of their own, so the
-	// page of an artist known only from programs is not empty.
 	programs, _, err := a.app.Store.ListAlbums(ctx, store.AlbumQuery{UserID: uid, ArtistID: artist.ID, Programs: store.ProgramsOnly,
 		Sort: "recent"})
 	if err != nil {
@@ -278,7 +258,6 @@ func (a *API) libArtist(w http.ResponseWriter, r *http.Request) {
 		Programs: nonNil(programs), TopTracks: top, Members: members, MemberOf: memberOf, Names: names})
 }
 
-// libSimilarArtists answers apart from the artist's page, which does not wait for it.
 func (a *API) libSimilarArtists(w http.ResponseWriter, r *http.Request) {
 	ctx, uid := r.Context(), userFrom(r).ID
 	artist, err := a.app.Store.GetArtist(ctx, chi.URLParam(r, "id"), uid)
@@ -294,8 +273,6 @@ func (a *API) libSimilarArtists(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, similar)
 }
 
-// artistTopTracks returns up to n of the artist's tracks outside program folders: the
-// user's most played first, then random others to fill up.
 func (a *API) artistTopTracks(r *http.Request, artistID string, n int) ([]model.Track, error) {
 	ctx, uid := r.Context(), userFrom(r).ID
 	top, _, err := a.app.Store.ListTracks(ctx, store.TrackQuery{UserID: uid, ArtistID: artistID, Played: true,
@@ -328,8 +305,6 @@ func (a *API) artistTopTracks(r *http.Request, artistID string, n int) ([]model.
 	return top, nil
 }
 
-// ---- tracks
-
 func (a *API) libTracks(w http.ResponseWriter, r *http.Request) {
 	u := userFrom(r)
 	offset, limit, sort, order := pageParams(r, defaultPageLimit, maxPageLimit)
@@ -358,7 +333,6 @@ func (a *API) libTracks(w http.ResponseWriter, r *http.Request) {
 		Offset:    offset,
 		Limit:     limit,
 	}
-	// Missing files are only visible to library managers.
 	if m := q.Get("missing"); u.CanEdit() && (m == "include" || m == "only") {
 		tq.Missing = m
 	}
@@ -373,7 +347,6 @@ func (a *API) libTracks(w http.ResponseWriter, r *http.Request) {
 	narrowed := tq.IDs != nil || tq.AlbumID != "" || tq.Dir != "" || tq.DirPrefix != "" || tq.Starred
 	tq.Programs = browsePrograms(r, narrowed, sort)
 	if tq.IDs != nil && sort == "" {
-		// No explicit sort: keep the order of the requested ids.
 		tq.Offset, tq.Limit = 0, 0
 		tracks, _, err := a.app.Store.ListTracks(r.Context(), tq)
 		if err != nil {
@@ -394,7 +367,6 @@ func (a *API) libTracks(w http.ResponseWriter, r *http.Request) {
 	writePage(w, tracks, total)
 }
 
-// orderByIDs orders tracks like ids (first occurrence wins; tracks not in ids dropped).
 func orderByIDs(tracks []model.Track, ids []string) []model.Track {
 	byID := make(map[string]model.Track, len(tracks))
 	for _, t := range tracks {
@@ -419,7 +391,6 @@ func (a *API) libTrack(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, t)
 }
 
-// libTrackSegments lists the songs inside a readable track's file (empty without a sheet).
 func (a *API) libTrackSegments(w http.ResponseWriter, r *http.Request) {
 	t, err := a.app.Store.GetTrack(r.Context(), chi.URLParam(r, "id"), userFrom(r).ID)
 	if err != nil {
@@ -433,8 +404,6 @@ func (a *API) libTrackSegments(w http.ResponseWriter, r *http.Request) {
 	}
 	writeJSON(w, http.StatusOK, segs)
 }
-
-// ---- genres, search, starred, random, recent
 
 func (a *API) libGenres(w http.ResponseWriter, r *http.Request) {
 	genres, err := a.app.Store.ListGenres(r.Context())
@@ -522,8 +491,6 @@ func (a *API) libRecentTracks(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, nonNil(tracks))
 }
 
-// randomSeed reads ?seed, which fixes the order of a list with sort=random: an integer from
-// 1 to 4294967295, 0 when absent (a new order for every request).
 func randomSeed(r *http.Request) (uint32, error) {
 	v := strings.TrimSpace(r.URL.Query().Get("seed"))
 	if v == "" {

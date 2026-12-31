@@ -57,7 +57,6 @@ function DialogContent({
   ...props
 }: React.ComponentProps<typeof DialogPrimitive.Content> & {
   showCloseButton?: boolean
-  /** Stays open on an outside press, Escape, or the close button, and pulses on the first two. */
   held?: boolean
 }) {
   const panelRef = React.useRef<HTMLDivElement>(null)

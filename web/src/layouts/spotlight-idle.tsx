@@ -14,29 +14,20 @@ import { LIBRARY_NAV, type NavItem } from './nav'
 
 const MAX_IDLE_PLAYLISTS = 6
 
-/** Library destinations shown as tiles: the sidebar's library pages plus all playlists. */
 const BROWSE: readonly NavItem[] = [...LIBRARY_NAV, { to: '/playlists', labelKey: 'nav.playlists', icon: ListMusic }]
 
-/** cmdk lays a group's items out through `[cmdk-group-items]`. */
 const wrapItems =
   '[&_[cmdk-group-items]]:flex [&_[cmdk-group-items]]:flex-wrap [&_[cmdk-group-items]]:gap-2 [&_[cmdk-group-items]]:px-2 [&_[cmdk-group-items]]:pt-2 [&_[cmdk-group-items]]:pb-2'
 const gridItems = '[&_[cmdk-group-items]]:grid [&_[cmdk-group-items]]:gap-1.5 [&_[cmdk-group-items]]:px-1 [&_[cmdk-group-items]]:pb-1'
 
 interface SpotlightIdleProps {
-  /** Phones: history and the playing track only; the tab bar covers navigation. */
   fullscreen: boolean
   playlists: readonly Playlist[] | undefined
   onPickRecent: (term: string) => void
-  /** Wraps an action so the palette closes first. */
   run: (action: () => void) => () => void
   go: (to: string) => () => void
 }
 
-/**
- * What the Spotlight palette shows before anything is typed: recent searches as chips, the
- * playing track as a card with transport controls, library tiles, and playlist cards. Every
- * page and command still matches a query.
- */
 export function SpotlightIdle({ fullscreen, playlists, onPickRecent, run, go }: SpotlightIdleProps) {
   const { t } = useTranslation()
   const recent = useRecentSearches()
@@ -123,7 +114,6 @@ export function SpotlightIdle({ fullscreen, playlists, onPickRecent, run, go }: 
   )
 }
 
-/** The playing track: the card opens Now Playing; its buttons control playback in place. */
 function NowPlayingCard({ run }: { run: (action: () => void) => () => void }) {
   const { t } = useTranslation()
   const track = useCurrentTrack()

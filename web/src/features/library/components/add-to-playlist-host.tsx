@@ -23,21 +23,14 @@ import { PlaylistFormDialog } from './playlist-form-dialog'
 import { ResponsiveDialog } from './responsive-dialog'
 import { SegmentsHost } from './segments-host'
 
-/** Show a filter field once the user has this many playlists. */
 const FILTER_THRESHOLD = 8
 
-/**
- * Mounted once by the app shell; opened with `useUI.getState().openAddToPlaylist(trackIds)`.
- * Lists the user's own playlists (most recently changed first) and can create a new one with
- * the tracks directly. It also mounts the other overlays the menus open: the phone action sheet
- * (`<ActionSheetHost/>`) and the songs of a file (`<SegmentsHost/>`).
- */
 export function AddToPlaylistHost() {
   const { t } = useTranslation()
   const { open, trackIds } = useUI((s) => s.addToPlaylist)
   const close = useUI((s) => s.closeAddToPlaylist)
-  // Snapshot of the tracks for "New playlist" (the picker may be reopened for others meanwhile).
   const [creating, setCreating] = useState(false)
+  // A copy: the picker may be reopened for other tracks meanwhile.
   const [createIds, setCreateIds] = useState<string[]>([])
 
   return (
@@ -54,7 +47,7 @@ export function AddToPlaylistHost() {
           onCreate={() => {
             const ids = [...trackIds]
             close()
-            // Let the picker's exit animation finish before the form opens.
+            // After the picker's exit animation.
             window.setTimeout(() => {
               setCreateIds(ids)
               setCreating(true)

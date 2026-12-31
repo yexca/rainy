@@ -19,47 +19,34 @@ import (
 	"rainy/internal/util"
 )
 
-// Downloads held for review (docs/architecture/contract.md §7.6 "staging").
-//
-// A link or online download job started with review (settings.ReviewDownloads when the
-// request does not say) does not import its files: it moves each prepared file into
-// <data>/staging/<id>/ next to a manifest (item.json) that remembers the destination and
-// the edit-log details. Managers then correct the tags of the staged file (written through
-// TagLib), see where it would be placed and what it may duplicate, and import it — exactly
-// like an upload (place) — or discard it. Staged items survive restarts; the staging
-// directory is part of the data directory, not of the library.
-
 const (
 	stagedManifest   = "item.json"
-	stagedNewPrefix  = ".new-" // an item being written; removed at startup
-	maxStagedBatch   = 500     // ids per import or discard request
-	stagedSimilarMax = 5       // matches reported per kind
+	stagedNewPrefix  = ".new-"
+	maxStagedBatch   = 500
+	stagedSimilarMax = 5
 )
 
-// Conflict policies of ImportStaged.
 const (
-	ConflictKeep = "keep" // import next to an existing file as "<name> (n)"
-	ConflictSkip = "skip" // leave the item staged when its target already exists
+	ConflictKeep = "keep"
+	ConflictSkip = "skip"
 )
 
-// stagedMeta is the manifest of a staged item.
 type stagedMeta struct {
 	ID        string         `json:"id"`
-	Kind      string         `json:"kind"`   // JobKindLink | JobKindOnline
-	Source    string         `json:"source"` // the link, or the song's catalogue page
-	Site      string         `json:"site"`   // link downloads: youtube | bilibili
-	Title     string         `json:"title"`  // the title the site or catalogue reported
-	Name      string         `json:"name"`   // library-relative name when not organized
-	File      string         `json:"file"`   // the audio file inside the item directory
+	Kind      string         `json:"kind"`
+	Source    string         `json:"source"`
+	Site      string         `json:"site"`
+	Title     string         `json:"title"`
+	Name      string         `json:"name"`
+	File      string         `json:"file"`
 	LibraryID int64          `json:"libraryId"`
 	Dir       string         `json:"dir"`
 	Organize  bool           `json:"organize"`
 	CreatedBy string         `json:"createdBy"`
 	CreatedAt int64          `json:"createdAt"`
-	Details   map[string]any `json:"details"` // the edit-log details of the import
+	Details   map[string]any `json:"details"`
 }
 
-// StagedItem is a download waiting for review (native API shape).
 type StagedItem struct {
 	ID        string         `json:"id"`
 	Kind      string         `json:"kind"`
@@ -67,7 +54,7 @@ type StagedItem struct {
 	Site      string         `json:"site"`
 	Title     string         `json:"title"`
 	Name      string         `json:"name"`
-	Format    string         `json:"format"` // file extension without dot
+	Format    string         `json:"format"`
 	Size      int64          `json:"size"`
 	Duration  float64        `json:"duration"`
 	LibraryID int64          `json:"libraryId"`
@@ -77,27 +64,23 @@ type StagedItem struct {
 	CreatedAt int64          `json:"createdAt"`
 	Tags      TagMap         `json:"tags"`
 	HasCover  bool           `json:"hasCover"`
-	Target    string         `json:"target"` // library-relative path an import would use now ("" with Error)
-	Error     string         `json:"error"`  // why the target cannot be decided now
+	Target    string         `json:"target"`
+	Error     string         `json:"error"`
 	Conflict  StagedConflict `json:"conflict"`
 }
 
-// StagedConflict tells what an import of a staged item may collide with.
 type StagedConflict struct {
-	Exists     bool          `json:"exists"`     // a file already has the target name (keep adds " (n)", skip leaves the item)
-	SameSource []StagedMatch `json:"sameSource"` // tracks downloaded from the same link or page before
-	Similar    []StagedMatch `json:"similar"`    // tracks with the same artist and title and a duration within 2 s
+	Exists     bool          `json:"exists"`
+	SameSource []StagedMatch `json:"sameSource"`
+	Similar    []StagedMatch `json:"similar"`
 }
 
-// StagedMatch is a library track a staged item may duplicate.
 type StagedMatch struct {
 	TrackID   string `json:"trackId"`
 	LibraryID int64  `json:"libraryId"`
 	Path      string `json:"path"`
 }
 
-// StagedUpdate is the body of PATCH /api/manage/staging/{id}: tags to write (other keys
-// untouched, [] deletes) and a new destination.
 type StagedUpdate struct {
 	Tags      TagMap  `json:"tags"`
 	LibraryID *int64  `json:"libraryId"`
@@ -105,22 +88,19 @@ type StagedUpdate struct {
 	Organize  *bool   `json:"organize"`
 }
 
-// StagedImportResult is the response of POST /api/manage/staging/import.
 type StagedImportResult struct {
-	Imported []string      `json:"imported"` // staged ids now in the library
-	Skipped  []string      `json:"skipped"`  // still staged: the target exists (skip policy)
-	Errors   []StagedError `json:"errors"`   // still staged: the import failed
-	Updated  []model.Track `json:"updated"`  // the new tracks
-	Untagged []string      `json:"untagged"` // the new tracks without an artist or album tag
+	Imported []string      `json:"imported"`
+	Skipped  []string      `json:"skipped"`
+	Errors   []StagedError `json:"errors"`
+	Updated  []model.Track `json:"updated"`
+	Untagged []string      `json:"untagged"`
 }
 
-// StagedError reports a staged item that could not be imported.
 type StagedError struct {
 	ID    string `json:"id"`
 	Error string `json:"error"`
 }
 
-// review reports whether a download job holds its files for review.
 func (s *Service) review(ctx context.Context, requested *bool) bool {
 	if requested != nil {
 		return *requested
@@ -128,7 +108,7 @@ func (s *Service) review(ctx context.Context, requested *bool) bool {
 	return s.settings(ctx).ReviewDownloads
 }
 
-// validStagedID accepts the ids util.NewID makes, so an id can never name another path.
+// The id becomes part of a path: accept only what util.NewID makes.
 func validStagedID(id string) bool {
 	if len(id) != util.IDLength {
 		return false
@@ -144,7 +124,6 @@ func validStagedID(id string) bool {
 
 func (s *Service) stagedDir(id string) string { return filepath.Join(s.cfg.StagingDir(), id) }
 
-// removeStaleStaging deletes items a crash left half-written.
 func removeStaleStaging(dir string) {
 	stale, _ := filepath.Glob(filepath.Join(dir, stagedNewPrefix+"*"))
 	for _, p := range stale {
@@ -154,8 +133,6 @@ func removeStaleStaging(dir string) {
 	}
 }
 
-// stageFiles moves the prepared files of a finished download job into the staging area
-// instead of importing them. It returns the new item ids; per-file failures go to res.
 func (s *Service) stageFiles(j *downloadJob, files []staged, res *BatchResult, details func(f *staged) map[string]any) []string {
 	root := s.cfg.StagingDir()
 	if err := os.MkdirAll(root, 0o755); err != nil {
@@ -183,8 +160,7 @@ func (s *Service) stageFiles(j *downloadJob, files []staged, res *BatchResult, d
 	return ids
 }
 
-// writeStaged assembles an item in a hidden directory and renames it into place, so a
-// listed item is always complete.
+// The rename comes last: a listed item is complete.
 func (s *Service) writeStaged(root, src string, m stagedMeta) error {
 	tmp := filepath.Join(root, stagedNewPrefix+m.ID)
 	if err := os.MkdirAll(tmp, 0o700); err != nil {
@@ -220,7 +196,6 @@ func writeManifest(dir string, m stagedMeta) error {
 	return os.Rename(tmp, filepath.Join(dir, stagedManifest))
 }
 
-// readStaged loads the manifest of an item (store.ErrNotFound when there is none).
 func (s *Service) readStaged(id string) (stagedMeta, error) {
 	var m stagedMeta
 	if !validStagedID(id) {
@@ -247,7 +222,6 @@ func (s *Service) readStaged(id string) (stagedMeta, error) {
 
 func (s *Service) stagedFile(m stagedMeta) string { return filepath.Join(s.stagedDir(m.ID), m.File) }
 
-// stagedIDs lists the complete items in the staging directory.
 func (s *Service) stagedIDs() ([]string, error) {
 	entries, err := os.ReadDir(s.cfg.StagingDir())
 	if errors.Is(err, fs.ErrNotExist) {
@@ -265,8 +239,7 @@ func (s *Service) stagedIDs() ([]string, error) {
 	return ids, nil
 }
 
-// CountStaged returns how many downloads wait for review without reading them (the Tracks
-// tab badge). It takes no lock: an item appears by one rename and leaves by one removal.
+// No lock: an item appears with one rename and leaves with one removal.
 func (s *Service) CountStaged() (int, error) {
 	ids, err := s.stagedIDs()
 	if err != nil {
@@ -281,8 +254,6 @@ func (s *Service) CountStaged() (int, error) {
 	return n, nil
 }
 
-// ListStaged returns the items waiting for review, newest first, with where each would be
-// imported now and what it may duplicate.
 func (s *Service) ListStaged(ctx context.Context) ([]StagedItem, error) {
 	s.stageMu.Lock()
 	ids, err := s.stagedIDs()
@@ -324,7 +295,6 @@ func (s *Service) ListStaged(ctx context.Context) ([]StagedItem, error) {
 	return out, nil
 }
 
-// GetStaged returns one item.
 func (s *Service) GetStaged(ctx context.Context, id string) (*StagedItem, error) {
 	m, err := s.readStaged(id)
 	if err != nil {
@@ -338,7 +308,6 @@ func (s *Service) GetStaged(ctx context.Context, id string) (*StagedItem, error)
 	return &it, nil
 }
 
-// describeStaged reads the staged file and works out its target and conflicts.
 func (s *Service) describeStaged(ctx context.Context, libs *libraries, look *dupLookup, m stagedMeta) StagedItem {
 	it := StagedItem{
 		ID: m.ID, Kind: m.Kind, Source: m.Source, Site: m.Site, Title: m.Title, Name: m.Name,
@@ -357,7 +326,7 @@ func (s *Service) describeStaged(ctx context.Context, libs *libraries, look *dup
 		return it
 	}
 	it.Tags = cloneTags(md.Raw)
-	delete(it.Tags, "LYRICS") // long; shown by the tag editor after the import
+	delete(it.Tags, "LYRICS")
 	it.Duration, it.HasCover = md.Duration, md.HasPicture
 	it.Conflict.SameSource = look.sameSource(m.Source)
 	it.Conflict.Similar = look.similar(md.Artist, md.Title, md.Duration)
@@ -382,12 +351,9 @@ func (s *Service) describeStaged(ctx context.Context, libs *libraries, look *dup
 	return it
 }
 
-// dupLookup finds library tracks a staged item may duplicate. A listing builds it once: one
-// pass over the indexed tracks (as the Library Doctor's duplicate check does) and one over
-// the edit log for the sources of all its items.
 type dupLookup struct {
 	byKey   map[string][]dupTrack
-	sources map[string][]StagedMatch // earlier downloads of a source still in a library
+	sources map[string][]StagedMatch
 }
 
 type dupTrack struct {
@@ -431,7 +397,6 @@ func (s *Service) newDupLookup(ctx context.Context, sources []string) (*dupLooku
 	return l, nil
 }
 
-// dupKey is the Library Doctor's duplicate key: normalized artist and title.
 func dupKey(artist, title string) string {
 	title = util.NormalizeSearch(title)
 	if title == "" {
@@ -453,8 +418,6 @@ func (l *dupLookup) similar(artist, title string, duration float64) []StagedMatc
 	return out
 }
 
-// sameSource returns the tracks still in a library that an earlier download of source
-// imported (from the edit log).
 func (l *dupLookup) sameSource(source string) []StagedMatch {
 	if m := l.sources[source]; len(m) > 0 {
 		return m
@@ -462,7 +425,6 @@ func (l *dupLookup) sameSource(source string) []StagedMatch {
 	return []StagedMatch{}
 }
 
-// UpdateStaged writes tags into a staged file and changes its destination.
 func (s *Service) UpdateStaged(ctx context.Context, id string, req StagedUpdate) (*StagedItem, error) {
 	changes, err := normalizeTagMap(req.Tags)
 	if err != nil {
@@ -526,7 +488,6 @@ func (s *Service) updateStagedLocked(ctx context.Context, m *stagedMeta, changes
 	return nil
 }
 
-// StagedPicture returns the cover embedded in a staged file.
 func (s *Service) StagedPicture(id string) ([]byte, string, error) {
 	m, err := s.readStaged(id)
 	if err != nil {
@@ -555,10 +516,6 @@ func checkStagedIDs(ids []string) error {
 	return nil
 }
 
-// ImportStaged imports staged items like an upload (place): grouped by destination,
-// library lock, rescan, one "download" edit-log row per file and a library event. With
-// ConflictSkip an item whose target already exists stays staged; ConflictKeep (the
-// default) adds " (n)". Imported items leave the staging area.
 func (s *Service) ImportStaged(ctx context.Context, u *model.User, ids []string, onConflict string) (*StagedImportResult, error) {
 	if err := checkStagedIDs(ids); err != nil {
 		return nil, err
@@ -663,7 +620,6 @@ func notFoundStaged(err error) error {
 	return err
 }
 
-// DiscardStaged deletes staged items and returns how many were removed.
 func (s *Service) DiscardStaged(ids []string) (int, error) {
 	if err := checkStagedIDs(ids); err != nil {
 		return 0, err

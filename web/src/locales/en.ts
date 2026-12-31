@@ -1,4 +1,3 @@
-/** Every English namespace, part of the main bundle as the fallback. */
 import type { Namespace } from '@/lib/i18n-locales'
 
 import common from './en/common.json'

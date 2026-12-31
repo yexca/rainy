@@ -42,7 +42,6 @@ export function FolderTile({
   playingHere?: boolean
   playingLoading?: boolean
   clampNames?: boolean
-  /** Shown after the track count (e.g. the program folder badge). */
   badge?: ReactNode
   onOpen: () => void
   onPlay?: () => void
@@ -189,7 +188,6 @@ export function FolderTrackRow({
         isCurrent && !selected && 'bg-primary/[0.06]',
       )}
     >
-      {/* Selection checkbox slot (44px touch target on mobile, aligned compact slot on desktop) */}
       {track && onToggleSelect ? (
         <span className="inline-flex size-11 shrink-0 items-center justify-center md:size-7">
           <Checkbox
@@ -202,7 +200,6 @@ export function FolderTrackRow({
         <span className="size-11 shrink-0 md:size-7" aria-hidden="true" />
       )}
 
-      {/* Leading play / track-index slot */}
       {track ? (
         <button
           type="button"
@@ -230,7 +227,6 @@ export function FolderTrackRow({
         </span>
       )}
 
-      {/* Main filename + metadata block */}
       <div className="min-w-0 flex-1 py-0.5">
         <div className="flex flex-wrap items-center gap-x-1.5 gap-y-0.5">
           {track ? (
@@ -282,7 +278,6 @@ export function FolderTrackRow({
         <div className="tnum mt-0.5 truncate text-xs text-muted-foreground">{metaParts.join(' · ')}</div>
       </div>
 
-      {/* Duration + quick tag editor + full per-track action menu */}
       {track ? (
         <span className="tnum shrink-0 px-1 text-xs text-muted-foreground">{formatDuration(track.duration)}</span>
       ) : null}

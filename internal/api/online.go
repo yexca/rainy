@@ -15,22 +15,13 @@ import (
 	"rainy/internal/store"
 )
 
-// Online music: lx-music source scripts (administrators, contract §7.7 "sources") and search
-// + download into a library (managers, §7.6 "online"). Everything that contacts third-party
-// services answers 403 unless an administrator turned on settings.lxSourcesEnabled. Source
-// scripts are never returned by any endpoint.
-//
-// Owner: manage agent (D).
-
-// maxScriptBody bounds POST /admin/sources (a script of lxmusic.MaxScriptSize bytes,
-// JSON-escaped).
+// JSON escaping can double the size of a script.
 const maxScriptBody = 2*lxmusic.MaxScriptSize + 1<<20
 
 func lxSelection(s model.Settings) lxmusic.Selection {
 	return lxmusic.Selection{Mode: s.LxSourceMode, SourceID: s.LxSourceID}
 }
 
-// requireLx writes the 403 and returns false while online music is turned off.
 func (a *API) requireLx(w http.ResponseWriter, r *http.Request) bool {
 	if !a.app.Settings(r.Context()).LxSourcesEnabled {
 		writeErr(w, r, forbidden("online music is turned off; an administrator can enable it in Settings → Sources"))
@@ -39,7 +30,6 @@ func (a *API) requireLx(w http.ResponseWriter, r *http.Request) bool {
 	return true
 }
 
-// writeLxErr maps lxmusic errors: invalid input 400, failed online requests 503.
 func writeLxErr(w http.ResponseWriter, r *http.Request, err error) {
 	msg := err.Error()
 	for _, e := range []error{lxmusic.ErrInvalid, lxmusic.ErrUpstream, lxmusic.ErrScript, lxmusic.ErrUnavailable} {
@@ -57,16 +47,14 @@ func writeLxErr(w http.ResponseWriter, r *http.Request, err error) {
 	}
 }
 
-// ---- managers (registered by routesManage)
-
 type onlinePlatform struct {
 	ID        string   `json:"id"`
-	Qualities []string `json:"qualities"` // what the selected sources are known to provide
+	Qualities []string `json:"qualities"`
 }
 
 type onlineStatus struct {
 	Enabled   bool             `json:"enabled"`
-	Sources   int              `json:"sources"` // usable sources (enabled; in fixed mode the chosen one)
+	Sources   int              `json:"sources"`
 	Platforms []onlinePlatform `json:"platforms"`
 }
 
@@ -103,8 +91,6 @@ func (a *API) manageOnlineSearch(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, res)
 }
 
-// manageOnlineCover proxies a search result's cover from the catalogue's image host, so the
-// browser does not contact third-party hosts.
 func (a *API) manageOnlineCover(w http.ResponseWriter, r *http.Request) {
 	if !a.requireLx(w, r) {
 		return
@@ -141,8 +127,6 @@ func (a *API) manageOnlineDownload(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusAccepted, map[string]any{"jobs": jobs})
 }
 
-// ---- administrators (registered by routesAdmin)
-
 type sourcesInfo struct {
 	Enabled  bool                 `json:"enabled"`
 	Mode     string               `json:"mode"`
@@ -158,7 +142,7 @@ func (a *API) sourcesInfo(ctx context.Context) (*sourcesInfo, error) {
 	}
 	if a.demo() {
 		for i := range list {
-			list[i].SourceURL = "" // where the script was downloaded from
+			list[i].SourceURL = ""
 		}
 	}
 	return &sourcesInfo{Enabled: set.LxSourcesEnabled, Mode: set.LxSourceMode, SourceID: set.LxSourceID, Sources: list}, nil
@@ -173,9 +157,6 @@ func (a *API) adminSources(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, info)
 }
 
-// adminImportSource imports a script sent as text, or downloaded from a link (which
-// contacts that server, so it needs the setting). While the setting is on, the script is
-// started right away and the result shows whether it works.
 func (a *API) adminImportSource(w http.ResponseWriter, r *http.Request) {
 	var body struct {
 		Script string `json:"script"`
@@ -259,7 +240,6 @@ func (a *API) adminReorderSources(w http.ResponseWriter, r *http.Request) {
 	a.adminSources(w, r)
 }
 
-// adminReloadSource (re)starts a script (it may contact its servers).
 func (a *API) adminReloadSource(w http.ResponseWriter, r *http.Request) {
 	if !a.requireLx(w, r) {
 		return
@@ -272,7 +252,6 @@ func (a *API) adminReloadSource(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, info)
 }
 
-// adminRefreshSource downloads the script again from the link it was imported from.
 func (a *API) adminRefreshSource(w http.ResponseWriter, r *http.Request) {
 	if !a.requireLx(w, r) {
 		return

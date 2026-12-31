@@ -3,13 +3,8 @@ import { cn } from '@/lib/utils'
 
 import { useActiveIndex } from '../hooks/use-active-index'
 
-/** How long a word lights up when the lyrics do not say when it ends (ms). */
 const UNKNOWN_END_MS = 400
 
-/**
- * The text of the line being sung: with timed words, each lights up while it is sung and the
- * words to come are dimmed. Mount it for that line only.
- */
 export function SungText({ line }: { line: DisplayLine }) {
   return line.words ? <SungWords words={line.words} /> : line.text
 }

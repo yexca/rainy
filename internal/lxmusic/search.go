@@ -17,12 +17,8 @@ import (
 	"rainy/internal/metasearch"
 )
 
-// Song search in the five catalogues. Results carry the ids the catalogues (and source
-// scripts) need to identify a song, in the shape lx-music's own search produces.
-
-// Search limits.
 const (
-	MaxQueryLength = 200 // runes
+	MaxQueryLength = 200
 	DefaultLimit   = 30
 	MaxLimit       = 50
 	maxPage        = 100
@@ -30,31 +26,26 @@ const (
 	searchUA       = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0 Safari/537.36"
 )
 
-// Quality is a quality a catalogue lists for a song.
 type Quality struct {
-	Type string `json:"type"`           // 128k | 320k | flac | flac24bit
-	Size string `json:"size"`           // e.g. "10.29 MB"; "" when unknown
-	Hash string `json:"hash,omitempty"` // Kugou: the file hash of this quality
+	Type string `json:"type"`
+	Size string `json:"size"`
+	Hash string `json:"hash,omitempty"`
 }
 
-// Song is a search result. Extra holds the platform ids source scripts need: Kugou hash and
-// albumAudioId; QQ Music strMediaMid, albumMid and songId; Migu copyrightId, lrcUrl,
-// mrcUrl and trcUrl.
 type Song struct {
 	Platform  string            `json:"platform"`
-	ID        string            `json:"id"` // lx-music's songmid
+	ID        string            `json:"id"`
 	Title     string            `json:"title"`
 	Artists   []string          `json:"artists"`
 	Album     string            `json:"album"`
 	AlbumID   string            `json:"albumId"`
-	Duration  float64           `json:"duration"` // seconds, 0 = unknown
+	Duration  float64           `json:"duration"`
 	CoverURL  string            `json:"coverUrl"`
-	Qualities []Quality         `json:"qualities"` // lowest first
+	Qualities []Quality         `json:"qualities"`
 	Extra     map[string]string `json:"extra"`
-	PageURL   string            `json:"pageUrl"` // the song's page on the catalogue's website
+	PageURL   string            `json:"pageUrl"`
 }
 
-// SearchResult is one page of search results.
 type SearchResult struct {
 	Items []Song `json:"items"`
 	Total int    `json:"total"`
@@ -72,7 +63,6 @@ var searchers = map[string]searcher{
 	Migu:    searchMigu,
 }
 
-// Search runs one page of a song search. page starts at 1; limit ≤ 0 means DefaultLimit.
 func (s *Service) Search(ctx context.Context, platform, query string, page, limit int) (*SearchResult, error) {
 	fn, ok := searchers[platform]
 	if !ok {
@@ -126,8 +116,6 @@ func (s *Service) Search(ctx context.Context, platform, query string, page, limi
 	res.Items, res.Page, res.Limit = items, page, limit
 	return res, nil
 }
-
-// ---- HTTP
 
 type apiClient struct {
 	http *http.Client
@@ -183,9 +171,7 @@ func decodeJSON(data []byte, host string, v any) error {
 	return nil
 }
 
-// ---- lenient JSON values (the catalogues mix numbers and strings)
-
-// flexInt decodes a JSON number or numeric string; anything else is 0.
+// The catalogues mix numbers and strings.
 type flexInt int64
 
 func (f *flexInt) UnmarshalJSON(b []byte) error {
@@ -200,7 +186,6 @@ func (f *flexInt) UnmarshalJSON(b []byte) error {
 	return nil
 }
 
-// flexString decodes a JSON string or number as a string.
 type flexString string
 
 func (f *flexString) UnmarshalJSON(b []byte) error {
@@ -217,9 +202,6 @@ func (f *flexString) UnmarshalJSON(b []byte) error {
 	return nil
 }
 
-// ---- text helpers
-
-// httpsURL upgrades plain-HTTP image links (every catalogue's image host serves HTTPS).
 func httpsURL(s string) string {
 	if strings.HasPrefix(s, "http://") {
 		return "https://" + strings.TrimPrefix(s, "http://")
@@ -227,7 +209,6 @@ func httpsURL(s string) string {
 	return s
 }
 
-// formatSize formats a byte count like lx-music ("10.29 MB"); 0 → "".
 func formatSize(n int64) string {
 	if n <= 0 {
 		return ""
@@ -237,7 +218,6 @@ func formatSize(n int64) string {
 	return fmt.Sprintf("%.2f %s", float64(n)/math.Pow(1024, float64(i)), units[i])
 }
 
-// formatInterval formats seconds as lx-music's "mm:ss" ("--/--" when unknown).
 func formatInterval(sec float64) string {
 	s := int(sec)
 	if s <= 0 {

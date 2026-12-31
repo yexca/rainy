@@ -11,20 +11,11 @@ import (
 	"rainy/internal/util"
 )
 
-// AlbumArtistChange sets the effective album artist of one track, and with it the album id
-// (docs/architecture/contract.md §5.8, album grouping). AlbumArtists are its artists in order
-// (empty: AlbumArtist alone); AlbumArtistID is the id of the first.
 type AlbumArtistChange struct {
 	TrackID, AlbumArtist, AlbumArtistID, AlbumID string
 	AlbumArtists                                 []model.ArtistRef
 }
 
-// SetAlbumArtists applies album-artist changes in one transaction: album_artist,
-// album_artist_id, album_id, the album-artist links and the search columns are rewritten and
-// updated_at is bumped. The album
-// annotations (favorite, rating, plays) of an album that no non-missing track belongs to any
-// more move to the albums its tracks went to: the earliest favorite, the highest rating, the
-// summed play counts and the latest play. Aggregates are NOT refreshed.
 func (s *Store) SetAlbumArtists(ctx context.Context, changes []AlbumArtistChange) error {
 	if len(changes) == 0 {
 		return nil
@@ -35,7 +26,7 @@ func (s *Store) SetAlbumArtists(ctx context.Context, changes []AlbumArtistChange
 		if err != nil {
 			return err
 		}
-		targets := map[string]map[string]bool{} // old album id → new album ids
+		targets := map[string]map[string]bool{}
 		for _, c := range changes {
 			var t model.Track
 			if err := tx.GetContext(ctx, &t, `SELECT album_id, `+trackSearchCols+` FROM tracks WHERE id = ?`, c.TrackID); err != nil {
@@ -58,8 +49,7 @@ func (s *Store) SetAlbumArtists(ctx context.Context, changes []AlbumArtistChange
 			}
 		}
 
-		// Albums left without tracks, grouped by the album they move to.
-		sources := map[string][]string{} // new album id → old album ids
+		sources := map[string][]string{}
 		for old, news := range targets {
 			var live bool
 			if err := tx.GetContext(ctx, &live, `SELECT EXISTS (SELECT 1 FROM tracks WHERE album_id = ? AND missing = 0)`, old); err != nil {

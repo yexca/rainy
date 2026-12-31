@@ -20,12 +20,6 @@ import { splitArtists, splitSample } from '../lib/artist-split'
 
 type Rules = Pick<Settings, 'artistSeparators' | 'artistSplitExceptions'>
 
-/**
- * Maintenance › Groups, administrators: how one artist tag splits into several artists — the
- * separators and the names they never split (groups often need one), with a live preview on a
- * synthetic tag. Only these two settings are sent, with their own Save, so other settings edited
- * elsewhere are never overwritten; once saved, a full scan applies them to the library.
- */
 export function SplittingRules() {
   const { isAdmin } = useAuth()
   const settings = useQuery({ ...settingsQuery, enabled: isAdmin })
@@ -33,14 +27,13 @@ export function SplittingRules() {
   return <RulesForm initial={settings.data} />
 }
 
-/** Copies the first loaded values; background refetches of the settings never reset edits. */
+// Copies `initial` once: a refetch of the settings must not reset edits.
 function RulesForm({ initial }: { initial: Rules }) {
   const { t } = useTranslation('manage')
   const queryClient = useQueryClient()
   const [saved, setSaved] = useState<Rules>({ artistSeparators: initial.artistSeparators, artistSplitExceptions: initial.artistSplitExceptions })
   const [separators, setSeparators] = useState(saved.artistSeparators)
   const [keptWhole, setKeptWhole] = useState(saved.artistSplitExceptions)
-  // Saved rules reach songs already in the library with a full scan.
   const [rescan, setRescan] = useState(false)
   const dirty = separators !== saved.artistSeparators || keptWhole !== saved.artistSplitExceptions
   const sample = splitSample(separators, keptWhole)
@@ -55,7 +48,7 @@ function RulesForm({ initial }: { initial: Rules }) {
     },
     onSuccess: (next) => {
       queryClient.setQueryData(adminKeys.settings, next)
-      // The server normalizes both (spaces, duplicate names); show what it kept.
+      // The server normalizes both.
       setSaved({ artistSeparators: next.artistSeparators, artistSplitExceptions: next.artistSplitExceptions })
       setSeparators(next.artistSeparators)
       setKeptWhole(next.artistSplitExceptions)

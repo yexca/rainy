@@ -16,15 +16,8 @@ import { LYRIC_LINE_SLOT } from './current-lyric-line'
 import { TurntablePlatter, TurntableTop } from './turntable'
 
 const PAUSE_SPRING = { type: 'spring', stiffness: 260, damping: 22 } as const
-/** The stage keeps 380px of its height for the header, title and controls under the cover. */
 const STAGE_CHROME = 380
 
-/**
- * The stage's large artwork (docs/architecture/contract.md §9.4): the cover, or with `turntable`
- * the record on the turntable, sized from its column's width and the viewport's height. The whole
- * turntable is centred in the column. The turntable is shorter than the cover by the lyric line
- * that appears under the title without the lyrics column, so the controls stay put.
- */
 export function StageArtwork({
   track,
   disc,
@@ -34,12 +27,10 @@ export function StageArtwork({
   layoutTransition,
 }: {
   track: PlayableTrack
-  /** The song's disc art (`useDiscArt`). */
   disc: string | undefined
   playing: boolean
   turntable: boolean
   lyricsOpen: boolean
-  /** For the shared `stage-artwork` layout, which the queue's thumbnail also has. */
   layoutTransition: Transition
 }) {
   const ref = useRef<HTMLDivElement>(null)
@@ -68,11 +59,6 @@ export function StageArtwork({
   )
 }
 
-/**
- * The phone sheet's large artwork (docs/architecture/contract.md §9.4): the cover as large as its
- * area allows, or with `turntable` the record centred in the area, the tonearm reaching into the
- * area's side padding. `reserve` is the lyric line's slot the record leaves room for.
- */
 export function SheetArtwork({
   track,
   disc,
@@ -104,21 +90,6 @@ export function SheetArtwork({
   )
 }
 
-/**
- * The cover, or with `turntable` the record on the turntable, which is the same element, so
- * switching turns one into the other. The cover shrinks, rounds into the record and slides onto
- * the platter as the platter grows in under it, its picture fading to the disc art; then the
- * grooves come in and the arm swings in and, while the song plays, drops. Back, the arm swings
- * away first and the record turns upright as it becomes the cover. `shift` moves the record off
- * the centre (a fraction of its size) so the whole turntable is centred instead.
- *
- * Paused, the cover springs smaller (Apple Music behaviour); the record does not. With
- * `opensSource`, a double-click goes to the page the song was played from
- * (`hooks/use-play-source.ts`). On a `surface`, the artwork flight lands on its picture's box
- * (`data-player-artwork-face`, round on the turntable), which does not turn: the record turns
- * inside it (`data-player-artwork-spin`), and the flight reads its angle from
- * `registerArtworkAngle` rather than from the page, so it never measures a turned square.
- */
 function RecordArtwork({
   ref,
   surface,
@@ -140,7 +111,6 @@ function RecordArtwork({
   disc: string | undefined
   playing: boolean
   turntable: boolean
-  /** The cover's and the record's sizes (px). */
   cover: number
   record: number
   shift: number
@@ -152,7 +122,6 @@ function RecordArtwork({
   const reduce = useReducedMotion() ?? false
   const size = turntable ? record : cover
 
-  // The record turns only once the arm has swung in and dropped.
   const [armIn, setArmIn] = useState(false)
   if (!turntable && armIn) setArmIn(false)
   const on = useRef(turntable)
@@ -199,7 +168,6 @@ function RecordArtwork({
           transitionDelay: `${morph.delay * 1000}ms`,
         }}
         onDoubleClick={onDoubleClick}
-        // Keep the double-click from selecting the title under the artwork.
         onMouseDown={onDoubleClick ? (event) => event.detail > 1 && event.preventDefault() : undefined}
         initial={false}
         animate={{ scale: turntable || playing ? 1 : 0.8 }}
@@ -236,7 +204,6 @@ function RecordArtwork({
   )
 }
 
-/** The disc art over the cover on the record, fading in once it has loaded; none if it fails. */
 function DiscPicture({ disc, reduce }: { disc: string; reduce: boolean }) {
   const [loaded, setLoaded] = useState(false)
   const [failed, setFailed] = useState(false)
@@ -264,11 +231,6 @@ function DiscPicture({ disc, reduce }: { disc: string; reduce: boolean }) {
   )
 }
 
-/**
- * The width of the column the artwork is in and the viewport's height, which size it. `instant`
- * marks a change from resizing the window, which the artwork follows at once; it clears when
- * `mode` changes, so switching still animates.
- */
 function useColumnBox(ref: RefObject<HTMLElement | null>, mode: string) {
   const [box, setBox] = useState(() => ({
     width: Math.min(440, Math.max(0, window.innerWidth - 80)),

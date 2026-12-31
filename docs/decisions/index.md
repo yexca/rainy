@@ -10,8 +10,8 @@ ADRs record durable design decisions and the reasons behind them.
 
 Add an ADR when a decision changes long-term architecture, persistence,
 deployment, client compatibility, or developer workflow. Routine
-implementation details belong in code comments, the
-[architecture contract](../architecture/contract.md), or the area docs.
+implementation details belong in the
+[architecture contract](../architecture/contract.md) or the area docs.
 
 Number ADRs sequentially and never reuse a number. To reverse a decision, add
 a new ADR that supersedes the old one and update the old one's status.

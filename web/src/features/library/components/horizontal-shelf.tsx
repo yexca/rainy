@@ -7,25 +7,17 @@ import { cn } from '@/lib/utils'
 import { SectionHeader } from './section-header'
 
 const ITEM_WIDTH = {
-  /** Album / playlist cards. */
   md: 'w-[calc((100%-1rem)/2.3)] sm:w-[calc((100%-2rem)/3.3)] md:w-44 lg:w-48',
-  /** Artist circles. */
   sm: 'w-[calc((100%-2rem)/3.2)] sm:w-32 md:w-36 lg:w-40',
-  /** Editorial feature posters ("Made for You"). */
   poster: 'w-[calc((100%-1rem)/1.32)] sm:w-64 md:w-72 lg:w-80',
-  /** Wide tiles. */
   lg: 'w-[calc((100%-1rem)/1.6)] sm:w-64 md:w-72',
-  /** Columns of song rows: one and a peek of the next on phones, three side by side on desktops. */
   column: 'w-[calc((100%-1rem)/1.12)] sm:w-[calc((100%-1rem)/2.1)] lg:w-[calc((100%-2.5rem)/3)]',
 } as const
 
 export interface HorizontalShelfProps {
   title: ReactNode
-  /** Inline filter/mode pills rendered beside the section heading. */
   tabs?: ReactNode
-  /** "See all" target. */
   to?: string
-  /** Extra header controls. */
   actions?: ReactNode
   itemSize?: keyof typeof ITEM_WIDTH
   id?: string
@@ -33,11 +25,6 @@ export interface HorizontalShelfProps {
   className?: string
 }
 
-/**
- * A titled, horizontally scrolling row with snap points (Apple Music shelves). It bleeds to the
- * screen edges on phones; from tablets up a side with items scrolled past it fades them out (`gutter-fade-x`) and
- * hover reveals previous / next page buttons.
- */
 export function HorizontalShelf({ title, tabs, to, actions, itemSize = 'md', id, children, className }: HorizontalShelfProps) {
   const { t } = useTranslation()
   const generatedId = useId()

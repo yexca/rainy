@@ -38,7 +38,7 @@ import { useJobNotifications } from '../lib/use-job-notifications'
 import { downloadsQuery, manageKeys, onlineStatusQuery } from '../queries'
 
 const PAGE_SIZE = 30
-/** Songs per download request (the server accepts 50). */
+// The most songs the server takes at once.
 const BATCH = 50
 
 const PLATFORM_KEY = 'rainy.manage.onlinePlatform'
@@ -65,12 +65,6 @@ function save(key: string, value: string) {
 
 const isFlag = (v: unknown): v is '0' | '1' => v === '0' || v === '1'
 
-/**
- * Add › Online: search the online catalogues lx-music knows and download songs into the
- * library through the music sources an administrator imported. Downloads run on the server.
- * Administrators turn it on and manage the sources in the page's settings sheet (the gear,
- * `?settings=1`).
- */
 export default function OnlinePage() {
   const { t } = useTranslation('manage')
   const { isAdmin } = useAuth()
@@ -118,10 +112,6 @@ export default function OnlinePage() {
   )
 }
 
-/**
- * Online music is off or has no usable source. Administrators switch it on right here (with what
- * that contacts) or open the settings sheet; managers only see that it is unavailable.
- */
 function Unavailable({ status, onOpenSettings }: { status: OnlineStatus; onOpenSettings: () => void }) {
   const { t } = useTranslation('manage')
   const { isAdmin } = useAuth()

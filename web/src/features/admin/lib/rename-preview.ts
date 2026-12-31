@@ -1,11 +1,3 @@
-/**
- * Client-side rendering of a rename pattern (docs/architecture/contract.md §7.6), for the live
- * preview beside Admin › Settings › Default rename pattern. It follows `internal/manage/pattern.go`
- * for the tokens, `{track:N}` widths, optional `[...]` segments, illegal characters and empty
- * folder levels; the server stays the authority (byte limits and reserved device names are left
- * to it).
- */
-
 export interface RenameValues {
   title: string
   artist: string
@@ -16,7 +8,6 @@ export interface RenameValues {
   track: number
   disc: number
   year: number
-  /** `{disc}` renders only for albums with more than one disc. */
   multiDisc: boolean
 }
 
@@ -25,7 +16,6 @@ type PatNode = { lit: string } | { field: TokenName; width: number } | { optiona
 
 const TOKENS: ReadonlySet<string> = new Set<TokenName>(['title', 'artist', 'album', 'albumartist', 'track', 'disc', 'year', 'genre', 'composer'])
 
-/** Parses until the end or, inside a group, the closing "]". Null when the pattern is invalid. */
 function parseNodes(src: string, at: number, inGroup: boolean): { nodes: PatNode[]; at: number } | null {
   const nodes: PatNode[] = []
   let lit = ''
@@ -93,7 +83,6 @@ function tokenValue(v: RenameValues, name: TokenName, width: number): string {
   }
 }
 
-// Characters that are invalid in file names on common file systems, and control characters.
 // eslint-disable-next-line no-control-regex -- control characters are exactly what is replaced
 const ILLEGAL = /[<>:"/\\|?*\u0000-\u001f\u007f-\u009f\ufffd]/g
 
@@ -105,7 +94,6 @@ function renderNodes(nodes: PatNode[], v: RenameValues): string {
       if (tokens.length > 0 && tokens.every((c) => tokenValue(v, c.field, c.width) === '')) continue
       out += renderNodes(n.optional, v)
     } else if ('field' in n) {
-      // Values never create folders: "EX/AMPLE" → "EX_AMPLE".
       out += tokenValue(v, n.field, n.width).replace(ILLEGAL, '_')
     } else {
       out += n.lit
@@ -116,14 +104,9 @@ function renderNodes(nodes: PatNode[], v: RenameValues): string {
 
 function sanitizeComponent(c: string): string {
   c = c.replace(ILLEGAL, '_').replace(/^ +/, '').replace(/[. ]+$/, '')
-  // The scanner skips hidden names, so the server prefixes them.
   return c.startsWith('.') ? `_${c}` : c
 }
 
-/**
- * The library-relative path `pattern` gives a track with `values`, with `ext` appended. Null when
- * the pattern is invalid (as the server would reject it) or gives an empty file name.
- */
 export function renderRenamePattern(pattern: string, values: RenameValues, ext: string): string | null {
   if (!pattern.trim() || pattern.length > 1024) return null
   const parsed = parseNodes(pattern, 0, false)
@@ -134,7 +117,7 @@ export function renderRenamePattern(pattern: string, values: RenameValues, ext: 
     const c = sanitizeComponent(part)
     if (!c) {
       if (i === raw.length - 1) return null
-      continue // an empty folder level, such as an empty {genre}/
+      continue
     }
     parts.push(c)
   }

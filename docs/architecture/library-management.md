@@ -18,13 +18,27 @@ Every operation in `internal/manage`:
 2. Holds the scanner's library lock across the file change and the rescan, so a
    scheduled scan never sees a half-finished operation. HTTP handlers wait a
    bounded time for the lock and answer `409` when the library stays busy.
+   Once it has the lock, an operation runs to its end even when the client
+   disconnects, so the database cannot fall behind the disk.
 3. Rescans the affected paths afterwards (old and new paths for renames), so
-   the database follows the disk.
+   the database follows the disk. Deleting, purging, and saving only a folder
+   image update the index directly instead. A rescan that fails is logged and
+   does not fail the operation: the files have changed, and the next scan
+   catches up.
 4. Writes an `edit_log` row describing what changed.
 5. Publishes a `library` event so open browsers refresh.
 
-Read-only mounts fail gracefully with the `readonly` error and a helpful
-message instead of partial writes.
+Read-only mounts, and files the server has no permission to write, fail
+gracefully with the `readonly` error and a helpful message instead of partial
+writes.
+
+Moving a file never overwrites another one. Between two file systems, such as
+a library and a data directory on another volume, the file is copied with its
+modification time and flushed to disk before the original is removed, and a
+failed move leaves one copy. When the database cannot record a rename, a
+deletion, or a restore, the files move back. Lyrics, cue sheets, and folder
+images are written to a temporary file in the same folder and renamed into
+place, so an interrupted write never leaves half a file.
 
 ## Links
 
@@ -35,7 +49,8 @@ that resolves outside the library root, or that passes through a dangling
 link or one it cannot resolve. A Windows volume mount point resolves to its
 volume, so it always leads outside the root. Streaming, downloads, artwork, lyrics, and every management operation
 check it, so a link that stays inside the root works like a folder or file at
-the link's path, and a link that leaves the root makes its files unavailable.
+the link's path (except a `.lrc` file that is a link itself, see
+[contract §5.10](contract.md#510-transcode--lyrics)), and a link that leaves the root makes its files unavailable.
 
 The scanner applies the same rule, so that every track it indexes can also be
 played and edited:
@@ -64,13 +79,10 @@ then delete the link: the tracks that go missing take over their files in the
 new library through cross-library reconciliation
 ([contract §5.8](contract.md#58-scanner)).
 
-The web app requires two explicit confirmation stages before saving tags, covers,
-lyrics, renaming files, repairing/rebuilding tags, deleting music to trash, or
-permanently deleting trash. The first stage reviews the operation; the second
-requires an acknowledgement and the final action. Canceling either stage sends
-no mutation request. Save keyboard shortcuts use the same flow. These confirmations
-are a web interaction contract; direct API clients still use manager authorization
-and the usual filesystem guards.
+The web app asks for confirmation in two stages before most of these operations
+(see [Management](../user/management.md)). These confirmations are a web
+interaction contract; direct API clients still use manager authorization and the
+usual filesystem guards.
 
 ## Tags
 
@@ -206,12 +218,17 @@ such as `@eaDir` or `.DS_Store`) are removed, never the library root.
 
 Deleting a track moves the file (with its `.lrc` and `.cue` sidecars) to
 `<data>/trash/<libraryId>/<original path>`, adding ` (n)` when that name is
-taken, records a trash entry, and marks the track missing. The entry keeps the
+taken, even with another extension, so that each trashed file has its own
+sidecars. It records a trash entry and marks the track missing. A sidecar that
+cannot be moved stays in the library, and that is logged. The entry keeps the
 original path. A new file at that path is indexed independently of the track
-in the trash. Replaced folder covers go to the trash as well.
+in the trash. Replaced folder covers go to the trash as well; restoring one
+updates the covers of the albums in its folder.
 
 Restoring checks all destinations, including any trashed lyrics and cue sheet,
-before moving files. A conflict keeps the entry and its files in the trash.
+before moving files. A conflict keeps the entry and its files in the trash,
+and so does a move that fails: files already moved go back. Entries of a
+removed library can be restored once the library is active again.
 The original audio path must be free in the index or belong to the track
 being restored, including when the entry has no track ID. A successful
 restore rescans the file and returns the track with its ID, favorites and
@@ -221,7 +238,7 @@ If multiple trash entries share the same ID, the first
 successful restore claims the missing track's identity. The other entries
 stay in the trash and are indexed independently when restored. Permanently
 deleting a missing track's last trash entry also removes its indexed record
-and annotations.
+and annotations. An entry whose file cannot be deleted stays in the trash.
 Because the trash lives in the data directory, deleted music keeps using space
 there until the trash is emptied.
 

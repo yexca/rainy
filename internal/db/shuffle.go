@@ -8,10 +8,7 @@ import (
 	"modernc.org/sqlite"
 )
 
-// ShuffleFunc is the SQL function <ShuffleFunc>(id, seed): a pseudo-random integer that
-// depends only on the text id and the integer seed. Sorting by it shuffles rows in an order
-// that stays the same across queries, connections and restarts, which ORDER BY RANDOM() does
-// not. Use it in queries only, never in an index or a trigger: other SQLite tools lack it.
+// Only for queries, never an index or a trigger: other SQLite tools lack the function.
 const ShuffleFunc = "rainy_shuffle"
 
 func init() {
@@ -25,8 +22,7 @@ func init() {
 	})
 }
 
-// shuffleKey hashes id with FNV-1a and mixes the seed in with the finalizer of MurmurHash3,
-// so that seeds one apart give unrelated orders.
+// FNV-1a, mixed with the finalizer of MurmurHash3 so that seeds one apart give unrelated orders.
 func shuffleKey(id string, seed int64) int64 {
 	f := fnv.New64a()
 	_, _ = f.Write([]byte(id))

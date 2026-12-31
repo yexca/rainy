@@ -14,7 +14,6 @@ import { artistRefs, goToArtistItems } from './go-to-artist'
 import { useCollectionTracks, usePlayCollection, type CollectionSource } from './play'
 import { useToggleStar } from './star'
 
-/** Shared queue entries for any collection (album, artist, playlist, genre). */
 function useQueueItems(source: CollectionSource): ActionItem[] {
   const { t } = useTranslation()
   const play = usePlayCollection()
@@ -25,7 +24,6 @@ function useQueueItems(source: CollectionSource): ActionItem[] {
   ]
 }
 
-/** Load the collection's tracks, then run `fn` with their ids (errors → toast). */
 function useWithTrackIds() {
   const { t } = useTranslation()
   const load = useCollectionTracks()
@@ -94,7 +92,6 @@ export function useAlbumActionGroups(album: Album): ActionGroups {
   ]
 }
 
-/** `onEditMembers` and `onEditNames` add "Edit members" and "Other names" for managers (the artist page owns the dialogs). */
 export function useArtistActionGroups(artist: Artist, onEditMembers?: () => void, onEditNames?: () => void): ActionGroups {
   const { t } = useTranslation()
   const { isManager } = useAuth()
@@ -148,7 +145,6 @@ export function useArtistActionGroups(artist: Artist, onEditMembers?: () => void
   ]
 }
 
-/** Queue entries + add-to-playlist for playlists and genres (page-specific entries are appended by callers). */
 export function useCollectionQueueGroups(source: CollectionSource): ActionGroups {
   const { t } = useTranslation()
   const withIds = useWithTrackIds()

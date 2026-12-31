@@ -24,7 +24,7 @@ const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/
 
 function Field({ id, label, error, hint, children }: { id: string; label: string; error?: string; hint?: string; children: ReactNode }) {
   return (
-    // Rows pack to the top: beside a taller field (a hint, an error) they would stretch and push the input down.
+    // Rows pack to the top: beside a taller field they would stretch and push the input down.
     <div className="grid content-start gap-1.5">
       <label htmlFor={id} className="text-[13px] font-medium text-foreground/80">
         {label}
@@ -43,10 +43,6 @@ function Field({ id, label, error, hint, children }: { id: string; label: string
   )
 }
 
-// ---------------------------------------------------------------------------------------------
-// Profile
-// ---------------------------------------------------------------------------------------------
-
 export function ProfileSection({ user }: { user: User }) {
   const { t } = useTranslation('settings')
   const { isDemo } = useAuth()
@@ -55,7 +51,6 @@ export function ProfileSection({ user }: { user: User }) {
   const [email, setEmail] = useState(user.email)
   const [emailError, setEmailError] = useState<string>()
 
-  // Follow server-side changes (e.g. edited by an admin) while the form is untouched.
   const [synced, setSynced] = useState(user)
   if (synced !== user) {
     setSynced(user)
@@ -104,7 +99,6 @@ export function ProfileSection({ user }: { user: User }) {
           </p>
         </div>
       </div>
-      {/* The demo account's profile cannot be changed. */}
       {isDemo ? null : (
         <form onSubmit={onSubmit} className="grid gap-4 px-4 py-4" noValidate>
           <div className="grid gap-4 sm:grid-cols-2">
@@ -148,10 +142,6 @@ export function ProfileSection({ user }: { user: User }) {
     </SettingsSection>
   )
 }
-
-// ---------------------------------------------------------------------------------------------
-// Password
-// ---------------------------------------------------------------------------------------------
 
 interface PasswordErrors {
   current?: string
@@ -245,7 +235,6 @@ export function PasswordSection({ username }: { username: string }) {
   )
 }
 
-/** Full-width "Log out" button at the end of the Account tab. */
 export function LogoutButton() {
   const { t } = useTranslation('settings')
   const logout = useLogout()

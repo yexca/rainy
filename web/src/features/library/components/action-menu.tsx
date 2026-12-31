@@ -36,7 +36,7 @@ import {
   type ActionMenuContextValue,
 } from '../lib/actions'
 
-/** Delay before running a deferred action: long enough for the sheet's exit animation. */
+// Longer than the sheet's exit animation.
 const SHEET_DEFER_MS = 280
 
 function run(item: ActionItem, kind: ActionMenuContextValue['kind']): void {
@@ -49,10 +49,6 @@ function run(item: ActionItem, kind: ActionMenuContextValue['kind']): void {
   item.onSelect()
 }
 
-/**
- * Renders action groups for the surrounding menu kind (see {@link ActionMenu} and
- * `ActionMenuContext`): dropdown / context-menu items, or iOS-style action sheet rows.
- */
 export function ActionList({ groups }: { groups: ActionGroups }) {
   const { kind, close } = useActionMenu()
   const visible = groups.filter((group) => group.length > 0)
@@ -171,26 +167,16 @@ function SheetRow({ item, onDone }: { item: ActionItem; onDone: () => void }) {
 }
 
 export interface ActionMenuProps {
-  /** Accessible name of the trigger and the sheet. */
   label: string
-  /** Menu body, mounted only while open. Render {@link ActionList} inside. */
   children: ReactNode
-  /** Mobile sheet header (artwork + title). */
   sheetHeader?: ReactNode
-  /** Custom trigger (rendered `asChild`); defaults to a "…" icon button. */
   trigger?: ReactElement
   align?: 'start' | 'center' | 'end'
   className?: string
-  /** Use the sheet on mobile (default) or always the dropdown. */
   responsive?: boolean
   onOpenChange?: (open: boolean) => void
 }
 
-/**
- * "…" menu: DropdownMenu on desktop, the bottom action sheet on phones. The sheet is the one
- * `<ActionSheetHost/>` (lib/action-sheet.ts): this menu only opens it and keeps it up to date,
- * so it stays open when this menu unmounts, such as a virtual list row leaving the rendered range.
- */
 export function ActionMenu({
   label,
   children,
@@ -206,7 +192,6 @@ export function ActionMenu({
   const surface = useContext(PopupSurfaceContext)
   const [open, setOpen] = useState(false)
   const sheetOpen = useActionSheet((s) => s.open && s.owner === id)
-  // Latest callback without re-creating the context value on every render.
   const onOpenChangeRef = useRef(onOpenChange)
   useEffect(() => {
     onOpenChangeRef.current = onOpenChange
@@ -222,11 +207,9 @@ export function ActionMenu({
   )
 
   const sheetContent: ActionSheetContent = { label, header: sheetHeader, body: children, surface }
-  // While its sheet is up, the sheet shows this menu's latest actions (a song starred meanwhile).
   useEffect(() => {
     if (sheetOpen) useActionSheet.getState().update(id, sheetContent)
   })
-  // The sheet closes from the host, so the change is reported from here.
   const reported = useRef(false)
   useEffect(() => {
     if (reported.current === sheetOpen) return
@@ -270,7 +253,6 @@ export function ActionMenu({
   )
 }
 
-/** Artwork + two lines of text for the top of an action sheet. */
 export function ActionSheetHeader({ art, title, subtitle }: { art?: ReactNode; title: string; subtitle?: string }) {
   return (
     <div className="flex items-center gap-3">

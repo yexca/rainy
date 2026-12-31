@@ -9,7 +9,6 @@ import (
 	"rainy/internal/util"
 )
 
-// seconds rounds a float duration to whole seconds.
 func seconds(d float64) int {
 	if d <= 0 || math.IsNaN(d) || math.IsInf(d, 0) {
 		return 0
@@ -17,10 +16,8 @@ func seconds(d float64) int {
 	return int(math.Round(d))
 }
 
-// date formats unix ms as RFC3339 ("" for 0).
 func date(ms int64) string { return util.RFC3339Ms(ms) }
 
-// datePtr formats an optional unix ms timestamp.
 func datePtr(ms *int64) string {
 	if ms == nil {
 		return ""
@@ -36,7 +33,6 @@ func itemGenres(genres []string) []ItemGenre {
 	return out
 }
 
-// artistRefs converts an artist list; without one the row has the single artist (id, name).
 func artistRefs(refs []model.ArtistRef, id, name string) []ArtistRef {
 	if len(refs) == 0 {
 		refs = model.SingleArtist(id, name)
@@ -55,14 +51,10 @@ func firstGenre(genres []string) string {
 	return ""
 }
 
-// defaultTranscodeSuffixes are formats most Subsonic clients cannot decode; when ffmpeg is
-// available they are transcoded to the default format unless the client asks for "raw".
 var defaultTranscodeSuffixes = map[string]bool{
 	"ape": true, "wma": true, "dsf": true, "dff": true, "wv": true, "mpc": true, "tta": true,
 }
 
-// defaultTranscode reports the format a track is transcoded to by a plain stream request
-// (no format/maxBitRate), or "" when it is streamed as-is.
 func (q *request) defaultTranscode(t *model.Track) string {
 	if !defaultTranscodeSuffixes[strings.ToLower(t.Suffix)] || !q.api.app.Transcoder.Available() {
 		return ""
@@ -70,7 +62,6 @@ func (q *request) defaultTranscode(t *model.Track) string {
 	return q.defaultTranscodeFormat()
 }
 
-// defaultTranscodeFormat is the configured transcode format (mp3 when it is not one).
 func (q *request) defaultTranscodeFormat() string {
 	f := strings.ToLower(q.appSettings().TranscodeFormat)
 	if !transcode.IsFormat(f) {
@@ -79,7 +70,6 @@ func (q *request) defaultTranscodeFormat() string {
 	return f
 }
 
-// child converts a track to a Subsonic song.
 func (q *request) child(t *model.Track) Child {
 	genres := t.Genres
 	if genres == nil {
@@ -135,8 +125,6 @@ func (q *request) child(t *model.Track) Child {
 	return c
 }
 
-// replayGain returns the ReplayGain tags of a track; a file with no gain tag has its measured
-// loudness as the track gain, once the web player had it measured.
 func replayGain(t *model.Track) *ReplayGain {
 	rg := &ReplayGain{
 		TrackGain: t.RGTrackGain, AlbumGain: t.RGAlbumGain,
@@ -148,7 +136,6 @@ func replayGain(t *model.Track) *ReplayGain {
 	return rg
 }
 
-// children converts tracks to songs (never nil).
 func (q *request) children(ts []model.Track) []Child {
 	out := make([]Child, 0, len(ts))
 	for i := range ts {
@@ -157,7 +144,6 @@ func (q *request) children(ts []model.Track) []Child {
 	return out
 }
 
-// albumChild converts an album to a folder-style directory entry.
 func albumChild(al *model.Album) Child {
 	genres := model.SplitGenre(al.Genre)
 	return Child{
@@ -199,7 +185,6 @@ func albumChildren(as []model.Album) []Child {
 	return out
 }
 
-// albumID3 converts an album.
 func albumID3(al *model.Album) AlbumID3 {
 	genres := model.SplitGenre(al.Genre)
 	return AlbumID3{
@@ -228,7 +213,6 @@ func albumID3(al *model.Album) AlbumID3 {
 	}
 }
 
-// releaseDate is the album's release date, or its year alone (nil when neither is known).
 func releaseDate(al *model.Album) *ItemDate {
 	if al.ReleaseDate != "" {
 		y, m, d := util.DateParts(al.ReleaseDate)
@@ -248,7 +232,6 @@ func albumsID3(as []model.Album) []AlbumID3 {
 	return out
 }
 
-// discTitles collects the disc subtitles of an album's tracks.
 func discTitles(ts []model.Track) []DiscTitle {
 	out := []DiscTitle{}
 	seen := map[int]bool{}
@@ -262,7 +245,6 @@ func discTitles(ts []model.Track) []DiscTitle {
 	return out
 }
 
-// artistID3 converts an artist.
 func artistID3(ar *model.Artist) ArtistID3 {
 	return ArtistID3{
 		ID:            ar.ID,
@@ -284,7 +266,6 @@ func artistsID3(as []model.Artist) []ArtistID3 {
 	return out
 }
 
-// folderArtist converts an artist to the folder-style form.
 func folderArtist(ar *model.Artist) Artist {
 	return Artist{
 		ID:         ar.ID,
@@ -303,7 +284,6 @@ func folderArtists(as []model.Artist) []Artist {
 	return out
 }
 
-// playlist converts playlist metadata for the requesting user.
 func playlistOf(p *model.Playlist, u *model.User) Playlist {
 	return Playlist{
 		ID:        p.ID,
@@ -320,12 +300,10 @@ func playlistOf(p *model.Playlist, u *model.User) Playlist {
 	}
 }
 
-// canModifyPlaylist: owners and admins may change a playlist.
 func canModifyPlaylist(p *model.Playlist, u *model.User) bool {
 	return u != nil && (p.OwnerID == u.ID || u.IsAdmin)
 }
 
-// canReadPlaylist: owners, admins and everyone for public playlists.
 func canReadPlaylist(p *model.Playlist, u *model.User) bool {
 	return p.Public || canModifyPlaylist(p, u)
 }

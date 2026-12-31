@@ -1,4 +1,3 @@
-/** Column metadata of the library manager table (rendering lives in `track-table.tsx`). */
 import type { TrackSort } from '@/lib/api/endpoints'
 
 export type ColumnId =
@@ -20,13 +19,10 @@ export type ColumnId =
 
 export interface ColumnDef {
   id: ColumnId
-  /** Sort key sent to `/api/tracks` (unsortable columns omit it). */
   sort?: TrackSort
-  /** CSS grid track. */
   width: string
   align?: 'right'
   defaultVisible: boolean
-  /** Cannot be hidden. */
   fixed?: boolean
 }
 
@@ -71,6 +67,6 @@ export function saveVisibleColumns(columns: ReadonlySet<ColumnId>): void {
   try {
     localStorage.setItem(STORAGE_KEY, JSON.stringify([...columns]))
   } catch {
-    // storage unavailable (private mode) — the choice lasts for this session only
+    // storage refused: kept for this session only
   }
 }

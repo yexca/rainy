@@ -15,7 +15,6 @@ import (
 	"rainy/internal/store"
 )
 
-// hasCredentials reports whether any authentication parameter is present.
 func hasCredentials(p url.Values) bool {
 	for _, k := range []string{"u", "p", "t", "s", "apiKey"} {
 		if p.Get(k) != "" {
@@ -25,8 +24,6 @@ func hasCredentials(p url.Values) bool {
 	return false
 }
 
-// authenticate resolves the user from u+p (plain or "enc:<hex>"), u+t+s (token =
-// md5(password+salt)) or apiKey (OpenSubsonic apiKeyAuthentication).
 func (a *API) authenticate(q *request) (*model.User, *apiError) {
 	p := q.params
 	username, password, token, salt, apiKey := p.Get("u"), p.Get("p"), p.Get("t"), p.Get("s"), p.Get("apiKey")
@@ -95,8 +92,7 @@ func (a *API) authenticate(q *request) (*model.User, *apiError) {
 		slog.Error("subsonic: user lookup", "err", err)
 		return nil, newError(codeGeneric, "Internal server error")
 	}
-	// While two-factor sign-in is on, the account password is refused here and only the app
-	// password is accepted (auth.SubsonicPassword).
+	// An empty password means no app password and must match nothing: md5(salt) is no secret.
 	ok := false
 	if u != nil {
 		if password != "" {
@@ -115,11 +111,6 @@ func (a *API) authenticate(q *request) (*model.User, *apiError) {
 	return u, nil
 }
 
-// requireAccountAuth guards account changes (createUser, updateUser, deleteUser,
-// changePassword). They need password authentication (u+p): a token (t+s) or API key is a
-// value clients put in stream URLs, which reach casting devices and proxy logs, and replaying
-// one must not be enough to change a password or grant a role. A user with two-factor
-// sign-in on makes these changes in the web app, where it is checked.
 func requireAccountAuth(q *request) error {
 	if q.viaAppPassword {
 		return newError(codeNotAuthorized, "Account changes need the web app while two-factor sign-in is on")
@@ -130,9 +121,6 @@ func requireAccountAuth(q *request) error {
 	return nil
 }
 
-// demoAuthenticate signs a demo-mode request in as the demo account: the username must be
-// auth.DemoUsername and any password or token is accepted, so a Subsonic client can be
-// pointed at the demo. Every other account and API keys are refused.
 func (a *API) demoAuthenticate(q *request, username, apiKey string) (*model.User, *apiError) {
 	if apiKey != "" {
 		return nil, newError(codeInvalidAPIKey, "This demo has no API keys; sign in as %s", auth.DemoUsername)
@@ -148,7 +136,6 @@ func (a *API) demoAuthenticate(q *request, username, apiKey string) (*model.User
 	return u, nil
 }
 
-// decodePassword decodes a Subsonic "p" value: plain text or "enc:" + hex.
 func decodePassword(p string) (string, bool) {
 	if hexed, ok := strings.CutPrefix(p, "enc:"); ok {
 		b, err := hex.DecodeString(hexed)
@@ -160,18 +147,12 @@ func decodePassword(p string) (string, bool) {
 	return p, true
 }
 
-// checkToken verifies token == md5(password + salt) in constant time.
 func checkToken(password, salt, token string) bool {
 	sum := md5.Sum([]byte(password + salt))
 	want := hex.EncodeToString(sum[:])
 	return subtle.ConstantTimeCompare([]byte(want), []byte(strings.ToLower(token))) == 1
 }
 
-// ---- failure rate limiting
-
-// Failed authentications: 20 failures within 10 minutes per IP or per username lock that
-// key for 5 minutes (Subsonic clients retry stored credentials, so the threshold is higher
-// than the web login's).
 const (
 	limitMaxFailures = 20
 	limitWindow      = 10 * time.Minute

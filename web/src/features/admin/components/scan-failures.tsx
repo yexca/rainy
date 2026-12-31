@@ -7,7 +7,6 @@ import type { LibraryInfo, ScanStatus } from '@/lib/api/types'
 import { formatNumber } from '@/lib/format'
 import { cn } from '@/lib/utils'
 
-/** The files (or libraries) the last scan could not index, with why; the rest of `errors` are only in the server log. */
 export function ScanFailures({ status, libraries }: { status: ScanStatus; libraries: LibraryInfo[] }) {
   const { t } = useTranslation('admin')
   const [open, setOpen] = useState(false)

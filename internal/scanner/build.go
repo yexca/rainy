@@ -9,22 +9,12 @@ import (
 	"rainy/internal/util"
 )
 
-// Fallback names for missing tags (docs/architecture/contract.md §5.8).
 const (
 	UnknownAlbum  = "[Unknown Album]"
 	UnknownArtist = "[Unknown Artist]"
 	VariousArtist = "Various Artists"
 )
 
-// buildTrack converts file info and metadata into a track row (without id), applying the
-// fallbacks: title ← file name without extension; album ← "[Unknown Album]"; artist ←
-// "[Unknown Artist]"; album artist ← ALBUMARTIST, else "Various Artists" for compilations,
-// else the artist (groupAlbums settles the album once the other tracks of the album are
-// known). Artists and AlbumArtists hold one artist per value of the multi-valued tags, each
-// value also split on settings.ArtistSeparators (model.DefaultArtistSeparators by default) except inside the names of
-// settings.ArtistSplitExceptions; Artist and AlbumArtist keep the joined tags for display.
-// Genres are split on settings.GenreSeparators. created_at (only used on first discovery) =
-// min(mtime, now).
 func buildTrack(libraryID int64, f fileInfo, m *tags.Metadata, set model.Settings) model.Track {
 	now := util.NowMs()
 	_, filename, _ := util.PathParts(f.rel)
@@ -123,8 +113,6 @@ func buildTrack(libraryID int64, f fileInfo, m *tags.Metadata, set model.Setting
 	}
 }
 
-// tagValues returns the values of a multi-valued tag, or its joined string as one value
-// when the values are not known.
 func tagValues(values []string, joined string) []string {
 	if len(values) == 0 && joined != "" {
 		return []string{joined}
@@ -132,7 +120,6 @@ func tagValues(values []string, joined string) []string {
 	return values
 }
 
-// artistRefs links each artist name to its id.
 func artistRefs(names []string) []model.ArtistRef {
 	out := make([]model.ArtistRef, len(names))
 	for i, n := range names {
@@ -141,7 +128,6 @@ func artistRefs(names []string) []model.ArtistRef {
 	return out
 }
 
-// sameNames reports whether two artist lists name the same artists, spelled the same way.
 func sameNames(a, b []model.ArtistRef) bool {
 	if len(a) != len(b) {
 		return false
@@ -154,17 +140,10 @@ func sameNames(a, b []model.ArtistRef) bool {
 	return true
 }
 
-// grouped reports whether groupAlbums may change a track's album artist and album id: the
-// track has a MusicBrainz album id, or its album artist comes from the last fallback (no
-// ALBUMARTIST tag, not a compilation).
 func grouped(t *model.Track) bool {
 	return t.MbzAlbumID != "" || (t.AlbumArtistTag == "" && !t.Compilation)
 }
 
-// sameContent reports whether a freshly built track equals the stored row in everything
-// the scanner derives from the file except the picture hash (used by full scans to avoid
-// needless updates; a hash alone is written by Store.SetCoverHashes). The album artist and
-// album id of two grouped tracks are left to groupAlbums.
 func sameContent(old *model.Track, n *model.Track) bool {
 	eqf := func(a, b *float64) bool {
 		if a == nil || b == nil {

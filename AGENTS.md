@@ -96,5 +96,7 @@ The Makefile is the CI contract; run the smallest sufficient target.
 
 ## Documentation
 
-When behavior changes, update its docs in the same change. Docs describe the
-current system; the rules are in [docs/AGENTS.md](docs/AGENTS.md).
+When behavior changes, update its docs in the same change. Behavior is
+described there and [not in code comments](docs/README.md#documentation-rules).
+Docs describe the current system; the rules are in
+[docs/AGENTS.md](docs/AGENTS.md).

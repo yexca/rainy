@@ -1,11 +1,4 @@
-// Package tags wraps go.senan.xyz/taglib: reading and writing tags, audio properties and
-// embedded pictures, plus mojibake repair for legacy CJK encodings.
-//
-// Tag keys are TagLib property names, upper-case (TITLE, ARTIST, ALBUMARTIST, TRACKNUMBER,
-// DISCNUMBER, DATE, GENRE, LYRICS, REPLAYGAIN_TRACK_GAIN, …). Every call instantiates a
-// fresh TagLib WASM module, so the functions are safe for concurrent use.
-//
-// docs/architecture/contract.md §5.7.
+// Package tags reads and writes tags, audio properties and pictures with TagLib: docs/architecture/contract.md §5.7.
 package tags
 
 import (
@@ -24,7 +17,7 @@ import (
 	"sort"
 	"strings"
 
-	_ "image/gif" // register decoders used when converting pictures to JPEG
+	_ "image/gif"
 	_ "image/png"
 
 	_ "golang.org/x/image/bmp"
@@ -34,39 +27,25 @@ import (
 )
 
 var (
-	// ErrUnsupported is returned (wrapped) for files TagLib cannot parse (unknown format or
-	// corrupt file).
-	ErrUnsupported = errors.New("unsupported or corrupt audio file")
-	// ErrWriteFailed is returned (wrapped) when TagLib could not save the file (read-only
-	// file or file system, or a format that cannot store the given tags).
-	ErrWriteFailed = errors.New("could not save tags")
-	// ErrInvalidKey is returned (wrapped) by Write for empty or malformed tag keys.
-	ErrInvalidKey = errors.New("invalid tag key")
-	// ErrInvalidImage is returned (wrapped) by WritePicture for data that is not an image.
+	ErrUnsupported  = errors.New("unsupported or corrupt audio file")
+	ErrWriteFailed  = errors.New("could not save tags")
+	ErrInvalidKey   = errors.New("invalid tag key")
 	ErrInvalidImage = errors.New("invalid image")
 )
 
-// AudioExtensions lists the audio file extensions (lower-case, without dot) the scanner
-// considers. MP4 audio uses .m4a/.m4b; .mp4 is a video extension and is not listed, since
-// TagLib reads the audio track of a video and the scanner would index the video as a song.
 var AudioExtensions = map[string]bool{
 	"mp3": true, "flac": true, "m4a": true, "m4b": true, "aac": true, "alac": true,
 	"ogg": true, "oga": true, "opus": true, "wav": true, "aif": true, "aiff": true, "wma": true,
 	"ape": true, "wv": true, "mpc": true, "dsf": true, "dff": true, "tta": true, "spx": true,
 }
 
-// IsAudioFile reports whether name has an audio extension.
 func IsAudioFile(name string) bool {
 	return AudioExtensions[strings.ToLower(strings.TrimPrefix(filepath.Ext(name), "."))]
 }
 
-// Metadata is everything read from one audio file.
 type Metadata struct {
 	Title, Album, Artist, AlbumArtist string
 
-	// Artists and AlbumArtists are the values of the multi-valued ARTIST and ALBUMARTIST tags
-	// (blank and repeated values dropped); Artist and AlbumArtist join them with
-	// MultiValueJoiner.
 	Artists, AlbumArtists []string
 
 	TrackNumber, TrackTotal, DiscNumber, DiscTotal int
@@ -90,40 +69,33 @@ type Metadata struct {
 	Bitrate, SampleRate, BitDepth, Channels int
 	Codec                                   string
 	HasPicture                              bool
-	// PictureHash identifies the picture ReadPicture returns (ReadOptions.HashPicture): its hex
-	// SHA-256, PictureHashUnreadable when it cannot be read, "" without a picture.
-	PictureHash string
-	Raw         map[string][]string // all tags as returned by taglib (keys upper-case)
+	PictureHash                             string
+	Raw                                     map[string][]string
 }
 
-// ReadOptions controls Read.
 type ReadOptions struct {
-	FixEncoding bool // repair mojibake in text fields (not Raw)
-	HashPicture bool // read the embedded picture to set Metadata.PictureHash
+	FixEncoding bool
+	HashPicture bool
 }
 
-// Picture describes one embedded picture (without its data).
 type Picture struct {
-	Type        string `json:"type"`        // e.g. "Front Cover"
-	Description string `json:"description"` //
-	MimeType    string `json:"mimeType"`    // e.g. "image/jpeg"
+	Type        string `json:"type"`
+	Description string `json:"description"`
+	MimeType    string `json:"mimeType"`
 }
 
-// Properties are the audio properties of a file.
 type Properties struct {
-	Format     string    // TagLib format: mpeg, flac, mp4, ogg, wav, aiff, asf, ape, wavpack, …
-	InnerCodec string    // codec inside a container (aac, alac, vorbis, opus, pcm, …) or ""
-	Codec      string    // display codec: "mp3", "flac", "mp4/aac", "ogg/opus", …
-	Duration   float64   // seconds
-	Bitrate    int       // kbit/s
-	SampleRate int       // Hz
-	BitDepth   int       // 0 for lossy formats
-	Channels   int       //
-	Pictures   []Picture // embedded pictures in file order
+	Format     string
+	InnerCodec string
+	Codec      string
+	Duration   float64
+	Bitrate    int
+	SampleRate int
+	BitDepth   int
+	Channels   int
+	Pictures   []Picture
 }
 
-// checkFile returns a descriptive error when path is not a readable regular file, so
-// callers can distinguish "gone" (fs.ErrNotExist) from "unparseable".
 func checkFile(path string) error {
 	fi, err := os.Stat(path)
 	if err != nil {
@@ -145,8 +117,6 @@ func wrapTaglib(op, path string, err error) error {
 	return fmt.Errorf("%s %s: %w", op, filepath.Base(path), err)
 }
 
-// Read returns tags and audio properties of path. Files TagLib cannot handle are
-// read with ffprobe when SetFFmpeg enabled that fallback.
 func Read(path string, opt ReadOptions) (*Metadata, error) {
 	raw, err := ReadRaw(path)
 	if err != nil {
@@ -173,8 +143,6 @@ func Read(path string, opt ReadOptions) (*Metadata, error) {
 	return m, nil
 }
 
-// ReadRaw returns all tags of path (keys upper-case, values in file order; keys with
-// several spellings are merged).
 func ReadRaw(path string) (map[string][]string, error) {
 	if err := checkFile(path); err != nil {
 		return nil, err
@@ -191,7 +159,7 @@ func ReadRaw(path string) (map[string][]string, error) {
 	for k := range t {
 		keys = append(keys, k)
 	}
-	sort.Strings(keys) // deterministic merge order
+	sort.Strings(keys)
 	for _, k := range keys {
 		uk := strings.ToUpper(strings.TrimSpace(k))
 		if uk == "" {
@@ -204,7 +172,6 @@ func ReadRaw(path string) (map[string][]string, error) {
 	return out, nil
 }
 
-// ReadProperties returns the audio properties and embedded picture descriptions of path.
 func ReadProperties(path string) (*Properties, error) {
 	if err := checkFile(path); err != nil {
 		return nil, err
@@ -218,7 +185,7 @@ func ReadProperties(path string) (*Properties, error) {
 	}
 	defer func() { _ = f.Close() }()
 	p := f.Properties()
-	// TagLib happily "opens" arbitrary bytes with an audio extension but finds no stream.
+	// TagLib "opens" arbitrary bytes with an audio extension but finds no stream.
 	if p.SampleRate == 0 && p.Channels == 0 && p.Length == 0 {
 		return nil, fmt.Errorf("reading properties of %s: no audio stream: %w", filepath.Base(path), ErrUnsupported)
 	}
@@ -243,7 +210,6 @@ func ReadProperties(path string) (*Properties, error) {
 	return out, nil
 }
 
-// codecName renders a compact codec label from TagLib's format and inner codec.
 func codecName(format, inner string) string {
 	switch format {
 	case "":
@@ -257,9 +223,6 @@ func codecName(format, inner string) string {
 	return format + "/" + inner
 }
 
-// Write merges changes into the file's tags: listed keys are replaced, an empty slice (or
-// one holding only empty strings) deletes the key, other keys are untouched. Keys are
-// upper-cased.
 func Write(path string, changes map[string][]string) error {
 	if len(changes) == 0 {
 		return nil
@@ -281,8 +244,6 @@ func Write(path string, changes map[string][]string) error {
 	return nil
 }
 
-// ReadPicture returns the front cover (or, when none is marked as such, the first embedded
-// picture); nil if the file has no picture.
 func ReadPicture(path string) ([]byte, error) {
 	props, err := ReadProperties(path)
 	if err != nil {
@@ -291,11 +252,8 @@ func ReadPicture(path string) ([]byte, error) {
 	return readPicture(path, props.Pictures)
 }
 
-// PictureHashUnreadable is Metadata.PictureHash when the file reports a picture that cannot be read.
 const PictureHashUnreadable = "-"
 
-// pictureHash is the hex SHA-256 of the picture ReadPicture returns, PictureHashUnreadable
-// when it cannot be read, and "" without one.
 func pictureHash(path string, pictures []Picture) string {
 	if len(pictures) == 0 {
 		return ""
@@ -308,7 +266,6 @@ func pictureHash(path string, pictures []Picture) string {
 	return hex.EncodeToString(sum[:])
 }
 
-// readPicture is ReadPicture for a file whose pictures are already listed.
 func readPicture(path string, pictures []Picture) ([]byte, error) {
 	if len(pictures) == 0 {
 		return nil, nil
@@ -333,13 +290,6 @@ func readPicture(path string, pictures []Picture) ([]byte, error) {
 	return img, nil
 }
 
-// WritePicture sets the front cover (index 0); nil removes all pictures. JPEG and PNG are
-// embedded as-is; other decodable formats (WebP, GIF, BMP) are converted to JPEG because
-// most players cannot display them.
-//
-// The text tags are preserved: in formats with two tag containers (WAV: RIFF INFO and
-// ID3v2) embedding a picture creates an ID3v2 tag holding only the picture, which TagLib
-// then prefers when reading, so the text tags read before are written back into it.
 func WritePicture(path string, img []byte) error {
 	if err := checkFile(path); err != nil {
 		return err
@@ -370,8 +320,8 @@ func WritePicture(path string, img []byte) error {
 	return restoreTags(path, before)
 }
 
-// restoreTags writes back the tags of before that path no longer reports (merge: other
-// tags are untouched) and verifies the result.
+// A picture in a WAV creates an ID3v2 tag with nothing else in it, which TagLib then prefers over
+// RIFF INFO when reading: the text tags are written back into it.
 func restoreTags(path string, before map[string][]string) error {
 	lost := func() (map[string][]string, error) {
 		after, err := ReadRaw(path)
@@ -407,8 +357,7 @@ func restoreTags(path string, before map[string][]string) error {
 	return nil
 }
 
-// cleanValues drops blank values and the characters the TagLib bridge cannot carry (\v
-// separates values, \x00 terminates strings).
+// The TagLib bridge separates values with \v and ends strings at \x00.
 func cleanValues(vs []string) []string {
 	out := make([]string, 0, len(vs))
 	for _, v := range vs {
@@ -424,7 +373,6 @@ func validKey(k string) bool {
 	return k != "" && !strings.ContainsAny(k, "\t\v\n\r\x00=")
 }
 
-// embeddable returns img as JPEG or PNG together with its MIME type.
 func embeddable(img []byte) ([]byte, string, error) {
 	switch {
 	case bytes.HasPrefix(img, []byte("\xFF\xD8\xFF")):
@@ -443,7 +391,6 @@ func embeddable(img []byte) ([]byte, string, error) {
 	if err != nil {
 		return nil, "", fmt.Errorf("%w: %v", ErrInvalidImage, err)
 	}
-	// Flatten transparency onto white (JPEG has no alpha channel).
 	flat := image.NewRGBA(decoded.Bounds())
 	draw.Draw(flat, flat.Bounds(), image.White, image.Point{}, draw.Src)
 	draw.Draw(flat, flat.Bounds(), decoded, decoded.Bounds().Min, draw.Over)

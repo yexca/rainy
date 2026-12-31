@@ -10,7 +10,6 @@ import (
 	"rainy/internal/util"
 )
 
-// ListSegments returns the segments of a track in time order (empty, never nil).
 func (s *Store) ListSegments(ctx context.Context, trackID string) ([]model.Segment, error) {
 	segs := []model.Segment{}
 	if err := s.db.R.SelectContext(ctx, &segs, `SELECT position, start_ms, end_ms, title, artist
@@ -20,9 +19,6 @@ func (s *Store) ListSegments(ctx context.Context, trackID string) ([]model.Segme
 	return segs, nil
 }
 
-// SetSegments replaces the segments of a track (positions are renumbered 1…n in the given
-// order) and records sig, the signature of the cue sheet they came from ("" = none). It
-// bumps updated_at when the segments change. Unknown tracks are ignored.
 func (s *Store) SetSegments(ctx context.Context, trackID, sig string, segs []model.Segment) error {
 	return s.db.Tx(ctx, func(tx *sqlx.Tx) error {
 		var old []model.Segment

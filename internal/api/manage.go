@@ -15,10 +15,6 @@ import (
 	"rainy/internal/model"
 )
 
-// routesManage registers the library management endpoints under /api/manage (paths
-// relative, e.g. "/tracks/{id}/tags"); mounted behind auth.RequireManager.
-//
-// Owner: manage agent (D) (docs/architecture/contract.md §7.6).
 func (a *API) routesManage(r chi.Router) {
 	r.Get("/tracks/{id}/tags", a.manageTrackTags)
 	r.Get("/artist-groups", a.manageArtistGroups)
@@ -73,13 +69,8 @@ func (a *API) routesManage(r chi.Router) {
 	a.routesStaging(r)
 }
 
-// maxUploadRequest caps a whole upload request (the per-file limit is
-// manage.MaxUploadFileSize); files are staged in the data directory, so this bounds how
-// much of it one request can fill.
 var maxUploadRequest int64 = 32 << 30
 
-// writeManageErr maps manage errors (readonly with its explanatory message, 413 for an
-// oversized request body) and falls back to writeErr.
 func writeManageErr(w http.ResponseWriter, r *http.Request, err error) {
 	var re *manage.ReadonlyError
 	if errors.As(err, &re) {
@@ -95,9 +86,7 @@ func writeManageErr(w http.ResponseWriter, r *http.Request, err error) {
 	writeErr(w, r, err)
 }
 
-// pictureContentType restricts the type of an embedded picture (sniffed from untrusted
-// file content) to raster images; anything else is served as an opaque download so it
-// can never render as a document in the app's origin.
+// Embedded pictures are untrusted: any other type could run as a document on the app's origin.
 func pictureContentType(sniffed string) string {
 	switch mt, _, _ := mime.ParseMediaType(sniffed); mt {
 	case "image/jpeg", "image/png", "image/gif", "image/webp", "image/bmp":
@@ -163,7 +152,6 @@ func (a *API) managePicture(w http.ResponseWriter, r *http.Request) {
 	_, _ = w.Write(data)
 }
 
-// formBool parses an optional boolean form value.
 func formBool(v string, def bool) (bool, error) {
 	if strings.TrimSpace(v) == "" {
 		return def, nil
@@ -181,7 +169,6 @@ func splitList(v string) []string {
 	return out
 }
 
-// isMultipart reports whether the request body is multipart/form-data.
 func isMultipart(r *http.Request) bool {
 	mt, _, err := mime.ParseMediaType(r.Header.Get("Content-Type"))
 	return err == nil && mt == "multipart/form-data"
@@ -332,9 +319,6 @@ func (a *API) manageRename(w http.ResponseWriter, r *http.Request) {
 	writeBatch(w, r, res, err)
 }
 
-// manageLibraries lists the active libraries for the upload, download and folder pickers.
-// Managers read every library, so this is the whole active list, without host paths (those
-// stay in GET /api/admin/libraries) and without removed libraries.
 func (a *API) manageLibraries(w http.ResponseWriter, r *http.Request) {
 	infos, err := a.libraryInfos(r.Context())
 	if err != nil {
@@ -352,8 +336,6 @@ func (a *API) manageLibraries(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, out)
 }
 
-// placement tells managers (who cannot read the settings) where uploads and downloads go
-// and whether downloads are held for review.
 type placement struct {
 	Organize      bool   `json:"organize"`
 	RenamePattern string `json:"renamePattern"`
@@ -454,8 +436,6 @@ func (a *API) manageFolders(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, listing)
 }
 
-// manageFolderFile serves a folder image. Revalidations (no-cache) are answered from the
-// file's size and modification time before it is read.
 func (a *API) manageFolderFile(w http.ResponseWriter, r *http.Request) {
 	img, err := a.app.Manage.StatFolderImage(r.Context(), queryInt64(r, "libraryId", 0), r.URL.Query().Get("path"))
 	if err != nil {
@@ -514,7 +494,6 @@ func (a *API) manageIssueSummary(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, a.app.Manage.IssueReport(r.Context()))
 }
 
-// manageCheckIssues runs the library doctor's checks and answers with the new report.
 func (a *API) manageCheckIssues(w http.ResponseWriter, r *http.Request) {
 	rep, err := a.app.Manage.CheckIssues(r.Context())
 	if err != nil {
@@ -561,7 +540,6 @@ func (a *API) manageLog(w http.ResponseWriter, r *http.Request) {
 	writePage[model.EditLogEntry](w, entries, total)
 }
 
-// manageRelinkCandidates lists the live tracks whose file a missing track could take over.
 func (a *API) manageRelinkCandidates(w http.ResponseWriter, r *http.Request) {
 	out, err := a.app.Manage.RelinkCandidates(r.Context(), userFrom(r).ID, chi.URLParam(r, "id"))
 	if err != nil {
@@ -571,7 +549,6 @@ func (a *API) manageRelinkCandidates(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, nonNil(out))
 }
 
-// manageRelink lets a missing track take over the file of a live one, keeping its id.
 func (a *API) manageRelink(w http.ResponseWriter, r *http.Request) {
 	var body struct {
 		FileTrackID string `json:"fileTrackId"`

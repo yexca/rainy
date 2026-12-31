@@ -1,10 +1,7 @@
 import type { QRPicture } from '@/lib/api/types'
 import { cn } from '@/lib/utils'
 
-/**
- * A QR code the server drew as one SVG path (`QRPicture`). It is always dark on white, in
- * either theme, so every scanner reads it.
- */
+/** Dark on white in either theme, so every scanner reads it. */
 export function QrCode({ picture, label, className }: { picture: QRPicture; label: string; className?: string }) {
   return (
     <svg

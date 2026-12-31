@@ -31,33 +31,19 @@ export type { TrackSection } from '../lib/track-rows'
 
 export interface TrackListProps {
   tracks: Track[]
-  /** Total rows when paginated; rows beyond `tracks.length` render as skeletons. */
   total?: number
-  /** Called when the user scrolls close to the last loaded track (load the next page). */
   onEndReached?: () => void
-  /** `album`: track numbers instead of artwork, no album column. */
   variant?: 'default' | 'album'
-  /** Album column on desktop (default: true for the default variant). */
   showAlbum?: boolean
-  /** Artwork (default: true for the default variant). */
   showArt?: boolean
-  /** Desktop column header (default true). */
   showHeader?: boolean
-  /** Album variant: artists equal to this are not repeated under each title. */
   albumArtist?: string
-  /** Default variant: hide the artist in the subtitle (e.g. top songs on an artist page). */
   hideArtist?: boolean
-  /** Group rows under headers (e.g. discs); a header is inserted whenever the key changes. */
   sectionOf?: (track: Track, index: number) => TrackSection | null
-  /** Playlist context for the actions (position = row index). */
   playlist?: { id: string; editable: boolean }
-  /** Override "play from row" (default: play `tracks` as the queue, starting at the row). */
   onPlay?: (index: number) => void
-  /** A line under the title, such as a program episode's progress. */
   progressOf?: (track: Track) => ReactNode
-  /** Album variant: shown in place of the track number, such as a song's date. */
   numberOf?: (track: Track) => ReactNode
-  /** Rendered instead of the list when there are no tracks (and nothing is loading). */
   empty?: ReactNode
   className?: string
 }
@@ -70,14 +56,8 @@ const HEIGHT = {
   mobileHeader: 44,
 }
 
-/** How many rows before the end of the loaded tracks `onEndReached` fires. */
 const END_THRESHOLD = 30
 
-/**
- * Virtualized track list (the window scrolls). Desktop: dense table with a playing indicator,
- * hover play button, star, "…" menu and a right-click context menu; double-click or Enter plays.
- * Phones: 60px rows with 44px artwork; tap plays. The queue is the list itself.
- */
 export function TrackList({
   tracks,
   total,
@@ -104,7 +84,6 @@ export function TrackList({
   const art = showArt ?? !isAlbum
   const album = (showAlbum ?? !isAlbum) && !isMobile
   const count = Math.max(total ?? tracks.length, tracks.length)
-  // Album variant: a plays column relative to the album's most played song, once any song was played.
   const maxPlays = useMemo(() => (isAlbum ? Math.max(0, ...tracks.map((t) => t.playCount)) : 0), [isAlbum, tracks])
 
   const rows = useMemo(() => createTrackRows(tracks, count, sectionOf), [tracks, count, sectionOf])
@@ -122,7 +101,6 @@ export function TrackList({
   const virtualItems = virtualizer.getVirtualItems()
   const lastVisible = virtualItems.length > 0 ? virtualItems[virtualItems.length - 1].index : -1
 
-  // Size changes (mobile ↔ desktop) change every row height.
   useEffect(() => {
     virtualizer.measure()
   }, [virtualizer, trackHeight, headerHeight])
@@ -251,7 +229,6 @@ export function TrackList({
 
 function gridColumns(isAlbum: boolean, showAlbum: boolean, plays = false): string {
   if (isAlbum) {
-    // # · title · lyrics · quality · [plays] · duration · star · menu
     return plays
       ? 'grid-cols-[2.25rem_minmax(0,1fr)_1.5rem_7rem_3rem_3.5rem_2rem_2rem]'
       : 'grid-cols-[2.25rem_minmax(0,1fr)_1.5rem_7rem_3.5rem_2rem_2rem]'
@@ -283,7 +260,6 @@ function LyricsMark() {
   )
 }
 
-/** The user's plays of a song relative to the album's most played one. */
 function PlaysBar({ plays, max }: { plays: number; max: number }) {
   const { t } = useTranslation()
   const label = t('library:listening.plays', { count: plays, formatted: formatNumber(plays) })
@@ -304,7 +280,6 @@ interface RowProps {
   hideArtist?: boolean
   playlist?: TrackListProps['playlist']
   progress?: ReactNode
-  /** In place of the track number. */
   number?: ReactNode
   onPlay: (index: number) => void
 }
@@ -363,7 +338,6 @@ const DesktopTrackRow = memo(function DesktopTrackRow({
             gridColumns(isAlbum, showAlbum, maxPlays > 0),
           )}
         >
-          {/* # / playing indicator / hover play button */}
           <div className="relative grid h-full place-items-center">
             <span
               className={cn(
@@ -401,7 +375,6 @@ const DesktopTrackRow = memo(function DesktopTrackRow({
             </button>
           </div>
 
-          {/* title + artist */}
           <div className="flex min-w-0 items-center gap-3">
             {art ? <CoverArt coverArt={track.coverArt} size={36} rounded="sm" /> : null}
             <div className="min-w-0 flex-1">
@@ -533,12 +506,10 @@ const MobileTrackRow = memo(function MobileTrackRow({
         )}
         <span className="min-w-0 flex-1">
           <span className={cn('block truncate text-[16px] leading-snug', current && 'text-primary')}>{track.title}</span>
-          {/* A progress line takes the place of the second line, so the row keeps its height. */}
           {progress !== undefined ? (
             progress
           ) : isAlbum ? (
             subtitle || quality ? (
-              // Artist · quality; the quality never truncates.
               <span className="flex min-w-0 items-center gap-1.5 text-[13px] leading-snug text-muted-foreground">
                 {subtitle ? <span className="min-w-0 truncate">{subtitle}</span> : null}
                 {subtitle && quality ? <span aria-hidden>·</span> : null}
@@ -559,9 +530,7 @@ const MobileTrackRow = memo(function MobileTrackRow({
           aria-label={t('library:track.favorited')}
         />
       ) : null}
-      {/* Lyrics column: next to the menu, so the marks line up whether or not the song is starred. */}
       {isAlbum ? <span className="ml-2 grid w-3.5 shrink-0 place-items-center">{track.hasLyrics ? <LyricsMark /> : null}</span> : null}
-      {/* A 44 px tall touch target around the 32 px pill. */}
       <SegmentsButton track={track} className="relative ml-2 min-h-8 leading-8 after:absolute after:inset-x-0 after:-inset-y-1.5" />
       <TrackActionsMenu tracks={[track]} context={playlistContext(playlist, index)} className="-mr-2.5" />
       {last ? null : (
@@ -584,7 +553,6 @@ function SkeletonRow({ mobile, art }: { mobile: boolean; art: boolean }) {
   )
 }
 
-/** Placeholder list while the first page loads. */
 export function TrackListSkeleton({ rows = 8, art = true }: { rows?: number; art?: boolean }) {
   const isMobile = useIsMobile()
   return (

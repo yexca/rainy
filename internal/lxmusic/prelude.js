@@ -1,14 +1,7 @@
-// Environment of an lx-music custom source script inside Rainy (see runtime.go).
-//
-// Builds window.lx (the lx-music desktop script API, version 2.0.0) and the small set of
-// browser globals scripts rely on (timers, console, atob/btoa, TextEncoder/TextDecoder,
-// URLSearchParams) on top of the native functions in natives.go. Evaluates to a setup
-// function; the returned dispatch function delivers request events to the script.
+// Evaluates to the setup function that boot (runtime.go) calls with the natives and the script's header.
 (function (native, scriptInfo) {
   'use strict'
   const G = globalThis
-
-  // ---- bytes (Buffers are plain Uint8Arrays, as they reach scripts through Electron's bridge)
 
   const isBinary = (v) => v instanceof ArrayBuffer || ArrayBuffer.isView(v)
   const toBytes = (v, what) => {
@@ -19,7 +12,7 @@
     if (v && typeof v === 'object' && v.type === 'Buffer' && Array.isArray(v.data)) return Uint8Array.from(v.data, (x) => Number(x) & 255)
     throw new TypeError(`${what} must be a string, Buffer, Uint8Array or ArrayBuffer`)
   }
-  // A copy of the bytes as an ArrayBuffer (what the natives accept).
+  // The natives accept only an ArrayBuffer.
   const ab = (u8) => u8.buffer.slice(u8.byteOffset, u8.byteOffset + u8.byteLength)
   const wrap = (buffer) => new Uint8Array(buffer)
   const bytesOf = (v, what, enc) => (typeof v === 'string' ? wrap(native.encode(v, enc || 'utf8')) : toBytes(v, what))
@@ -37,8 +30,6 @@
     const bytes = typeof buf === 'string' ? wrap(native.encode(buf, 'binary')) : toBytes(buf, 'buffer')
     return native.decode(ab(bytes), format === undefined ? 'utf8' : String(format))
   }
-
-  // ---- lx.request (lx-music uses needle: no redirects are followed, JSON bodies are parsed)
 
   const enc = encodeURIComponent
   const stringify = (obj, prefix) => {
@@ -90,9 +81,7 @@
     return { type: `multipart/form-data; boundary=${boundary}`, bytes: out }
   }
 
-  // Behaves like lx-music's preload (running on V8): a missing options object throws V8's
-  // destructuring TypeError, and a missing callback only fails when the response arrives.
-  // Some scripts probe this and compare the error message.
+  // The TypeError is V8's own text: some scripts compare it. A missing callback must not fail here.
   const request = function (url, options, callback) {
     if (options == null) throw new TypeError(`Cannot read properties of ${options} (reading 'method')`)
     const { method = 'get', timeout, headers, body, form, formData } = options
@@ -151,8 +140,6 @@
     })
     return () => native.cancel(id)
   }
-
-  // ---- lx events
 
   const EVENT_NAMES = Object.freeze({ request: 'request', inited: 'inited', updateAlert: 'updateAlert' })
   const eventNames = Object.values(EVENT_NAMES)
@@ -218,8 +205,6 @@
     }
   }
 
-  // ---- window.lx
-
   const deepFreeze = (o) => {
     for (const key of Object.keys(o)) {
       const v = o[key]
@@ -274,8 +259,6 @@
     version: '2.0.0',
     env: 'desktop',
   })
-
-  // ---- browser globals
 
   const format = (v) => {
     if (typeof v === 'string') return v
@@ -433,8 +416,6 @@
   define('URLSearchParams', URLSearchParams)
   define('navigator', Object.freeze({ userAgent: 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) lx-music-desktop/2.12.6 Chrome/124.0 Electron/30.0 Safari/537.36', language: 'zh-CN', languages: Object.freeze(['zh-CN', 'zh']), platform: 'Win32', onLine: true }))
   Object.defineProperty(G, 'lx', { value: lx, writable: false, configurable: false, enumerable: true })
-
-  // ---- request events from Rainy
 
   const dispatch = (id, json) => {
     if (typeof handler !== 'function') {

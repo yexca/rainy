@@ -97,7 +97,7 @@ export function FolderPreviewDialog({ libraryId, items, index, onIndexChange }: 
       toast.success(t('common:actions.copied'))
       window.setTimeout(() => setCopied(false), 1800)
     } catch {
-      // Clipboard access can be denied in non-secure contexts; fail quietly.
+      // clipboard refused (no secure context)
     }
   }
 

@@ -43,14 +43,15 @@ an HTTPS-only or no-downgrade flag and a host check), applies the environment's
 package may pass its own transport, as `internal/lxmusic` does with its
 guarded one. `TestOutboundClientsUseThisPackage` fails when production code
 builds an `http.Client` any other way or uses `http.DefaultClient`,
-`http.DefaultTransport`, `http.Get`, or `http.Post`. There is no global egress
+`http.DefaultTransport`, or the package-level request helpers (`http.Get`,
+`http.Head`, `http.Post`, `http.PostForm`). There is no global egress
 policy: each package below adds its own controls.
 
 | Package | Admin setting | Destinations | Package-specific controls |
 | --- | --- | --- | --- |
-| `internal/metasearch` (online metadata in the tag editor and group members; managers search) | `onlineMetadata` | Fixed API URLs of NetEase Cloud Music, QQ Music, Kugou, Kuwo, the iTunes Search API, and the MusicBrainz artist API | Redirects stay on the same host over HTTPS (at most three); covers are fetched only from the provider image hosts in `coverHosts`; MusicBrainz requests are spaced one second apart, carry an identifying user agent, and are retried at most twice when MusicBrainz answers busy with a `Retry-After` of five seconds or less |
+| `internal/metasearch` (online metadata in the tag editor and group members; managers search) | `onlineMetadata` | Fixed API URLs of NetEase Cloud Music, QQ Music, Kugou, Kuwo, the iTunes Search API, and the MusicBrainz artist API | Redirects stay on the same host (at most three) and never leave HTTPS once a request reached it (Kugou's search is plain HTTP); covers are fetched only from the provider image hosts in `coverHosts`; MusicBrainz requests are spaced one second apart, carry an identifying user agent, and are retried at most twice when MusicBrainz answers busy with a `Retry-After` of five seconds or less |
 | `internal/ytdlp` (link downloads; managers submit links, administrators install yt-dlp) | `ytdlpEnabled` | YouTube, bilibili, and SoundCloud through yt-dlp; GitHub for the yt-dlp binary; `b23.tv` and `on.soundcloud.com` share links | See below |
-| `internal/lxmusic` (online music; administrators import source scripts) | `lxSourcesEnabled` | Catalogue search APIs, script links, and whatever source scripts request | Public internet addresses only, checked on the URL, after DNS resolution on every dialled address, and on every redirect (at most five); a configured proxy is exempt from the address check; a script's `Host` header must name the URL's host and port, since a proxy fetches the host it names |
+| `internal/lxmusic` (online music; administrators import source scripts) | `lxSourcesEnabled` | Catalogue search APIs, script links, and whatever source scripts request | Public internet addresses only, checked on the URL, after DNS resolution on every dialled address, and on every redirect (at most five, never from HTTPS back to plain HTTP); the refused ranges are in [contract §5.15](../architecture/contract.md#515-lxmusic); a configured proxy's own address is exempt, and what is asked of it is resolved and checked first; a script's `Host` header must name the URL's host and port, since a proxy fetches the host it names |
 | `internal/scrobble` (Last.fm and ListenBrainz) | `lastfmEnabled`, `listenBrainzEnabled` | The fixed Last.fm and ListenBrainz API URLs | Redirects are never followed |
 
 Every outbound client keeps these rules:
@@ -69,7 +70,9 @@ Every outbound client keeps these rules:
 yt-dlp runs with a fixed argument list (`--ignore-config`,
 `--no-plugin-dirs`, the generic extractor disabled, the link last after `--`),
 only for links whose host exactly matches the YouTube, bilibili, and
-SoundCloud allow list, and writes only into its work directory. Rainy resolves
+SoundCloud allow list, and writes only into its work directory. It gets an
+allow-listed environment ([contract §5.14](../architecture/contract.md#514-ytdlp)),
+so no secret in the server's environment reaches it. Rainy resolves
 a `b23.tv` or `on.soundcloud.com` share link itself without following the
 redirect and accepts it only when it points at a link of the same site. The
 yt-dlp binary comes from the official GitHub release:
@@ -106,7 +109,8 @@ out of every API response, log line, and error message.
 ## Filesystem Operations
 
 - Build every absolute path with `util.SafeJoin(root, rel)`. It rejects
-  absolute input, `..`, NUL bytes, and anything outside the root. Use the
+  absolute input, `..`, NUL bytes, and anything outside the root; the exact
+  rules are in [contract §5.3](../architecture/contract.md#53-util). Use the
   link-aware helper `EnsureWithinRoot` before reading or moving images and
   other files found by pattern. It resolves symbolic links and Windows
   directory junctions and mount points itself, because
@@ -162,8 +166,8 @@ out of every API response, log line, and error message.
   in the operator's browser cannot read it
   ([Accounts and Roles](../operations/security.md#accounts-and-roles)).
 - `RAINY_MODE=demo` ([Demo mode](../operations/configuration.md#demo-mode))
-  fails closed. `/api` refuses every method but `GET` and `HEAD` before
-  routing, except the read-only POSTs in `demoReadPosts`
+  fails closed. `/api` refuses every method but `GET`, `HEAD`, and
+  `OPTIONS` before routing, except the read-only POSTs in `demoReadPosts`
   (`internal/api/demo.go`); a new POST that only computes an answer goes
   there. A new `GET` that contacts another server goes in
   `demoOutboundReads`, and its setting goes in `app.DemoSettings`. Every
@@ -177,13 +181,17 @@ out of every API response, log line, and error message.
   contact), and the web app renders any other value as plain text.
 - Keep the sign-in and Subsonic rate limits in place. Behind a proxy they
   depend on `RAINY_TRUST_PROXY`, which trusts only the last `X-Forwarded-For`
-  hop or, without one, `X-Real-IP`.
+  hop or, without one, `X-Real-IP`: Caddy, Traefik, Apache, HAProxy, and
+  AWS ALB append to `X-Forwarded-For` but pass on an `X-Real-IP` header as the
+  client sent it. `True-Client-IP` is ignored.
 - State-changing endpoints must use a non-GET method so the `SameSite=Lax`
   session cookie cannot be used for cross-site writes. Because that cookie
-  still reaches sibling ports and subdomains, `/api` also refuses a non-GET
-  cookie request whose `Sec-Fetch-Site` is not `same-origin` or `none` (or,
-  without that header, whose `Origin` names another host); bearer requests
-  are exempt.
+  still reaches sibling ports and subdomains, `/api` also refuses every
+  request other than `GET`, `HEAD`, and `OPTIONS`, sign-in and setup
+  included, whose `Sec-Fetch-Site` is not `same-origin` or `none` (or,
+  without that header, whose `Origin` names another host or port). Exempt are
+  the `RAINY_DEV_CORS` origin and a bearer request without a session cookie,
+  since browsers never add a bearer token on their own.
 
 ## Responses and Content
 

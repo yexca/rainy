@@ -1,9 +1,3 @@
-/**
- * Infinite mode and "Play similar songs" (docs/architecture/contract.md §9.2): while one is on and
- * repeat is off, asks `/api/recommend/mix` for songs like the ones playing, or like the chosen one,
- * whenever two or fewer are left, and appends them as `autoAdded` entries. A request that failed or
- * found nothing is not repeated until the queue changes.
- */
 import { api } from '@/lib/api/endpoints'
 
 import { keepsGoing, mixRequest, needsRefill, refillKey, type SimilarTo } from '../lib/infinite'
@@ -34,7 +28,6 @@ export class InfiniteRefill {
   }
 
   private check(state: PlayerState): void {
-    // A request for other songs than are wanted now is of no use.
     if (state.similarTo !== this.similarTo || !keepsGoing(state)) this.reset()
     this.similarTo = state.similarTo
     if (!needsRefill(state)) return
@@ -50,11 +43,9 @@ export class InfiniteRefill {
     try {
       const tracks = await api.recommend.mix(mixRequest(state, outcomeOf), { signal: ctrl.signal })
       const now = usePlayer.getState()
-      // Skip when the queue was replaced meanwhile (its first entry is another entry).
       const same = now.queue.length > 0 && entryKey(now.queue[0]) === entryKey(state.queue[0])
       if (!ctrl.signal.aborted && same) now.appendAuto(tracks)
     } catch {
-      // Offline or the server refused: try again when the queue changes.
       if (!ctrl.signal.aborted && usePlayer.getState().awaitingMore) usePlayer.setState({ awaitingMore: false })
     } finally {
       if (this.inFlight === ctrl) this.inFlight = null

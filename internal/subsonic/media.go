@@ -22,10 +22,8 @@ import (
 	"rainy/internal/util"
 )
 
-// maxCoverSize bounds getCoverArt's size parameter.
 const maxCoverSize = 3000
 
-// trackPath returns the absolute path of a track's file (via util.SafeJoin).
 func (a *API) trackPath(q *request, t *model.Track) (string, error) {
 	lib, err := a.app.Store.GetLibrary(q.ctx, t.LibraryID)
 	if err != nil {
@@ -43,7 +41,6 @@ func (a *API) trackPath(q *request, t *model.Track) (string, error) {
 	return abs, nil
 }
 
-// playableTrack loads a non-missing track and its file path from the "id" parameter.
 func (a *API) playableTrack(q *request) (*model.Track, string, error) {
 	id, err := q.requiredStr("id")
 	if err != nil {
@@ -63,10 +60,6 @@ func (a *API) playableTrack(q *request) (*model.Track, string, error) {
 	return t, abs, nil
 }
 
-// stream serves a song: the original file (Range requests supported) or an ffmpeg
-// transcode (format, maxBitRate, timeOffset in seconds, estimateContentLength). Only a
-// transcode can start at timeOffset, so an offset transcodes a file that would otherwise
-// be sent as it is, unless the client asks for format=raw.
 func (a *API) stream(q *request) (*Response, error) {
 	t, abs, err := a.playableTrack(q)
 	if err != nil {
@@ -93,9 +86,6 @@ func (a *API) stream(q *request) (*Response, error) {
 		}
 	}
 	if !doTranscode && offset > 0 && requested != transcode.FormatRaw {
-		// Clients seek a transcoded stream by asking again with timeOffset; the file is
-		// already playable, so keep the requested format (else the default) and the file's
-		// bit rate (at least the default one, at most maxBitRate).
 		f := requested
 		if !transcode.IsFormat(f) {
 			f = q.defaultTranscodeFormat()
@@ -117,12 +107,9 @@ func (a *API) stream(q *request) (*Response, error) {
 	return nil, a.streamTranscoded(q, t, abs, transcode.Options{Format: format, BitRate: bitRate, Offset: max(offset, 0)}, estimate)
 }
 
-// opusMaxBitRate is libopus' bit-rate ceiling for a mono source (kbps): ffmpeg refuses to
-// open the encoder above it ("choose a value between 500 and 256000"). Stereo allows more,
-// but 256 kbps Opus is already transparent and channel counts in tags can be wrong.
+// libopus refuses more for a mono source, and channel counts in tags can be wrong.
 const opusMaxBitRate = 256
 
-// encoderBitRate bounds kbps to what the encoder accepts for every source.
 func encoderBitRate(format string, kbps int) int {
 	if format == transcode.FormatOpus {
 		return min(kbps, opusMaxBitRate)
@@ -130,8 +117,6 @@ func encoderBitRate(format string, kbps int) int {
 	return kbps
 }
 
-// serveFile serves a file with Range / conditional request support. A non-empty
-// attachment name adds Content-Disposition: attachment.
 func serveFile(q *request, abs, contentType, attachment string) error {
 	f, err := os.Open(abs)
 	if err != nil {
@@ -158,8 +143,6 @@ func serveFile(q *request, abs, contentType, attachment string) error {
 	return nil
 }
 
-// countingWriter records whether anything was written (to know if an error envelope can
-// still be sent).
 type countingWriter struct {
 	w io.Writer
 	n int64
@@ -171,15 +154,11 @@ func (c *countingWriter) Write(p []byte) (int, error) {
 	return n, err
 }
 
-// estimateSlack is added to estimated transcode lengths (headers, frame rounding).
 const estimateSlack = 16 << 10
 
-// errLimitReached stops a transcode once the declared Content-Length has been sent.
 var errLimitReached = errors.New("declared content length reached")
 
-// cappedWriter forwards at most limit bytes. When the encoder overshoots an estimated
-// Content-Length, the excess is dropped (the tail of the song is cut) instead of making
-// net/http reject the write and leaving the client with a short, broken body.
+// net/http rejects writes past the declared Content-Length, so the excess is dropped here.
 type cappedWriter struct {
 	w     io.Writer
 	limit int64
@@ -203,7 +182,6 @@ func (c *cappedWriter) Write(p []byte) (int, error) {
 	return n, err
 }
 
-// zeroReader yields zero bytes (padding for estimated content lengths).
 type zeroReader struct{}
 
 func (zeroReader) Read(p []byte) (int, error) {
@@ -211,7 +189,6 @@ func (zeroReader) Read(p []byte) (int, error) {
 	return len(p), nil
 }
 
-// streamTranscoded pipes ffmpeg's output to the client.
 func (a *API) streamTranscoded(q *request, t *model.Track, abs string, o transcode.Options, estimate bool) error {
 	remaining := max(t.Duration-o.Offset, 0)
 	h := q.w.Header()
@@ -221,9 +198,6 @@ func (a *API) streamTranscoded(q *request, t *model.Track, abs string, o transco
 	h.Set("X-Content-Duration", strconv.FormatFloat(remaining, 'f', 2, 64))
 	var declared int64
 	if estimate && remaining > 0 {
-		// bit rate × duration plus headroom for container/encoder overhead and VBR
-		// overshoot; the output is zero-padded to this length below so the declared
-		// length is honoured (decoders ignore trailing zeros).
 		declared = int64(remaining*float64(o.BitRate)*1000/8*1.02) + estimateSlack
 		h.Set("Content-Length", strconv.FormatInt(declared, 10))
 	}
@@ -260,16 +234,10 @@ func (a *API) streamTranscoded(q *request, t *model.Track, abs string, o transco
 	return nil
 }
 
-// mayDownload reports whether u may download, with the native API's rule
-// (model.User.MayDownload): the download permission (administrators always have it) while
-// the enableDownloads setting, which applies to everyone, is on. Demo mode never downloads,
-// although its account reads like an administrator: its settings keep enableDownloads off.
 func (q *request) mayDownload(u *model.User) bool { return u.MayDownload(q.appSettings()) }
 
-// canDownload reports whether the caller may download.
 func (q *request) canDownload() bool { return q.mayDownload(q.user) }
 
-// download sends the original file of a song, or a zip of an album's or playlist's songs.
 func (a *API) download(q *request) (*Response, error) {
 	if !q.canDownload() {
 		return nil, errForbidden()
@@ -315,7 +283,6 @@ func (a *API) download(q *request) (*Response, error) {
 	return nil, errNotFound("Item")
 }
 
-// contentDisposition renders an attachment header (RFC 2231 encoding for non-ASCII names).
 func contentDisposition(filename string) string {
 	if v := mime.FormatMediaType("attachment", map[string]string{"filename": filename}); v != "" {
 		return v
@@ -323,7 +290,6 @@ func contentDisposition(filename string) string {
 	return "attachment"
 }
 
-// zipName makes a safe archive/file name.
 func zipName(s string) string {
 	s = strings.Map(func(r rune) rune {
 		if r < 0x20 || strings.ContainsRune(`<>:"/\|?*`, r) {
@@ -340,10 +306,9 @@ func zipName(s string) string {
 
 const (
 	maxZipTracks = 500
-	maxZipBytes  = 4 << 30 // 4 GiB total uncompressed archive cap
+	maxZipBytes  = 4 << 30
 )
 
-// sendZip streams an uncompressed zip of the tracks' files.
 func (a *API) sendZip(q *request, name string, tracks []model.Track, numbered bool) error {
 	if len(tracks) == 0 {
 		return errNotFound("Songs")
@@ -395,7 +360,7 @@ func (a *API) sendZip(q *request, name string, tracks []model.Track, numbered bo
 			if q.ctx.Err() == nil {
 				slog.Warn("subsonic: zip stream aborted", "track", t.ID, "err", err)
 			}
-			return nil // headers are sent; abort the stream
+			return nil // the headers are sent
 		}
 	}
 	if err := zw.Close(); err != nil {
@@ -404,8 +369,6 @@ func (a *API) sendZip(q *request, name string, tracks []model.Track, numbered bo
 	return nil
 }
 
-// zipEntryNames hands out unique zip entry names ("a.mp3", "a (2).mp3", …), compared
-// case-insensitively; every name handed out is taken, including renamed ones.
 type zipEntryNames map[string]bool
 
 func (z zipEntryNames) unique(name string) string {
@@ -431,8 +394,6 @@ func addZipFile(zw *zip.Writer, f *os.File, name string) error {
 	return err
 }
 
-// coverSizes snaps Subsonic getCoverArt sizes into discrete buckets (matching /api/cover)
-// so varying size parameters cannot bypass singleflight or flood the artwork disk cache.
 var coverSizes = []int{64, 128, 256, 384, 512, 768, 1024, 2048}
 
 func snapCoverSize(size int) int {
@@ -447,8 +408,6 @@ func snapCoverSize(size int) int {
 	return coverSizes[len(coverSizes)-1]
 }
 
-// getCoverArt serves cover art for a cover-art id (or a bare album/track/artist/playlist
-// id), falling back to a placeholder image so clients always get a picture.
 func (a *API) getCoverArt(q *request) (*Response, error) {
 	id, err := q.requiredStr("id")
 	if err != nil {
@@ -481,7 +440,6 @@ func (a *API) getCoverArt(q *request) (*Response, error) {
 	case q.ctx.Err() != nil:
 		return nil, q.ctx.Err()
 	default:
-		// An unreadable or corrupt image must not leave clients without a picture.
 		slog.Warn("subsonic: loading cover art", "id", id, "err", err)
 		img = a.app.Artwork.Placeholder(size)
 		cache = "no-cache"
@@ -496,8 +454,6 @@ func (a *API) getCoverArt(q *request) (*Response, error) {
 	return nil, nil
 }
 
-// getAvatar: Rainy has no user avatars; known users get error 70 so clients fall back
-// to their own default picture.
 func (a *API) getAvatar(q *request) (*Response, error) {
 	name, err := q.requiredStr("username")
 	if err != nil {
@@ -509,8 +465,6 @@ func (a *API) getAvatar(q *request) (*Response, error) {
 	return nil, errNotFound("Avatar")
 }
 
-// loadLyrics loads a track's lyrics according to settings.lyricsPriority; errors are
-// logged and treated as "no lyrics".
 func (a *API) loadLyrics(q *request, t *model.Track) *lyrics.Lyrics {
 	abs, err := a.trackPath(q, t)
 	if err != nil {
@@ -526,7 +480,6 @@ func (a *API) loadLyrics(q *request, t *model.Track) *lyrics.Lyrics {
 	return l
 }
 
-// getLyrics (legacy) finds a song by artist and title and returns its lyrics as text.
 func (a *API) getLyrics(q *request) (*Response, error) {
 	artist, title := q.str("artist"), q.str("title")
 	resp := newResponse()
@@ -573,8 +526,6 @@ func (a *API) getLyrics(q *request) (*Response, error) {
 	return resp, nil
 }
 
-// cueLine converts the timed words of the line at index. The end of the last word alone can be
-// unknown; the other words then go without theirs too, as a line has all or none.
 func cueLine(index int, line lyrics.Line) CueLine {
 	cl := CueLine{Index: index, Start: line.Words[0].Start, Value: line.Text, Cues: make([]Cue, 0, len(line.Words))}
 	if end := line.Words[len(line.Words)-1].End; end >= 0 {
@@ -593,9 +544,6 @@ func cueLine(index int, line lyrics.Line) CueLine {
 	return cl
 }
 
-// getLyricsBySongId returns structured (synced when available) lyrics of a song
-// (OpenSubsonic songLyrics). The times already include the LRC [offset:]. With enhanced=true
-// (version 2) timed words come as cue lines; without it nothing of version 2 is sent.
 func (a *API) getLyricsBySongID(q *request) (*Response, error) {
 	id, err := q.requiredStr("id")
 	if err != nil {
@@ -622,7 +570,7 @@ func (a *API) getLyricsBySongID(q *request) (*Response, error) {
 	sl := StructuredLyrics{DisplayArtist: t.Artist, DisplayTitle: t.Title, Lang: lang, Synced: l.Synced,
 		Lines: make([]LyricLine, 0, len(l.Lines))}
 	if enhanced {
-		sl.Kind = "main" // paired translations stay lines of it: nothing in a file marks them as such
+		sl.Kind = "main"
 	}
 	for i, line := range l.Lines {
 		ll := LyricLine{Value: line.Text}

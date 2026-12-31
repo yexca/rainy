@@ -1,4 +1,3 @@
-/** Every Simplified Chinese namespace, its own chunk, loaded by `@/lib/i18n` when the language is used. */
 import type { Namespace } from '@/lib/i18n-locales'
 
 import common from './zh/common.json'

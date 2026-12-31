@@ -18,23 +18,15 @@ export interface ResponsiveDialogProps {
   onOpenChange: (open: boolean) => void
   title: ReactNode
   description?: ReactNode
-  /** Scrollable body. */
   children: ReactNode
-  /** Sticky footer (buttons). */
   footer?: ReactNode
   size?: keyof typeof WIDTHS
-  /** `false` keeps the dialog open on outside presses, swipes, Escape, and its close button (e.g. while a request runs). */
   dismissible?: boolean
-  /** Always use the centred dialog (e.g. when opened from inside another drawer). */
   dialogOnly?: boolean
   className?: string
   bodyClassName?: string
 }
 
-/**
- * Centred dialog on tablets/desktop, bottom sheet (vaul Drawer) on phones. The body scrolls;
- * header and footer stay put.
- */
 export function ResponsiveDialog({
   open,
   onOpenChange,
@@ -49,7 +41,7 @@ export function ResponsiveDialog({
   bodyClassName,
 }: ResponsiveDialogProps) {
   const isMobile = useIsMobile()
-  // Without a description, say so explicitly (Radix otherwise warns about a missing one).
+  // An explicit `undefined` keeps Radix from warning about the missing description.
   const describedBy = description ? {} : { 'aria-describedby': undefined }
 
   if (isMobile && !dialogOnly) {

@@ -22,11 +22,8 @@ export type AlbumCardSubtitle = 'artist' | 'year' | 'artistYear'
 
 export interface AlbumCardProps {
   album: Album
-  /** Second caption line (default: artist). */
   subtitle?: AlbumCardSubtitle
-  /** Plain second caption line instead of `subtitle` (e.g. a program show's episodes). */
   caption?: string
-  /** Approximate rendered width, picks the cover resolution. */
   sizeHint?: number
   priority?: boolean
   className?: string
@@ -34,12 +31,6 @@ export interface AlbumCardProps {
 
 const PREFETCH_DELAY = 150
 
-/**
- * Album tile: square artwork with title + artist below. The artwork and title open the album; the
- * artist name opens the artist. Desktop hover reveals a play button and a "…" menu over the
- * artwork; phones get press feedback. Hovering or pressing prefetches the page a link opens (and,
- * in immersive mode, the album cover's colours).
- */
 export const AlbumCard = memo(function AlbumCard({
   album,
   subtitle = 'artist',
@@ -60,14 +51,12 @@ export const AlbumCard = memo(function AlbumCard({
 
   useEffect(() => () => window.clearTimeout(prefetchTimer.current), [])
 
-  // In immersive mode the cover's colours are sampled ahead too, so the album opens in them.
   const prefetchAlbum = () => {
     void queryClient.prefetchQuery(albumQuery(album.id))
     if (immersive && album.coverArt) void queryClient.prefetchQuery(coverSeedsQuery(album.coverArt))
   }
   const prefetchArtist = (id: string) => void queryClient.prefetchQuery(artistQuery(id))
 
-  // Mouse hover prefetches after a short delay; a press prefetches at once.
   const hoverPrefetch = (event: PointerEvent, prefetch: () => void) => {
     if (event.pointerType !== 'mouse') return
     window.clearTimeout(prefetchTimer.current)
@@ -94,7 +83,6 @@ export const AlbumCard = memo(function AlbumCard({
         </div>
       </Link>
       <div className="mt-2 min-w-0" style={{ height: ALBUM_CAPTION_HEIGHT - 8 }}>
-        {/* The artwork link is the album's tab stop and accessible name; the title repeats it for pointers. */}
         <Link
           to={albumPath(album)}
           tabIndex={-1}
@@ -130,7 +118,6 @@ export const AlbumCard = memo(function AlbumCard({
         ) : null}
       </div>
 
-      {/* Desktop hover controls over the artwork (hidden on touch-only devices). */}
       <div
         className={cn(
           'pointer-events-none absolute inset-x-0 top-0 hidden aspect-square rounded-lg bg-linear-to-t from-black/45 via-black/5 to-transparent opacity-0 transition-opacity duration-200 [@media(hover:hover)]:block',

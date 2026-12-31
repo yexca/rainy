@@ -11,16 +11,12 @@ import (
 	"rainy/internal/store"
 )
 
-// Playlist field limits.
 const (
 	maxPlaylistNameLen    = 200
 	maxPlaylistCommentLen = 2000
 	maxPlaylistTracks     = store.MaxPlaylistTracks
 )
 
-// routesPlaylists registers the /playlists endpoints (docs/architecture/contract.md §7.4); mounted behind
-// auth.RequireUser. Only the owner (or an admin) may modify a playlist; private playlists
-// are visible to their owner and admins only.
 func (a *API) routesPlaylists(r chi.Router) {
 	r.Get("/playlists", a.plList)
 	r.Post("/playlists", a.plCreate)
@@ -34,25 +30,20 @@ func (a *API) routesPlaylists(r chi.Router) {
 	r.Delete("/playlists/{id}/tracks", a.plRemoveTracks)
 }
 
-// playlistDetail is `Playlist & {tracks, readonly}`.
 type playlistDetail struct {
 	model.Playlist
 	Tracks   []model.Track `json:"tracks"`
 	Readonly bool          `json:"readonly"`
 }
 
-// canEditPlaylist reports whether u may modify p.
 func canEditPlaylist(u *model.User, p *model.Playlist) bool {
 	return u != nil && (u.IsAdmin || p.OwnerID == u.ID)
 }
 
-// canViewPlaylist reports whether u may see p.
 func canViewPlaylist(u *model.User, p *model.Playlist) bool {
 	return p.Public || canEditPlaylist(u, p)
 }
 
-// loadPlaylist fetches the playlist of the {id} URL parameter. Playlists the user may not
-// see yield 404 (existence is not revealed); forEdit additionally requires ownership (403).
 func (a *API) loadPlaylist(r *http.Request, forEdit bool) (*model.Playlist, error) {
 	p, err := a.app.Store.GetPlaylist(r.Context(), chi.URLParam(r, "id"))
 	if err != nil {
@@ -68,7 +59,6 @@ func (a *API) loadPlaylist(r *http.Request, forEdit bool) (*model.Playlist, erro
 	return p, nil
 }
 
-// validatePlaylistFields trims and checks name/comment.
 func validatePlaylistFields(name, comment *string) error {
 	if name != nil {
 		*name = strings.TrimSpace(*name)
@@ -134,7 +124,6 @@ func (a *API) plCreate(w http.ResponseWriter, r *http.Request) {
 	a.writePlaylist(w, r, p.ID, http.StatusCreated)
 }
 
-// writePlaylist re-reads a playlist (fresh counts and cover version) and writes it.
 func (a *API) writePlaylist(w http.ResponseWriter, r *http.Request, id string, status int) {
 	p, err := a.app.Store.GetPlaylist(r.Context(), id)
 	if err != nil {
@@ -221,7 +210,6 @@ func (a *API) plSetTracks(w http.ResponseWriter, r *http.Request) {
 	a.plChangeTracks(w, r, true)
 }
 
-// plChangeTracks appends (replace=false) or replaces the playlist's tracks.
 func (a *API) plChangeTracks(w http.ResponseWriter, r *http.Request, replace bool) {
 	var body playlistTracksBody
 	if err := decodeJSON(w, r, &body); err != nil {

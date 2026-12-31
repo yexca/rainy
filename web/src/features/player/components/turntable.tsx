@@ -16,36 +16,23 @@ import {
 } from '../lib/turntable'
 import { usePlayback } from '../store'
 
-/**
- * The stage's turntable (docs/architecture/contract.md §9.4), drawn around the record: the stage's
- * artwork (`stage-artwork.tsx`) is the record itself, so the cover can turn into it. Here are the
- * platter under the record and the grooves, light and tonearm over it; the record turns by
- * `hooks/use-record-spin.ts`.
- */
-
-/** The arm lifts once the record has slowed (s). */
 const LIFT_DELAY_S = 0.35
 const ARM_MOVE_S = 0.7
-/** Where the arm waits off the turntable before it swings in, and leaves to (degrees). */
 const ARM_AWAY = -26
 /** The arm's position is rounded to this many steps a song, so it re-renders only when it moves. */
 const ARM_STEPS = 400
 
-/** Turntable units are placed relative to the record's own square. */
 const RECORD_SIZE = 2 * RECORD_RADIUS
 const ORIGIN = { x: RECORD_CENTER.x - RECORD_RADIUS, y: RECORD_CENTER.y - RECORD_RADIUS }
 const PIVOT = { x: TONEARM_PIVOT.x - ORIGIN.x, y: TONEARM_PIVOT.y - ORIGIN.y }
 const percent = (units: number) => `${(units / RECORD_SIZE) * 100}%`
 
-/** The arm's own drawing: a box around it with the pivot at `ARM_PIVOT`, in turntable units. */
 const ARM_BOX = { width: 16, height: TONEARM_LENGTH + 18 }
 const ARM_PIVOT = { x: 8, y: 14 }
 
 const GROOVES_RADIUS = RECORD_RADIUS - 1.2
-/** Grooves stop a little outside the label area, where the stylus ends a song. */
 const GROOVES_FROM = `${((LABEL_RADIUS + 3) / GROOVES_RADIUS) * 100}%`
 
-/** A circle of `radius` turntable units around `centre` (the record's, by default). */
 function circle(radius: number, centre = { x: RECORD_RADIUS, y: RECORD_RADIUS }): CSSProperties {
   return {
     left: percent(centre.x - radius),
@@ -55,7 +42,6 @@ function circle(radius: number, centre = { x: RECORD_RADIUS, y: RECORD_RADIUS })
   }
 }
 
-/** The platter's rim under the record: it grows in once the cover starts turning into the record. */
 export function TurntablePlatter({ reduce }: { reduce: boolean }) {
   return (
     <motion.div
@@ -69,12 +55,6 @@ export function TurntablePlatter({ reduce }: { reduce: boolean }) {
   )
 }
 
-/**
- * Grooves, light, spindle and tonearm over the record. The arm swings in from off the turntable
- * to its rest (`onArmIn` once it is there); with `armDown` it drops onto the record while the song
- * plays and follows it from the outer groove inwards (`tonearmAngle`), and lifts on pause once the
- * record has slowed. Leaving, it swings away first.
- */
 export function TurntableTop({
   playing,
   armDown,
@@ -101,7 +81,6 @@ export function TurntableTop({
         animate={{ opacity: 1, transition: { delay: reduce ? 0 : 0.22, duration: reduce ? 0.2 : 0.3 } }}
         exit={{ opacity: 0, transition: { duration: 0.2 } }}
       >
-        {/* Grooves over the picture (they look the same at any angle, so they stay put), clear of the centre */}
         <div
           className="absolute rounded-full"
           style={{
@@ -111,7 +90,6 @@ export function TurntableTop({
           }}
         />
         <div className="absolute inset-0 rounded-full shadow-[inset_0_0_0_2px_rgba(0,0,0,0.6)] ring-1 ring-black/50" />
-        {/* Light on the record: it stays put while the record turns under it. */}
         <div
           className="absolute inset-0 rounded-full"
           style={{
@@ -120,7 +98,6 @@ export function TurntableTop({
           }}
         />
         <div className="absolute rounded-full bg-neutral-300 shadow-[0_1px_2px_rgba(0,0,0,0.6)]" style={circle(SPINDLE_RADIUS)} />
-        {/* The tonearm's base */}
         <div className="absolute rounded-full bg-black/40 ring-1 ring-white/10" style={circle(TONEARM_BASE_RADIUS, PIVOT)} />
         <div className="absolute rounded-full bg-[#3f3f46]" style={circle(4.8, PIVOT)} />
       </motion.div>

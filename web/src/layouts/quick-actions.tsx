@@ -54,10 +54,6 @@ function ActionRow({
   )
 }
 
-/**
- * Spotlight body: unified live library search (songs, albums, artists, playlists) + quick
- * navigation and playback commands. `useImeValue` keeps uncommitted CJK readings out of queries.
- */
 function SpotlightPalette({ onClose, fullscreen = false }: { onClose: () => void; fullscreen?: boolean }) {
   const { t } = useTranslation()
   const navigate = useNavigate()
@@ -137,12 +133,10 @@ function SpotlightPalette({ onClose, fullscreen = false }: { onClose: () => void
       onInput={(event) => ime.change(event.currentTarget.value, event.nativeEvent)}
       {...ime.handlers}
       onKeyDown={(event) => {
-        // Confirming or cancelling an IME reading must not select a row or close the dialog.
         if (isImeKeyEvent(event.nativeEvent)) {
           event.stopPropagation()
           return
         }
-        // On phones the keyboard's Search key opens the full results instead of the first row.
         if (fullscreen && event.key === 'Enter') {
           event.preventDefault()
           event.stopPropagation()
@@ -169,7 +163,6 @@ function SpotlightPalette({ onClose, fullscreen = false }: { onClose: () => void
       loop
       className={cn(
         'bg-transparent',
-        // Touch has no keyboard cursor: rows show a press state instead of cmdk's selection.
         fullscreen &&
           '[&_[cmdk-item]:not([data-chip]):active]:bg-accent [&_[cmdk-item][data-selected=true]:not([data-chip]):not(:active)]:bg-transparent',
       )}
@@ -242,7 +235,6 @@ function SpotlightPalette({ onClose, fullscreen = false }: { onClose: () => void
                     value={`song:${track.id}`}
                     onSelect={run(() => {
                       addRecentSearch(trimmed)
-                      // Played from the search: Now Playing's artwork goes back to its results.
                       player().playTracks(tracks, idx, { from: `/search?q=${encodeURIComponent(trimmed)}` })
                     })}
                     className="min-h-12 gap-3 rounded-lg px-2.5 py-1.5 md:min-h-11"
@@ -368,7 +360,6 @@ function SpotlightPalette({ onClose, fullscreen = false }: { onClose: () => void
   )
 }
 
-/** Whether the Spotlight palette is open: the app chrome and Home may render triggers for it. */
 const usePalette = create<{ open: boolean }>()(() => ({ open: false }))
 
 function setOpen(open: boolean) {
@@ -379,10 +370,6 @@ function close() {
   setOpen(false)
 }
 
-/**
- * Spotlight search trigger: a magnifier icon in the app chrome that opens `<QuickActionsHost/>`.
- * Styles with the `field` entry show `<QuickActionsField/>` instead.
- */
 export function QuickActions({ className }: { className?: string }) {
   const { t } = useTranslation()
   const open = usePalette((s) => s.open)
@@ -405,10 +392,6 @@ export function QuickActions({ className }: { className?: string }) {
   )
 }
 
-/**
- * Spotlight trigger styled as a pill search field: used in chrome (`openai`, `google-md`) and in
- * the top-right corner of Home when the active style has no search in its chrome (`apple`).
- */
 export function QuickActionsField({
   appearance = 'chrome',
   className,
@@ -461,10 +444,6 @@ function subscribeVisualViewport(onChange: () => void): () => void {
   return () => viewport?.removeEventListener('resize', onChange)
 }
 
-/**
- * Phones: the palette as a full-screen layer with the field at the top. Its height follows the
- * visual viewport so the on-screen keyboard never covers the end of the results.
- */
 function MobileSearchLayer({ label, description }: { label: string; description: string }) {
   const height = useSyncExternalStore(
     subscribeVisualViewport,
@@ -484,11 +463,6 @@ function MobileSearchLayer({ label, description }: { label: string; description:
   )
 }
 
-/**
- * The Spotlight search & quick-actions palette, mounted once in the app shell: `<QuickActions/>`,
- * `<QuickActionsField/>`, and Ctrl/⌘K anywhere open a centered dialog on tablets/desktops or a
- * full-screen search layer on phones.
- */
 export function QuickActionsHost() {
   const { t } = useTranslation()
   const isMobile = useIsMobile()

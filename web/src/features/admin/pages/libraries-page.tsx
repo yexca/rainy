@@ -42,7 +42,6 @@ export default function LibrariesPage() {
   const queryClient = useQueryClient()
   const libraries = useQuery(librariesWithRemovedQuery)
   const [searchParams, setSearchParams] = useSearchParams()
-  // `?add=1` (the home page's link on a server without libraries) opens the add dialog once.
   const [editing, setEditing] = useState<{ library: LibraryInfo | null } | null>(() => (searchParams.get('add') === '1' ? { library: null } : null))
   const [deleting, setDeleting] = useState<LibraryInfo | null>(null)
   const [purging, setPurging] = useState<LibraryInfo | null>(null)
@@ -185,7 +184,6 @@ export default function LibrariesPage() {
   )
 }
 
-/** `scanButtons`: scan this library on its own; with one library the scan panel above does the same. */
 function LibraryCard({
   library,
   scanButtons,
@@ -289,7 +287,6 @@ function LibraryCard({
   )
 }
 
-/** A removed library: its songs wait for their folder or another library, or a permanent delete. */
 function RemovedLibraryCard({ library, onRestore, onPurge }: { library: LibraryInfo; onRestore: () => Promise<void>; onPurge: () => void }) {
   const { t } = useTranslation('admin')
   const [restoring, setRestoring] = useState(false)

@@ -5,10 +5,6 @@ import type { Track } from '@/lib/api/types'
 import { cn } from '@/lib/utils'
 import { useUI } from '@/stores/ui'
 
-/**
- * "12 songs" on a track whose file holds songs marked by its cue sheet; opens their list
- * (`<SegmentsHost/>`). Renders nothing for other tracks.
- */
 export function SegmentsButton({ track, className }: { track: Track; className?: string }) {
   const { t } = useTranslation()
   if (!(track.segmentCount > 0)) return null

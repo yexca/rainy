@@ -8,10 +8,6 @@ import { STOP_TOAST_ID } from '../lib/stop-timer'
 import { usePlayer } from '../store'
 import { useStopTimer } from '../stop-timer'
 
-/**
- * Says why the auto-stop timer stopped the music, until it is closed or playback resumes, with an
- * undo button that resumes playback (as in `skipped-toast.tsx`).
- */
 export function announceStop(part: 'sleep' | 'idle'): void {
   const { idle } = useStopTimer.getState()
   const message =
@@ -30,7 +26,6 @@ export function announceStop(part: 'sleep' | 'idle'): void {
         className="-my-3 -mr-2 ml-auto size-11"
         aria-label={label}
         title={label}
-        // Playback starting dismisses the toast (engine/stop-timer.ts).
         onClick={() => usePlayer.getState().play()}
       >
         <Undo2 />

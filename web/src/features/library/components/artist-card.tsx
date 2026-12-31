@@ -13,14 +13,11 @@ import { ARTIST_CAPTION_HEIGHT } from '../lib/layout'
 export interface ArtistCardProps {
   artist: Artist
   sizeHint?: number
-  /** Show "N albums" under the name. */
   showCount?: boolean
-  /** Link to the artist's page (off for an artist without one, such as a group member without songs). */
   linked?: boolean
   className?: string
 }
 
-/** Circular artist tile with the name centred below. */
 export const ArtistCard = memo(function ArtistCard({
   artist,
   sizeHint = 180,

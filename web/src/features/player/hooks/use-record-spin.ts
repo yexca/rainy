@@ -3,21 +3,11 @@ import { useEffect, useRef } from 'react'
 
 import { MORPH_BACK_DELAY_S, MORPH_S, TURNTABLE_EASE } from '../lib/turntable'
 
-/** Degrees a second at full speed: a turn every 3.6 s, half of 33⅓ rpm, calm enough beside lyrics. */
 const SPEED = 100
-/** How quickly the record speeds up once the arm is down, and slows down on pause (time constants, s). */
 const SPIN_UP_S = 0.45
 const SPIN_DOWN_S = 0.6
-/** The record starts once the arm has nearly dropped (ms). */
 const SPIN_DELAY_MS = 550
 
-/**
- * Turns the stage's record (`rotate`, docs/architecture/contract.md §9.4) by frames rather than a
- * CSS animation, so it can speed up and slow down: while `spinning` it speeds up after the arm
- * has nearly dropped, otherwise it slows to a stop where it is. Once the turntable is off (`on`
- * false), the picture turns back upright the shorter way while it becomes the cover again. Under
- * reduced motion it stands still.
- */
 export function useRecordSpin(rotate: MotionValue<number>, on: boolean, spinning: boolean, reduce: boolean) {
   const speed = useRef(0)
   useEffect(() => {

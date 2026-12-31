@@ -14,8 +14,7 @@ import (
 	"rainy/internal/util"
 )
 
-// readingsFunc is the SQL function <readingsFunc>(readings, token): util.MatchReadings as 0 or
-// 1. Use it in queries only, never in an index or a trigger: other SQLite tools lack it.
+// Only for queries, never an index or a trigger: other SQLite tools lack the function.
 const readingsFunc = "rainy_reads"
 
 func init() {
@@ -32,8 +31,6 @@ func init() {
 	})
 }
 
-// searchColumns returns the search_text and search_readings of a row that is found by names
-// and by its sort tags, which often spell a Japanese name in Latin letters or kana.
 func searchColumns(names []string, sorts ...string) (text, readings string) {
 	for _, s := range sorts {
 		if !slices.Contains(names, s) {
@@ -48,13 +45,10 @@ func trackSearch(t *model.Track) (text, readings string) {
 		t.SortTitle, t.SortArtist, t.SortAlbum, t.SortAlbumArtist)
 }
 
-// trackSearchCols are the columns trackSearch reads.
 const trackSearchCols = `title, artist, album, album_artist, composer, filename, sort_title, sort_artist, sort_album, sort_album_artist`
 
 func likeToken(token string) string { return "%" + util.EscapeLike(token) + "%" }
 
-// tokens adds one condition per search token of q on the table alias: its search_text contains
-// the token, or its search_readings are read that way.
 func (w *where) tokens(alias, q string) {
 	for _, tok := range util.SearchTokens(q) {
 		like := alias + `.search_text LIKE ? ESCAPE '\'`
@@ -66,9 +60,6 @@ func (w *where) tokens(alias, q string) {
 	}
 }
 
-// textFirst returns the start of an ORDER BY list, with its arguments, that puts the rows whose
-// search_text has every token of q before those only found by a reading: "you" is also how a
-// good part of the Chinese names is read. It is empty when no token can match a reading.
 func textFirst(alias, q string) (string, []any) {
 	var conds []string
 	var args []any
@@ -84,15 +75,9 @@ func textFirst(alias, q string) (string, []any) {
 	return "(" + strings.Join(conds, " AND ") + ") DESC, ", args
 }
 
-// searchVersion names the rules behind search_text and search_readings (searchColumns and the
-// names each table gives it, util.NormalizeSearch, util.Readings and the pinyin of its
-// library). Raise it with any change of them, so that RefreshSearch rewrites the stored rows.
+// Raise it when search_text or search_readings are built differently, also by util or its pinyin library.
 const searchVersion = "1"
 
-// RefreshSearch rewrites the search columns of every track, album and artist when they were
-// filled by other rules than searchVersion, as after an upgrade: a scan only writes the tracks
-// whose files changed. The rows' updated_at stays, which versions cover-art ids. An
-// interrupted run starts over with the next call.
 func (s *Store) RefreshSearch(ctx context.Context) error {
 	version, err := s.GetValue(ctx, valueSearchVersion)
 	if err != nil || version == searchVersion {

@@ -4,7 +4,6 @@ import { cn } from '@/lib/utils'
 
 import type { PlayerTone } from './scrubber'
 
-/** "LIVE" pill shown instead of the scrubber for internet radio. */
 export function LiveBadge({ tone, className }: { tone: PlayerTone; className?: string }) {
   const { t } = useTranslation('player')
   return (
@@ -24,7 +23,6 @@ export function LiveBadge({ tone, className }: { tone: PlayerTone; className?: s
   )
 }
 
-/** Scrubber replacement for live streams: a full "on air" line with the badge. */
 export function LiveProgress({ tone, className }: { tone: PlayerTone; className?: string }) {
   return (
     <div className={cn('flex w-full items-center gap-3', tone === 'sheet' ? 'h-11' : 'h-4', className)}>

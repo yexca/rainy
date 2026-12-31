@@ -1,6 +1,5 @@
 import { cn } from '@/lib/utils'
 
-/** Slim capsule pills that switch what a section shows; pass them as `SectionHeader` tabs. */
 export function SectionPills<T extends string>({
   value,
   options,
@@ -25,7 +24,6 @@ export function SectionPills<T extends string>({
             onClick={() => onChange(option.value)}
             className={cn(
               'relative rounded-full px-3 py-1 text-xs font-medium whitespace-nowrap transition-colors outline-none focus-visible:ring-2 focus-visible:ring-ring/50',
-              // Expand touch hit area to >= 44px height on mobile while keeping a slim capsule visually.
               'after:absolute after:-inset-y-2 after:inset-x-0 md:after:hidden',
               isSelected
                 ? 'bg-background text-foreground shadow-2xs immersive:bg-foreground/15'

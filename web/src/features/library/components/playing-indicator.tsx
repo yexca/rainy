@@ -9,7 +9,6 @@ const BARS = [
   { keyframes: [0.5, 0.8, 0.3, 1, 0.5], duration: 1.2 },
 ] as const
 
-/** Three equaliser bars: animated while playing, resting when paused (current track). */
 export function PlayingIndicator({ playing, className }: { playing: boolean; className?: string }) {
   const { t } = useTranslation()
   const reduced = useReducedMotion()

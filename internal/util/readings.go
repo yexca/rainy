@@ -11,16 +11,6 @@ import (
 	"golang.org/x/text/unicode/norm"
 )
 
-// Readings returns how the Chinese characters and kana of parts are read in Latin letters, for
-// MatchReadings: "音乐" → "yin le|yue", "すし" → "su shi|si". Every character is a syllable with
-// all its readings, since only the listener knows which one a name uses: writing out every
-// combination of a long title would not end. Syllables are separated by a space, the readings
-// of one by "|" (one may be empty: the long vowel of "とう" is often left out), and runs that a
-// search word cannot span by "/". A run goes on over spaces and punctuation, and ends at other
-// letters, digits and the end of a part. A repeated run is kept once.
-//
-// Chinese characters have their pinyin only, in Japanese names too: reading those needs a
-// dictionary. Their kana or Latin reading is often in the sort tags.
 func Readings(parts ...string) string {
 	var runs []string
 	var run []string
@@ -32,7 +22,7 @@ func Readings(parts ...string) string {
 	}
 	for _, part := range parts {
 		rs := kanaRunes(part)
-		vowel := byte(0) // the vowel the kana before ends in
+		vowel := byte(0)
 		for i := 0; i < len(rs); {
 			r := rs[i]
 			if kanaRomaji[r] != "" || r == 'っ' || r == 'ー' {
@@ -59,10 +49,9 @@ func Readings(parts ...string) string {
 	return strings.Join(runs, "/")
 }
 
-// maxReadingToken is the longest search word MatchReadings takes: its offsets fit 64 bits.
+// The offsets into a token are the bits of a uint64 (MatchReadings).
 const maxReadingToken = 64
 
-// IsReadingToken reports whether a search token can match readings: only Latin letters.
 func IsReadingToken(token string) bool {
 	if token == "" || len(token) > maxReadingToken {
 		return false
@@ -75,9 +64,6 @@ func IsReadingToken(token string) bool {
 	return true
 }
 
-// MatchReadings reports whether token, a search token, reads consecutive syllables of readings
-// (a result of Readings) from the start of one. The last one may be incomplete, so that names
-// are found while they are typed: "chongq" matches "重庆", "hongqing" does not.
 func MatchReadings(readings, token string) bool {
 	if !IsReadingToken(token) {
 		return false
@@ -114,11 +100,8 @@ func MatchReadings(readings, token string) bool {
 	return false
 }
 
-// ---- Chinese characters
+var hanCache sync.Map
 
-var hanCache sync.Map // rune → string, "" for a character without pinyin
-
-// hanPinyin returns the readings of a Chinese character without tones, joined by "|".
 func hanPinyin(r rune) string {
 	if !unicode.Is(unicode.Han, r) {
 		return ""
@@ -140,7 +123,7 @@ func hanPinyin(r rune) string {
 		if s == "" {
 			continue
 		}
-		if umlaut { // "nü" is typed "nv" or "nu"
+		if umlaut {
 			alts = addReading(alts, strings.Replace(s, "u", "v", 1))
 		}
 		alts = addReading(alts, s)
@@ -157,10 +140,6 @@ func addReading(alts []string, s string) []string {
 	return append(alts, s)
 }
 
-// ---- kana
-
-// kanaRomaji holds the readings of a hiragana, Hepburn first, then the other spellings people
-// type. "は", "へ" and "を" are also read as the particles they often are.
 var kanaRomaji = func() map[rune]string {
 	const table = `あa いi うu えe おo ぁa ぃi ぅu ぇe ぉo ゔvu
 		かka きki くku けke こko がga ぎgi ぐgu げge ごgo ゕka ゖke|ka|ga
@@ -177,8 +156,6 @@ var kanaRomaji = func() map[rune]string {
 	return m
 }()
 
-// kanaRunes returns s with half-width kana widened, katakana as hiragana and the marks that
-// repeat a character replaced by it ("佐々木" → "佐佐木", "すゞ" → "すず").
 func kanaRunes(s string) []rune {
 	rs := []rune(norm.NFKC.String(s))
 	for i, r := range rs {
@@ -195,9 +172,6 @@ func kanaRunes(s string) []rune {
 	return rs
 }
 
-// kanaSyllable returns the readings of the kana syllable at the start of rs and its length in
-// runes. vowel is the one the syllable before ends in, 0 without one. It returns no readings
-// for a mark that is silent where it stands.
 func kanaSyllable(rs []rune, vowel byte) (alts []string, n int) {
 	next := rune(0)
 	if len(rs) > 1 {
@@ -213,7 +187,7 @@ func kanaSyllable(rs []rune, vowel byte) (alts []string, n int) {
 			alts = append(alts, "u")
 		}
 		return alts, 1
-	case 'っ': // doubles the consonant after it: "いっしょ" → "issho", "マッチ" → "matchi"
+	case 'っ':
 		if kanaRomaji[next] == "" {
 			return nil, 1
 		}
@@ -230,13 +204,13 @@ func kanaSyllable(rs []rune, vowel byte) (alts []string, n int) {
 	case 'ん':
 		alts = []string{"n"}
 		if s := kanaRomaji[next]; s != "" && strings.ContainsRune("bpm", rune(s[0])) {
-			alts = append(alts, "m") // "しんぶん" → "shimbun"
+			alts = append(alts, "m")
 		}
 		return alts, 1
 	case 'あ', 'い', 'う', 'え', 'お':
 		s := kanaRomaji[r]
 		if !isSmallKana(next) && (s[0] == vowel || s == "u" && vowel == 'o') {
-			return []string{s, ""}, 1 // a long vowel: "とうきょう" → "toukyou", "tokyo"
+			return []string{s, ""}, 1
 		}
 	}
 	bases := strings.Split(kanaRomaji[rs[0]], "|")
@@ -253,9 +227,6 @@ func kanaSyllable(rs []rune, vowel byte) (alts []string, n int) {
 
 func isSmallKana(r rune) bool { return r != 0 && strings.ContainsRune("ゃゅょぁぃぅぇぉ", r) }
 
-// contract returns the readings of a kana read base and the small kana after it: "ki" and "ya"
-// → "kya", "shi" and "ya" → "sha", "fu" and "a" → "fa". A small vowel can also just follow, as
-// in "ねぇ" → "nee".
 func contract(base, small string) []string {
 	stem := base[:len(base)-1]
 	if small[0] == 'y' {
@@ -268,9 +239,9 @@ func contract(base, small string) []string {
 		return []string{stem + small}
 	}
 	switch base {
-	case "u", "ku", "gu": // "ウィ" → "wi", "クァ" → "kwa"
+	case "u", "ku", "gu":
 		return []string{stem + "w" + small, base + small}
-	case "i": // "イェ" → "ye"
+	case "i":
 		return []string{"y" + small, base + small}
 	}
 	return []string{stem + small, base + small}

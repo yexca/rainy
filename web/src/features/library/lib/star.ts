@@ -1,9 +1,3 @@
-/**
- * Favorites (stars) with optimistic updates across every cached library query.
- *
- *   const toggleStar = useToggleStar()
- *   toggleStar('album', [album], !album.starred)
- */
 import { useQueryClient, type QueryClient, type QueryKey } from '@tanstack/react-query'
 import { useCallback } from 'react'
 import { useTranslation } from 'react-i18next'
@@ -15,7 +9,6 @@ import type { StarType } from '@/lib/api/types'
 import { errorMessage } from '@/lib/errors'
 import { queryKeys } from '@/lib/query-keys'
 
-/** Query roots whose data may contain tracks / albums / artists with a `starred` flag. */
 const STAR_ROOTS: ReadonlySet<string> = new Set([
   'home',
   'albums',
@@ -41,11 +34,6 @@ function isKind(obj: Json, type: StarType): boolean {
   }
 }
 
-/**
- * Return `data` with `starred`/`starredAt` set on every `type` object whose id is in `ids`.
- * Unchanged branches keep their identity (structural sharing), so untouched components don't
- * re-render.
- */
 export function patchStarred(data: unknown, type: StarType, ids: ReadonlySet<string>, starred: boolean): unknown {
   const starredAt = starred ? Date.now() : null
   const visit = (value: unknown): unknown => {
@@ -81,7 +69,6 @@ interface StarredItem {
   starred?: boolean
 }
 
-/** Apply the change to every cached query; returns the previous data for rollback. */
 function applyOptimistic(
   queryClient: QueryClient,
   type: StarType,
@@ -102,10 +89,6 @@ function applyOptimistic(
   return snapshot
 }
 
-/**
- * Star / unstar tracks, albums or artists. Updates every cached list immediately, rolls back
- * and shows an error toast if the request fails, and refreshes the favorites afterwards.
- */
 export function useToggleStar() {
   const queryClient = useQueryClient()
   const { t } = useTranslation()
@@ -116,7 +99,7 @@ export function useToggleStar() {
       const ids = new Set(items.map((i) => i.id))
       await queryClient.cancelQueries({ queryKey: queryKeys.starred })
       const snapshot = applyOptimistic(queryClient, type, ids, starred)
-      // Queue entries are copies: keep the player's star buttons in sync too.
+      // Queue entries are copies that no query patch reaches.
       const patchQueue = (value: boolean) => {
         if (type !== 'track') return
         const { patchTrack } = usePlayer.getState()
@@ -127,7 +110,6 @@ export function useToggleStar() {
         await api.star({ type, ids: [...ids], starred })
         if (!opts.silent) toast.success(starred ? t('common:toast.favorited') : t('common:toast.unfavorited'))
         void queryClient.invalidateQueries({ queryKey: queryKeys.starred })
-        // The home "Favorites" shelf: refresh on next visit only (home also has a random shelf).
         void queryClient.invalidateQueries({ queryKey: queryKeys.home, refetchType: 'none' })
       } catch (error) {
         for (const [key, data] of snapshot) queryClient.setQueryData(key, data)

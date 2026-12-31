@@ -1,4 +1,4 @@
-// Package nowplaying tracks what users are currently playing (in memory).
+// Package nowplaying remembers what each user is playing: docs/architecture/contract.md §5.6.
 package nowplaying
 
 import (
@@ -7,32 +7,26 @@ import (
 	"time"
 )
 
-// TTL is how long an entry stays listed after its last update.
 const TTL = 15 * time.Minute
 
-// Entry is one user's current track on one player.
 type Entry struct {
 	UserID   string `json:"userId"`
 	Username string `json:"username"`
 	TrackID  string `json:"trackId"`
-	Player   string `json:"player"` // client name, e.g. "web" or a Subsonic client id
-	Since    int64  `json:"since"`  // unix ms when playback started / was reported
+	Player   string `json:"player"`
+	Since    int64  `json:"since"`
 }
 
-// Tracker holds the current entries, keyed by user and player.
 type Tracker struct {
 	mu      sync.Mutex
 	entries map[string]Entry
 	now     func() time.Time
 }
 
-// New creates an empty tracker.
 func New() *Tracker { return &Tracker{entries: map[string]Entry{}, now: time.Now} }
 
 func key(e Entry) string { return e.UserID + "\x00" + e.Player }
 
-// Set records e, replacing the previous entry of the same user and player. Since defaults
-// to now.
 func (t *Tracker) Set(e Entry) {
 	t.mu.Lock()
 	defer t.mu.Unlock()
@@ -42,15 +36,12 @@ func (t *Tracker) Set(e Entry) {
 	t.entries[key(e)] = e
 }
 
-// Remove drops the entry of a user and player (e.g. when playback stops).
 func (t *Tracker) Remove(userID, player string) {
 	t.mu.Lock()
 	defer t.mu.Unlock()
 	delete(t.entries, key(Entry{UserID: userID, Player: player}))
 }
 
-// List returns the entries updated within TTL, newest first (never nil). Stale entries
-// are dropped.
 func (t *Tracker) List() []Entry {
 	t.mu.Lock()
 	defer t.mu.Unlock()

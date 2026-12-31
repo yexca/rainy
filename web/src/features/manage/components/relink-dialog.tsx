@@ -18,12 +18,10 @@ import { cn } from '@/lib/utils'
 import { invalidateLibrary, manageKeys } from '../queries'
 
 export interface RelinkDialogProps {
-  /** The missing track; `null` closes the dialog. */
   track: Track | null
   onOpenChange: (open: boolean) => void
 }
 
-/** Picks the file a missing track takes over: the track keeps its id, favorites, plays and playlist entries. */
 export function RelinkDialog({ track, onOpenChange }: RelinkDialogProps) {
   const { t } = useTranslation('manage')
   return (

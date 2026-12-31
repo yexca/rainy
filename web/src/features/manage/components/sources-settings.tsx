@@ -43,11 +43,6 @@ import { cn } from '@/lib/utils'
 import { manageKeys } from '../queries'
 import { SourceImportDialog } from './source-import-dialog'
 
-/**
- * The "Allow online music" switch with what turning it on runs and contacts, shown to an
- * administrator on Add › Online while it is off. Saved as soon as it is switched (only
- * `lxSourcesEnabled` is sent).
- */
 export function OnlineMusicSwitch() {
   const { t } = useTranslation('manage')
   const queryClient = useQueryClient()
@@ -78,17 +73,11 @@ export function OnlineMusicSwitch() {
   )
 }
 
-/** When online music contacts other servers, and which catalogues: under its switch. */
 function OnlineMusicNotice() {
   const { t } = useTranslation('manage')
   return <OutboundNotice when={t('sources.outbound')} services={['kuwo', 'kugou', 'qqmusic', 'netease', 'migu']} />
 }
 
-/**
- * Add › Online settings (administrators, in the page's settings sheet): turn online music on,
- * choose automatic fallback or one fixed source, and import / order / enable lx-music custom
- * source scripts. Every control saves on its own.
- */
 export function SourcesSettings() {
   const { t } = useTranslation('manage')
   const queryClient = useQueryClient()
@@ -264,7 +253,6 @@ function ModeOption({ value, label, hint }: { value: LxSourceMode; label: string
 
 interface SourceRowProps {
   source: LxSource
-  /** Online music is on (starting or refreshing a script contacts other servers). */
   enabled: boolean
   fixed: boolean
   first: boolean

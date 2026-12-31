@@ -38,15 +38,10 @@ const DEFAULT_ORDER: Partial<Record<ArtistSort, SortOrder>> = {
   played: 'desc',
 }
 const LETTERS = ['#', ...'ABCDEFGHIJKLMNOPQRSTUVWXYZ'] as const
-/**
- * Desktop grids only split into letter sections (with the A–Z rail) for larger libraries: with
- * a handful of artists, one-card rows under every letter look broken.
- */
 const GROUP_MIN_DESKTOP = 24
-/** Space kept above a jumped-to section (sticky nav bar + breathing room; plus the app header from tablets up). */
+// The sticky bar and some space; from 768px the app header is added.
 const JUMP_PADDING = 64
 const JUMP_PADDING_HEADER = 112
-/** Other sorts load their next page once the visible artists come this close to the loaded end. */
 const LOAD_AHEAD = 40
 
 function isArtistSort(value: string | null): value is ArtistSort {
@@ -83,9 +78,6 @@ export default function ArtistsPage() {
 
   const setText = useCallback((value: string) => update({ q: value || null }), [update])
 
-  // Sorted by name, the server's A–Z index lays out every letter and only the pages around the
-  // visible rows load; other sorts, and any sort with filter text (a short list without letter
-  // sections), load page after page as the list nears its end.
   const byName = sort === 'name' && !text
   const filters = useMemo<ArtistIndexParams>(() => ({ order, all: all || undefined }), [order, all])
   const indexQuery = useQuery({ ...artistIndexQuery(filters), enabled: byName })
@@ -97,7 +89,6 @@ export default function ArtistsPage() {
     ...artistsInfiniteQuery({ sort, order, all: all || undefined, q: text || undefined }),
     enabled: !byName,
   })
-  // While a new filter text loads, the previous results stay on screen (dimmed).
   const stale = listQuery.isPlaceholderData
   const { items, total: listTotal } = useFlattenedPages(listQuery.data, listQuery.hasNextPage)
   const { hasNextPage, isFetchingNextPage, fetchNextPage } = listQuery
@@ -203,11 +194,9 @@ function ArtistsList({
   className,
 }: {
   sections: readonly ArtistSection[]
-  /** The artist at a list index; `undefined` draws a placeholder until its page arrives. */
   artistAt: (index: number) => Artist | undefined
   grouped: boolean
   mobile: boolean
-  /** Called with the list indexes of the first and last artists in (or near) view. */
   onVisible: (from: number, to: number) => void
   className?: string
 }) {
@@ -249,7 +238,6 @@ function ArtistsList({
     virtualizer.measure()
   }, [virtualizer, cardRowHeight, columns, mobile])
 
-  // Every letter has its rows from the index, so a jump lands on rows whose page then loads.
   const jump = (letter: string) => {
     const index = letterRows.get(letter)
     if (index !== undefined) virtualizer.scrollToIndex(index, { align: 'start' })

@@ -25,7 +25,7 @@ import { SettingsRow, SettingsSection } from './settings-ui'
 export function AppearanceSection() {
   const { t, i18n } = useTranslation('settings')
   const { theme, setTheme, style, setStyle, accent, savedAccent, setAccent, immersive } = useTheme()
-  // Re-render on language change (i18n.language is read for the current value).
+  // Reading i18n.language re-renders on a language change.
   const language: Language = i18n.language ? currentLanguage() : 'en'
 
   const themes: { value: Theme; label: string; icon: ReactNode }[] = [
@@ -42,7 +42,6 @@ export function AppearanceSection() {
       <SettingsRow label={t('common:style.label')} description={t('appearance.styleHint')} stacked>
         <StylePicker value={style} accent={savedAccent} onChange={setStyle} className="w-full sm:w-80" />
       </SettingsRow>
-      {/* The swatches sit under the label and its hint, which follows the choice. */}
       <div>
         <SettingsRow
           label={t('common:accent.label')}
@@ -72,7 +71,6 @@ const STYLE_ICONS: Record<Style, LucideIcon> = {
   'google-md': Shapes,
 }
 
-/** Arrow keys move the selection of a radio group of buttons (roving tabindex). */
 function useRadioKeys<T>(values: readonly T[], onChange: (value: T) => void) {
   const refs = useRef<(HTMLButtonElement | null)[]>([])
   const onKeyDown = (event: KeyboardEvent<HTMLButtonElement>, index: number) => {
@@ -88,10 +86,6 @@ function useRadioKeys<T>(values: readonly T[], onChange: (value: T) => void) {
 
 const PREVIEW_BAR = 'h-1.5 flex-1 rounded-full ring-1 ring-black/10 dark:ring-white/15'
 
-/**
- * Inline properties of an `accent-swatch` element (index.css): the accent's light and dark
- * colours, so the swatch shows the current theme's; the cover wheel paints over the fill.
- */
 function swatchStyle({ light, dark }: AccentSwatch, wheel: boolean): CSSProperties {
   return {
     '--swatch-light': light.primary,
@@ -102,11 +96,6 @@ function swatchStyle({ light, dark }: AccentSwatch, wheel: boolean): CSSProperti
   } as CSSProperties
 }
 
-/**
- * Style presets as cards: icon, name, and the colour / light / dark backgrounds it gives: the
- * colour the saved one becomes under that style (`accentForStyle`), a colour wheel where it is
- * the cover (immersive mode).
- */
 export function StylePicker({
   value,
   accent,
@@ -114,7 +103,6 @@ export function StylePicker({
   className,
 }: {
   value: Style
-  /** The saved colour (`useTheme().savedAccent`). */
   accent: Accent
   onChange: (style: Style) => void
   className?: string
@@ -169,11 +157,6 @@ export function StylePicker({
   )
 }
 
-/**
- * The colours the style offers, in the current theme: first the cover, a colour wheel (immersive
- * mode: the whole app follows the cover), then, past a divider, the highlights on the style's own
- * surfaces.
- */
 export function AccentPicker({ value, style, onChange }: { value: Accent; style: Style; onChange: (accent: Accent) => void }) {
   const { t } = useTranslation()
   const accents = accentChoices(style)

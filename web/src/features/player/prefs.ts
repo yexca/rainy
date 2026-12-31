@@ -1,10 +1,3 @@
-/**
- * Client-side playback preferences (persisted in localStorage, per browser): streaming quality,
- * transcode format, ReplayGain, next-track preloading, the smart crossfade, lyric translations and
- * the queue filters (long songs, instrumental versions).
- * Edited on the settings page (translations also from the lyrics view), read by the audio engine,
- * lyrics and the player store.
- */
 import { create } from 'zustand'
 import { createJSONStorage, persist } from 'zustand/middleware'
 
@@ -20,20 +13,13 @@ import {
 
 export interface PlaybackPrefs {
   quality: StreamQuality
-  /** Format used whenever the stream is transcoded. */
   format: TranscodeFormat
   replayGain: ReplayGainMode
-  /** Gapless playback: buffer the next track ~20 s before the current one ends, and start it to be heard right after. */
   preloadNext: boolean
-  /** Start the next track under the fade-out of the current one, without the silence between them (`lib/transition.ts`). */
   smartCrossfade: boolean
-  /** Show the translation under bilingual lyric lines. */
   lyricsTranslation: boolean
-  /** Leave songs of `longTrackMinutes` or more out when songs are queued (`lib/long-tracks.ts`). */
   skipLongTracks: boolean
-  /** Whole minutes, 1–600. */
   longTrackMinutes: number
-  /** Leave instrumental versions out when songs are queued (`lib/instrumentals.ts`). */
   skipInstrumentals: boolean
 }
 
@@ -77,7 +63,6 @@ function sanitize(input: Partial<PlaybackPrefs> | undefined): PlaybackPrefs {
   }
 }
 
-/** The long-song limit in seconds, or 0 while the filter is off. */
 export function longTrackLimit(prefs: Pick<PlaybackPrefs, 'skipLongTracks' | 'longTrackMinutes'>): number {
   return prefs.skipLongTracks ? prefs.longTrackMinutes * 60 : 0
 }

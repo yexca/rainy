@@ -33,7 +33,6 @@ export default function SearchPage() {
   const [params, setParams] = useSearchParams()
   const q = params.get('q') ?? ''
   const [input, setInput] = useState(q)
-  // URL → field (back / forward, links). Updates we make ourselves set `syncedQ` first.
   const [syncedQ, setSyncedQ] = useState(q)
   if (q !== syncedQ) {
     setSyncedQ(q)
@@ -56,7 +55,6 @@ export default function SearchPage() {
   const stale = results.isPlaceholderData
 
   const remember = () => addRecentSearch(term)
-  // Clicking anything in the results (open, play, menus) remembers the search.
   const onResultsClick = (event: MouseEvent) => {
     if ((event.target as HTMLElement).closest('a,button')) remember()
   }
@@ -145,7 +143,6 @@ function SongResults({ tracks }: { tracks: Track[] }) {
           ) : null
         }
       />
-      {/* The queue is every matching song, not only the visible ones. */}
       <TrackList
         tracks={shown}
         showHeader={false}
@@ -181,7 +178,6 @@ function SearchIdle({ onPick }: { onPick: (value: string) => void }) {
       <ul className="flex flex-wrap gap-2 pt-1">
         {recent.map((term) => (
           <li key={term} className={cn(recentChipClass, 'pointer-fine:hover:bg-accent')}>
-            {/* The pick button's overlay makes the whole chip clickable; remove sits above it. */}
             <button
               type="button"
               onClick={() => onPick(term)}

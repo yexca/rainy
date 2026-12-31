@@ -73,6 +73,11 @@ Security reporters should read:
   design system. Update it in the same change as the code it describes. The
   other architecture pages summarize and link to its sections instead of
   copying its tables.
+- Behavior is described in these documents, not in code comments. A comment
+  holds only what no document says and a reader of that line needs: why it is
+  written that way, such as a browser or tool quirk, the order of two steps, a
+  lock, or a security trap. Each Go package has a one-line package comment that
+  names its contract section.
 - User-visible behavior belongs in the [User guide](user/index.md).
 - System boundaries belong in [Architecture](architecture/index.md).
 - Runtime instructions belong in [Operations](operations/index.md).

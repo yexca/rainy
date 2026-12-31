@@ -10,7 +10,6 @@ import { LIBRARY_QUERY_ROOTS } from '@/lib/query-keys'
 import { usePlayer } from '../store'
 import type { PlayableTrack } from '../types'
 
-/** Star / unstar a track from the player (optimistic in the queue, then refresh library views). */
 export function useToggleStar(): (track: PlayableTrack) => Promise<void> {
   const { t } = useTranslation()
   const queryClient = useQueryClient()

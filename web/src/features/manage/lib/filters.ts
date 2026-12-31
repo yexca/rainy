@@ -1,4 +1,3 @@
-/** Library-manager filters, stored in the URL so other pages can deep-link (`/manage?albumId=…`). */
 import type { SortOrder, TrackListParams, TrackSort } from '@/lib/api/endpoints'
 
 export type MissingFilter = '' | 'include' | 'only'
@@ -17,7 +16,7 @@ export interface ManageFilters {
 
 export const DEFAULT_SORT: TrackSort = 'path'
 
-/** Every track sort but `random`: the table loads its pages on their own, in any order. */
+// No `random`: the pages load on their own, in any order.
 const SORTS: ReadonlySet<string> = new Set<TrackSort>([
   'title', 'artist', 'album', 'albumArtist', 'year', 'duration', 'recent', 'updated', 'played', 'frequent',
   'rating', 'starred', 'path', 'track', 'size', 'bitrate', 'suffix',
@@ -40,7 +39,6 @@ export function readFilters(sp: URLSearchParams): ManageFilters {
   }
 }
 
-/** Apply a patch to the URL search params (empty values are removed). */
 export function writeFilters(sp: URLSearchParams, patch: Partial<ManageFilters>): URLSearchParams {
   const next = new URLSearchParams(sp)
   for (const [key, value] of Object.entries(patch)) {

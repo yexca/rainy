@@ -11,7 +11,6 @@ import (
 	"rainy/internal/util"
 )
 
-// kuwo searches Kuwo's client catalogue. It has no track numbers or dates.
 type kuwo struct{}
 
 const (
@@ -92,7 +91,7 @@ func (kuwo) lyrics(ctx context.Context, c *client, id string) (*Lyrics, error) {
 		Data *struct {
 			Lines []struct {
 				Text string     `json:"lineLyric"`
-				Time flexString `json:"time"` // seconds, "12.34"
+				Time flexString `json:"time"`
 			} `json:"lrclist"`
 		} `json:"data"`
 	}
@@ -115,7 +114,6 @@ func (kuwo) lyrics(ctx context.Context, c *client, id string) (*Lyrics, error) {
 	return &Lyrics{Text: b.String()}, nil
 }
 
-// lrcStamp formats seconds as an LRC time tag, [mm:ss.xx].
 func lrcStamp(sec float64) string {
 	cs := int64(sec*100 + 0.5)
 	return fmt.Sprintf("[%02d:%02d.%02d]", cs/6000, cs/100%60, cs%100)

@@ -67,7 +67,8 @@ credentials would cross the internet unencrypted.
 
 Web sessions use an HttpOnly, `SameSite=Lax` cookie with a sliding lifetime of
 `RAINY_SESSION_TTL` (default 30 days). The cookie is marked `Secure` when the
-request arrived over HTTPS or with `X-Forwarded-Proto: https`.
+request arrived over HTTPS or, with `RAINY_TRUST_PROXY=true`, with
+`X-Forwarded-Proto: https`.
 
 Failed sign-ins are limited in memory: 10 failures within 10 minutes for one
 client address or username lock it for 5 minutes. Subsonic authentication

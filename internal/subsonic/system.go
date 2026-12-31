@@ -11,7 +11,6 @@ import (
 	"rainy/internal/store"
 )
 
-// extensions are the advertised OpenSubsonic extensions.
 var extensions = []Extension{
 	{Name: "apiKeyAuthentication", Versions: []int{1}},
 	{Name: "formPost", Versions: []int{1}},
@@ -39,8 +38,6 @@ func (a *API) tokenInfo(q *request) (*Response, error) {
 	resp.TokenInfo = &TokenInfo{Username: q.user.Username}
 	return resp, nil
 }
-
-// ---- scanning
 
 func (a *API) scanStatus(ctx context.Context) (*ScanStatus, error) {
 	st := a.app.Scanner.Status()
@@ -73,8 +70,6 @@ func (a *API) getScanStatus(q *request) (*Response, error) {
 	return resp, nil
 }
 
-// startScan starts a quick scan of every library (fullScan=true re-reads every file).
-// Admin only.
 func (a *API) startScan(q *request) (*Response, error) {
 	if !q.user.IsAdmin {
 		return nil, errForbidden()
@@ -83,15 +78,12 @@ func (a *API) startScan(q *request) (*Response, error) {
 	if err != nil {
 		return nil, err
 	}
-	// The scan runs detached from the request (Start uses its own context).
 	if err := a.app.Scanner.Start(context.WithoutCancel(q.ctx), scanner.Options{Full: full}); err != nil &&
 		!errors.Is(err, scanner.ErrScanInProgress) {
 		return nil, err
 	}
 	return a.getScanStatus(q)
 }
-
-// ---- internet radio
 
 func radioOf(r *model.RadioStation) InternetRadioStation {
 	return InternetRadioStation{ID: r.ID, Name: r.Name, StreamURL: r.StreamURL, HomePageURL: r.HomepageURL}
@@ -111,7 +103,6 @@ func (a *API) getInternetRadioStations(q *request) (*Response, error) {
 	return resp, nil
 }
 
-// validURL accepts absolute http(s) URLs only.
 func validURL(param, raw string, required bool) (string, error) {
 	raw = strings.TrimSpace(raw)
 	if raw == "" {
@@ -197,8 +188,6 @@ func (a *API) deleteInternetRadioStation(q *request) (*Response, error) {
 	return newResponse(), nil
 }
 
-// ---- unsupported features
-
 func (a *API) getPodcasts(*request) (*Response, error) {
 	resp := newResponse()
 	resp.Podcasts = &Podcasts{Channels: []struct{}{}}
@@ -229,14 +218,12 @@ func (a *API) getVideos(*request) (*Response, error) {
 	return resp, nil
 }
 
-// unsupported answers error 0 for a feature Rainy does not implement.
 func unsupported(feature string) handlerFunc {
 	return func(*request) (*Response, error) {
 		return nil, newError(codeGeneric, "%s is not supported by this server", feature)
 	}
 }
 
-// notFoundStub answers error 70 (lookups of unsupported item kinds).
 func notFoundStub(what string) handlerFunc {
 	return func(*request) (*Response, error) { return nil, errNotFound(what) }
 }

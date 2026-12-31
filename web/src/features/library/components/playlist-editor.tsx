@@ -30,7 +30,6 @@ import { planPlaylistEdit, type PlaylistEditPlan } from '../lib/playlist-edits'
 
 interface Entry {
   key: string
-  /** Position in the original (visible) list. */
   index: number
   track: Track
 }
@@ -39,14 +38,9 @@ export interface PlaylistEditorProps {
   tracks: Track[]
   saving: boolean
   onCancel: () => void
-  /** Called with the edit plan and the resulting track list (only when something changed). */
   onSave: (plan: PlaylistEditPlan, tracks: Track[]) => void
 }
 
-/**
- * Edit mode for a playlist the user owns: drag handles (pointer, touch and keyboard via dnd-kit)
- * to reorder, minus buttons to remove. Nothing is sent until "Done".
- */
 export function PlaylistEditor({ tracks, saving, onCancel, onSave }: PlaylistEditorProps) {
   const { t } = useTranslation('library')
   // Keys must be unique even when a track appears twice.

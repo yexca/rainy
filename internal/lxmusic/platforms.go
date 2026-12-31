@@ -19,10 +19,7 @@ import (
 	"rainy/internal/util"
 )
 
-// Search endpoints per catalogue, following lx-music's search code
-// (src/renderer/utils/musicSdk/<platform>/musicSearch.js).
-
-// ---- Kuwo
+// The searches follow lx-music's src/renderer/utils/musicSdk/<platform>/musicSearch.js.
 
 const (
 	kuwoSearchURL = "https://search.kuwo.cn/r.s"
@@ -101,7 +98,6 @@ func searchKuwo(ctx context.Context, c *apiClient, query string, page, limit int
 	return res, nil
 }
 
-// kuwoSize turns Kuwo's "10.29Mb" into "10.29 MB".
 func kuwoSize(s string) string {
 	s = strings.ToUpper(s)
 	if i := strings.IndexFunc(s, func(r rune) bool { return r >= 'A' && r <= 'Z' }); i > 0 {
@@ -110,12 +106,8 @@ func kuwoSize(s string) string {
 	return s
 }
 
-// ---- Kugou
-
 const (
-	kugouSearchURL = "https://songsearch.kugou.com/song_search_v2"
-	// The older mobile search (plain HTTP only) answers when the v2 search returns nothing,
-	// which it does for a while after many searches from one address. It lacks Hi-Res.
+	kugouSearchURL       = "https://songsearch.kugou.com/song_search_v2"
 	kugouMobileSearchURL = "http://mobilecdn.kugou.com/api/v3/search/song"
 )
 
@@ -146,8 +138,6 @@ type idName struct {
 	Mid  string `json:"mid"`
 }
 
-// searchKugou asks the v2 search (lx-music's) and falls back to the mobile search when it
-// fails or finds nothing.
 func searchKugou(ctx context.Context, c *apiClient, query string, page, limit int) (*SearchResult, error) {
 	res, err := searchKugouV2(ctx, c, query, page, limit)
 	if err == nil && len(res.Items) > 0 {
@@ -309,8 +299,6 @@ func searchKugouV2(ctx context.Context, c *apiClient, query string, page, limit 
 	return res, nil
 }
 
-// ---- QQ Music (signed like the desktop client)
-
 const qqSearchURL = "https://u.y.qq.com/cgi-bin/musics.fcg"
 
 var qqMid = regexp.MustCompile(`^[0-9A-Za-z]{8,32}$`)
@@ -321,7 +309,7 @@ var (
 	qqScramble = []byte{89, 39, 179, 150, 218, 82, 58, 252, 177, 52, 186, 123, 120, 64, 242, 133, 143, 161, 121, 179}
 )
 
-// qqSign computes the zzc signature of a request body (lx-music tx/utils/crypto.js).
+// lx-music's zzc signature (tx/utils/crypto.js).
 func qqSign(body []byte) string {
 	sum := sha1.Sum(body)
 	h := hex.EncodeToString(sum[:])
@@ -472,8 +460,6 @@ func searchQQOnce(ctx context.Context, c *apiClient, query string, page, limit i
 	return res, false, nil
 }
 
-// ---- NetEase Cloud Music
-
 const neteaseSearchURL = "https://music.163.com/api/cloudsearch/pc"
 
 func searchNetEase(ctx context.Context, c *apiClient, query string, page, limit int) (*SearchResult, error) {
@@ -493,7 +479,7 @@ func searchNetEase(ctx context.Context, c *apiClient, query string, page, limit 
 			Songs     []struct {
 				ID       flexString `json:"id"`
 				Name     string     `json:"name"`
-				Duration flexInt    `json:"dt"` // ms
+				Duration flexInt    `json:"dt"`
 				Artists  []idName   `json:"ar"`
 				Album    struct {
 					ID     flexString `json:"id"`
@@ -540,8 +526,7 @@ func searchNetEase(ctx context.Context, c *apiClient, query string, page, limit 
 		for _, a := range it.Artists {
 			song.Artists = append(song.Artists, a.Name)
 		}
-		// lx-music derives the qualities from the privilege: maxbr 999000 → up to FLAC,
-		// 320000 → up to 320k, otherwise 128k; maxBrLevel "hires" adds Hi-Res.
+		// As in lx-music, the privilege decides over the listed files.
 		has := map[string]bool{}
 		if p := it.Privilege; p != nil {
 			switch {
@@ -568,8 +553,6 @@ func searchNetEase(ctx context.Context, c *apiClient, query string, page, limit 
 	}
 	return res, nil
 }
-
-// ---- Migu (signed like the Android client)
 
 const (
 	miguSearchURL = "https://jadeite.migu.cn/music_search/v3/search/searchAll"

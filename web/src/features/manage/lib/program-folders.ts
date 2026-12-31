@@ -1,4 +1,3 @@
-/** Program folders (docs/architecture/contract.md §9.5): which folders hold program episodes. */
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useTranslation } from 'react-i18next'
 import { toast } from 'sonner'
@@ -10,10 +9,6 @@ import { toastError } from '@/lib/batch'
 import { invalidateLibrary, manageKeys } from '../queries'
 import { dirWithin } from './folder-explorer'
 
-/**
- * How a folder relates to the programs: in a program library (any folder, the root included),
- * marked itself, inside a marked one, or neither.
- */
 export type ProgramStatus = 'library' | 'marked' | 'inherited' | null
 
 export function programStatus(programs: Programs, libraryId: number, dir: string): ProgramStatus {
@@ -30,7 +25,6 @@ export function programStatus(programs: Programs, libraryId: number, dir: string
 
 const NO_PROGRAMS: Programs = { libraries: [], folders: [] }
 
-/** The programs status of the library's folders and a mutation that marks or unmarks one. */
 export function useProgramFolders(libraryId: number) {
   const { t } = useTranslation('manage')
   const queryClient = useQueryClient()

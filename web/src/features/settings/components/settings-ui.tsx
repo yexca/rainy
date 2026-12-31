@@ -5,7 +5,6 @@ import { toast } from 'sonner'
 
 import { cn } from '@/lib/utils'
 
-/** iOS-style grouped section: small title, rounded card of rows, optional footnote. */
 export function SettingsSection({
   id,
   title,
@@ -37,7 +36,6 @@ export function SettingsSection({
   )
 }
 
-/** One row: label (+ description) and a control; `stacked` puts the control below (mobile-friendly). */
 export function SettingsRow({
   label,
   description,
@@ -78,7 +76,7 @@ async function writeClipboard(text: string): Promise<void> {
     await navigator.clipboard.writeText(text)
     return
   }
-  // Plain-HTTP NAS installs have no async clipboard: fall back to a hidden textarea.
+  // Plain-HTTP installs have no async clipboard.
   const area = document.createElement('textarea')
   area.value = text
   area.setAttribute('readonly', '')
@@ -93,7 +91,6 @@ async function writeClipboard(text: string): Promise<void> {
   }
 }
 
-/** Icon button that copies `value` and briefly shows a check mark. */
 export function CopyButton({ value, label, className }: { value: string; label: string; className?: string }) {
   const { t } = useTranslation()
   const [copied, setCopied] = useState(false)
@@ -128,7 +125,6 @@ export function CopyButton({ value, label, className }: { value: string; label: 
   )
 }
 
-/** Monospace value with a copy button (server URL, username, API key). */
 export function CopyField({ value, label, className }: { value: string; label: string; className?: string }) {
   const { t } = useTranslation('settings')
   return (

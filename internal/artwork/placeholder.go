@@ -9,15 +9,13 @@ import (
 	"golang.org/x/image/vector"
 )
 
-// Placeholder gradient colours (calm, neutral blue-grey) and glyph colour.
 var (
 	placeholderFrom  = [3]float64{0xEE, 0xF1, 0xF6}
 	placeholderTo    = [3]float64{0xC8, 0xCF, 0xDD}
 	placeholderGlyph = color.NRGBA{0xFF, 0xFF, 0xFF, 0xE6}
 )
 
-// placeholderSizes are the discrete sizes cached in s.placeholders so arbitrary size
-// requests cannot pin thousands of rendered JPEGs in memory forever.
+// Discrete, so that arbitrary requests cannot pin thousands of rendered images in memory.
 var placeholderSizes = []int{16, 64, 128, 256, 384, 512, 768, 1024}
 
 func snapPlaceholderSize(size int) int {
@@ -29,10 +27,6 @@ func snapPlaceholderSize(size int) int {
 	return placeholderSizes[len(placeholderSizes)-1]
 }
 
-// Placeholder returns a neutral placeholder image (soft diagonal gradient with a music-note
-// glyph, JPEG) for clients that cannot handle a missing cover. size ≤ 0 means 512; sizes
-// are clamped to [16, 1024] and snapped to discrete buckets. Never nil; images are
-// generated once per bucket.
 func (s *Service) Placeholder(size int) *Image {
 	if size <= 0 {
 		size = 512
@@ -44,14 +38,13 @@ func (s *Service) Placeholder(size int) *Image {
 	img := renderPlaceholder(size)
 	data, err := EncodeJPEG(img, jpegQuality)
 	if err != nil {
-		// Encoding an in-memory RGBA image cannot realistically fail; keep the contract.
+		// Does not happen for an image in memory.
 		data = nil
 	}
 	v, _ := s.placeholders.LoadOrStore(size, &Image{Data: data, ContentType: "image/jpeg", ModTime: time.Unix(0, 0).UTC()})
 	return v.(*Image)
 }
 
-// renderPlaceholder draws the gradient and the note glyph.
 func renderPlaceholder(size int) *image.RGBA {
 	dst := image.NewRGBA(image.Rect(0, 0, size, size))
 	n := float64(2*size - 2)

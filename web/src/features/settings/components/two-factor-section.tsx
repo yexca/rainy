@@ -42,7 +42,6 @@ interface FieldErrors {
   code?: string
 }
 
-/** Maps a failed enable / disable to the field it concerns; anything else is a toast. */
 function fieldErrors(error: unknown, t: (key: string) => string): FieldErrors | null {
   if (!isApiError(error)) return null
   if (error.status === 403) return { password: t('twoFactor.wrongPassword') }
@@ -50,11 +49,6 @@ function fieldErrors(error: unknown, t: (key: string) => string): FieldErrors | 
   return null
 }
 
-/**
- * Account → Two-factor sign-in: a code from an authenticator app on top of the password. While
- * it is on, Subsonic apps sign in with an app password the server generates instead of the
- * account password.
- */
 export function TwoFactorSection({ user }: { user: User }) {
   const { t } = useTranslation('settings')
   const patchUser = usePatchUser()
@@ -150,7 +144,6 @@ export function TwoFactorSection({ user }: { user: User }) {
   )
 }
 
-/** The app password, shown once with a copy button. */
 function ShownOnce({ value, onDone }: { value: string; onDone?: () => void }) {
   const { t } = useTranslation('settings')
   return (
@@ -187,7 +180,6 @@ function Field({ id, label, error, children }: { id: string; label: string; erro
   )
 }
 
-/** The current-password and code fields both dialogs ask for. */
 function CredentialFields({
   idPrefix,
   username,
@@ -270,7 +262,7 @@ function EnableDialog({ open, onOpenChange, username }: { open: boolean; onOpenC
         return
       }
       toast.error(errorMessage(error, t))
-      // The setup expired or ended after five wrong codes: start a new one.
+      // 409: the setup expired or ended after five wrong codes.
       if (isApiError(error) && error.status === 409) startSetup()
     },
   })

@@ -1,10 +1,3 @@
-/**
- * Fetches the next queue entry's cover shortly after each track change, so skipping or reaching
- * the end of a song swaps the artwork from the browser cache. Loads the small player size, the
- * Now Playing palette, and, while large artwork is on screen (full-screen Now Playing or the
- * desktop window), the large artwork and blurred background. Covers are small and their
- * versioned URLs are cached as immutable, so this runs regardless of the audio preload setting.
- */
 import { MOBILE_QUERY } from '@/hooks/use-media-query'
 import { coverSrcSet, coverUrlForPixels, preloadImage } from '@/lib/cover'
 import { queryClient } from '@/lib/query-client'
@@ -14,13 +7,12 @@ import { coverColorQuery } from '../hooks/use-cover-color'
 import { nextCoverArt } from '../lib/cover-prefetch'
 import { usePlayer } from '../store'
 
-/** Leaves the network to the current track's own cover first. */
 const PREFETCH_DELAY_MS = 1000
 
-/** CSS sizes of the player bar / mini player artwork and the large Now Playing artwork. */
+/** The sizes the player's artwork asks for, to hit the same cache entries. */
 const SMALL_COVER = 40
 const LARGE_COVER = 512
-/** Blurred background source (`NowPlayingBackground`). */
+/** As in `NowPlayingBackground`. */
 const BACKDROP_PX = 128
 
 export class CoverPrefetch {

@@ -13,54 +13,40 @@ import (
 	"time"
 )
 
-// Cookies are credentials: they let anyone who holds them act as the signed-in user. Rainy
-// therefore keeps them only in the data directory, encrypted with secret.key (like stored
-// passwords), never returns them through the API and never logs them. Only the cookies of
-// the site's own domain are kept. A download gets a private copy in its work directory,
-// which yt-dlp sends to that site only (cookie domain matching), and which is deleted with
-// the work directory.
-
 const (
 	maxCookieText = 512 << 10
 	maxCookies    = 2000
 	cookieHeader  = "# Netscape HTTP Cookie File"
 )
 
-// CookieInfo describes the stored cookies of one site. It never contains cookie values.
 type CookieInfo struct {
-	Site       string `json:"site"`
-	Configured bool   `json:"configured"`
-	Count      int    `json:"count"`
-	SignedIn   bool   `json:"signedIn"`  // a sign-in cookie is present and not expired
-	ExpiresAt  int64  `json:"expiresAt"` // ms; earliest expiry of the sign-in cookies, 0 = unknown / session
-	UpdatedAt  int64  `json:"updatedAt"` // ms
-	// Via says how the cookies were given: ViaFile (a pasted cookies.txt) or ViaQR (the
-	// bilibili QR sign-in); "" while none are stored.
-	Via string `json:"via"`
-	// Refreshable reports a QR sign-in whose refresh token is stored, so the server can
-	// renew its cookies (bilibili only).
+	Site         string `json:"site"`
+	Configured   bool   `json:"configured"`
+	Count        int    `json:"count"`
+	SignedIn     bool   `json:"signedIn"`
+	ExpiresAt    int64  `json:"expiresAt"`
+	UpdatedAt    int64  `json:"updatedAt"`
+	Via          string `json:"via"`
 	Refreshable  bool   `json:"refreshable"`
-	CheckedAt    int64  `json:"checkedAt"`    // ms; last refresh check, 0 = never
-	RefreshedAt  int64  `json:"refreshedAt"`  // ms; last renewal, 0 = never
-	RefreshError string `json:"refreshError"` // RefreshExpired | RefreshFailed | "" (last check)
+	CheckedAt    int64  `json:"checkedAt"`
+	RefreshedAt  int64  `json:"refreshedAt"`
+	RefreshError string `json:"refreshError"`
 }
 
-// Values of CookieInfo.Via.
 const (
 	ViaFile = "file"
 	ViaQR   = "qr"
 )
 
-// CookieSaveResult is the outcome of storing cookies.
 type CookieSaveResult struct {
 	CookieInfo
-	Dropped int `json:"dropped"` // cookies of other domains that were discarded
+	Dropped int `json:"dropped"`
 }
 
 type cookieLine struct {
 	httpOnly                                      bool
 	domain, subdomains, path, secure, name, value string
-	expires                                       int64 // unix seconds, 0 = session cookie
+	expires                                       int64
 }
 
 func (c cookieLine) String() string {
@@ -71,8 +57,6 @@ func (c cookieLine) String() string {
 	return strings.Join([]string{domain, c.subdomains, c.path, c.secure, strconv.FormatInt(c.expires, 10), c.name, c.value}, "\t")
 }
 
-// parseCookies reads a Netscape cookies.txt export and keeps the cookies of site's domain.
-// Error messages never quote the input.
 func parseCookies(site, text string) (kept []cookieLine, dropped int, err error) {
 	info, ok := sites[site]
 	if !ok {
@@ -158,8 +142,6 @@ func validCookieFields(f []string) bool {
 	return true
 }
 
-// domainMatches reports whether a cookie domain belongs to want (the domain itself or a
-// subdomain of it).
 func domainMatches(domain, want string) bool {
 	d := strings.TrimSuffix(strings.TrimPrefix(strings.ToLower(domain), "."), ".")
 	return d == want || strings.HasSuffix(d, "."+want)
@@ -206,8 +188,6 @@ func (s *Service) cookiePath(site string) string {
 	return filepath.Join(s.opt.Dir, "cookies", site+".enc")
 }
 
-// SetCookies validates a cookies.txt export, keeps only the site's own cookies and stores
-// them encrypted. Errors wrap ErrInvalid for bad input.
 func (s *Service) SetCookies(site, text string) (CookieSaveResult, error) {
 	kept, dropped, err := parseCookies(site, text)
 	if err != nil {
@@ -230,7 +210,6 @@ func (s *Service) SetCookies(site, text string) (CookieSaveResult, error) {
 		return CookieSaveResult{}, fmt.Errorf("saving cookies: %w", err)
 	}
 	if site == SiteBilibili {
-		// Pasted cookies replace a QR sign-in: its refresh token belongs to the old cookies.
 		if err := s.removeBiliLoginLocked(); err != nil {
 			return CookieSaveResult{}, err
 		}
@@ -240,7 +219,6 @@ func (s *Service) SetCookies(site, text string) (CookieSaveResult, error) {
 	return CookieSaveResult{CookieInfo: info, Dropped: dropped}, nil
 }
 
-// DeleteCookies removes the stored cookies of site (no error when there are none).
 func (s *Service) DeleteCookies(site string) error {
 	if !ValidSite(site) {
 		return fmt.Errorf("%w: unknown site %q", ErrInvalid, site)
@@ -256,7 +234,6 @@ func (s *Service) DeleteCookies(site string) error {
 	return nil
 }
 
-// Cookies describes the stored cookies of every site, in Sites order.
 func (s *Service) Cookies() []CookieInfo {
 	out := make([]CookieInfo, 0, len(Sites))
 	for _, site := range Sites {
@@ -273,14 +250,11 @@ func (s *Service) Cookies() []CookieInfo {
 	return out
 }
 
-// HasCookies reports whether usable cookies are stored for site.
 func (s *Service) HasCookies(site string) bool {
 	_, _, ok := s.loadCookies(site)
 	return ok
 }
 
-// loadCookies decrypts the stored cookies of site. A file that cannot be decrypted (the
-// secret key was replaced) is ignored with a warning.
 func (s *Service) loadCookies(site string) ([]cookieLine, time.Time, bool) {
 	if s.opt.Cipher == nil || !ValidSite(site) {
 		return nil, time.Time{}, false
@@ -309,9 +283,6 @@ func (s *Service) loadCookies(site string) ([]cookieLine, time.Time, bool) {
 	return kept, fi.ModTime(), true
 }
 
-// writeRunCookies writes a private copy of site's cookies into dir for one yt-dlp run and
-// returns its path ("" when no cookies are stored). yt-dlp may rewrite the copy; the stored
-// file is never handed to it.
 func (s *Service) writeRunCookies(site, dir string) (string, error) {
 	kept, _, ok := s.loadCookies(site)
 	if !ok {
@@ -324,7 +295,6 @@ func (s *Service) writeRunCookies(site, dir string) (string, error) {
 	return p, nil
 }
 
-// writePrivateFile writes data to p atomically with owner-only permissions.
 func writePrivateFile(p string, data []byte) error {
 	f, err := os.CreateTemp(filepath.Dir(p), ".tmp-*")
 	if err != nil {

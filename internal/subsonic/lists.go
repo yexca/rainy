@@ -9,8 +9,6 @@ import (
 	"rainy/internal/util"
 )
 
-// albumListQuery builds the store query for getAlbumList(2) (type, size, offset,
-// fromYear, toYear, genre, musicFolderId).
 func (q *request) albumListQuery() (store.AlbumQuery, error) {
 	listType, err := q.requiredStr("type")
 	if err != nil {
@@ -24,7 +22,6 @@ func (q *request) albumListQuery() (store.AlbumQuery, error) {
 	if err != nil {
 		return store.AlbumQuery{}, err
 	}
-	// Program shows are left out of every list type (docs/architecture/subsonic.md).
 	aq := store.AlbumQuery{UserID: q.user.ID, LibraryID: lib, Programs: store.ProgramsExclude, Offset: offset, Limit: size}
 	switch listType {
 	case "random":
@@ -58,8 +55,7 @@ func (q *request) albumListQuery() (store.AlbumQuery, error) {
 		if !q.has("toYear") {
 			return aq, errMissing("toYear")
 		}
-		// A higher fromYear lists the same range newest first. The bounds are put in order
-		// here because the store reads a year of 0 as "no bound", not as the lower one.
+		// The store reads a year of 0 as "no bound", so the bounds are put in order here.
 		if from > to {
 			from, to, aq.Order = to, from, "desc"
 		}
@@ -76,7 +72,6 @@ func (q *request) albumListQuery() (store.AlbumQuery, error) {
 	return aq, nil
 }
 
-// albumList runs getAlbumList(2). "highest" only returns rated albums.
 func (a *API) albumList(q *request) ([]model.Album, error) {
 	aq, err := q.albumListQuery()
 	if err != nil {
@@ -92,7 +87,6 @@ func (a *API) albumList(q *request) ([]model.Album, error) {
 	return albums, err
 }
 
-// ratedAlbums lists the user's rated albums (rating desc, then name).
 func (a *API) ratedAlbums(q *request, aq store.AlbumQuery) ([]model.Album, error) {
 	query := `SELECT al.id FROM ` + store.AlbumsFrom(q.ctx) + ` al JOIN annotations an ON an.user_id = ? AND an.item_type = 'album'
 		AND an.item_id = al.id AND an.rating > 0 WHERE 1` + a.app.Store.AndNotProgramAlbum(q.ctx, "al")
@@ -226,7 +220,6 @@ func (a *API) getNowPlaying(q *request) (*Response, error) {
 	return resp, nil
 }
 
-// starredItems loads the user's starred artists, albums and songs.
 func (a *API) starredItems(q *request) ([]model.Artist, []model.Album, []model.Track, error) {
 	lib, err := q.musicFolder()
 	if err != nil {
@@ -267,8 +260,6 @@ func (a *API) getStarred2(q *request) (*Response, error) {
 	return resp, nil
 }
 
-// searchQuery normalises a search string: surrounding quotes and a trailing "*" (Lucene
-// syntax sent by some clients) are dropped; `""` means "everything".
 func searchQuery(s string) string {
 	s = strings.TrimSpace(s)
 	s = strings.Trim(s, `"`)

@@ -15,7 +15,6 @@ import { useUI } from '@/stores/ui'
 import { formatEta, isActiveJob, jobName } from '../lib/downloads'
 import { manageKeys } from '../queries'
 
-/** Server-side download jobs (links or online music), newest first. */
 export function DownloadJobs({ jobs }: { jobs: DownloadJob[] }) {
   const { t } = useTranslation('manage')
   const queryClient = useQueryClient()
@@ -54,7 +53,6 @@ function DownloadRow({ job, onRemove }: { job: DownloadJob; onRemove: () => void
   const queryClient = useQueryClient()
   const active = isActiveJob(job)
   const retry = useMutation({
-    /** `asPlaylist`: start a link job again with the whole playlist (after `needsPlaylist`). */
     mutationFn: async (asPlaylist: boolean) => {
       if (job.online) {
         const { song, quality, lyrics, cover } = job.online

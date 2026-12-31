@@ -1,26 +1,3 @@
-/**
- * The audio engine (docs/architecture/contract.md §9.4): drives two `HTMLAudioElement`s from the player store.
- *
- * - The *primary* element plays the current entry. ~20 s before it ends, the *spare* element
- *   buffers the next entry; the two are swapped just before the file ends, so that the next one is
- *   heard right after it (`gapless.ts`), or on `ended`. (On iOS only one element is used: WebKit
- *   requires a user gesture per element.)
- * - With the smart crossfade the swap comes earlier: the next entry starts under the fade-out of
- *   the current one, whose element plays on for that long (`crossfade.ts`, `lib/transition.ts`).
- * - Loading is lazy: while paused, changing tracks only updates the UI; the stream is loaded
- *   when playback starts (so restoring a queue or skipping while paused costs nothing).
- * - Everything reacts synchronously to store changes (zustand `subscribe`), so `play()` runs
- *   inside the user's click — required by iOS / autoplay policies.
- * - Original files are seeked with byte ranges; transcoded streams are re-requested with
- *   `offset` when seeking outside what is buffered.
- * - A segment entry (`PlayableTrack.segment`) plays `start`–`end` of its file: published times
- *   are relative to `start`, and reaching `end` ends the entry. The next song of the same file
- *   seeks the loaded element instead of reloading it, or just plays on when it starts there.
- * - An entry that fails to play is skipped, but an unreachable server is waited for with the entry
- *   unloaded and its position kept (`recovery.ts`).
- * - Also: Media Session, scrobbling, ReplayGain (tags, else measured loudness), queue persistence
- *   (localStorage + debounced `/api/queue`) and the startup restore (paused), keyboard shortcuts.
- */
 import { isIOS } from '@/lib/platform'
 
 import { announceStop } from '../components/stop-toast'
@@ -69,9 +46,7 @@ import { Scrobbler } from './scrobbler'
 import { stopsAtTrackEnd } from './stop-timer'
 import { EngineVolume } from './volume'
 
-/** Start buffering the next track this many seconds before the current one ends. */
 const PRELOAD_BEFORE_END = 20
-/** Minimum interval between local position saves while playing (ms). */
 const POSITION_SAVE_INTERVAL = 1000
 
 export class PlayerEngine {
@@ -79,16 +54,12 @@ export class PlayerEngine {
   private primary = 0
   private loaded: Loaded | null = null
   private readonly preload = new Preload()
-  /** Element we swapped away from (fallback if the new one may not autoplay). */
   private swappedFrom: HTMLAudioElement | null = null
   private readonly dual = !isIOS
   private currentKey: string | null = null
-  /** Where the current program episode was started before its bookmark was read (seconds). */
   private programStart: { key: string; at: number } | null = null
   private readonly recovery = new PlaybackRecovery(() => this.playFromPosition())
-  /** Element-relative position to apply once metadata is available. */
   private pendingSeek: number | null = null
-  /** The end of the current segment entry, or the start of the crossfade to the next entry. */
   private readonly cue = new Cue()
   private readonly volume = new EngineVolume(
     () => this.el,
@@ -101,7 +72,7 @@ export class PlayerEngine {
     (el) => this.unload(el),
   )
   private readonly gapless = new Gapless()
-  /** How the entry starts that `onEnded` moves on to. */
+  /** Set only while `onEnded` moves on, for the next entry to read. */
   private entrance: Entrance | null = null
   private lastPositionSave = 0
   private saveQueued = false
@@ -124,22 +95,17 @@ export class PlayerEngine {
     return this.els[1 - this.primary]
   }
 
-  // -------------------------------------------------------------------------------------------
-  // Lifecycle
-  // -------------------------------------------------------------------------------------------
-
   start(): void {
     setAirPlayPicker(this.showPlaybackTargetPicker, true)
     for (const el of this.els) document.body.appendChild(el)
 
-    // Store truth at startup: nothing plays until the user asks.
     if (usePlayer.getState().isPlaying) usePlayer.setState({ isPlaying: false })
 
     this.cleanups.push(
+      // Runs synchronously, so play() stays inside the user's click, as iOS and autoplay policies demand.
       usePlayer.subscribe((state, prev) => this.onPlayerChange(state, prev)),
       usePlaybackPrefs.subscribe((prefs, prev) => this.onPrefsChange(prefs, prev)),
       onSkipped(() => this.scrobbler.onSkipped()), // only the current entry is ever skipped
-      // The auto-stop timer's fade-out before it stops playback.
       useStopTimer.subscribe((state, prev) => {
         if (state.fade !== prev.fade && canControlVolume()) this.volume.update()
         this.crossfade.update()
@@ -156,7 +122,6 @@ export class PlayerEngine {
     setMediaSessionHandlers(mediaSessionHandlers)
     useAirPlay.setState({ available: supportsAirPlay() })
 
-    // Pick up whatever the store already holds (e.g. a remount), then restore.
     const current = currentOf(usePlayer.getState())
     this.currentKey = current ? entryKey(current) : null
     if (current) this.announce(current)
@@ -194,23 +159,15 @@ export class PlayerEngine {
     ;(this.el as WebKitAudioElement).webkitShowPlaybackTargetPicker?.()
   }
 
-  // -------------------------------------------------------------------------------------------
-  // Restore
-  // -------------------------------------------------------------------------------------------
-
   private async restore(): Promise<void> {
     try {
       await restorePlayerQueue(this.abort.signal, () => this.disposed)
     } catch {
-      // Nothing to restore (offline, endpoint unavailable, …): start empty.
+      // Nothing to restore: start empty.
     } finally {
       if (!this.disposed) this.sync.enable()
     }
   }
-
-  // -------------------------------------------------------------------------------------------
-  // Store → engine
-  // -------------------------------------------------------------------------------------------
 
   private onPlayerChange(state: PlayerState, prev: PlayerState): void {
     if (queueChanged(state, prev)) {
@@ -225,7 +182,6 @@ export class PlayerEngine {
       this.onEntryChange(current, state.isPlaying)
     } else {
       if (current && this.loaded && this.loaded.key === key && this.loaded.entry !== current) {
-        // Same entry, updated fields (e.g. starred).
         this.loaded.entry = current
         this.announce(current)
       }
@@ -244,7 +200,6 @@ export class PlayerEngine {
     if (prefs.replayGain !== prev.replayGain) this.applyVolume(true)
     if (prefs.replayGain !== prev.replayGain || prefs.smartCrossfade !== prev.smartCrossfade) this.requestLoudness()
     if (!prefs.preloadNext && !prefs.smartCrossfade) this.dropPreload()
-    // Quality / format changes apply from the next load; a stale preload is re-planned then.
   }
 
   private onEntryChange(current: PlayableTrack | undefined, playing: boolean): void {
@@ -268,9 +223,7 @@ export class PlayerEngine {
       .update({ currentTime: 0, duration: current.isRadio ? 0 : current.duration, buffered: 0, buffering: false })
     this.announce(current)
     if (playing) {
-      // play() must run inside the user's gesture (iOS), so a program episode starts at once too:
-      // where it is known to resume, else at the start, moving to its bookmark when that arrives
-      // (resumeProgram).
+      // iOS wants play() inside the user's gesture, so this does not wait for the episode's bookmark.
       const start = current.program ? (this.programs.startHint(current) ?? 0) : (this.entrance?.start ?? 0)
       this.programStart = current.program ? { key: entryKey(current), at: start } : null
       if (start > 0) usePlayback.getState().update({ currentTime: start })
@@ -287,10 +240,6 @@ export class PlayerEngine {
     if (current.program) void resumeAt.then((at) => this.resumeProgram(entryKey(current), at))
   }
 
-  /**
-   * A program episode's bookmark arrived: start it there, or move there if it already started
-   * elsewhere and the listener has not moved on (no seek, only its first seconds played).
-   */
   private resumeProgram(key: string, at: number): void {
     const current = currentOf(usePlayer.getState())
     if (this.disposed || !current || key !== this.currentKey) return
@@ -298,7 +247,6 @@ export class PlayerEngine {
     const started = this.programStart?.key === key ? this.programStart.at : 0
     const move = at > 0 && Math.abs(at - started) >= 1 && playback.currentTime < started + RESUME_MIN_SECONDS
     if (this.recovery.active) {
-      // The recovery loads the episode at this position once the server is back.
       if (move) playback.update({ currentTime: at })
     } else if (this.loaded?.key === key) {
       if (move) playback.seek(at)
@@ -312,7 +260,6 @@ export class PlayerEngine {
     }
   }
 
-  /** Media Session metadata + action set for an entry. */
   private announce(entry: PlayableTrack): void {
     setMediaSessionMetadata(entry)
     setMediaSessionHandlers(mediaSessionHandlers, !!entry.isRadio)
@@ -321,7 +268,6 @@ export class PlayerEngine {
   private resume(): void {
     if (!currentOf(usePlayer.getState())) return
     const loaded = this.loaded
-    // Live streams restart at the live edge; everything else continues where it was.
     if (loaded && loaded.key === this.currentKey && !loaded.plan.live) {
       if (this.el.ended) usePlayback.getState().seek(0)
       this.playElement()
@@ -330,7 +276,6 @@ export class PlayerEngine {
     this.playFromPosition()
   }
 
-  /** Load and play the current entry at the position kept for it (radio: at the live edge). */
   private playFromPosition(): void {
     const current = currentOf(usePlayer.getState())
     if (!current) return
@@ -339,7 +284,6 @@ export class PlayerEngine {
     const unread = this.programs.unread
     if (unread) this.programStart = { key, at }
     this.load(current, at, true)
-    // The episode's bookmark could not be read: ask again before playing on saves over it.
     if (unread) void this.programs.enter(current).then((resumeAt) => this.resumeProgram(key, resumeAt))
   }
 
@@ -349,7 +293,6 @@ export class PlayerEngine {
     this.crossfade.stop()
     this.recovery.dismissNotice()
     if (this.recovery.cancel()) {
-      // Nothing is loaded; the next play starts at the position kept.
       usePlayback.getState().update({ buffering: false })
       savePositionNow()
       this.programs.flush()
@@ -358,7 +301,6 @@ export class PlayerEngine {
     }
     if (!loaded) return
     if (loaded.plan.live) {
-      // Don't keep downloading a radio stream while paused.
       this.unload(this.el)
       this.loaded = null
     } else {
@@ -369,10 +311,6 @@ export class PlayerEngine {
     this.programs.stopped(usePlayback.getState().currentTime)
     setMediaSessionPlaybackState('paused')
   }
-
-  // -------------------------------------------------------------------------------------------
-  // Loading & playing
-  // -------------------------------------------------------------------------------------------
 
   private load(entry: PlayableTrack, startAt: number, autoplay: boolean): void {
     this.cue.clear()
@@ -389,7 +327,6 @@ export class PlayerEngine {
       return
     }
 
-    // A transcoded stream starts there by itself.
     const seekTo = plan.transcoded || plan.live ? 0 : fileStart
     const pre = this.preload.take()
     this.swappedFrom = null
@@ -409,11 +346,9 @@ export class PlayerEngine {
       current.getAttribute('src') === plan.url &&
       current.readyState >= HTMLMediaElement.HAVE_METADATA
     ) {
-      // Another song of the file that is already loaded: seek instead of reloading.
       if (pre) this.unload(this.spare)
       current.currentTime = fileStart
     } else if (this.dual && pre && pre.key === key && pre.plan.url === plan.url && !entry.segment) {
-      // The spare element already buffered this entry.
       const old = this.el
       this.primary = 1 - this.primary
       if (entrance?.fade !== undefined) this.crossfade.start(old, entrance.fade, this.volume.normalization, entrance.level)
@@ -443,7 +378,7 @@ export class PlayerEngine {
     if (this.dual && !this.spare.hasAttribute('src')) this.spare.load()
     const promise = el.play()
     promise.catch((error: unknown) => {
-      if (this.disposed || el !== this.el || this.loaded?.key !== key) return // superseded
+      if (this.disposed || el !== this.el || this.loaded?.key !== key) return
       const name = error instanceof DOMException ? error.name : ''
       if (name === 'AbortError' || name === 'NotSupportedError') return // src changed / reported via `error`
       if (name === 'NotAllowedError') {
@@ -461,7 +396,6 @@ export class PlayerEngine {
           this.playElement()
           return
         }
-        // Autoplay blocked (no user gesture yet): reflect the paused state.
         usePlayer.getState().pause()
         usePlayback.getState().update({ buffering: false })
         return
@@ -482,37 +416,28 @@ export class PlayerEngine {
   private maybePreload(time: number): void {
     const prefs = usePlaybackPrefs.getState()
     const loaded = this.loaded
-    // The spare element is still in use while the entry before fades out.
     if (!this.dual || this.crossfade.active || !loaded || loaded.plan.live) return
     if (!prefs.preloadNext && !prefs.smartCrossfade) return
     const transition = this.transition()
     const end = transition?.cue?.at ?? usePlayback.getState().duration
     if (!(end > 0) || end - time > PRELOAD_BEFORE_END) return
     const next = nextOf(usePlayer.getState())
-    // A segment starts mid-file: it seeks when its turn comes (load).
     if (!next || next.isRadio || next.segment) return
     if (entryKey(next) !== loaded.key) this.preload.start(next, this.spare, transition?.start)
   }
 
-  /** How the current entry passes into the next one with the smart crossfade. */
   private transition(): Transition | null {
     return this.dual ? transitionFrom(this.loaded?.entry, this.el, (id) => this.volume.sound(id)) : null
   }
 
-  /** Volume and normalization; with `ramp`, a playing element moves to a new factor smoothly. */
   private applyVolume(ramp = false): void {
     this.volume.apply(this.els, this.loaded?.entry ?? currentOf(usePlayer.getState()), ramp)
   }
 
-  /** While playing, learn the loudness and the sound span of the current and the next file where they are needed. */
   private requestLoudness(): void {
     const state = usePlayer.getState()
     this.volume.request([currentOf(state), nextOf(state)], state.isPlaying)
   }
-
-  // -------------------------------------------------------------------------------------------
-  // Seeking
-  // -------------------------------------------------------------------------------------------
 
   private onSeek(time: number): void {
     this.cue.clear()
@@ -523,7 +448,6 @@ export class PlayerEngine {
     const loaded = this.loaded
     const duration = usePlayback.getState().duration
     if (!loaded || loaded.key !== this.currentKey) {
-      // Not loaded yet: playback will start at usePlayback.currentTime.
       setMediaSessionPosition(time, duration)
       return
     }
@@ -534,25 +458,20 @@ export class PlayerEngine {
       if (el.readyState >= HTMLMediaElement.HAVE_METADATA) el.currentTime = at
       else this.pendingSeek = at
     } else {
-      // Only what is already buffered: browsers report chunked streams as seekable to
-      // Infinity and would re-request them with a Range header the transcoder ignores.
+      // Only what is buffered: browsers report chunked streams as seekable to Infinity and would
+      // re-request them with a Range header the transcoder ignores.
       const rel = at - loaded.plan.offset
       if (rel >= 0 && el.readyState >= HTMLMediaElement.HAVE_METADATA && inRanges(el.buffered, rel)) {
         el.currentTime = rel
       } else if (usePlayer.getState().isPlaying) {
         this.load(loaded.entry, time, true)
       } else {
-        // Reload lazily at the new position when playback resumes.
         this.unload(el)
         this.loaded = null
       }
     }
     setMediaSessionPosition(time, duration)
   }
-
-  // -------------------------------------------------------------------------------------------
-  // Element events
-  // -------------------------------------------------------------------------------------------
 
   private createElement(): HTMLAudioElement {
     const el = newAudioElement()
@@ -588,7 +507,6 @@ export class PlayerEngine {
     on('error', () => {
       if (this.disposed) return
       if (el !== this.el) {
-        // The song that fades out, or the preload of the next: that one loads when its time comes.
         if (this.crossfade.active) this.crossfade.stop()
         else this.preload.fail()
         return
@@ -599,17 +517,14 @@ export class PlayerEngine {
     return el
   }
 
-  /** Position in the file (seconds), accounting for transcode offsets. */
   private filePosition(): number {
     return (this.loaded?.plan.offset ?? 0) + this.el.currentTime
   }
 
-  /** Position in the entry (seconds): in the file, or in the song of a segment entry. */
   private position(): number {
     return Math.max(0, this.filePosition() - (this.loaded?.entry.segment?.start ?? 0))
   }
 
-  /** End of the buffered range, in entry time (seconds). */
   private bufferedTime(): number {
     const loaded = this.loaded
     if (!loaded) return 0
@@ -625,7 +540,6 @@ export class PlayerEngine {
     if (!el.paused) setMediaSessionPosition(this.position(), duration)
   }
 
-  /** A playing segment entry reached its end: end the entry before the next talk starts. */
   private checkSegmentEnd(): boolean {
     const loaded = this.loaded
     const segment = loaded?.entry.segment
@@ -635,11 +549,6 @@ export class PlayerEngine {
     return true
   }
 
-  /**
-   * The playing song reached the point where the next one starts, under its end or to be heard right
-   * after it: move on. Until the next song is buffered it is asked again with each `timeupdate`, at
-   * the latest when the file ends.
-   */
   private checkTransition(): boolean {
     const loaded = this.loaded
     const next = nextOf(usePlayer.getState())
@@ -656,7 +565,7 @@ export class PlayerEngine {
   }
 
   private onTimeUpdate(): void {
-    // A new source starts at 0 until its position can be applied: that is not where we are.
+    // A new source reports 0 until its pending seek is applied.
     if (this.pendingSeek !== null) return
     if (this.checkSegmentEnd()) return
     const time = this.position()
@@ -679,7 +588,7 @@ export class PlayerEngine {
 
   private onPlaying(): void {
     if (!usePlayer.getState().isPlaying) {
-      // The store is the source of truth (e.g. paused while play() was pending).
+      // Paused while play() was pending.
       this.el.pause()
       return
     }
@@ -694,22 +603,19 @@ export class PlayerEngine {
 
   private onPause(): void {
     const el = this.el
-    // Ignore the pause that precedes `ended`, stale events after play() and src changes.
+    // The pause before `ended`, or a stale event after play() or a change of source.
     if (!el.paused || el.ended || el.readyState === HTMLMediaElement.HAVE_NOTHING) return
     setMediaSessionPlaybackState('paused')
     savePositionNow()
     this.programs.stopped(this.position())
-    // Paused from outside (headphones unplugged, OS interruption, AirPlay…): follow it.
     if (usePlayer.getState().isPlaying) usePlayer.getState().pause()
   }
 
   private onEnded(entrance?: Entrance): void {
     this.cue.clear()
     const before = this.currentKey
-    // A song whose file ends without a crossfade is still followed without the next one's silence.
     const start = this.transition()?.start ?? 0
     this.programs.finished()
-    // "At the end of this song": the next entry loads paused.
     const stop = stopsAtTrackEnd()
     this.entrance = entrance ?? { start }
     try {
@@ -719,7 +625,6 @@ export class PlayerEngine {
     }
     if (stop) announceStop('sleep')
     if (this.disposed || this.currentKey !== before) return
-    // Same entry again (repeat one, or repeat all with a single entry): replay it.
     const loaded = this.loaded
     if (!loaded || !usePlayer.getState().isPlaying) return
     this.scrobbler.reset(loaded.entry)
@@ -733,7 +638,6 @@ export class PlayerEngine {
     if (code !== MediaError.MEDIA_ERR_ABORTED) this.recover(code === MediaError.MEDIA_ERR_DECODE)
   }
 
-  /** The loaded entry failed: unload it, keeping its position, and find out why (recovery.ts). */
   private recover(undecodable = false): void {
     const loaded = this.loaded
     if (!loaded) return
@@ -743,14 +647,9 @@ export class PlayerEngine {
     const { isPlaying } = usePlayer.getState()
     usePlayback.getState().update({ buffering: isPlaying })
     savePositionNow()
-    // While paused nothing is lost: the next play loads the entry again.
     if (!isPlaying) return
     this.recovery.start({ key: loaded.key, time: usePlayback.getState().currentTime, undecodable, live: loaded.plan.live })
   }
-
-  // -------------------------------------------------------------------------------------------
-  // Persistence
-  // -------------------------------------------------------------------------------------------
 
   private scheduleLocalSave(): void {
     if (this.saveQueued) return

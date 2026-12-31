@@ -2,10 +2,6 @@ import { X } from 'lucide-react'
 
 import { keepButtonKeys } from '@/lib/command-keys'
 
-/**
- * Recent-search chip surface, shared by the Spotlight palette and the Search page. Touch keeps an
- * inline remove button (`RecentChipRemove`); a mouse shows it as a corner badge on hover.
- */
 export const recentChipClass =
   'group/chip relative flex h-9 max-w-full items-center gap-0.5 rounded-full bg-secondary py-0 pr-1 pl-3.5 text-sm pointer-coarse:active:bg-accent pointer-fine:h-8 pointer-fine:px-3 pointer-fine:text-[13px]'
 

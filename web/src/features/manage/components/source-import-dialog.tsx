@@ -18,17 +18,15 @@ import { errorMessage } from '@/lib/errors'
 
 import { manageKeys } from '../queries'
 
-/** lx-music accepts scripts up to 9,000,000 characters; the server checks bytes. */
+// As lxmusic.MaxScriptSize, which counts bytes.
 const MAX_SCRIPT = 9_000_000
 
 export interface SourceImportDialogProps {
   open: boolean
   onOpenChange: (open: boolean) => void
-  /** Importing from a link needs the feature on (the server downloads the script). */
   enabled: boolean
 }
 
-/** Imports an lx-music custom source script from a .js file or a link. */
 export function SourceImportDialog({ open, onOpenChange, enabled }: SourceImportDialogProps) {
   const { t } = useTranslation('manage')
   const queryClient = useQueryClient()

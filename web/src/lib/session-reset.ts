@@ -1,8 +1,3 @@
-/**
- * Lightweight hook registry so feature modules (saved queue, upload queue, PiP lyrics, …)
- * can clear user-scoped state on logout, 401 expiry, or account switch without violating
- * shell-to-feature import boundaries.
- */
 const handlers = new Set<() => void>()
 
 export function registerSessionReset(fn: () => void): () => void {

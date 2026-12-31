@@ -5,12 +5,6 @@ import { cn } from '@/lib/utils'
 import { usePlaySource } from '../hooks/use-play-source'
 import type { PlayableTrack } from '../types'
 
-/**
- * "Playing from <name>" at the top of Now Playing: goes to the page the song was played from
- * (`hooks/use-play-source.ts`). `top` (phone sheet, full-screen stage): "Playing from" over the
- * name, centred; `inline` (floating window header): the name alone. Nothing when the page has
- * no name.
- */
 export function PlaySourceLink({
   track,
   variant,

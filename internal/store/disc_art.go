@@ -11,7 +11,6 @@ import (
 	"rainy/internal/util"
 )
 
-// AlbumDiscArt returns the disc art of an album, by disc number (never nil).
 func (s *Store) AlbumDiscArt(ctx context.Context, albumID string) ([]model.DiscArt, error) {
 	out := []model.DiscArt{}
 	if err := s.db.R.SelectContext(ctx, &out, `SELECT disc, path FROM album_discs WHERE album_id = ? ORDER BY disc`, albumID); err != nil {
@@ -20,7 +19,6 @@ func (s *Store) AlbumDiscArt(ctx context.Context, albumID string) ([]model.DiscA
 	return out, nil
 }
 
-// ListDiscArt returns the disc art of every album: album id → disc number → absolute path.
 func (s *Store) ListDiscArt(ctx context.Context) (map[string]map[int]string, error) {
 	var rows []struct {
 		AlbumID string `db:"album_id"`
@@ -39,8 +37,6 @@ func (s *Store) ListDiscArt(ctx context.Context) (map[string]map[int]string, err
 	return out, nil
 }
 
-// SetAlbumDiscArt replaces an album's disc art (disc number → absolute path; empty for none)
-// and bumps updated_at (and the album artist's) when it changed, like SetAlbumCoverPath.
 func (s *Store) SetAlbumDiscArt(ctx context.Context, albumID string, art map[int]string) error {
 	now := util.NowMs()
 	return s.db.Tx(ctx, func(tx *sqlx.Tx) error {

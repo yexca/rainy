@@ -8,13 +8,8 @@ import (
 	"rainy/internal/auth"
 )
 
-// realIP replaces r.RemoteAddr with the client address reported by a trusted
-// reverse proxy and marks the request context as arriving via a trusted proxy
-// (so X-Forwarded-Proto is honoured only when RAINY_TRUST_PROXY=true).
-// Unlike chi's middleware.RealIP it ignores True-Client-IP and prefers the last
-// hop of X-Forwarded-For (appended by the proxy directly in front of Rainy) over
-// X-Real-IP, because proxies such as Caddy, Traefik, Apache, HAProxy and AWS ALB
-// forward client-supplied X-Real-IP untouched while appending to X-Forwarded-For.
+// Not chi's middleware.RealIP: it trusts True-Client-IP and X-Real-IP, which most proxies pass on as the
+// client sent them; only the last X-Forwarded-For hop comes from the proxy itself.
 func realIP(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		r = r.WithContext(auth.WithTrustedProxy(r.Context()))

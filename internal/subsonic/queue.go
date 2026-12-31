@@ -7,8 +7,6 @@ import (
 	"rainy/internal/store"
 )
 
-// ---- bookmarks
-
 func (a *API) getBookmarks(q *request) (*Response, error) {
 	bms, err := a.app.Store.ListBookmarks(q.ctx, q.user.ID)
 	if err != nil {
@@ -83,13 +81,8 @@ func (a *API) deleteBookmark(q *request) (*Response, error) {
 	return newResponse(), nil
 }
 
-// ---- play queue (shared with the web UI's /api/queue)
-
-// maxQueueLength bounds a saved queue.
 const maxQueueLength = 5000
 
-// savedQueue loads the user's queue with its playable songs; ok is false when nothing has
-// been saved.
 func (a *API) savedQueue(q *request) (pq *model.PlayQueue, tracks []model.Track, ok bool, err error) {
 	pq, err = a.app.Store.GetPlayQueue(q.ctx, q.user.ID)
 	if err != nil {
@@ -111,8 +104,6 @@ func (a *API) savedQueue(q *request) (pq *model.PlayQueue, tracks []model.Track,
 		}
 	}
 	if !currentFound {
-		// The current song is gone (deleted or missing): point at the first remaining song
-		// from its start, so clients never get a "current" that is not in the entries.
 		pq.CurrentID, pq.PositionMs, pq.CurrentIndex = "", 0, -1
 		if len(tracks) > 0 {
 			pq.CurrentID = tracks[0].ID
@@ -146,8 +137,6 @@ func (a *API) getPlayQueueByIndex(q *request) (*Response, error) {
 	if !ok {
 		return resp, nil
 	}
-	// The stored index points into the saved ids; entries of unknown or missing songs
-	// before it are not in the response.
 	idx := 0
 	if pos := pq.CurrentPos(); pos >= 0 {
 		playable := make(map[string]bool, len(tracks))
@@ -167,7 +156,6 @@ func (a *API) getPlayQueueByIndex(q *request) (*Response, error) {
 	return resp, nil
 }
 
-// queueIDs validates the "id" list of a queue save.
 func queueIDs(q *request) ([]string, error) {
 	ids := q.strs("id")
 	if len(ids) > maxQueueLength {

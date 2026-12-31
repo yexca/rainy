@@ -33,7 +33,6 @@ import { usePlayCollection } from '../lib/play'
 import { artistQuery, similarArtistsQuery } from '../lib/queries'
 import { useCoverTheme } from '../lib/use-cover-theme'
 
-/** Top songs shown before "Show all" on phones and tablets. */
 const TOP_COLLAPSED = 5
 
 export default function ArtistPage() {
@@ -45,13 +44,11 @@ export default function ArtistPage() {
   const [titleEl, setTitleEl] = useState<HTMLHeadingElement | null>(null)
   const coverTheme = useCoverTheme(artist?.coverArt, query.isPending)
   const navigate = useNavigate()
-  // The id of a merged name answers with the artist it is merged into: show that artist's own address.
   useEffect(() => {
     if (artist && artist.id !== id) void navigate(`/artists/${encodeURIComponent(artist.id)}`, { replace: true })
   }, [artist, id, navigate])
 
   return (
-    // Like album pages, the app takes on the artwork's colours in immersive mode.
     <Page {...coverTheme}>
       <div className="relative isolate">
         {artist ? (
@@ -103,7 +100,6 @@ function ArtistContent({
   const shownTop = expanded ? top : top.slice(0, TOP_COLLAPSED)
   const releases = artist.albums.length > 0 || artist.appearsOn.length > 0 || artist.groupAlbums.length > 0
   const groups = artist.members.length > 0 || artist.memberOf.length > 0
-  // The counts cover music only; an artist known only from programs counts its shows instead.
   const meta = [
     artist.albumCount > 0 ? t('common:count.albums', { count: artist.albumCount }) : '',
     artist.songCount > 0 || artist.programs.length === 0 ? t('common:count.songs', { count: artist.songCount }) : '',
@@ -126,7 +122,6 @@ function ArtistContent({
         playButtons={(layout) => (
           <PlayShuffleButtons
             layout={layout}
-            // Program episodes are not played with the artist's songs.
             disabled={top.length === 0}
             onPlay={() => play({ kind: 'artist', id: artist.id, name: artist.name }, 'play')}
             onShuffle={() => play({ kind: 'artist', id: artist.id, name: artist.name }, 'shuffle')}
@@ -201,7 +196,6 @@ function ArtistContent({
   )
 }
 
-/** A group's members or a member's groups; an artist without songs the user can see is not a link. */
 function MemberSection({ title, artists, first }: { title: string; artists: ArtistMember[]; first: boolean }) {
   if (artists.length === 0) return null
   return (
@@ -216,7 +210,6 @@ function MemberSection({ title, artists, first }: { title: string; artists: Arti
   )
 }
 
-/** Loaded apart from the page, at its end; nothing without similar artists (or when they fail to load). */
 function SimilarArtists({ id }: { id: string }) {
   const { t } = useTranslation('library')
   const { data } = useQuery(similarArtistsQuery(id))
@@ -238,10 +231,6 @@ const RELEASE_LABEL_KEYS: Record<ReleaseFilter, string> = {
   compilations: 'artist.releases.compilations',
 }
 
-/**
- * The artist's albums, its groups' albums and the ones it appears on in one grid, newest first, filtered by pills
- * (own albums by default). The filter is kept in `?releases=` so going back restores it.
- */
 function Releases({ artist }: { artist: ArtistDetail }) {
   const { t } = useTranslation('library')
   const [searchParams, setSearchParams] = useSearchParams()
@@ -287,11 +276,6 @@ function Releases({ artist }: { artist: ArtistDetail }) {
   )
 }
 
-/**
- * Desktop top songs: every song in columns filled top to bottom (two, three on wide screens, like
- * the home song shelves), so the ranks read down one column and then the next. A row plays all
- * top songs from that song.
- */
 function TopSongsGrid({ tracks }: { tracks: Track[] }) {
   const play = useCallback((index: number) => usePlayer.getState().playTracks(tracks, index), [tracks])
   const rows = {

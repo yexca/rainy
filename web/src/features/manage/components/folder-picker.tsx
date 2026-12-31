@@ -16,12 +16,10 @@ export interface FolderPickerProps {
   onOpenChange: (open: boolean) => void
   libraryId: number
   libraryName: string
-  /** Initially shown folder. */
   initialDir: string
   onSelect: (dir: string) => void
 }
 
-/** Browse a library's folders and pick one (upload target, filters). */
 export function FolderPicker({ open, onOpenChange, libraryId, libraryName, initialDir, onSelect }: FolderPickerProps) {
   const { t } = useTranslation('manage')
   return (

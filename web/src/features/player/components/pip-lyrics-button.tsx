@@ -8,12 +8,6 @@ import { pipLyricsSupport, togglePipLyrics, usePipLyrics } from '../pip/pip-lyri
 import { useCurrentTrack } from '../store'
 import { ModeToggle } from './transport'
 
-/**
- * Opens or closes the picture-in-picture lyrics window (§9.4). Renders nothing where the browser
- * has no picture-in-picture (Firefox). `sheet`: phone Now Playing and floating window action row,
- * `stage`: desktop full-screen header, `panel`: side panel header. The bottom bar has it
- * in its options menu (`bar-options.tsx`).
- */
 export function PipLyricsButton({ tone }: { tone: 'sheet' | 'stage' | 'panel' }) {
   const { t } = useTranslation('player')
   const [supported] = useState(() => pipLyricsSupport() !== null)

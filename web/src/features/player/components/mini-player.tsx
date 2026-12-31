@@ -11,30 +11,18 @@ import type { PlayableTrack } from '../types'
 import { LiveBadge } from './live-badge'
 import { NextButton, PlayPauseButton } from './transport'
 
-/** Upward swipe distance / velocity that opens Now Playing. */
 const OPEN_OFFSET = -24
 const OPEN_VELOCITY = -300
-/** Sideways swipe distance / velocity that skips to the next or previous song. */
 const SKIP_OFFSET = 56
 const SKIP_VELOCITY = 400
-/** Movement after which a press is a swipe, not a tap. */
 const SWIPE_SLOP = 8
 const SETTLE_SPRING = { type: 'spring', stiffness: 420, damping: 36 } as const
 
-/**
- * Mobile floating mini player (docs/architecture/contract.md §9.4): a capsule above the tab bar
- * in the playing cover's colour (`--now-playing-tint`, mixed into the page background; the
- * accent until a cover is sampled), with the elapsed part of the track a lighter fill; tap or
- * swipe up opens Now Playing, swipe left / right skips to the next / previous song. Rendered by
- * the shell inside a fixed slot 8px above the tab bar (8px side margins); owns its height
- * (`--miniplayer-h`). Idle → nothing.
- */
 export function MiniPlayer() {
   const track = useCurrentTrack()
   return <AnimatePresence initial={false}>{track ? <MiniPlayerPill key="mini" track={track} /> : null}</AnimatePresence>
 }
 
-/** Skip to the neighbouring entry: the next one as the next button does, the previous one without restarting the song. */
 function skip(direction: 1 | -1) {
   const { queue, index, next, jumpTo } = usePlayer.getState()
   if (direction === 1) next()
@@ -44,8 +32,6 @@ function skip(direction: 1 | -1) {
 function MiniPlayerPill({ track }: { track: PlayableTrack }) {
   const { t } = useTranslation('player')
   const setNowPlayingOpen = usePlayer((s) => s.setNowPlayingOpen)
-  // Repeat-all wraps around the queue, as the transport buttons do; at the end of the queue,
-  // infinite mode and similar songs go on with the songs they add, as the next button does.
   const canNext = usePlayer(
     (s) =>
       s.index < s.queue.length - 1 ||
@@ -56,7 +42,6 @@ function MiniPlayerPill({ track }: { track: PlayableTrack }) {
   const reduceMotion = useReducedMotion() ?? false
   const open = () => setNowPlayingOpen(true)
 
-  // The artwork and title follow a sideways swipe; the capsule itself stays put.
   const contentRef = useRef<HTMLSpanElement>(null)
   const x = useMotionValue(0)
   const opacity = useTransform(x, [-140, 0, 140], [0, 1, 0])
@@ -74,7 +59,6 @@ function MiniPlayerPill({ track }: { track: PlayableTrack }) {
   const onPan = (_: unknown, info: PanInfo) => {
     if (!sideways.current) return
     const can = info.offset.x < 0 ? canNext : canPrev
-    // Where there is nothing to skip to, the content only stretches a little.
     x.set(info.offset.x * (can ? 0.6 : 0.15))
   }
 
@@ -93,7 +77,6 @@ function MiniPlayerPill({ track }: { track: PlayableTrack }) {
       skip(direction)
       return
     }
-    // Out on the side it was swiped to, in from the other.
     const width = contentRef.current?.offsetWidth ?? 200
     void animate(x, -direction * width, { duration: 0.14, ease: 'easeIn' }).then(() => {
       skip(direction)
@@ -102,9 +85,7 @@ function MiniPlayerPill({ track }: { track: PlayableTrack }) {
     })
   }
 
-  // A swipe ends with a click on whatever it started on: drop it. Measured here rather than in
-  // `onPan`, which runs on the next frame, after a quick flick's click. Keyboard clicks have no
-  // position (`detail` 0).
+  // Measured here, as `onPan` runs a frame after a quick flick's click. Keyboard clicks have `detail` 0.
   const onPointerDownCapture = (event: ReactPointerEvent) => {
     pressedAt.current = { x: event.clientX, y: event.clientY }
   }
@@ -160,7 +141,6 @@ function MiniPlayerPill({ track }: { track: PlayableTrack }) {
   )
 }
 
-/** The elapsed part of the track as a lighter fill behind the content (DOM-driven, no re-renders). */
 function MiniProgress() {
   const ref = useRef<HTMLDivElement>(null)
   useEffect(() => {

@@ -1,9 +1,5 @@
 import type { SVGProps } from 'react'
 
-/**
- * Filled transport glyphs (rounded, SF-Symbols-like) — crisper and more "native" than stroked
- * icons filled with currentColor.
- */
 type GlyphProps = SVGProps<SVGSVGElement>
 
 function Glyph({ children, ...props }: GlyphProps) {

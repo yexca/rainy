@@ -12,7 +12,7 @@ installed as an app (PWA).
   the page; the choice is saved in this browser. The bottom bar has it at the
   top of its **Player options** menu, and the floating window has its own
   button:
-  - **Bottom bar** (the default) spans the bottom of the window, laid out like
+  - **Bottom bar** (the default) floats at the bottom of the window, laid out like
     the Apple Music web player: playback controls on the left, the current
     song in the middle, and lyrics, queue, volume, and **Player options** on
     the right. Click the artwork to open the full-screen player, the title to
@@ -85,6 +85,7 @@ progress bar there to move within a song.
 | ← / → | Back or forward 5 seconds |
 | Shift+← / Shift+→ | Previous or next song |
 | M | Mute or unmute |
+| Ctrl+B (⌘B on a Mac) | Collapse or expand the sidebar |
 | Esc | Leave the focused button or text field |
 
 Space and the arrow keys control playback even after you click a button or

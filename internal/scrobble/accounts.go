@@ -14,8 +14,6 @@ import (
 	"rainy/internal/util"
 )
 
-// pendingAuth is a Last.fm web authentication a user started: the browser comes back with
-// the same state, which ties the returned token to this user.
 type pendingAuth struct {
 	state   string
 	expires time.Time
@@ -24,27 +22,25 @@ type pendingAuth struct {
 const authTimeout = 15 * time.Minute
 
 var (
-	lastfmKeyPattern = regexp.MustCompile(`^[0-9a-fA-F]{32}$`) // API keys and shared secrets
+	lastfmKeyPattern = regexp.MustCompile(`^[0-9a-fA-F]{32}$`)
 	lastfmTokPattern = regexp.MustCompile(`^[0-9A-Za-z_-]{1,64}$`)
 	lbTokenPattern   = regexp.MustCompile(`^[0-9A-Za-z-]{8,64}$`)
 )
 
-// AccountStatus is what a user sees about one service.
 type AccountStatus struct {
-	Service     string `json:"service"`     // lastfm | listenbrainz
-	Available   bool   `json:"available"`   // the administrator turned the service on (and configured Last.fm)
-	Linked      bool   `json:"linked"`      // an account is linked
-	NeedsRelink bool   `json:"needsRelink"` // the service revoked the credential: link again
+	Service     string `json:"service"`
+	Available   bool   `json:"available"`
+	Linked      bool   `json:"linked"`
+	NeedsRelink bool   `json:"needsRelink"`
 	Username    string `json:"username"`
-	Enabled     bool   `json:"enabled"` // scrobbling is not paused
-	Queued      int    `json:"queued"`  // plays waiting to be sent
+	Enabled     bool   `json:"enabled"`
+	Queued      int    `json:"queued"`
 	LastError   string `json:"lastError"`
 	LastErrorAt int64  `json:"lastErrorAt"`
 	LastSentAt  int64  `json:"lastSentAt"`
 	LinkedAt    int64  `json:"linkedAt"`
 }
 
-// Status returns the user's status for every service, in Services order.
 func (s *Service) Status(ctx context.Context, userID string) ([]AccountStatus, error) {
 	services, _ := s.active(ctx)
 	accounts, err := s.st.ListScrobbleAccounts(ctx, userID)
@@ -97,9 +93,6 @@ func (s *Service) requireActive(ctx context.Context, service string) (lastfmCred
 	return lastfmCreds{}, fmt.Errorf("%w: unknown service %q", ErrInvalid, service)
 }
 
-// LastfmAuthURL starts linking a Last.fm account: it returns the Last.fm page the browser
-// opens. After the user allows access there, Last.fm sends the browser to callback with
-// `state` and `token` added; the web app passes both to LinkLastfm.
 func (s *Service) LastfmAuthURL(ctx context.Context, userID, callback string) (string, error) {
 	creds, err := s.requireActive(ctx, model.ScrobbleLastfm)
 	if err != nil {
@@ -126,8 +119,6 @@ func (s *Service) LastfmAuthURL(ctx context.Context, userID, callback string) (s
 	return s.authURL + "?" + url.Values{"api_key": {creds.key}, "cb": {cb.String()}}.Encode(), nil
 }
 
-// LinkLastfm finishes linking: the state must be the one LastfmAuthURL issued to this user,
-// and the token is exchanged for a session key.
 func (s *Service) LinkLastfm(ctx context.Context, userID, token, state string) (*AccountStatus, error) {
 	creds, err := s.requireActive(ctx, model.ScrobbleLastfm)
 	if err != nil {
@@ -152,8 +143,6 @@ func (s *Service) LinkLastfm(ctx context.Context, userID, token, state string) (
 	return s.saveAccount(ctx, userID, model.ScrobbleLastfm, name, key)
 }
 
-// LinkListenBrainz links a ListenBrainz account by its user token (checked with the
-// service first).
 func (s *Service) LinkListenBrainz(ctx context.Context, userID, token string) (*AccountStatus, error) {
 	if _, err := s.requireActive(ctx, model.ScrobbleListenBrainz); err != nil {
 		return nil, err
@@ -198,8 +187,6 @@ func (s *Service) accountStatus(ctx context.Context, userID, service string) (*A
 	return nil, ErrNotLinked
 }
 
-// SetEnabled pauses or resumes scrobbling for a linked account. Pausing drops the plays
-// still waiting.
 func (s *Service) SetEnabled(ctx context.Context, userID, service string, enabled bool) (*AccountStatus, error) {
 	if !ValidService(service) {
 		return nil, fmt.Errorf("%w: unknown service %q", ErrInvalid, service)
@@ -216,8 +203,6 @@ func (s *Service) SetEnabled(ctx context.Context, userID, service string, enable
 	return s.accountStatus(ctx, userID, service)
 }
 
-// Unlink forgets the account and its queued plays. It does not revoke Rainy's access at
-// the service; the user can do that in their account settings there.
 func (s *Service) Unlink(ctx context.Context, userID, service string) error {
 	if !ValidService(service) {
 		return fmt.Errorf("%w: unknown service %q", ErrInvalid, service)
@@ -225,30 +210,24 @@ func (s *Service) Unlink(ctx context.Context, userID, service string) error {
 	return s.st.DeleteScrobbleAccount(ctx, userID, service)
 }
 
-// ---- administration
-
-// AdminInfo is the administrator's view of scrobbling.
 type AdminInfo struct {
 	Lastfm       LastfmAdmin       `json:"lastfm"`
 	ListenBrainz ListenBrainzAdmin `json:"listenBrainz"`
 }
 
-// LastfmAdmin shows the Last.fm configuration; the shared secret is never returned.
 type LastfmAdmin struct {
 	Enabled    bool   `json:"enabled"`
 	APIKey     string `json:"apiKey"`
 	HasSecret  bool   `json:"hasSecret"`
 	Configured bool   `json:"configured"`
-	Users      int    `json:"users"` // users with a linked account
+	Users      int    `json:"users"`
 }
 
-// ListenBrainzAdmin shows the ListenBrainz status.
 type ListenBrainzAdmin struct {
 	Enabled bool `json:"enabled"`
 	Users   int  `json:"users"`
 }
 
-// AdminInfo returns the administrator's view.
 func (s *Service) AdminInfo(ctx context.Context) (*AdminInfo, error) {
 	set := s.settings(ctx)
 	creds, err := s.lastfmCreds(ctx)
@@ -270,8 +249,6 @@ func (s *Service) AdminInfo(ctx context.Context) (*AdminInfo, error) {
 	}, nil
 }
 
-// SetLastfmCredentials stores the Last.fm API key and/or shared secret (nil = unchanged,
-// "" = remove). Both are the 32-character hex strings Last.fm shows for an API account.
 func (s *Service) SetLastfmCredentials(ctx context.Context, apiKey, secret *string) error {
 	if apiKey != nil {
 		k := strings.TrimSpace(*apiKey)

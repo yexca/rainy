@@ -1,6 +1,4 @@
-// Package listening builds a user's listening report from the play history: totals, a
-// timeline, the hour-of-week clock and top artists, albums, tracks, genres and players
-// (docs/architecture/contract.md §5.17). Reports are private: a user only sees their own.
+// Package listening builds a user's listening report: docs/architecture/contract.md §5.17.
 package listening
 
 import (
@@ -14,7 +12,6 @@ import (
 	"rainy/internal/store"
 )
 
-// Timeline bucket sizes.
 const (
 	BucketHour  = "hour"
 	BucketDay   = "day"
@@ -22,36 +19,31 @@ const (
 	BucketMonth = "month"
 )
 
-// Limits of Query.Limit.
 const (
 	DefaultLimit = 10
 	MaxLimit     = 50
 )
 
-// Query selects a report period: plays with From <= played_at < To (unix ms). From 0 means
-// "since the first play", To 0 means now. Loc is the viewer's time zone for days, weeks and
-// hours (nil = UTC).
 type Query struct {
 	From, To int64
 	Loc      *time.Location
-	Limit    int // entries per top list (DefaultLimit when 0, at most MaxLimit)
+	Limit    int
 }
 
-// Report is the listening report of one period.
 type Report struct {
-	From        int64                  `json:"from"`        // effective start (the first play for "all time")
-	To          int64                  `json:"to"`          // effective end (at most now)
-	TZ          string                 `json:"tz"`          // time zone the timeline and clock use
-	Bucket      string                 `json:"bucket"`      // hour | day | week | month
-	FirstPlayAt int64                  `json:"firstPlayAt"` // the user's first play ever (0 = none)
+	From        int64                  `json:"from"`
+	To          int64                  `json:"to"`
+	TZ          string                 `json:"tz"`
+	Bucket      string                 `json:"bucket"`
+	FirstPlayAt int64                  `json:"firstPlayAt"`
 	Totals      store.ListeningTotals  `json:"totals"`
-	Previous    *store.ListeningTotals `json:"previous"` // the period of the same length just before; nil for all time
+	Previous    *store.ListeningTotals `json:"previous"`
 	NewTracks   int                    `json:"newTracks"`
 	NewArtists  int                    `json:"newArtists"`
-	ActiveDays  int                    `json:"activeDays"`    // days with at least one play
-	LongestRun  int                    `json:"longestStreak"` // most consecutive active days
+	ActiveDays  int                    `json:"activeDays"`
+	LongestRun  int                    `json:"longestStreak"`
 	Timeline    []Bucket               `json:"timeline"`
-	Clock       [7][24]int             `json:"clock"` // plays by weekday (0 = Monday) and hour, local time
+	Clock       [7][24]int             `json:"clock"`
 	TopArtists  []TopEntry             `json:"topArtists"`
 	TopAlbums   []TopEntry             `json:"topAlbums"`
 	TopTracks   []TopTrack             `json:"topTracks"`
@@ -59,15 +51,12 @@ type Report struct {
 	Clients     []TopEntry             `json:"clients"`
 }
 
-// Bucket is one step of the timeline.
 type Bucket struct {
-	Start    int64   `json:"start"` // unix ms of the local bucket start
+	Start    int64   `json:"start"`
 	Plays    int     `json:"plays"`
 	Duration float64 `json:"duration"`
 }
 
-// TopEntry is a row of a top list. Artist is the album artist for albums (empty otherwise);
-// CoverArt is empty and Available false when the item no longer exists in the library.
 type TopEntry struct {
 	ID        string  `json:"id"`
 	Name      string  `json:"name"`
@@ -78,25 +67,20 @@ type TopEntry struct {
 	Available bool    `json:"available"`
 }
 
-// TopTrack is a row of the top tracks, with the live track (nil when purged or missing).
 type TopTrack struct {
 	TopEntry
 	Track *model.Track `json:"track"`
 }
 
-// ErrInvalid reports a bad query.
 var ErrInvalid = errors.New("invalid listening query")
 
-// Service builds reports.
 type Service struct {
 	st  *store.Store
 	now func() time.Time
 }
 
-// New creates the service.
 func New(st *store.Store) *Service { return &Service{st: st, now: time.Now} }
 
-// Report builds the user's report for q.
 func (s *Service) Report(ctx context.Context, userID string, q Query) (*Report, error) {
 	loc := q.Loc
 	if loc == nil {
@@ -243,8 +227,6 @@ func (s *Service) fillTops(ctx context.Context, r *Report, userID string, from, 
 	return nil
 }
 
-// BucketFor picks the timeline step for a period: hours up to 3 days, days up to about
-// three months, weeks up to two years, months beyond.
 func BucketFor(from, to int64) string {
 	span := time.Duration(to-from) * time.Millisecond
 	const day = 24 * time.Hour
@@ -260,14 +242,13 @@ func BucketFor(from, to int64) string {
 	}
 }
 
-// bucketStart returns the local start of the bucket containing t.
 func bucketStart(t time.Time, bucket string) time.Time {
 	y, m, d := t.Date()
 	switch bucket {
 	case BucketHour:
 		return time.Date(y, m, d, t.Hour(), 0, 0, 0, t.Location())
 	case BucketWeek:
-		offset := (int(t.Weekday()) + 6) % 7 // Monday = 0
+		offset := (int(t.Weekday()) + 6) % 7
 		return time.Date(y, m, d-offset, 0, 0, 0, 0, t.Location())
 	case BucketMonth:
 		return time.Date(y, m, 1, 0, 0, 0, 0, t.Location())
@@ -292,8 +273,6 @@ func nextBucket(t time.Time, bucket string) time.Time {
 	}
 }
 
-// Timeline counts plays per bucket from the bucket containing from up to to (exclusive),
-// including empty buckets. times must be sorted by At.
 func Timeline(times []store.PlayTime, from, to int64, bucket string, loc *time.Location) []Bucket {
 	out := []Bucket{}
 	start := bucketStart(time.UnixMilli(from).In(loc), bucket)
@@ -310,14 +289,13 @@ func Timeline(times []store.PlayTime, from, to int64, bucket string, loc *time.L
 			i++
 		}
 		out = append(out, cur)
-		if len(out) > 5000 { // defensive: never build an unbounded timeline
+		if len(out) > 5000 {
 			break
 		}
 	}
 	return out
 }
 
-// Clock counts plays by local weekday (0 = Monday) and hour.
 func Clock(times []store.PlayTime, loc *time.Location) [7][24]int {
 	var c [7][24]int
 	for _, p := range times {
@@ -327,8 +305,6 @@ func Clock(times []store.PlayTime, loc *time.Location) [7][24]int {
 	return c
 }
 
-// ActiveDays returns the number of local days with plays and the longest run of
-// consecutive such days.
 func ActiveDays(times []store.PlayTime, loc *time.Location) (days, longest int) {
 	seen := map[int64]bool{}
 	for _, p := range times {
@@ -352,7 +328,6 @@ func ActiveDays(times []store.PlayTime, loc *time.Location) (days, longest int) 
 	return len(keys), longest
 }
 
-// LoadLocation resolves an IANA time zone name ("" or unknown → UTC).
 func LoadLocation(name string) *time.Location {
 	if name == "" || len(name) > 64 {
 		return time.UTC

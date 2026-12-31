@@ -52,7 +52,6 @@ export function FolderBreadcrumb({ dir, rootName, onNavigate }: FolderBreadcrumb
         <CornerLeftUp className="size-4" />
       </Button>
 
-      {/* Compact breadcrumb on phone & tablet: root + collapsed ancestor menu + current folder */}
       <div className="flex min-w-0 flex-1 items-center gap-0.5 lg:hidden">
         <button
           type="button"
@@ -129,7 +128,6 @@ export function FolderBreadcrumb({ dir, rootName, onNavigate }: FolderBreadcrumb
         ) : null}
       </div>
 
-      {/* Full auto-scrolling breadcrumb on wide viewports */}
       <div
         ref={segmentsRef}
         className="scrollbar-none hidden min-w-0 flex-1 items-center gap-0.5 overflow-x-auto whitespace-nowrap lg:flex"

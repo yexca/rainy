@@ -10,35 +10,29 @@ import (
 	"rainy/internal/util"
 )
 
-// Try new picks songs the user never played, by artists and in genres they rarely hear.
 const (
-	tryNewMinPlays = 20   // with fewer plays everything is new: Try new stays empty
-	tryNewSample   = 30   // candidates read per song picked
-	tryNewTarget   = 0.75 // the novelty aimed at: 0 is what the user plays most, 1 never heard
-	tryNewFloor    = 0.4  // songs less novel than this are never picked
-	tryNewArtist   = 0.6  // the artists' share of a song's novelty; its genres have the rest
+	tryNewMinPlays = 20
+	tryNewSample   = 30
+	tryNewTarget   = 0.75
+	tryNewFloor    = 0.4
+	tryNewArtist   = 0.6
 )
 
-// unknownArtistID is the artist of tracks without artist tags (scanner.UnknownArtist): it
-// says nothing about a song, so it never makes one new.
+// Has to match scanner.UnknownArtist.
 var unknownArtistID = util.ArtistID("[Unknown Artist]")
 
-// PickReason says why a song was picked. Name is the genre of a genre reason, else "".
 type PickReason struct {
 	Kind string `json:"kind"`
 	Name string `json:"name"`
 }
 
-// Kinds of PickReason.
 const (
-	ReasonNewArtist  = "newArtist"  // the user never played any of the song's artists
-	ReasonRareArtist = "rareArtist" // the user rarely plays the song's artists
-	ReasonNewGenre   = "newGenre"   // the user never played the genre Name
-	ReasonRareGenre  = "rareGenre"  // the user rarely plays the genre Name
+	ReasonNewArtist  = "newArtist"
+	ReasonRareArtist = "rareArtist"
+	ReasonNewGenre   = "newGenre"
+	ReasonRareGenre  = "rareGenre"
 )
 
-// novelty is how new an artist or genre heard `plays` times is when the most heard one of
-// its kind was heard `top` times: 1 when never heard, 0 for the most heard, on a log scale.
 func novelty(plays, top int) float64 {
 	if plays <= 0 || top <= 0 {
 		return 1
@@ -46,7 +40,6 @@ func novelty(plays, top int) float64 {
 	return 1 - math.Log1p(float64(plays))/math.Log1p(float64(top))
 }
 
-// maxValue is the largest value in m, leaving out the key skip.
 func maxValue(m map[string]int, skip string) int {
 	top := 0
 	for k, v := range m {
@@ -63,17 +56,6 @@ type tryNewPick struct {
 	reason PickReason
 }
 
-// tryNew picks up to PicksSize never played songs (none in exclude), one per artist and
-// album, with a reason for each.
-//
-// A song's novelty blends how rarely the user plays its track artists (the mean over them)
-// and its genres (the mean over them), each from novelty; a song missing one side has the
-// other's alone and loses a quarter point, and a song without either (no tags) is never
-// picked. Songs with an artist the user dislikes on the whole (taste.dislikes) and songs
-// rated one star are left out. The score is closeness to tryNewTarget plus a random part in
-// [0, 0.3), the mean artistBonus of its artists, and less the penalty of its skips: the most
-// novel songs are often badly tagged rather than new to the user. The reason names the song's
-// least played genre when it is at least as new as its artists, else the artists.
 func (s *Service) tryNew(ctx context.Context, userID string, likes *taste, exclude map[string]bool) ([]model.Track, map[string]PickReason, error) {
 	exp, err := s.st.ListeningExposure(ctx, userID)
 	if err != nil {
@@ -94,8 +76,6 @@ func (s *Service) tryNew(ctx context.Context, userID string, likes *taste, exclu
 	if err != nil {
 		return nil, nil, err
 	}
-	// The artist scale is the user's most played track artist (exposure counts track artists
-	// only, as songs are scored on them); untagged plays ([Unknown Artist]) never set it.
 	topArtist, topGenre := maxValue(exp.Artists, unknownArtistID), maxValue(exp.Genres, "")
 
 	var picks []tryNewPick

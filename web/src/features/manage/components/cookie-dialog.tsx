@@ -16,12 +16,11 @@ import { errorMessage } from '@/lib/errors'
 
 import { manageKeys } from '../queries'
 
-/** The browser extension recommended for exporting cookies.txt (runs locally, no upload). */
 export const COOKIE_EXTENSION_URL = 'https://chromewebstore.google.com/detail/get-cookiestxt-locally/cclelndahbckbenkjhflpdbgdldlbecc'
 
 const MAX_FILE = 512 * 1024
 
-/** The domain whose cookies the server keeps, by site (mirrors `internal/ytdlp/sites.go`). */
+// As in internal/ytdlp/sites.go.
 const COOKIE_DOMAINS: Record<DownloadSite, string> = {
   youtube: 'youtube.com',
   bilibili: 'bilibili.com',
@@ -33,11 +32,6 @@ export interface CookieDialogProps {
   onOpenChange: (open: boolean) => void
 }
 
-/**
- * Adds sign-in cookies for yt-dlp. The first step is a warning the admin must acknowledge:
- * cookies are account credentials. The text is sent once to this server, which keeps only the
- * site's own cookies, encrypted; it is never shown again and never stored in the browser.
- */
 export function CookieDialog({ site, onOpenChange }: CookieDialogProps) {
   const { t } = useTranslation('manage')
   const [acknowledged, setAcknowledged] = useState(false)
@@ -47,7 +41,6 @@ export function CookieDialog({ site, onOpenChange }: CookieDialogProps) {
 
   const close = (open: boolean) => {
     if (!open) {
-      // Nothing of the cookies stays in memory once the dialog is gone.
       setText('')
       setAcknowledged(false)
     }
@@ -176,8 +169,7 @@ export function CookieDialog({ site, onOpenChange }: CookieDialogProps) {
             rows={8}
             placeholder={'# Netscape HTTP Cookie File\n.' + domain + '\tTRUE\t/\tTRUE\t…'}
             className="max-h-64 min-h-36 font-mono text-xs break-all"
-            // Credentials: no spell checking (some browsers send text to a cloud service),
-            // no autofill, and password managers should leave it alone.
+            // Credentials: some browsers send text to a cloud spell checker.
             spellCheck={false}
             autoComplete="off"
             autoCorrect="off"

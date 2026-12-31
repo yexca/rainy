@@ -14,22 +14,16 @@ import (
 	"rainy/internal/model"
 )
 
-// Loudness is the EBU R 128 measurement of a file's first audio stream.
 type Loudness struct {
-	Integrated float64 // LUFS; SilenceLUFS for silence
-	Peak       float64 // true peak, 1 = full scale
+	Integrated float64
+	Peak       float64
 	Sound      model.SoundSpan
 }
 
-// SilenceLUFS is the measurement floor: nothing in the file passed the R 128 gate.
 const SilenceLUFS = -70
 
-// errNoSummary means ffmpeg succeeded without printing a measurement.
 var errNoSummary = errors.New("no loudness summary")
 
-// LoudnessArgs returns the ffmpeg arguments that measure inputPath: the audio is decoded once
-// and discarded, the summary is printed to stderr, and the momentary loudness of each frame
-// to stdout (momentary reads it).
 func LoudnessArgs(inputPath string) []string {
 	return []string{
 		"-hide_banner", "-nostats", "-loglevel", "info", "-nostdin",
@@ -42,8 +36,6 @@ func LoudnessArgs(inputPath string) []string {
 	}
 }
 
-// Loudness measures inputPath with ffmpeg until done or ctx is cancelled. It takes no
-// transcoding slot: the caller bounds concurrent measurements.
 func (s *Service) Loudness(ctx context.Context, inputPath string) (Loudness, error) {
 	bin, _ := s.probe()
 	if bin == "" {
@@ -74,7 +66,6 @@ var (
 	peakRe       = regexp.MustCompile(`(?m)^\s*Peak:\s+(-?[0-9.]+|-inf)\s+dBFS`)
 )
 
-// parseLoudness reads the last summary of ffmpeg's ebur128 filter.
 func parseLoudness(out string) (Loudness, bool) {
 	i := strings.LastIndex(out, "Summary:")
 	if i < 0 {

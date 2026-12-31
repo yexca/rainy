@@ -8,20 +8,11 @@ import (
 	"golang.org/x/text/unicode/norm"
 )
 
-// NormalizeSearch builds the normalised form used for search_text columns and search
-// queries. The parts are joined with a space, then:
-//   - Unicode NFKD decomposition (full-width → ASCII, ligatures, compatibility forms),
-//   - combining marks stripped ("Exémplé" → "exemple", "ガ" → "カ"),
-//   - lower-cased,
-//   - apostrophes removed ("Don't" → "dont"), other punctuation and symbols become spaces,
-//   - whitespace collapsed and trimmed.
-//
-// CJK characters are kept as-is, so substring matching works for Chinese/Japanese text.
 func NormalizeSearch(parts ...string) string {
 	s := norm.NFKD.String(strings.Join(parts, " "))
 	var b strings.Builder
 	b.Grow(len(s))
-	space := true // suppress leading spaces
+	space := true
 	for _, r := range s {
 		switch {
 		case unicode.Is(unicode.Mn, r) || unicode.Is(unicode.Me, r):
@@ -49,7 +40,6 @@ func isApostrophe(r rune) bool {
 	return false
 }
 
-// SearchTokens returns the distinct tokens of NormalizeSearch(q); nil for an empty query.
 func SearchTokens(q string) []string {
 	fields := strings.Fields(NormalizeSearch(q))
 	if len(fields) == 0 {
@@ -66,7 +56,6 @@ func SearchTokens(q string) []string {
 	return out
 }
 
-// EscapeLike escapes %, _ and \ for use in a LIKE pattern with ESCAPE '\'.
 func EscapeLike(s string) string {
 	if !strings.ContainsAny(s, `%_\`) {
 		return s
@@ -81,9 +70,6 @@ func EscapeLike(s string) string {
 	return b.String()
 }
 
-// StripArticle removes a leading article (case-insensitive, must be followed by a space)
-// from name: StripArticle("The Example Band", {"The"}) == "Example Band". The name is returned
-// (trimmed) unchanged when nothing would remain.
 func StripArticle(name string, ignoredArticles []string) string {
 	name = strings.TrimSpace(name)
 	for _, a := range ignoredArticles {
@@ -99,8 +85,6 @@ func StripArticle(name string, ignoredArticles []string) string {
 	return name
 }
 
-// SortName returns the sort key for a name: leading article stripped, then NormalizeSearch
-// (lower-case, accents removed). SortName("The Example Band", {"The"}) == "example band".
 func SortName(name string, ignoredArticles []string) string {
 	return NormalizeSearch(StripArticle(name, ignoredArticles))
 }
@@ -111,10 +95,6 @@ var pinyinArgs = func() pinyin.Args {
 	return a
 }()
 
-// IndexKey returns the alphabetical index bucket of a name: "A".."Z" or "#". A leading
-// article is ignored, accents and full-width forms are folded, leading punctuation is
-// skipped, and a Han character maps to the initial of its pinyin ("周示例" → "Z").
-// Digits, kana, hangul and anything else map to "#".
 func IndexKey(name string, ignoredArticles []string) string {
 	s := norm.NFKD.String(StripArticle(name, ignoredArticles))
 	for _, r := range s {
@@ -139,9 +119,6 @@ func IndexKey(name string, ignoredArticles []string) string {
 	return "#"
 }
 
-// SplitMulti splits each value on any rune contained in seps, trims the parts, drops empty
-// ones and removes case-insensitive duplicates (first spelling wins, order preserved).
-// With empty seps the values are only trimmed and de-duplicated. Never returns nil.
 func SplitMulti(values []string, seps string) []string {
 	out := []string{}
 	seen := map[string]bool{}
@@ -169,7 +146,6 @@ func SplitMulti(values []string, seps string) []string {
 	return out
 }
 
-// FirstNonEmpty returns the first argument that is not empty after trimming.
 func FirstNonEmpty(values ...string) string {
 	for _, v := range values {
 		if strings.TrimSpace(v) != "" {

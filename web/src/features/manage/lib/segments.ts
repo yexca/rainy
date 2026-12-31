@@ -1,16 +1,7 @@
-/**
- * Songs inside one file (segments), as the tag editor edits them: clock times, the timelines
- * listeners paste ("03:21 Song / Original artist"), and the checks the server applies too.
- */
 import type { TrackSegment } from '../../../lib/api/types.ts'
 
-/** A song as `api.manage.setSegments` takes it (`SegmentInput`). */
 type SegmentInput = Omit<TrackSegment, 'position'>
 
-/**
- * One editable row; times are the text the user typed. A row of an indexed segment also keeps
- * its exact times (ms): the text shows tenths, and a time left as shown keeps its exact value.
- */
 export interface SegmentRow {
   key: string
   start: string
@@ -21,15 +12,13 @@ export interface SegmentRow {
   endMs?: number
 }
 
-/** The time (ms) of a row's start or end text: `exact` while the text still shows it. */
 export function rowTime(text: string, exact: number | undefined): number | null {
   if (exact !== undefined && text.trim() === formatClock(exact)) return exact
   return parseClock(text)
 }
 
-/** A song lasts at least this long (ms), like on the server. */
+// As minSegmentMs (internal/manage) and cue.MaxTracks.
 export const MIN_SEGMENT_MS = 1000
-/** At most this many songs per file (a cue sheet holds TRACK 01–99). */
 export const MAX_SEGMENTS = 99
 
 let nextKey = 0
@@ -41,7 +30,6 @@ export function rowKey(): string {
 const CLOCK = String.raw`\d{1,3}(?:[:：]\d{1,2}){1,2}(?:[.,]\d{1,3})?`
 const CLOCK_RE = new RegExp(`^${CLOCK}$`)
 
-/** Milliseconds of `h:mm:ss`, `m:ss` (optionally `.fff`), or plain seconds; null when invalid. */
 export function parseClock(text: string): number | null {
   const s = text.trim().replace(/：/g, ':').replace(',', '.')
   if (s === '') return null
@@ -54,9 +42,8 @@ export function parseClock(text: string): number | null {
   return seconds * 1000 + Math.round(Number(`0.${frac || '0'}`) * 1000)
 }
 
-/** `1:02:03`, `3:21`, or `3:21.5` (tenths only when they are not zero). */
 export function formatClock(ms: number): string {
-  const total = Math.max(0, Math.round(ms / 100)) // tenths
+  const total = Math.max(0, Math.round(ms / 100))
   const tenths = total % 10
   const seconds = Math.floor(total / 10)
   const h = Math.floor(seconds / 3600)
@@ -67,7 +54,6 @@ export function formatClock(ms: number): string {
   return tenths ? `${clock}.${tenths}` : clock
 }
 
-/** Rows of indexed segments. */
 export function rowsOf(segments: readonly TrackSegment[]): SegmentRow[] {
   return segments.map((s) => ({
     key: rowKey(),
@@ -84,11 +70,6 @@ const LIST_MARKER = /^\s*(?:[-*•·▶►]|\d{1,3}[.)、]|[(（]\d{1,3}[)）])\
 const TIMELINE_RE = new RegExp(`^(${CLOCK})(?:\\s*[-~～–—至到]\\s*(${CLOCK}))?\\s*(.*)$`)
 const ARTIST_SEPARATORS = [' / ', '／', ' - ', ' – ', ' — ', ' by ']
 
-/**
- * Rows from a pasted timeline, one song per line: `03:21 Song / Original artist`,
- * `1:02:03 - Song`, `03:21~07:45 Song`, with or without list markers. A song without an end
- * runs to the next one (the last to `durationMs`). Lines without a leading time are skipped.
- */
 export function parseTimeline(text: string, durationMs: number): SegmentRow[] {
   const found: { start: number; end: number | null; title: string; artist: string }[] = []
   for (const raw of text.split(/\r?\n/)) {
@@ -121,11 +102,6 @@ export function parseTimeline(text: string, durationMs: number): SegmentRow[] {
 
 export type RowProblem = 'start' | 'end' | 'short' | 'overlap' | 'outside' | 'tooMany'
 
-/**
- * The segments the rows describe, or the problem of each row (index → problem). The rows
- * must be in time order, last at least a second, not overlap and lie within the file; rows
- * past MAX_SEGMENTS are `tooMany`.
- */
 export function checkRows(
   rows: readonly SegmentRow[],
   durationMs: number,
@@ -150,7 +126,6 @@ export function checkRows(
   return { segments, problems }
 }
 
-/** Whether rows describe the same songs as the indexed segments. */
 export function sameSegments(rows: readonly SegmentRow[], segments: readonly TrackSegment[]): boolean {
   if (rows.length !== segments.length) return false
   return rows.every((row, i) => {

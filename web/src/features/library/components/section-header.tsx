@@ -7,22 +7,14 @@ import { cn } from '@/lib/utils'
 
 export interface SectionHeaderProps {
   title: ReactNode
-  /** Inline filter/mode pills rendered beside the section heading. */
   tabs?: ReactNode
-  /** "See all" target. */
   to?: string
-  /** Custom label for the link (default "See all"). */
   linkLabel?: string
-  /** Extra controls on the right (before the link). */
   actions?: ReactNode
   id?: string
   className?: string
 }
 
-/**
- * Section title row: `text-xl` semibold with optional inline pills and an accent "See all" link.
- * Below 768px the pills move under a header that has actions, so the actions stay beside the title.
- */
 export function SectionHeader({ title, tabs, to, linkLabel, actions, id, className }: SectionHeaderProps) {
   const { t } = useTranslation()
   return (

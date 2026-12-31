@@ -24,7 +24,6 @@ function distinct(values: readonly string[]): string[] {
   return [...new Set(values.filter(Boolean))]
 }
 
-/** One line of format facts: format · bitrate · sample rate · duration (several tracks: their ranges and total). */
 function formatSummary(items: readonly TrackTags[]): string {
   if (items.length === 0) return ''
   const formats = distinct(items.map((i) => (i.file.format || i.track.suffix).toUpperCase()))

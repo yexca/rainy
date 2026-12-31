@@ -15,11 +15,6 @@ import sleeping from '@/assets/mascot/sleeping.webp'
 import welcome from '@/assets/mascot/welcome.webp'
 import { cn } from '@/lib/utils'
 
-/**
- * Poses of Rainy's mascot (docs/development/design.md#mascot). Full-body scenes for status
- * screens; `idle`, `listening` and `sleeping` are upper-body crops with a flat bottom edge for
- * the corner companion.
- */
 const MASCOT_POSES = {
   lost,
   offline,
@@ -42,7 +37,6 @@ export interface MascotArtProps extends Omit<ImgHTMLAttributes<HTMLImageElement>
   pose: MascotPose
 }
 
-/** Decorative mascot illustration (transparent WebP); size it with a height class. */
 export function MascotArt({ pose, className, ...props }: MascotArtProps) {
   return (
     <img

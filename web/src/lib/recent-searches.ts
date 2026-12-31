@@ -1,4 +1,3 @@
-/** Recent search terms, kept per browser in localStorage (most recent first, max 10). */
 import { useSyncExternalStore } from 'react'
 
 const STORAGE_KEY = 'rainy.recentSearches'
@@ -44,7 +43,6 @@ function subscribe(fn: () => void): () => void {
   }
 }
 
-/** Remember a term (case-insensitive de-duplication, moved to the front). */
 export function addRecentSearch(term: string): void {
   const value = term.trim()
   if (!value) return

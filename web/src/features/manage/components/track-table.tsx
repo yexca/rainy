@@ -15,7 +15,6 @@ import type { ColumnDef } from '../lib/columns'
 
 export const DESKTOP_ROW_HEIGHT = 48
 
-/** CSS grid template: checkbox + visible columns. */
 function gridTemplate(columns: readonly ColumnDef[]): CSSProperties {
   return { gridTemplateColumns: ['2rem', ...columns.map((c) => c.width)].join(' ') }
 }
@@ -25,7 +24,6 @@ export interface TrackTableHeaderProps {
   sort: TrackSort
   order: SortOrder
   onSort: (sort: TrackSort) => void
-  /** Header checkbox. */
   checked: boolean | 'indeterminate'
   onCheckedChange: (checked: boolean) => void
 }
@@ -86,7 +84,6 @@ export interface TrackTableRowsProps {
   onToggle: (index: number, track: Track, event: MouseEvent) => void
 }
 
-/** Virtualized desktop rows (positioned by the page's window virtualizer). */
 export function TrackTableRows({
   columns,
   items,

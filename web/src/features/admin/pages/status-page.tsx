@@ -6,7 +6,6 @@ import { useSectionHeader } from '@/layouts/use-section-header'
 
 import { SystemInfo } from '../components/system-info'
 
-/** Admin › Status (`/admin/status`): versions, ffmpeg, data sizes and the cover cache. */
 export default function StatusPage() {
   const header = useSectionHeader(ADMIN_SECTION)
   return (

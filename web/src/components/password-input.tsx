@@ -5,7 +5,6 @@ import { useTranslation } from 'react-i18next'
 import { Input } from '@/components/ui/input'
 import { cn } from '@/lib/utils'
 
-/** Password input with a show / hide toggle. */
 export function PasswordInput({ className, ...props }: Omit<ComponentProps<typeof Input>, 'type'>) {
   const { t } = useTranslation('auth')
   const [visible, setVisible] = useState(false)

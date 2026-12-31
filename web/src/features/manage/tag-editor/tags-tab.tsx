@@ -9,7 +9,6 @@ import { FileInfo } from './file-info'
 import { TrackList } from './track-list'
 
 const DATE_RE = /^\d{4}(-\d{2}(-\d{2})?)?$/
-/** Short optional fields sit two to a row. */
 const HALF_WIDTH: ReadonlySet<FieldId> = new Set(['bpm', 'compilation'])
 
 function Section({ title, children }: { title: string; children: ReactNode }) {
@@ -24,11 +23,6 @@ function Section({ title, children }: { title: string; children: ReactNode }) {
   )
 }
 
-/**
- * The common fields. One track: title, artists, the album group, and the optional fields that
- * hold a value. Several tracks: only what they share (title and track number live in the track
- * list below), with an "N values" picker where they disagree.
- */
 export function TagsTab(props: FieldProps) {
   const { t } = useTranslation('manage')
   const { items, edits } = props

@@ -6,55 +6,18 @@ import { cn } from '@/lib/utils'
 import { useUI } from '@/stores/ui'
 
 export interface PageHeaderProps {
-  /** Page title (also used for the collapsed bar and `document.title`). */
   title: string
-  /**
-   * Sits on the title's baseline, to its right, and moves to the next line when it does not fit
-   * there; the header keeps its height when it is absent or loads later (counts).
-   */
   subtitle?: ReactNode
-  /** Primary actions: right of the title on desktop, below it on mobile. */
   actions?: ReactNode
-  /** Compact control aligned inline to the right of the heading on mobile. */
   titleAction?: ReactNode
-  /** Compact icon buttons in the top bar; on phones (no top bar) they sit beside the large title. */
   navActions?: ReactNode
-  /**
-   * Back button: `true` = history back (falls back to Home), a string = link target. On phones it
-   * takes the logo's place in the app header.
-   */
   back?: boolean | string
-  /**
-   * `false`: no top bar of its own on tablets and desktops either. The collapsed title shows in
-   * the app header instead (styles without an app header show none), so `back` and `navActions`
-   * have nowhere to go there.
-   */
   bar?: boolean
-  /** Extra content below the title block (tabs, filters, search field…). */
   children?: ReactNode
-  /**
-   * Set `document.title` to "<title> · Rainy" (default true); a string names the document instead
-   * (a manager section's open tab, while the page title is the section).
-   */
   documentTitle?: boolean | string
   className?: string
 }
 
-/**
- * Page title block.
- *
- * - Mobile: iOS large title (34/41 bold) and no top bar of its own, so a phone shows one header:
- *   once the title scrolls away, the app header shows it after the logo, like Home's greeting;
- *   with `back`, the back button takes the logo's place and the title follows it.
- * - Desktop: `text-3xl` title with subtitle + actions; on scroll the bar shows the title with
- *   the subtitle beside it.
- * - `bar={false}`: the bar is left out on every screen and the app header shows the title on
- *   scroll.
- *
- * Must be rendered directly inside a `.page-x` container (`<Page>`): the sticky bar bleeds to the
- * edges and, rendered beside the `<header>`, sticks for as long as that container scrolls.
- * Collapsing uses an IntersectionObserver on the large title (no scroll listeners).
- */
 export function PageHeader({
   title,
   subtitle,
@@ -68,8 +31,6 @@ export function PageHeader({
   className,
 }: PageHeaderProps) {
   const isMobile = useIsMobile()
-  // Phones keep the app header on screen and draw no second bar: the back button and the small
-  // title go there.
   const ownBar = bar && !isMobile
   const barRef = useRef<HTMLDivElement>(null)
   const titleRef = useRef<HTMLHeadingElement>(null)
@@ -80,11 +41,9 @@ export function PageHeader({
     const bar = barRef.current
     const heading = titleRef.current
     if (!bar || !heading || typeof IntersectionObserver === 'undefined') return
-    // The bar's bottom edge: it sticks below the app header (`--app-header-h`).
     const edge = (Number.parseFloat(getComputedStyle(bar).top) || 0) + bar.offsetHeight
     const observer = new IntersectionObserver(
       ([entry]) => {
-        // Collapsed once the large title is fully hidden under the bar (and not below the fold).
         setCollapsed(!entry.isIntersecting && entry.boundingClientRect.top < edge)
       },
       { rootMargin: `-${edge}px 0px 0px 0px`, threshold: 0 },
@@ -120,9 +79,6 @@ export function PageHeader({
       titleAction
     )
 
-  // The bar is the header's sibling, not its child: a sticky element only sticks inside its
-  // parent, so inside the short <header> it would scroll away with the title. Here its parent is
-  // the <Page>, so it stays pinned for the whole page.
   return (
     <>
       {ownBar ? (
@@ -156,7 +112,6 @@ export function PageHeader({
         <div
           className={cn(
             'pb-4 md:flex md:items-end md:justify-between md:gap-6 md:pb-6',
-            // Without a bar the title keeps the place it has below one.
             ownBar ? 'pt-1 md:pt-2' : 'pt-12 md:pt-14',
           )}
         >

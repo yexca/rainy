@@ -11,18 +11,10 @@ import { usePlayer } from '../store'
 import type { PlayableTrack } from '../types'
 
 export interface PlaySourceTarget {
-  /** What to call the page; `null` when unknown. */
   name: string | null
-  /** Closes full-screen Now Playing and goes to the page (stays when it is open already). */
   go: () => void
 }
 
-/**
- * The page `track` was played from (`lib/play-source.ts`); `null` when there is none. A saved
- * `from` can outlive its page: once that album, artist or playlist has answered 404 (deleted, or
- * no longer visible to this user; its page then shows its not-found state), the link falls back
- * to the song's album, or goes away when that is gone too.
- */
 export function usePlaySource(track: PlayableTrack): PlaySourceTarget | null {
   const { t } = useTranslation('player')
   const navigate = useNavigate()
@@ -38,7 +30,7 @@ export function usePlaySource(track: PlayableTrack): PlaySourceTarget | null {
     [queryClient],
   )
   const subscribe = useCallback((onChange: () => void) => queryClient.getQueryCache().subscribe(onChange), [queryClient])
-  // Re-render when a page's query settles; the snapshot is the resolved path (a string, so stable).
+  // Re-render when a page's query settles; a string snapshot is stable.
   useSyncExternalStore(subscribe, () => playSource(track, missing)?.path ?? '')
   const source = playSource(track, missing)
   if (!source) return null

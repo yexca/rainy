@@ -1,10 +1,3 @@
-/**
- * Video picture-in-picture lyrics (Safari on macOS, iPhone and iPad, and other browsers without
- * Document Picture-in-Picture): the current lyric line is drawn on a canvas whose stream plays in
- * a muted, nearly invisible <video>, and that video goes picture-in-picture. The video's play /
- * pause buttons control the player. Redraws when the line, the track, the translation setting or
- * the cover colours change, and once a second so the stream keeps producing frames.
- */
 import { coverUrlForPixels } from '@/lib/cover'
 import i18n from '@/lib/i18n'
 import { groupBilingual, type DisplayLine } from '@/lib/lyrics/bilingual'
@@ -58,11 +51,10 @@ export class CanvasLyricsVideo {
     v.muted = true
     v.playsInline = true
     v.setAttribute('aria-hidden', 'true')
-    // In the page but invisible: Safari only puts a rendered video into picture-in-picture.
+    // Safari only puts a rendered video into picture-in-picture.
     Object.assign(v.style, { position: 'fixed', left: '0', bottom: '0', width: '2px', height: '1px', opacity: '0.01', pointerEvents: 'none' })
   }
 
-  /** Draws the first frame and enters picture-in-picture (call from a click). */
   async start(): Promise<void> {
     this.setTrack(currentTrack())
     this.draw()
@@ -101,7 +93,6 @@ export class CanvasLyricsVideo {
     }
     v.addEventListener('webkitpresentationmodechanged', onWebkitMode)
     this.cleanups.push(() => v.removeEventListener('webkitpresentationmodechanged', onWebkitMode))
-    // The window's play / pause buttons drive the player.
     on('play', () => {
       if (!this.syncing && !usePlayer.getState().isPlaying) usePlayer.getState().play()
     })
@@ -144,7 +135,6 @@ export class CanvasLyricsVideo {
     this.onClose()
   }
 
-  /** Mirrors the player in the video so the window shows the right play / pause button. */
   private syncVideo(playing: boolean): void {
     if (this.stopped || playing !== this.video.paused) return
     this.syncing = true
@@ -276,7 +266,6 @@ export class CanvasLyricsVideo {
     ctx.fillText(wrapText(track?.artist ?? '', width, (s) => ctx.measureText(s).width, 1)[0] ?? '', x, 63)
   }
 
-  /** Centred lines from baseline `y`; returns the baseline after the last line. */
   private text(lines: string[], size: number, weight: number, color: string, y: number, lineHeight: number): number {
     const { ctx } = this
     ctx.font = this.fontSpec(size, weight)

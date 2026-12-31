@@ -20,18 +20,12 @@ import (
 	"rainy/internal/store"
 )
 
-// sseKeepAlive is the interval of ": ping" comments that keep proxies and browsers from
-// closing idle event streams.
 var sseKeepAlive = 25 * time.Second
 
-// sseWriteTimeout bounds each write (and flush) to an event stream.
 const sseWriteTimeout = 30 * time.Second
 
-// sseRetryMs is the reconnection delay suggested to EventSource clients.
 const sseRetryMs = 5000
 
-// Connection caps prevent a single user or anonymous demo visitor from exhausting file
-// descriptors and goroutines with idle SSE streams.
 const (
 	maxSSEGlobal = 128
 	maxSSEPerKey = 16
@@ -72,8 +66,6 @@ func (l *sseLimiter) acquire(key string) (release func(), ok bool) {
 	}, true
 }
 
-// routesEvents registers GET /events (server-sent events, docs/architecture/contract.md §7.5); mounted
-// behind auth.RequireUser.
 func (a *API) routesEvents(r chi.Router) {
 	lim := newSSELimiter()
 	r.Get("/events", func(w http.ResponseWriter, r *http.Request) {
@@ -81,7 +73,6 @@ func (a *API) routesEvents(r chi.Router) {
 	})
 }
 
-// writeSSE writes one event ("event: <type>" + "data: <json of e.Data>").
 func writeSSE(w io.Writer, e events.Event) error {
 	data, err := json.Marshal(e.Data)
 	if err != nil {
@@ -91,8 +82,6 @@ func writeSSE(w io.Writer, e events.Event) error {
 	return err
 }
 
-// eventsStream streams bus events to the client until it disconnects, its credentials are
-// revoked, or the server shuts down. The current now-playing list is sent right after connecting.
 func (a *API) eventsStream(w http.ResponseWriter, r *http.Request, lim *sseLimiter) {
 	u := userFrom(r)
 	limitKey := "user:" + u.ID
@@ -117,10 +106,8 @@ func (a *API) eventsStream(w http.ResponseWriter, r *http.Request, lim *sseLimit
 	h.Set("X-Accel-Buffering", "no")
 	w.WriteHeader(http.StatusOK)
 
-	// Every write gets a deadline so a client that stops reading (half-open connection, full
-	// TCP window) cannot pin this goroutine and its bus subscription forever. The deadline is
-	// cleared on return so it cannot leak into a later request on the same connection.
-	// Recorders that do not support deadlines simply skip this.
+	// Each write has a deadline, so a client that stops reading cannot pin this goroutine; cleared on return,
+	// or it would reach the next request on the connection.
 	defer func() { _ = rc.SetWriteDeadline(time.Time{}) }()
 	flush := func() bool {
 		if err := rc.Flush(); err != nil {
@@ -208,13 +195,9 @@ func (a *API) eventsStream(w http.ResponseWriter, r *http.Request, lim *sseLimit
 	}
 }
 
-// visibleEvent filters or redacts an event for the viewer. Returns send=false when the
-// event must not be delivered to this viewer.
 func (a *API) visibleEvent(ctx context.Context, u *model.User, e events.Event) (events.Event, bool) {
 	if e.Type == events.TypeScan {
-		// Scan status contains global library counts and raw LastError (which can name host
-		// paths), so it is only visible to administrators — and even then demo mode strips
-		// LastError, matching GET /api/admin/scan.
+		// The status holds global counts and a raw error that can name host paths.
 		if u == nil || !u.IsAdmin {
 			return events.Event{}, false
 		}

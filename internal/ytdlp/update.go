@@ -25,9 +25,6 @@ import (
 	"rainy/internal/util"
 )
 
-// The official release channel. Rainy asks the GitHub API for the latest tag, then builds
-// the download URLs itself from that validated tag (it never follows a URL taken from the
-// API response) and verifies the binary against the release's SHA2-256SUMS.
 const (
 	releaseAPI  = "https://api.github.com/repos/yt-dlp/yt-dlp/releases/latest"
 	downloadURL = "https://github.com/yt-dlp/yt-dlp/releases/download/%s/%s"
@@ -39,11 +36,9 @@ const (
 	installTimeout = 15 * time.Minute
 )
 
-// tagPattern matches yt-dlp release tags such as "2026.08.19" or "2026.08.19.1".
+// Checked before a tag from GitHub's answer goes into a download URL.
 var tagPattern = regexp.MustCompile(`^\d{4}\.\d{2}\.\d{2}(?:\.\d+)?$`)
 
-// assetName returns the release file for a platform. Alpine (the Docker image) needs the
-// musl build; glibc systems use the plain Linux build.
 func assetName(goos, goarch string, musl bool) (string, error) {
 	switch goos + "/" + goarch {
 	case "linux/amd64":
@@ -66,7 +61,6 @@ func assetName(goos, goarch string, musl bool) (string, error) {
 	return "", fmt.Errorf("%w: no yt-dlp build for %s/%s; set RAINY_YTDLP_PATH to a yt-dlp you installed yourself", ErrUnsupportedPlatform, goos, goarch)
 }
 
-// isMusl reports whether the process runs on a musl libc system (Alpine).
 func isMusl() bool {
 	if runtime.GOOS != "linux" {
 		return false
@@ -77,7 +71,6 @@ func isMusl() bool {
 
 func platformAsset() (string, error) { return assetName(runtime.GOOS, runtime.GOARCH, isMusl()) }
 
-// compareVersions compares two yt-dlp versions ("2026.08.19", "2026.08.19.1") numerically.
 func compareVersions(a, b string) int {
 	pa, pb := strings.Split(a, "."), strings.Split(b, ".")
 	for i := 0; i < max(len(pa), len(pb)); i++ {
@@ -98,7 +91,6 @@ func compareVersions(a, b string) int {
 	return 0
 }
 
-// sumFor returns the SHA-256 hex digest of asset listed in a SHA2-256SUMS file.
 func sumFor(sums []byte, asset string) (string, error) {
 	sc := bufio.NewScanner(bytes.NewReader(sums))
 	for sc.Scan() {
@@ -114,7 +106,6 @@ func sumFor(sums []byte, asset string) (string, error) {
 	return "", fmt.Errorf("%w: %s is not listed in %s", ErrUpstream, asset, sumsAsset)
 }
 
-// CheckLatest asks GitHub for the latest yt-dlp release and remembers it for Status.
 func (s *Service) CheckLatest(ctx context.Context) (string, error) {
 	ctx, cancel := context.WithTimeout(ctx, 30*time.Second)
 	defer cancel()
@@ -142,7 +133,6 @@ func (s *Service) latestTag(ctx context.Context) (string, error) {
 	return rel.TagName, nil
 }
 
-// get fetches url with a size cap.
 func (s *Service) get(ctx context.Context, target string, limit int64, accept string) ([]byte, error) {
 	resp, err := s.request(ctx, target, accept)
 	if err != nil {
@@ -182,8 +172,6 @@ func (s *Service) request(ctx context.Context, target, accept string) (*http.Res
 	return resp, nil
 }
 
-// StartInstall installs (or updates to) the latest yt-dlp release in the background.
-// Progress is reported by Status().Install.
 func (s *Service) StartInstall() error {
 	if !s.Managed() {
 		return ErrUnmanaged
@@ -218,8 +206,6 @@ func (s *Service) StartInstall() error {
 	return nil
 }
 
-// install1 downloads the latest release for this platform, verifies its checksum and that
-// it runs, then atomically replaces the managed binary.
 func (s *Service) install1(ctx context.Context) (string, error) {
 	asset, err := platformAsset()
 	if err != nil {
@@ -285,13 +271,10 @@ func (s *Service) install1(ctx context.Context) (string, error) {
 	return tag, nil
 }
 
-// newHTTPClient returns the client for GitHub requests: proxies from the environment,
-// bounded timeouts, HTTPS only, and redirects only to GitHub's own download hosts.
 func newHTTPClient() *http.Client {
 	return outbound.NewClient(outbound.Options{Redirects: githubRedirects})
 }
 
-// githubRedirects follows release downloads to GitHub's asset hosts.
 var githubRedirects = outbound.Redirects{
 	Max:       5,
 	HTTPSOnly: true,
@@ -313,7 +296,7 @@ func hostOf(u string) string {
 	return u
 }
 
-// unwrapURLError drops the URL from *url.Error messages.
+// The message of *url.Error repeats the full URL.
 func unwrapURLError(err error) error {
 	var ue *url.Error
 	if errors.As(err, &ue) {

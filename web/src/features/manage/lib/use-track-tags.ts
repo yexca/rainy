@@ -1,10 +1,3 @@
-/**
- * Loads `TrackTags` for a selection (one request per track, limited concurrency, progress).
- *
- * Deliberately not a React Query: the editor works on a snapshot, so a `library` event from a
- * concurrent scan must not swap the originals under pending edits. `reload()` refreshes the
- * snapshot explicitly (after saving).
- */
 import { useCallback, useEffect, useRef, useState } from 'react'
 
 import { isAbortError } from '@/lib/api/client'
@@ -15,12 +8,9 @@ const CONCURRENCY = 6
 
 export interface TrackTagsState {
   status: 'loading' | 'ready' | 'error'
-  /** Loaded items in selection order (failed ids skipped). */
   items: TrackTags[]
-  /** Loaded so far / total, while loading. */
   loaded: number
   total: number
-  /** Ids that failed to load, with the error. */
   failures: { id: string; error: unknown }[]
 }
 
@@ -50,6 +40,7 @@ export async function loadTrackTags(
   return { items: results.filter((r): r is TrackTags => r !== undefined), failures }
 }
 
+// Not a React Query: a library event must not swap the originals under pending edits.
 export function useTrackTags(ids: readonly string[]): TrackTagsState & { reload: (subset?: readonly string[]) => Promise<TrackTags[]> } {
   const [state, setState] = useState<TrackTagsState>({
     status: 'loading',

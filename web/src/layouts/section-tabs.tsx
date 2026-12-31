@@ -6,13 +6,6 @@ import { cn } from '@/lib/utils'
 
 import { navItemActive, type NavSection } from './nav'
 
-/**
- * Horizontal route tabs of a manager section (Add, Maintenance, Admin), rendered in each of its
- * pages' header. Each tab is its own route, so deep links such as "upload into this folder" keep
- * working. Phones show labels only, like an iOS segmented control; if they still do not fit, the
- * bar scrolls sideways with the active tab kept in view. `children` sit beside it. `badges` puts
- * a count on a tab (by its `to`) while it is above zero.
- */
 export function SectionTabs({
   section,
   badges,

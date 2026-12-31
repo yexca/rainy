@@ -8,16 +8,8 @@ import (
 	"strings"
 )
 
-// MultiValueJoiner joins multi-valued ARTIST / ALBUMARTIST / COMPOSER tags.
 const MultiValueJoiner = " / "
 
-// parse maps raw TagLib properties (upper-case keys) to Metadata (audio properties are
-// filled by the caller). Rules (docs/architecture/contract.md §5.7):
-//   - TRACKNUMBER "3/12" → 3, 12 (also TRACKTOTAL / TOTALTRACKS); same for discs
-//   - DATE / YEAR → first 4-digit year; ORIGINALDATE / ORIGINALYEAR → original year
-//   - COMPILATION (or the iTunes TCMP / CPIL frames) "1" / "true"
-//   - ReplayGain "-6.50 dB" (Opus R128_* gains converted as a fallback)
-//   - lyrics from LYRICS, then UNSYNCEDLYRICS (then LYRICS:<description> keys)
 func parse(raw map[string][]string) *Metadata {
 	get := func(keys ...string) string {
 		for _, k := range keys {
@@ -118,18 +110,15 @@ func parse(raw map[string][]string) *Metadata {
 	return m
 }
 
-// joinArtists sets Artist and AlbumArtist from the Artists and AlbumArtists values.
 func (m *Metadata) joinArtists() {
 	m.Artist = strings.Join(m.Artists, MultiValueJoiner)
 	m.AlbumArtist = strings.Join(m.AlbumArtists, MultiValueJoiner)
 }
 
-// clean trims a single-line tag value and drops NUL bytes.
 func clean(s string) string {
 	return strings.TrimSpace(strings.ReplaceAll(s, "\x00", ""))
 }
 
-// rawText returns the first non-blank value of keys, keeping inner line breaks (lyrics).
 func rawText(raw map[string][]string, keys ...string) string {
 	for _, k := range keys {
 		for _, v := range raw[k] {
@@ -144,8 +133,6 @@ func rawText(raw map[string][]string, keys ...string) string {
 	return ""
 }
 
-// parseLeadingInt parses the leading decimal digits of s ("03" → 3, "7 of 12" → 7);
-// 0 when there are none or the value is out of range.
 func parseLeadingInt(s string) int {
 	s = strings.TrimSpace(s)
 	end := 0
@@ -159,7 +146,6 @@ func parseLeadingInt(s string) int {
 	return n
 }
 
-// parsePair parses "3/12", "3 of 12", "3" → (3, 12), (3, 12), (3, 0).
 func parsePair(s string) (int, int) {
 	s = strings.TrimSpace(s)
 	if s == "" {
@@ -176,7 +162,6 @@ func parsePair(s string) (int, int) {
 
 var yearRe = regexp.MustCompile(`\d{4}`)
 
-// parseYear returns the first 4-digit number in s that is a plausible year, else 0.
 func parseYear(s string) int {
 	for _, m := range yearRe.FindAllString(s, -1) {
 		if y, _ := strconv.Atoi(m); y >= 1000 && y <= 2999 {
@@ -194,7 +179,6 @@ func parseBool(s string) bool {
 	return false
 }
 
-// parseFloat parses a plain float; nil when empty or invalid.
 func parseFloat(s string) *float64 {
 	s = strings.TrimSpace(s)
 	if s == "" {
@@ -207,7 +191,6 @@ func parseFloat(s string) *float64 {
 	return &f
 }
 
-// parseGain parses a ReplayGain value like "-6.50 dB" or "+1.2dB".
 func parseGain(s string) *float64 {
 	s = strings.TrimSpace(s)
 	if len(s) >= 2 && strings.EqualFold(s[len(s)-2:], "db") {
@@ -221,8 +204,7 @@ func parseGain(s string) *float64 {
 	return f
 }
 
-// parseR128 converts an Opus R128 gain (Q7.8 fixed point relative to -23 LUFS) to a
-// ReplayGain 2.0 value (reference -18 LUFS).
+// R128 gains are Q7.8 fixed point relative to -23 LUFS, ReplayGain 2.0 to -18 LUFS.
 func parseR128(s string) *float64 {
 	s = strings.TrimSpace(s)
 	if s == "" {
@@ -236,7 +218,6 @@ func parseR128(s string) *float64 {
 	return &g
 }
 
-// fixEncoding repairs mojibake in the user-visible text fields (Raw is left untouched).
 func (m *Metadata) fixEncoding() {
 	for _, p := range []*string{
 		&m.Title, &m.Album, &m.DiscSubtitle, &m.Composer, &m.Comment,
@@ -246,7 +227,6 @@ func (m *Metadata) fixEncoding() {
 			*p = fixed
 		}
 	}
-	// The values when known (parse), else the joined strings.
 	for _, f := range []struct {
 		values []string
 		joined *string

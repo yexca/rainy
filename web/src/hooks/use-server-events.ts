@@ -1,13 +1,3 @@
-/**
- * Server-sent events from `/api/events` (docs/architecture/contract.md §7.5): one shared `EventSource` for the
- * whole app, reconnecting with exponential backoff.
- *
- * - `useServerEvents()` — mount once (the app shell does). Opens the connection while mounted
- *   and invalidates the library queries a `library` event can affect, going by its reason, and
- *   all of them after reconnecting, since events may have been missed.
- * - `useServerEvent(type, handler)` — subscribe anywhere, e.g. live scan progress:
- *     useServerEvent('scan', (status) => setScan(status as ScanStatus))
- */
 import { useQueryClient } from '@tanstack/react-query'
 import { useEffect, useRef } from 'react'
 
@@ -72,8 +62,7 @@ function open(): void {
     if (wasOpen) for (const fn of reconnectListeners) fn()
     wasOpen = true
   }
-  // Take over from the browser's fixed-interval retry to get backoff (and to recover from
-  // HTTP errors, after which EventSource gives up entirely).
+  // Takes over from the browser's own retry, which gives up after an HTTP error.
   es.onerror = () => {
     es.close()
     if (source === es) source = null
@@ -90,7 +79,6 @@ function close(): void {
   wasOpen = false
 }
 
-/** Mobile browsers drop background connections: reconnect right away when visible again. */
 function onVisibilityChange(): void {
   if (document.visibilityState !== 'visible' || connections === 0 || source) return
   clearTimeout(retryTimer)
@@ -126,13 +114,11 @@ function subscribe(type: ServerEventType, handler: ServerEventHandler): () => vo
   }
 }
 
-/** The reason of a `library` event, `undefined` when its data has none. */
 function eventReason(data: unknown): string | undefined {
   const reason = (data as { reason?: unknown } | null)?.reason
   return typeof reason === 'string' ? reason : undefined
 }
 
-/** Keep the shared connection open while mounted and refresh library data on changes. */
 export function useServerEvents(): void {
   const queryClient = useQueryClient()
 
@@ -152,10 +138,6 @@ export function useServerEvents(): void {
   }, [queryClient])
 }
 
-/**
- * Run `handler` for every server event of `type` while mounted. The handler may change between
- * renders without resubscribing. Requires `useServerEvents()` to be mounted (the shell does it).
- */
 export function useServerEvent(type: ServerEventType, handler: ServerEventHandler): void {
   const handlerRef = useRef(handler)
   useEffect(() => {

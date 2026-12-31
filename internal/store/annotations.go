@@ -14,7 +14,6 @@ type annotationQuerier interface {
 	SelectContext(context.Context, any, string, ...any) error
 }
 
-// annotationTable returns the table of an item type as seen by ctx (its library scope).
 func annotationTable(ctx context.Context, itemType string) string {
 	switch itemType {
 	case "track":
@@ -46,8 +45,6 @@ func existingAnnotationIDs(ctx context.Context, q annotationQuerier, itemType st
 	return valid, nil
 }
 
-// SetStarred stars or unstars items of one type for a user. Re-starring keeps the original
-// starred_at.
 func (s *Store) SetStarred(ctx context.Context, userID, itemType string, ids []string, starred bool) error {
 	if err := validItemType(itemType); err != nil {
 		return err
@@ -88,7 +85,6 @@ func (s *Store) SetStarred(ctx context.Context, userID, itemType string, ids []s
 	})
 }
 
-// SetRating sets a 1–5 rating; 0 clears it.
 func (s *Store) SetRating(ctx context.Context, userID, itemType, id string, rating int) error {
 	if err := validItemType(itemType); err != nil {
 		return err
@@ -110,10 +106,6 @@ func (s *Store) SetRating(ctx context.Context, userID, itemType, id string, rati
 	})
 }
 
-// RecordPlay registers a completed play at `at` (unix ms, 0 = now): play_count+1 and
-// played_at on the track, its album and its artist (and album artist when different), and
-// a play_history row with a snapshot of the track's names, ids and duration. origin is one of
-// the model.PlayOrigin… values. Unknown tracks yield ErrNotFound.
 func (s *Store) RecordPlay(ctx context.Context, userID, trackID string, at int64, client, origin string) error {
 	if at <= 0 {
 		at = util.NowMs()
@@ -133,7 +125,6 @@ func (s *Store) RecordPlay(ctx context.Context, userID, trackID string, at int64
 			FROM `+TracksFrom(ctx)+` WHERE id = ?`, trackID); err != nil {
 			return notFound(err)
 		}
-		// Every artist and album artist of the song counts the play once.
 		artists, err := trackArtistIDs(ctx, tx, []string{trackID})
 		if err != nil {
 			return err
@@ -161,8 +152,6 @@ func (s *Store) RecordPlay(ctx context.Context, userID, trackID string, at int64
 	})
 }
 
-// RecentlyPlayedTracks returns the user's distinct recently played (non-missing) tracks,
-// newest first.
 func (s *Store) RecentlyPlayedTracks(ctx context.Context, userID string, limit int) ([]model.Track, error) {
 	if limit <= 0 {
 		limit = 50

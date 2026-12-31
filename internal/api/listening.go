@@ -12,9 +12,6 @@ import (
 	"rainy/internal/scrobble"
 )
 
-// routesListening registers the listening report, the play history and the user's
-// scrobbling accounts (docs/architecture/contract.md §7.8); mounted behind auth.RequireUser.
-// Everything here only ever reads or changes the signed-in user's own data.
 func (a *API) routesListening(r chi.Router) {
 	r.Get("/listening/report", a.listeningReport)
 	r.Get("/listening/history", a.listeningHistory)
@@ -59,8 +56,6 @@ func (a *API) listeningHistory(w http.ResponseWriter, r *http.Request) {
 	writePage[model.Play](w, plays, total)
 }
 
-// scrobbleError maps scrobble errors to API errors. Messages from the services are their
-// own text (never credentials).
 func scrobbleError(err error) error {
 	var se *scrobble.Error
 	switch {
@@ -173,8 +168,6 @@ func (a *API) scrobblingUnlink(w http.ResponseWriter, r *http.Request) {
 	writeNoContent(w)
 }
 
-// ---- administration (mounted under /admin by routesAdmin)
-
 func (a *API) adminScrobbling(w http.ResponseWriter, r *http.Request) {
 	info, err := a.app.Scrobble.AdminInfo(r.Context())
 	if err != nil {
@@ -187,8 +180,6 @@ func (a *API) adminScrobbling(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, info)
 }
 
-// adminScrobblingLastfm stores the Last.fm API key and/or shared secret (omitted =
-// unchanged, "" = remove). The secret is never returned.
 func (a *API) adminScrobblingLastfm(w http.ResponseWriter, r *http.Request) {
 	var body struct {
 		APIKey *string `json:"apiKey"`

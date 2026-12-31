@@ -6,7 +6,6 @@ import { cn } from "@/lib/utils"
 import { CheckIcon, ChevronRightIcon, CircleIcon } from "lucide-react"
 import { DropdownMenu as DropdownMenuPrimitive } from "radix-ui"
 
-/** Flips the menu's open state; lets a touch on the trigger open it on the tap. */
 const DropdownMenuToggleContext = React.createContext<(() => void) | null>(null)
 
 function DropdownMenu({
@@ -42,10 +41,6 @@ function DropdownMenuPortal({
   )
 }
 
-/**
- * Radix opens the menu as the pointer goes down. A mouse keeps that; a touch or pen opens it on
- * the tap, so a scroll or swipe that starts on the trigger leaves the menu shut.
- */
 function DropdownMenuTrigger({
   onPointerDown,
   onClick,

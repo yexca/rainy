@@ -6,7 +6,6 @@ import { useUI } from '@/stores/ui'
 
 import { SettingsRow, SettingsSection } from './settings-ui'
 
-/** Settings › Mascot: illustrations on status screens and the corner companion. */
 export function MascotSection() {
   const { t } = useTranslation('settings')
   const mascotArt = useUI((s) => s.mascotArt)

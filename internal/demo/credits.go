@@ -1,5 +1,4 @@
-// Package demo reads what a RAINY_MODE=demo server shows its visitors besides the library:
-// the music credits in <data>/credits.json.
+// Package demo reads the music credits of a demo server: docs/architecture/contract.md §5.21.
 package demo
 
 import (
@@ -15,7 +14,6 @@ import (
 	"unicode/utf8"
 )
 
-// CreditsFile is the name of the credits file in the data directory.
 const CreditsFile = "credits.json"
 
 const (
@@ -28,51 +26,40 @@ const (
 	maxURL          = 2048
 )
 
-// Link is a named http(s) link: a source a work was taken from.
 type Link struct {
 	Name string `json:"name"`
 	URL  string `json:"url"`
 }
 
-// License names the license a work is used under, with a link to its text when it has one.
 type License struct {
 	Name string `json:"name"`
 	URL  string `json:"url"`
 }
 
-// Album credits one album of the demo library.
 type Album struct {
 	Title   string  `json:"title"`
 	Artist  string  `json:"artist"`
-	Year    int     `json:"year"`   // 0 when unknown
-	Tracks  int     `json:"tracks"` // 0 when not given
+	Year    int     `json:"year"`
+	Tracks  int     `json:"tracks"`
 	License License `json:"license"`
 	Sources []Link  `json:"sources"`
 	Note    string  `json:"note"`
 }
 
-// Image credits a picture shown in the library that is not an album's cover, such as an
-// artist photo.
 type Image struct {
-	Subject string  `json:"subject"` // what the picture shows, such as the artist's name
+	Subject string  `json:"subject"`
 	Author  string  `json:"author"`
 	License License `json:"license"`
 	Sources []Link  `json:"sources"`
 	Note    string  `json:"note"`
 }
 
-// Credits is the content of credits.json.
 type Credits struct {
-	// Changes says how the works were changed from their sources (re-encoded, re-tagged),
-	// which several Creative Commons licenses ask a reuser to state.
 	Changes string  `json:"changes"`
 	Albums  []Album `json:"albums"`
 	Images  []Image `json:"images"`
 }
 
-// LoadCredits reads and checks <dataDir>/credits.json. Every album needs a title, an artist
-// and a license name; every link must be an http(s) URL without credentials. Unknown fields
-// are refused so a misspelt one is not silently dropped.
 func LoadCredits(dataDir string) (*Credits, error) {
 	path := filepath.Join(dataDir, CreditsFile)
 	f, err := os.Open(path)
@@ -97,7 +84,6 @@ func LoadCredits(dataDir string) (*Credits, error) {
 	return c, nil
 }
 
-// ParseCredits decodes and checks the content of a credits file (see LoadCredits).
 func ParseCredits(b []byte) (*Credits, error) {
 	dec := json.NewDecoder(bytes.NewReader(b))
 	dec.DisallowUnknownFields()
@@ -212,7 +198,6 @@ func links(at string, ls []Link) ([]Link, error) {
 	return out, nil
 }
 
-// text trims s and checks its length (in characters) and, when required, that it is set.
 func text(at, s string, limit int, required bool) (string, error) {
 	s = strings.TrimSpace(s)
 	if required && s == "" {
@@ -224,8 +209,7 @@ func text(at, s string, limit int, required bool) (string, error) {
 	return s, nil
 }
 
-// link checks that s is an absolute http(s) URL without credentials: the web app renders it
-// as a link, so no other scheme may reach it.
+// The web app renders the result as a link, so no scheme but http(s) may pass.
 func link(at, s string, required bool) (string, error) {
 	s = strings.TrimSpace(s)
 	if s == "" {

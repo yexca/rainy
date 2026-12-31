@@ -32,8 +32,6 @@ export default function LoginPage() {
     defaultValues: { username: '', password: '', code: '' },
   })
 
-  // Two-factor sign-in: after a correct password the server asks for the code, and the
-  // form signs in again with all three.
   const [needCode, setNeedCode] = useState(false)
 
   const clearServerError = () => {
@@ -58,7 +56,6 @@ export default function LoginPage() {
         }
       },
     })
-    // On success the auth guard redirects to the page that asked for a login.
   })
 
   return (

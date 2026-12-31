@@ -14,11 +14,6 @@ import { YtdlpSettings } from '../components/ytdlp-settings'
 import { useDestinationTarget } from '../lib/destination'
 import { useSettingsSheet } from '../lib/settings-sheet'
 
-/**
- * Add › Links: download the audio of YouTube, bilibili and SoundCloud links with yt-dlp into the
- * destination shared with Upload and Online. Jobs run on the server. Administrators set yt-dlp up
- * in the page's settings sheet (the gear, `?settings=1`).
- */
 export default function LinksPage() {
   const { t } = useTranslation('manage')
   const { isAdmin } = useAuth()

@@ -7,21 +7,14 @@ import { cn } from '@/lib/utils'
 
 export interface EmptyStateProps {
   icon?: LucideIcon
-  /**
-   * Mascot illustration shown instead of the icon at the default size, unless the listener
-   * turned illustrations off (Settings › Mascot).
-   */
   art?: MascotPose
   title: ReactNode
   description?: ReactNode
-  /** Button(s) below the text. */
   action?: ReactNode
-  /** `compact` for panels, sheets and list sections. */
   size?: 'default' | 'compact'
   className?: string
 }
 
-/** Friendly placeholder for empty lists, missing pages and unfinished features. */
 export function EmptyState({ icon: Icon, art, title, description, action, size = 'default', className }: EmptyStateProps) {
   const compact = size === 'compact'
   const artEnabled = useMascotArt()

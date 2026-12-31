@@ -15,18 +15,11 @@ import (
 	"rainy/internal/db"
 )
 
-// purgeMu serialises BeforePurge so a concurrent purge cannot prune an in-progress
-// pre-purge snapshot before its manifest.json is written.
+// Held for a whole purge snapshot: pruning would remove one that has no manifest yet.
 var purgeMu sync.Mutex
 
-// upgradeKeep bounds the snapshots taken before schema upgrades; each is a full copy.
 const upgradeKeep = 3
 
-// BeforeMigrate snapshots an existing database whose migrations are pending, before they
-// run, as backups/auto-pre-<first pending migration number>-<UTC yyyymmdd-hhmmss>, and
-// keeps the newest three such snapshots. It takes no snapshot and returns "" for a new
-// database, an up-to-date one, or one whose schema this binary does not know, which
-// Migrate then rejects. A failed snapshot returns an error, and nothing is migrated.
 func BeforeMigrate(ctx context.Context, dataDir, version string, now time.Time) (name string, pruned int, err error) {
 	source, err := safePath(dataDir, "rainy.db")
 	if err != nil {
@@ -57,14 +50,11 @@ func BeforeMigrate(ctx context.Context, dataDir, version string, now time.Time) 
 	}
 	pruned, err = prune(dataDir, upgradeName, upgradeKeep)
 	if err != nil {
-		// The snapshot exists; a leftover older one must not block the upgrade.
 		slog.Warn("pruning pre-migration backups", "err", err)
 	}
 	return name, pruned, nil
 }
 
-// appliedMigrations reads schema_migrations from the live database without changing it;
-// a database without that table has none.
 func appliedMigrations(ctx context.Context, p string) ([]string, error) {
 	conn, err := openReadOnly(ctx, p, false)
 	if err != nil {
@@ -83,17 +73,10 @@ func appliedMigrations(ctx context.Context, p string) ([]string, error) {
 	return versions, err
 }
 
-// purgeKeep bounds the snapshots taken before library purges; each is a full copy.
 const purgeKeep = 3
 
-// purgeNameTries bounds the seconds BeforePurge tries for a snapshot name not taken yet.
 const purgeNameTries = 60
 
-// BeforePurge snapshots the database before an administrator permanently deletes a removed
-// library, as backups/auto-pre-purge-<UTC yyyymmdd-hhmmss>, and keeps the newest three such
-// snapshots. A purge in the same second as an earlier one takes the next free second, so
-// purges in quick succession each get their own snapshot. A failed snapshot returns an error,
-// and the caller must not purge.
 func BeforePurge(ctx context.Context, dataDir, version string, now time.Time) (string, error) {
 	purgeMu.Lock()
 	defer purgeMu.Unlock()
@@ -109,7 +92,6 @@ func BeforePurge(ctx context.Context, dataDir, version string, now time.Time) (s
 		}
 	}
 	if _, err := prune(dataDir, purgeName, purgeKeep); err != nil {
-		// The snapshot exists; a leftover older one must not block the purge.
 		slog.Warn("pruning pre-purge backups", "err", err)
 	}
 	return name, nil

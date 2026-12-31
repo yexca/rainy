@@ -56,7 +56,6 @@ export interface ToolsDialogProps {
   onClose: () => void
 }
 
-/** Options + live preview for one batch tool; nothing changes until "Apply". */
 export function ToolsDialog({ tool, items, edits, onApply, onClose }: ToolsDialogProps) {
   const { t } = useTranslation('manage')
   return (
@@ -104,7 +103,7 @@ function ToolBody({ tool, items, edits, onApply, onClose }: ToolsDialogProps & {
       try {
         localStorage.setItem(FILENAME_PATTERN_KEY, pattern)
       } catch {
-        // storage unavailable — the pattern just isn't remembered
+        // storage refused
       }
     }
     onApply(result.values)

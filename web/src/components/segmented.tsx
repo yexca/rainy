@@ -9,7 +9,6 @@ export interface SegmentedOption<T extends string> {
   disabled?: boolean
 }
 
-/** Segmented control (radio group) in the iOS style. */
 export function Segmented<T extends string>({
   value,
   onChange,

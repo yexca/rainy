@@ -22,14 +22,11 @@ const PLAYLIST_COMMENT_MAX = 2000
 export interface PlaylistFormDialogProps {
   open: boolean
   onOpenChange: (open: boolean) => void
-  /** Edit this playlist; omit to create a new one. */
   playlist?: Playlist
-  /** Tracks for a new playlist. */
   trackIds?: string[]
   onSaved?: (playlist: Playlist) => void
 }
 
-/** Create a playlist or edit its name / description / visibility. */
 export function PlaylistFormDialog({ open, onOpenChange, playlist, trackIds, onSaved }: PlaylistFormDialogProps) {
   const { t } = useTranslation()
   const editing = !!playlist

@@ -7,7 +7,6 @@ import { TooltipProvider } from '@/components/ui/tooltip'
 import { queryClient } from '@/lib/query-client'
 import { router } from '@/router'
 
-/** App providers. i18n is initialised by importing `@/lib/i18n` (see main.tsx). */
 export function App() {
   return (
     <QueryClientProvider client={queryClient}>

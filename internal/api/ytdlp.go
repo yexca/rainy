@@ -11,25 +11,14 @@ import (
 	"rainy/internal/ytdlp"
 )
 
-// Downloads from YouTube, bilibili and SoundCloud with yt-dlp (contract §7.6 and §7.7).
-// Starting a download, checking for a yt-dlp update and installing it send requests to
-// third-party services, so they answer 403 unless an administrator turned on
-// settings.ytdlpEnabled.
-// Cookies are write-only: they are stored encrypted on the server and no endpoint returns
-// them.
-//
-// Owner: manage agent (D).
-
-// ---- managers (registered by routesManage)
-
 type downloadSite struct {
 	ID      string `json:"id"`
-	Cookies bool   `json:"cookies"` // the server has sign-in cookies for this site
+	Cookies bool   `json:"cookies"`
 }
 
 type downloadsStatus struct {
 	Enabled bool                 `json:"enabled"`
-	Ready   bool                 `json:"ready"` // yt-dlp installed and runnable, ffmpeg present
+	Ready   bool                 `json:"ready"`
 	Sites   []downloadSite       `json:"sites"`
 	Jobs    []manage.DownloadJob `json:"jobs"`
 }
@@ -47,7 +36,6 @@ func (a *API) manageDownloads(w http.ResponseWriter, r *http.Request) {
 	})
 }
 
-// requireYtdlp writes the 403 and returns false while downloads are turned off.
 func (a *API) requireYtdlp(w http.ResponseWriter, r *http.Request) bool {
 	if !a.app.Settings(r.Context()).YtdlpEnabled {
 		writeErr(w, r, forbidden("downloads from links are turned off; an administrator can enable them in Settings → yt-dlp"))
@@ -81,11 +69,8 @@ func (a *API) manageRemoveDownload(w http.ResponseWriter, r *http.Request) {
 	writeNoContent(w)
 }
 
-// ---- administrators (registered by routesAdmin)
-
 type ytdlpInfo struct {
-	Enabled bool `json:"enabled"`
-	// BilibiliRefresh is settings.ytdlpBilibiliRefresh: renew a bilibili QR sign-in in the background.
+	Enabled         bool `json:"enabled"`
 	BilibiliRefresh bool `json:"bilibiliRefresh"`
 	ytdlp.Status
 	Cookies []ytdlp.CookieInfo `json:"cookies"`
@@ -166,7 +151,6 @@ func (a *API) adminDeleteCookies(w http.ResponseWriter, r *http.Request) {
 	writeNoContent(w)
 }
 
-// writeYtdlpErr maps ytdlp errors; GitHub failures become 503 (logged by writeErr).
 func writeYtdlpErr(w http.ResponseWriter, r *http.Request, err error) {
 	msg := err.Error()
 	for _, e := range []error{ytdlp.ErrInvalid, ytdlp.ErrUpstream, ytdlp.ErrUnsupportedPlatform} {
@@ -186,13 +170,10 @@ func writeYtdlpErr(w http.ResponseWriter, r *http.Request, err error) {
 	}
 }
 
-// adminBilibiliQR answers the server's bilibili QR sign-in.
 func (a *API) adminBilibiliQR(w http.ResponseWriter, _ *http.Request) {
 	writeJSON(w, http.StatusOK, a.app.Ytdlp.BilibiliQR())
 }
 
-// adminStartBilibiliQR opens a QR sign-in (or answers the open one). It asks bilibili for
-// a sign-in code, so it needs settings.ytdlpEnabled.
 func (a *API) adminStartBilibiliQR(w http.ResponseWriter, r *http.Request) {
 	if !a.requireYtdlp(w, r) {
 		return
@@ -205,7 +186,6 @@ func (a *API) adminStartBilibiliQR(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, state)
 }
 
-// adminCancelBilibiliQR ends the open QR sign-in.
 func (a *API) adminCancelBilibiliQR(w http.ResponseWriter, _ *http.Request) {
 	writeJSON(w, http.StatusOK, a.app.Ytdlp.CancelBilibiliQR())
 }

@@ -1,9 +1,3 @@
-/**
- * Readable views of `edit_log.details` (JSON written by the manage service, e.g.
- * `{"changes":{"TITLE":{"old":["a"],"new":["b"]}}}` or `{"from":"a.mp3","to":"b.mp3"}`).
- * Unknown shapes degrade to a key/value list.
- */
-
 export interface TagChange {
   key: string
   old: string[]
@@ -13,11 +7,9 @@ export interface TagChange {
 export interface ReadableDetails {
   changes: TagChange[]
   move?: { from: string; to: string }
-  /** Any other scalar fields (`encoding: "gbk"`, `target: "lrc"`, …). */
   fields: { key: string; value: string }[]
 }
 
-/** Bookkeeping fields that mean nothing to people. */
 const INTERNAL_KEYS: ReadonlySet<string> = new Set(['trashId', 'trashPath'])
 
 function isRecord(v: unknown): v is Record<string, unknown> {

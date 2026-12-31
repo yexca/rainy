@@ -47,7 +47,6 @@ export interface OnlineDialogProps {
   open: boolean
   items: readonly TrackTags[]
   edits: Edits
-  /** The single track's current lyrics draft (decides whether lyrics are pre-selected). */
   currentLyrics: string
   onApply: (apply: OnlineApply) => void
   onClose: () => void
@@ -65,16 +64,12 @@ function save(key: string, value: string) {
   try {
     localStorage.setItem(key, value)
   } catch {
-    // storage unavailable — the choice just isn't remembered
+    // storage refused
   }
 }
 
 const statusQueryKey = ['manage', 'metadata', 'status'] as const
 
-/**
- * Search online catalogues and copy a result into the tag editor's draft. Nothing is written
- * until the editor saves; searches only run when an admin enabled online lookup.
- */
 export function OnlineDialog({ open, items, edits, currentLyrics, onApply, onClose }: OnlineDialogProps) {
   const { t } = useTranslation('manage')
   const [selected, setSelected] = useState<MetadataResult | null>(null)
@@ -82,11 +77,10 @@ export function OnlineDialog({ open, items, edits, currentLyrics, onApply, onClo
     queryKey: statusQueryKey,
     queryFn: ({ signal }) => api.manage.metadata.status({ signal }),
     enabled: open,
-    // Re-checked on every opening, so a setting an admin just changed applies right away.
+    // An administrator may just have turned it on.
     staleTime: 0,
   })
 
-  // Every opening starts from the result list.
   const close = () => {
     setSelected(null)
     onClose()
@@ -168,7 +162,6 @@ function SearchView({ items, providers, onPick, hidden }: SearchViewProps) {
   const [region, setRegion] = useState(() => load(REGION_KEY))
   const effectiveRegion = provider.regions.includes(region) ? region : (provider.regions[0] ?? '')
   const [input, setInput] = useState(() => defaultQuery(items))
-  // The submitted query; searching starts right away with the track's own title and artist.
   const [query, setQuery] = useState(() => defaultQuery(items))
 
   const search = useQuery({
@@ -375,7 +368,6 @@ function DetailView({ result, provider, items, edits, currentLyrics, onBack, onA
     return out
   }, [values, items, edits])
 
-  // Pre-select the fields that would change.
   const [chosen, setChosen] = useState<Set<OnlineFieldId>>(
     () => new Set(fieldIds.filter((id) => current[id]?.mixed || current[id]?.value !== values[id])),
   )

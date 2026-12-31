@@ -1,8 +1,3 @@
-/**
- * Restore an occurrence in the saved order, keeping its position after missing files are removed.
- * `occurrences` (parallel to `ids`) replaces the track of an occurrence, e.g. with a segment
- * entry; null drops it.
- */
 export function restoreQueue<T extends { id: string; missing?: boolean }>(
   ids: readonly string[],
   tracks: readonly T[],
@@ -23,7 +18,6 @@ export function restoreQueue<T extends { id: string; missing?: boolean }>(
     const track = base && occurrences ? occurrences[i] : base
     if (!track) continue
     if (i === savedIndex) index = queue.length
-    // Each occurrence has its own object identity for queue editing and shuffle.
     queue.push({ ...track })
   }
   return {

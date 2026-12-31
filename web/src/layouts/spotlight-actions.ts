@@ -1,4 +1,3 @@
-/** Page and playback commands of the Spotlight palette (`quick-actions.tsx`). */
 import { defaultFilter } from 'cmdk'
 import {
   AppWindow,
@@ -31,7 +30,6 @@ import {
   type NavItem,
 } from './nav'
 
-/** Personal settings tabs (`/settings/:tab`), direct palette destinations. */
 const SETTINGS_TABS: readonly NavItem[] = [
   { to: '/settings', labelKey: 'nav.account', icon: UserRound },
   { to: '/settings/appearance', labelKey: 'nav.appearance', icon: Paintbrush },
@@ -40,10 +38,6 @@ const SETTINGS_TABS: readonly NavItem[] = [
   { to: '/settings/scrobbling', labelKey: 'nav.scrobbling', icon: AudioWaveform },
 ]
 
-/**
- * Administrators: feature settings that open in a settings sheet beside the feature
- * (`?settings=1`), not on Admin › Settings.
- */
 const FEATURE_SETTINGS: readonly NavItem[] = [
   { to: '/manage/links?settings=1', labelKey: 'nav.ytdlp', icon: Download },
   { to: '/manage/online?settings=1', labelKey: 'nav.sources', icon: ListMusic },
@@ -59,7 +53,6 @@ export interface ActionEntry {
   onSelect: () => void
 }
 
-/** Substring match first (reliable for CJK), then cmdk's fuzzy score for Latin abbreviations. */
 export function matchesText(query: string, primary: string, keywords: readonly string[] = []): boolean {
   const q = query.toLowerCase()
   if (primary.toLowerCase().includes(q)) return true
@@ -67,7 +60,6 @@ export function matchesText(query: string, primary: string, keywords: readonly s
   return defaultFilter(primary, query, [...keywords]) > 0
 }
 
-/** The palette's commands, matched against a query; `run` wraps each action so the palette closes first. */
 export function useSpotlightActions(run: (action: () => void) => () => void) {
   const { t } = useTranslation()
   const navigate = useNavigate()

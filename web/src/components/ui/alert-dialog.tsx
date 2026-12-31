@@ -54,7 +54,6 @@ function AlertDialogContent({
   ...props
 }: React.ComponentProps<typeof AlertDialogPrimitive.Content> & {
   size?: "default" | "sm"
-  /** Stays open on Escape as well; an outside press never closes an alert dialog. */
   held?: boolean
 }) {
   const panelRef = React.useRef<HTMLDivElement>(null)

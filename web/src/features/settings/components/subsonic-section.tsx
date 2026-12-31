@@ -25,10 +25,6 @@ import { CopyField, SettingsRow, SettingsSection } from './settings-ui'
 
 const OPENSUBSONIC_APPS_URL = 'https://www.navidrome.org/apps/'
 
-/**
- * Connection details for Subsonic / OpenSubsonic apps + API key management. A demo server
- * (`demo`) has no API keys: apps sign in with the username and any password.
- */
 export function SubsonicSection({ user, demo = false }: { user: User; demo?: boolean }) {
   const { t } = useTranslation('settings')
   const queryClient = useQueryClient()

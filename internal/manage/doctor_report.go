@@ -15,40 +15,25 @@ import (
 	"rainy/internal/util"
 )
 
-// The library doctor checks the library only when asked (CheckIssues) and keeps the result
-// of the last check of every library scope in memory. The summary and the issue lists are
-// read from that report, so opening the doctor costs nothing. Listing a page re-checks the
-// issues on it against the library and drops the ones fixed since (by the doctor's actions
-// or elsewhere), so lists and counts shrink as problems are fixed; problems that appear
-// after a check wait for the next one. Reports do not survive a restart.
-
 const (
-	// doctorTimeout bounds one check.
-	doctorTimeout = 15 * time.Minute
-	// maxDoctorReports bounds the reports kept, one per library scope that ran a check.
+	doctorTimeout    = 15 * time.Minute
 	maxDoctorReports = 16
 )
 
-// IssueReport is the state of the library doctor in one library scope
-// (GET /api/manage/issues/summary, POST /api/manage/issues/check).
 type IssueReport struct {
-	// CheckedAt is when the last check finished (unix ms); nil before the first check.
-	CheckedAt *int64 `json:"checkedAt"`
-	// Counts holds the open issues of every type; nil before the first check.
-	Counts map[string]int `json:"counts"`
-	// Running is true while a check runs.
-	Running bool `json:"running"`
+	CheckedAt *int64         `json:"checkedAt"`
+	Counts    map[string]int `json:"counts"`
+	Running   bool           `json:"running"`
 }
 
-// doctorReport is the result of one check. Its lists are in display order; pages replace
-// them with pruned copies (never changing one in place), so they are guarded by mu, which is
-// only held to read or swap a list, never across a query or a file read (prunePage).
+// mu is held only to read or swap a list, never across a query or a file read. A list is never
+// changed in place: prunePage swaps in a copy.
 type doctorReport struct {
 	mu           sync.Mutex
 	checkedAt    int64
-	missingTags  []string // track ids, path order
-	noCover      []string // album ids, sort-name order
-	missingFiles []string // track ids, path order
+	missingTags  []string // track ids
+	noCover      []string // album ids
+	missingFiles []string // track ids
 	dups         [][]string
 	albumDups    []albumDupGroup
 	encoding     []EncodingFix
@@ -70,24 +55,21 @@ type doctorRun struct {
 	err  error // set before done is closed
 }
 
-// doctorState holds the reports and the running checks, keyed by library scope.
 type doctorState struct {
 	mu      sync.Mutex
 	reports map[string]*doctorReport
 	runs    map[string]*doctorRun
 }
 
-// doctorKey identifies ctx's library scope: the tracks it can read.
+// The SQL of a library scope serves as its key.
 func doctorKey(ctx context.Context) string { return store.TracksFrom(ctx) }
 
-// report returns the last report of ctx's library scope, or nil.
 func (s *Service) report(ctx context.Context) *doctorReport {
 	s.doctor.mu.Lock()
 	defer s.doctor.mu.Unlock()
 	return s.doctor.reports[doctorKey(ctx)]
 }
 
-// IssueReport returns the state of the doctor in ctx's library scope without checking.
 func (s *Service) IssueReport(ctx context.Context) *IssueReport {
 	key := doctorKey(ctx)
 	s.doctor.mu.Lock()
@@ -103,9 +85,6 @@ func (s *Service) IssueReport(ctx context.Context) *IssueReport {
 	return out
 }
 
-// CheckIssues checks ctx's library scope, keeps the result and returns it. A check already
-// running in that scope is joined rather than started twice. The check goes on when ctx
-// ends (leaving the page does not waste it) and stops with the service.
 func (s *Service) CheckIssues(ctx context.Context) (*IssueReport, error) {
 	key := doctorKey(ctx)
 	s.doctor.mu.Lock()
@@ -165,7 +144,6 @@ func (s *Service) runCheck(ctx context.Context, key string, run *doctorRun) {
 	slog.Debug("manage: library doctor check", "took", time.Since(start).Round(time.Millisecond))
 }
 
-// checkAll runs every check, the independent ones in parallel.
 func (s *Service) checkAll(ctx context.Context) (*doctorReport, error) {
 	rep := &doctorReport{}
 	tracks, albums := store.TracksFrom(ctx)+" tracks", store.AlbumsFrom(ctx)+" albums"
@@ -208,8 +186,6 @@ func wrapCheck(typ string, err error) error {
 	return nil
 }
 
-// selectIDs returns the ids of the rows of from (a table expression with an id column)
-// matching where: every such row in order, or with ids != nil those of ids.
 func (s *Service) selectIDs(ctx context.Context, from, where, order string, ids []string) ([]string, error) {
 	r := s.st.DB().R
 	if ids == nil {
@@ -229,7 +205,6 @@ func (s *Service) selectIDs(ctx context.Context, from, where, order string, ids 
 	return out, nil
 }
 
-// idChunk bounds the ids bound in one query.
 const idChunk = 500
 
 func marks(n int) string { return strings.TrimSuffix(strings.Repeat("?, ", n), ", ") }
@@ -242,7 +217,6 @@ func anyOf(v []string) []any {
 	return out
 }
 
-// keepIDs returns, for each id of batch, itself when it is in still and nothing otherwise.
 func keepIDs(batch, still []string) [][]string {
 	ok := make(map[string]bool, len(still))
 	for _, id := range still {
@@ -257,10 +231,6 @@ func keepIDs(batch, still []string) [][]string {
 	return out
 }
 
-// prunePage pages *list, one of rep's lists, with pruned and keeps the pruned list. It
-// verifies without holding rep.mu, so the summary and other pages are not held up by a slow
-// page; when another page replaced *list meanwhile, that list is kept and this page is
-// returned as verified. It returns the page and the number of entries now listed.
 func prunePage[T any](rep *doctorReport, list *[]T, offset, limit int, verify func([]T) ([][]T, error)) ([]T, int, error) {
 	rep.mu.Lock()
 	snap := *list
@@ -277,16 +247,12 @@ func prunePage[T any](rep *doctorReport, list *[]T, offset, limit int, verify fu
 	return page, len(*list), nil
 }
 
-// sameSlice reports whether a and b are the same slice (same backing array and length).
+// The same backing array means that no other page swapped the list meanwhile.
 func sameSlice[T any](a, b []T) bool {
 	return len(a) == len(b) && (len(a) == 0 || &a[0] == &b[0])
 }
 
-// pruned returns a page of list starting at offset. It re-checks the entries from offset on
-// in batches with verify, which returns what each entry is now (nothing once fixed; it may
-// also shrink or split), until limit entries are found or the list ends, and returns the
-// list with the checked entries replaced. Entries before offset are left alone: they were
-// on the pages already shown.
+// Entries before offset are left alone: they were on the pages already shown.
 func pruned[T any](list []T, offset, limit int, verify func([]T) ([][]T, error)) ([]T, []T, error) {
 	if offset >= len(list) {
 		return list, nil, nil

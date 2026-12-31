@@ -2,7 +2,6 @@ import { useCallback, useLayoutEffect, useRef } from 'react'
 
 import { usePlayer } from '../store'
 
-/** The box a `fixed inset-0` layer gets: the viewport less a classic scrollbar's reserved gutter. */
 function fixedLayerBox(): DOMRect {
   const probe = document.createElement('div')
   probe.style.cssText = 'position:fixed;inset:0;visibility:hidden;pointer-events:none'
@@ -12,20 +11,12 @@ function fixedLayerBox(): DOMRect {
   return box
 }
 
-/** The whole window, scrollbar gutter included: the box of the stage, open or animating. */
 export function windowBox(): { top: number; right: number; bottom: number; left: number } {
   const { top, right, bottom, left } = fixedLayerBox()
   return { top, right: Math.max(right, window.innerWidth), bottom, left }
 }
 
-/**
- * Lets the stage fill the window over the scrollbar's reserved gutter (`scrollbar-gutter: stable`
- * on <html>), where the browser paints nothing but the page colour. The stage is laid out over the
- * gutter from the start (`--stage-gutter`), so its content never moves; the gutter itself goes
- * once the stage covers the page (call the returned function then) and is back before it starts to
- * close, so neither the page nor the docked player is seen shifting, and the dock is measured
- * where it belongs. `<body>` is padded meanwhile, which keeps the page behind from reflowing.
- */
+/** `--stage-gutter` and the padding on <body> stand in for the gutter, so neither layer moves. */
 export function useGutterCover(): () => void {
   const gutter = useRef(0)
   useLayoutEffect(() => {

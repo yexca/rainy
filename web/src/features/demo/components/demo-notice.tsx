@@ -6,7 +6,6 @@ import { cn } from '@/lib/utils'
 
 import { contactHref, isWebLink, linkClass } from '../links'
 
-/** One point of the notice: an icon, a short title and a sentence or two. */
 export function NoticePoint({ icon: Icon, title, children }: { icon: LucideIcon; title: string; children: ReactNode }) {
   return (
     <li className="flex gap-3">
@@ -21,11 +20,6 @@ export function NoticePoint({ icon: Icon, title, children }: { icon: LucideIcon;
   )
 }
 
-/**
- * What every demo visitor reads: Rainy is software and this site only demonstrates it, the
- * music is openly licensed, nothing is saved, and whom to contact about copyright (when the
- * server names someone). `children` are further points.
- */
 export function DemoNotice({ contact, className, children }: { contact: string; className?: string; children?: ReactNode }) {
   const { t } = useTranslation('demo')
   return (

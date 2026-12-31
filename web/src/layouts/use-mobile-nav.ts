@@ -8,10 +8,6 @@ import { registerSessionReset } from '@/lib/session-reset'
 
 import { isManagePage, isTabActive, MANAGE_HOME, MANAGE_TAB, manageInHeader, mobileTabs } from './nav'
 
-/**
- * The phone tab bar's tabs, and whether Manage sits in the header instead (`mobileTabs`). Radio
- * is only looked up on phones.
- */
 export function useMobileNav() {
   const { isManager } = useAuth()
   const radio = useRadioAvailable(useIsMobile())
@@ -19,13 +15,8 @@ export function useMobileNav() {
   return { tabs: mobileTabs(options), manageInHeader: manageInHeader(options) }
 }
 
-/**
- * The last manager page open on this page load and for this account (path and query, without the
- * settings sheet's `settings` parameter).
- */
 let lastManagePage: { pathname: string; search: string } | null = null
 
-// Another account signing in on this tab starts from the list of sections.
 registerSessionReset(() => {
   lastManagePage = null
 })
@@ -37,11 +28,6 @@ function withoutSettingsSheet(search: string): string {
   return rest ? `?${rest}` : ''
 }
 
-/**
- * Where Manage (tab or header button) leads, as on iOS: from elsewhere back to the manager page
- * last open, and on a manager page to the list of sections (`MANAGE_HOME`). Only pages the role
- * may open are remembered, so an error page or one a changed role forbids is never returned to.
- */
 export function useManageLink(): string {
   const { pathname, search } = useLocation()
   const { isAdmin } = useAuth()

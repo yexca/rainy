@@ -85,7 +85,6 @@ export default function HistoryPage() {
     },
   })
 
-  // Infinite scroll.
   const { hasNextPage, isFetchingNextPage, fetchNextPage } = log
   useEffect(() => {
     const el = sentinel.current
@@ -103,7 +102,6 @@ export default function HistoryPage() {
   const entries = log.data?.pages.flatMap((p) => p.items) ?? []
   const total = log.data?.pages[0]?.total ?? 0
 
-  // Group by day (entries are newest first).
   const groups: { day: string; items: EditLogEntry[] }[] = []
   for (const entry of entries) {
     const day = formatDate(entry.createdAt)
@@ -161,7 +159,6 @@ function LogEntry({ entry, onFilter }: { entry: EditLogEntry; onFilter?: (trackI
   const openTagEditor = useUI((s) => s.openTagEditor)
   const Icon = ACTION_ICONS[entry.action] ?? History
   const details = readDetails(entry.details)
-  // A restore's "from" is the internal trash location; the entry path already says where it went.
   if (entry.action === 'restore') details.move = undefined
   details.fields.sort((a, b) => fieldRank(a.key) - fieldRank(b.key))
   const hasBody = details.changes.length > 0 || details.move || details.fields.length > 0
@@ -252,7 +249,6 @@ function LogEntry({ entry, onFilter }: { entry: EditLogEntry; onFilter?: (trackI
   )
 }
 
-/** Known `details` keys of the edit log (see the manage service) with readable labels / values. */
 const FIELD_ORDER = ['op', 'embedded', 'folderImage', 'target', 'encoding', 'name', 'title', 'source', 'quality', 'via', 'size', 'missing']
 const FIELD_KEYS = new Set(FIELD_ORDER)
 

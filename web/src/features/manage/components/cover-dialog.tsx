@@ -27,7 +27,6 @@ export interface CoverDialogProps {
   onDone?: () => void
 }
 
-/** Set or remove the cover of many tracks at once (without loading every tag set). */
 export function CoverDialog({ open, onOpenChange, trackIds, onDone }: CoverDialogProps) {
   const { t } = useTranslation('manage')
   return (

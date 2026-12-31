@@ -17,16 +17,11 @@ import { usePlaybackPrefs } from '../prefs'
 import { useCurrentTrack, usePlayer } from '../store'
 import { usePipLyrics } from './pip-lyrics'
 
-/** Renders the lyrics into the Document Picture-in-Picture window while one is open (mounted by `<AudioEngine/>`). */
 export function PipLyricsHost() {
   const win = usePipLyrics((s) => s.window)
   return win ? createPortal(<PipLyricsWindow />, win.document.body) : null
 }
 
-/**
- * The picture-in-picture lyrics window: the track with prev / play / next on top, the line
- * being sung (with its translation when shown) large in the middle, the next line dimmed below.
- */
 function PipLyricsWindow() {
   const { t } = useTranslation('player')
   const track = useCurrentTrack()

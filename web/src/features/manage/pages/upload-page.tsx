@@ -23,7 +23,6 @@ import { filesFromDataTransfer, filesFromInput, isUploadable, type PickedFile } 
 import { useUploadQueue, type UploadEntry } from '../lib/upload-queue'
 import { useScrollMargin } from '../lib/use-scroll-margin'
 
-/** Add › Upload: files and folders from this device. Links have a tab of their own (Add › Links). */
 export default function UploadPage() {
   const { t } = useTranslation('manage')
   const header = useSectionHeader(ADD_SECTION)
@@ -35,7 +34,6 @@ export default function UploadPage() {
   const folderRef = useRef<HTMLInputElement>(null)
   const dragDepth = useRef(0)
 
-  // "Upload into this folder" links from the folder browser (?libraryId=…&dir=…).
   useEffect(() => {
     const lib = Number.parseInt(searchParams.get('libraryId') ?? '', 10)
     const dir = searchParams.get('dir')
@@ -150,7 +148,6 @@ export default function UploadPage() {
 function UploadQueue() {
   const { t } = useTranslation('manage')
   const queued = useUploadQueue((s) => s.entries)
-  // Newest batch first; the files of one batch keep the order they upload in.
   const entries = useMemo(() => queued.toSorted((a, b) => b.batch - a.batch), [queued])
   const { cancelAll, retryFailed, clearFinished } = useUploadQueue.getState()
   const [listRef, scrollMargin] = useScrollMargin<HTMLUListElement>()

@@ -21,10 +21,8 @@ import (
 	"rainy/internal/util"
 )
 
-// Native functions handed to prelude.js, which builds the lx object and the browser
-// globals on top of them. They run on the loop goroutine; errors are thrown into the script.
+// The natives run on the loop goroutine; errors are thrown into the script.
 
-// Request defaults, modelled on the needle client lx-music uses.
 const (
 	defaultUserAgent = "Needle/3.3.1 (Node.js v20.18.0; win32 x64)"
 	maxRandomBytes   = 64 << 10
@@ -62,13 +60,11 @@ func (r *runtime) natives() *goja.Object {
 	return o
 }
 
-// throw raises a JavaScript Error with msg.
 func (r *runtime) throw(msg string) {
 	panic(r.vm.NewGoError(errors.New(msg)))
 }
 
-// bytesArg reads an ArrayBuffer argument (prelude.js converts everything else). The result
-// aliases script memory: copy it before keeping it.
+// The result aliases script memory: copy it before keeping it.
 func (r *runtime) bytesArg(v goja.Value) []byte {
 	if v == nil || goja.IsUndefined(v) || goja.IsNull(v) {
 		return nil
@@ -177,19 +173,14 @@ func (r *runtime) jsDeflate(call goja.FunctionCall) goja.Value {
 	return r.buffer(out)
 }
 
-// ---- HTTP (lx.request)
-
 type httpResult struct {
 	status     int
 	statusText string
-	headers    string // JSON object, Node-style (lower-case names; set-cookie is an array)
+	headers    string // JSON as in Node: lower-case names, set-cookie an array
 	body       []byte
 	err        string
 }
 
-// jsRequest starts request(url, method, headersJSON, body, timeoutMs, callback) and
-// returns its id for cancel. The callback runs on the loop with (error) or
-// (null, status, statusText, headersJSON, body).
 func (r *runtime) jsRequest(call goja.FunctionCall) goja.Value {
 	rawURL := strings.TrimSpace(call.Argument(0).String())
 	method := strings.ToUpper(strings.TrimSpace(call.Argument(1).String()))
@@ -266,7 +257,7 @@ func (r *runtime) doHTTP(ctx context.Context, rawURL, method string, headers map
 	if err != nil {
 		return httpResult{err: "Invalid URL: " + truncate(rawURL, 200)}
 	}
-	if err := checkURL(u, true); err != nil { // scheme and host; addresses are checked when dialling
+	if err := checkURL(u, true); err != nil { // addresses are checked when dialling
 		return httpResult{err: err.Error()}
 	}
 	var rd io.Reader
@@ -333,8 +324,6 @@ func ctxMessage(ctx context.Context) string {
 	return "request aborted"
 }
 
-// escapeURL percent-encodes characters that browsers escape in URLs (non-ASCII, spaces,
-// quotes, …) so scripts may pass URLs with raw Chinese text.
 func escapeURL(s string) string {
 	const special = "\"<>\\^`{|} "
 	var b strings.Builder
@@ -348,8 +337,6 @@ func escapeURL(s string) string {
 	}
 	return b.String()
 }
-
-// ---- timers
 
 func (r *runtime) jsSetTimer(call goja.FunctionCall) goja.Value {
 	fn, ok := goja.AssertFunction(call.Argument(0))
@@ -410,8 +397,6 @@ func (r *runtime) jsClearTimer(call goja.FunctionCall) goja.Value {
 	return goja.Undefined()
 }
 
-// ---- console
-
 func (r *runtime) jsLog(call goja.FunctionCall) goja.Value {
 	r.logMu.Lock()
 	now := time.Now()
@@ -427,10 +412,6 @@ func (r *runtime) jsLog(call goja.FunctionCall) goja.Value {
 	return goja.Undefined()
 }
 
-// ---- lx events
-
-// jsInited receives lx.send('inited', info): the qualities per platform as JSON
-// (normalised by prelude.js), or an error message.
 func (r *runtime) jsInited(call goja.FunctionCall) goja.Value {
 	if r.initSent {
 		return goja.Undefined()
@@ -477,7 +458,6 @@ func (r *runtime) jsUpdateAlert(call goja.FunctionCall) goja.Value {
 	return goja.Undefined()
 }
 
-// jsDone receives the outcome of a request event: done(id, ok, value).
 func (r *runtime) jsDone(call goja.FunctionCall) goja.Value {
 	id := call.Argument(0).ToInteger()
 	v := call.Argument(2)
@@ -498,7 +478,6 @@ func (r *runtime) jsDone(call goja.FunctionCall) goja.Value {
 	return goja.Undefined()
 }
 
-// isHTTPLink applies lx-music's check for returned links (/^https?:/).
 func isHTTPLink(s string) bool {
 	return strings.HasPrefix(s, "http:") || strings.HasPrefix(s, "https:")
 }

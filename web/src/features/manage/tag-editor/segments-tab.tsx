@@ -21,13 +21,8 @@ export interface SegmentsTabProps {
   disabled?: boolean
 }
 
-/** Seconds of the file played before a cut when previewing it. */
 const PREVIEW_LEAD = 3
 
-/**
- * The songs inside one file (its `.cue` sheet): paste a timeline, then adjust each song's start,
- * end, title and original artist. Times can be taken from playback of the file.
- */
 export function SegmentsTab({ item, rows, problems, onRowsChange, disabled }: SegmentsTabProps) {
   const { t } = useTranslation('manage')
   const [timeline, setTimeline] = useState('')
@@ -58,7 +53,6 @@ export function SegmentsTab({ item, rows, problems, onRowsChange, disabled }: Se
     onRowsChange([...rows, { key: rowKey(), start: formatClock(start), end: formatClock(durationMs), title: '', artist: '' }])
   }
 
-  /** Play the whole file from a little before `ms` (to check a cut). */
   const preview = (ms: number | null) => {
     if (ms === null) return
     const player = usePlayer.getState()

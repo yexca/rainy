@@ -11,9 +11,6 @@ import (
 	"rainy/internal/recommend"
 )
 
-// routesRecommend registers the infinite-mode mix, the daily and weekly mix and the home
-// page's song picks (docs/architecture/contract.md §7.9); mounted behind auth.RequireUser.
-// They only read the signed-in user's own plays and annotations.
 func (a *API) routesRecommend(r chi.Router) {
 	r.Post("/recommend/mix", a.recommendMix)
 	r.Get("/recommend/daily", a.recommendDaily)

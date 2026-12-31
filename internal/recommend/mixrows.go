@@ -8,28 +8,18 @@ import (
 	"rainy/internal/store"
 )
 
-// storedMix is a daily or weekly mix as kept between requests. period is its local day, or
-// the local date of its week's Monday.
 type storedMix struct {
 	period    string
 	ids       []string
 	createdAt int64
 }
 
-// mixRows keeps the daily or the weekly mixes: in the database, or in memory on a read-only
-// server (KeepMixesInMemory).
 type mixRows interface {
-	// get returns the user's mix of period (store.ErrNotFound when none was made).
 	get(ctx context.Context, userID, period string) (storedMix, error)
-	// save keeps m unless the user already has a mix of its period (the first one wins),
-	// drops the user's mixes created before pruneBefore (unix ms), and returns the kept mix.
 	save(ctx context.Context, userID string, m storedMix, pruneBefore int64) (storedMix, error)
-	// replace swaps the user's mix of m's period for m unless another request replaced it
-	// first (only a mix still created at prevCreatedAt changes), and returns the kept mix.
 	replace(ctx context.Context, userID string, m storedMix, prevCreatedAt int64) (storedMix, error)
 }
 
-// dailyRows keeps daily mixes in the database.
 type dailyRows struct{ st *store.Store }
 
 func (r dailyRows) get(ctx context.Context, userID, period string) (storedMix, error) {
@@ -51,7 +41,6 @@ func fromDaily(row *store.DailyMixRow, err error) (storedMix, error) {
 	return storedMix{period: row.Day, ids: row.TrackIDs, createdAt: row.CreatedAt}, nil
 }
 
-// weeklyRows keeps weekly mixes in the database.
 type weeklyRows struct{ st *store.Store }
 
 func (r weeklyRows) get(ctx context.Context, userID, period string) (storedMix, error) {
@@ -73,11 +62,9 @@ func fromWeekly(row *store.WeeklyMixRow, err error) (storedMix, error) {
 	return storedMix{period: row.Week, ids: row.TrackIDs, createdAt: row.CreatedAt}, nil
 }
 
-// memoryRows keeps mixes in memory with the database's rules: one per user and period, the
-// first one wins, older ones are dropped. They are lost on restart.
 type memoryRows struct {
 	mu    sync.Mutex
-	mixes map[string]map[string]storedMix // user id → period → mix
+	mixes map[string]map[string]storedMix
 }
 
 func newMemoryRows() *memoryRows { return &memoryRows{mixes: map[string]map[string]storedMix{}} }

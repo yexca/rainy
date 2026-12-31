@@ -27,19 +27,15 @@ import (
 )
 
 const (
-	// Covers larger than this (either side) or heavier than coverMaxBytes are re-encoded
-	// as JPEG fitting coverTargetDim before embedding.
 	coverMaxDim    = 1600
 	coverMaxBytes  = 3 << 20
 	coverTargetDim = 1400
 	coverQuality   = 90
-	// MaxCoverUpload bounds the uploaded image size.
 	MaxCoverUpload = 32 << 20
-	// maxCoverPixels guards against decompression bombs.
+	// Checked before decoding, against decompression bombs.
 	maxCoverPixels = 100_000_000
 )
 
-// CoverRequest is POST /api/manage/cover.
 type CoverRequest struct {
 	TrackIDs     []string
 	AlbumID      string
@@ -48,22 +44,17 @@ type CoverRequest struct {
 	Image        []byte
 }
 
-// RemoveCoverRequest is DELETE /api/manage/cover.
 type RemoveCoverRequest struct {
 	TrackIDs          []string `json:"trackIds"`
 	AlbumID           string   `json:"albumId"`
 	RemoveFolderImage bool     `json:"removeFolderImage"`
 }
 
-// preparedCover is an image ready to embed.
 type preparedCover struct {
 	data []byte
-	ext  string // "jpg" | "png"
+	ext  string
 }
 
-// prepareCover validates an uploaded image. JPEG and PNG images within the limits are kept
-// byte for byte; anything larger, heavier or in another format (WebP, GIF) is re-encoded
-// as a JPEG fitting coverTargetDim.
 func prepareCover(data []byte) (*preparedCover, error) {
 	if len(data) == 0 {
 		return nil, fmt.Errorf("%w: the image is empty", store.ErrInvalid)
@@ -93,7 +84,6 @@ func prepareCover(data []byte) (*preparedCover, error) {
 	return &preparedCover{data: out, ext: "jpg"}, nil
 }
 
-// fit scales img down (never up) to fit within dim×dim, flattening transparency on white.
 func fit(img image.Image, dim int) image.Image {
 	b := img.Bounds()
 	w, h := b.Dx(), b.Dy()
@@ -112,7 +102,6 @@ func fit(img image.Image, dim int) image.Image {
 	return dst
 }
 
-// writePicture sets (img != nil) or removes (nil) the embedded front cover of a file.
 func writePicture(abs string, img []byte) error {
 	if err := checkWritable("", abs); err != nil {
 		return err
@@ -120,7 +109,6 @@ func writePicture(abs string, img []byte) error {
 	return tags.WritePicture(abs, img)
 }
 
-// coverTargets resolves the tracks of a cover request (explicit ids or a whole album).
 func (s *Service) coverTargets(ctx context.Context, trackIDs []string, albumID string) ([]model.Track, error) {
 	trackIDs = dedupe(trackIDs)
 	switch {
@@ -145,7 +133,6 @@ func (s *Service) coverTargets(ctx context.Context, trackIDs []string, albumID s
 	return s.st.GetTracks(ctx, trackIDs, "")
 }
 
-// SetCover embeds an image into tracks and/or saves it as the folder image.
 func (s *Service) SetCover(ctx context.Context, u *model.User, req CoverRequest) (*BatchResult, error) {
 	if !req.Embed && !req.SaveToFolder {
 		return nil, fmt.Errorf("%w: nothing to do (embed and saveToFolder are both false)", store.ErrInvalid)
@@ -170,7 +157,7 @@ func (s *Service) SetCover(ctx context.Context, u *model.User, req CoverRequest)
 	}
 	libs := s.libs()
 	var ok []model.Track
-	folderImages := map[string]string{} // abs dir → saved image (abs)
+	folderImages := map[string]string{}
 	for _, t := range targets {
 		_, abs, err := s.trackFile(ctx, libs, &t)
 		if err != nil {
@@ -209,8 +196,6 @@ func (s *Service) SetCover(ctx context.Context, u *model.User, req CoverRequest)
 	return res, nil
 }
 
-// RemoveCover removes embedded pictures and optionally the folder images (moved to the
-// trash so they can be restored).
 func (s *Service) RemoveCover(ctx context.Context, u *model.User, req RemoveCoverRequest) (*BatchResult, error) {
 	patterns := s.settings(ctx).CoverArtPatterns()
 
@@ -243,8 +228,7 @@ func (s *Service) RemoveCover(ctx context.Context, u *model.User, req RemoveCove
 			continue
 		}
 		if pic, err := tags.ReadPicture(abs); err != nil || len(pic) > 0 {
-			// Remove when a picture exists (or when reading failed, so the write reports
-			// the real problem).
+			// Also when reading failed, so that the write reports the real problem.
 			if err := writePicture(abs, nil); err != nil {
 				res.fail(t.ID, t.Path, fsErr(t.Path, err))
 				continue
@@ -255,7 +239,7 @@ func (s *Service) RemoveCover(ctx context.Context, u *model.User, req RemoveCove
 			if _, done := removedDirs[dir]; !done {
 				removedDirs[dir] = ""
 				if err := s.trashFolderImages(ctx, u, lib, dir, patterns); err != nil {
-					// The embedded picture is already gone: still rescan / log the track.
+					// The embedded picture is already gone: still rescan and log the track.
 					res.fail(t.ID, t.Path, fsErr(t.Dir, err))
 				}
 			}
@@ -271,8 +255,6 @@ func (s *Service) RemoveCover(ctx context.Context, u *model.User, req RemoveCove
 	return res, nil
 }
 
-// afterCoverChange rescans the tracks, fixes album cover paths, busts cover caches, logs
-// and publishes.
 func (s *Service) afterCoverChange(ctx context.Context, u *model.User, ok []model.Track, embedded bool, op string, folderImages map[string]string) {
 	if len(ok) == 0 {
 		return
@@ -286,8 +268,7 @@ func (s *Service) afterCoverChange(ctx context.Context, u *model.User, ok []mode
 			s.rescan(ctx, lib, paths)
 		}
 	}
-	// The rescan may already have updated cover paths; set them explicitly so the result
-	// does not depend on the scanner's folder-image lookup.
+	// A rescan may have set the cover paths already, but none runs for a folder image alone.
 	now := s.tracksByID(ctx, trackIDsOf(ok), "")
 	patterns := s.settings(ctx).CoverArtPatterns()
 	libs := s.libs()
@@ -337,10 +318,8 @@ func (s *Service) afterCoverChange(ctx context.Context, u *model.User, ok []mode
 	s.publish("cover")
 }
 
-// saveFolderImage writes cover.<ext> into dir so that it is the folder image picked up.
-// Every existing "cover.*" image variant ("Cover.PNG", "cover.webp", the old cover.<ext>
-// itself, …) is moved to the trash first (restorable, logged), so replacing a folder
-// image never destroys one. Must be called with the library lock held.
+// Callers hold the library lock. The new image is written before the old ones go to the trash,
+// so a full disk leaves them alone.
 func (s *Service) saveFolderImage(ctx context.Context, u *model.User, lib *model.Library, dir string, pc *preparedCover) (string, error) {
 	if err := util.EnsureWithinRoot(lib.Path, dir); err != nil {
 		return "", err
@@ -371,7 +350,7 @@ func (s *Service) saveFolderImage(ctx context.Context, u *model.User, lib *model
 		}
 		p := filepath.Join(dir, name)
 		if !isRegularFile(p) {
-			// A symlink: removing the link loses no data (and it is never followed).
+			// A link: what it points to stays.
 			_ = os.Remove(p)
 			continue
 		}
@@ -398,7 +377,6 @@ func (s *Service) saveFolderImage(ctx context.Context, u *model.User, lib *model
 	return target, nil
 }
 
-// trashFolderImages moves the images of dir matching the cover-art patterns to the trash.
 func (s *Service) trashFolderImages(ctx context.Context, u *model.User, lib *model.Library, dir string, patterns []string) error {
 	entries, err := os.ReadDir(dir)
 	if err != nil {
@@ -422,7 +400,6 @@ func (s *Service) trashFolderImages(ctx context.Context, u *model.User, lib *mod
 	return nil
 }
 
-// matchesAny reports whether name matches one of the glob patterns (case-insensitive).
 func matchesAny(name string, patterns []string) bool {
 	lower := strings.ToLower(name)
 	for _, p := range patterns {

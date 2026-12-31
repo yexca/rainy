@@ -1,8 +1,3 @@
-/**
- * Routes (docs/architecture/contract.md §9.1). Every page module lives at
- * `src/features/<area>/pages/<name>-page.tsx` and default-exports its component; they are
- * lazy-loaded so each page is its own chunk.
- */
 import type { ComponentType } from 'react'
 import { Navigate, createBrowserRouter, type RouteObject } from 'react-router'
 
@@ -15,7 +10,6 @@ import { RootLayout } from '@/layouts/root-layout'
 
 type PageModule = { default: ComponentType }
 
-/** `lazy` for a page module with a default export. */
 function page(load: () => Promise<PageModule>): RouteObject['lazy'] {
   return async () => ({ Component: (await load()).default })
 }
@@ -27,7 +21,6 @@ export const routes: RouteObject[] = [
     errorElement: <RouteErrorPage />,
     hydrateFallbackElement: <FullscreenLoader />,
     children: [
-      // ---- public (no shell)
       {
         element: <GuestOnly />,
         children: [
@@ -41,7 +34,6 @@ export const routes: RouteObject[] = [
         ],
       },
 
-      // ---- demo welcome notice (no shell; RequireAuth sends demo visitors here once)
       {
         element: <DemoOnly />,
         children: [
@@ -52,7 +44,6 @@ export const routes: RouteObject[] = [
         ],
       },
 
-      // ---- signed in
       {
         element: <RequireAuth />,
         children: [
@@ -60,7 +51,6 @@ export const routes: RouteObject[] = [
             element: <AppShell />,
             children: [
               {
-                // Page errors render inside the shell instead of replacing it.
                 errorElement: <RouteErrorPage />,
                 children: [
                   { index: true, lazy: page(() => import('@/features/library/pages/home-page')) },
@@ -77,8 +67,6 @@ export const routes: RouteObject[] = [
                   { path: 'playlists', lazy: page(() => import('@/features/library/pages/playlists-page')) },
                   { path: 'playlists/:id', lazy: page(() => import('@/features/library/pages/playlist-page')) },
                   { path: 'radio', lazy: page(() => import('@/features/library/pages/radio-page')) },
-                  // A program show's album page, filed under Radio; the page moves an album to its other
-                  // route once it is (or is no longer) a program.
                   { path: 'radio/programs', element: <Navigate to="/radio" replace /> },
                   { path: 'radio/programs/:id', lazy: page(() => import('@/features/library/pages/album-page')) },
                   { path: 'listening', lazy: page(() => import('@/features/library/pages/listening-page')) },

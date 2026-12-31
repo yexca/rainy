@@ -28,7 +28,6 @@ type Values = z.infer<typeof schema>
 export interface LibraryDialogProps {
   open: boolean
   onOpenChange: (open: boolean) => void
-  /** `null` = add a new library. */
   library: LibraryInfo | null
 }
 
@@ -63,7 +62,6 @@ function LibraryForm({ library, onClose }: { library: LibraryInfo | null; onClos
   const save = useMutation({
     mutationFn: (v: Values) => (library ? api.admin.libraries.update(library.id, v) : api.admin.libraries.create(v)),
     onSuccess: (saved) => {
-      // Adding the folder of a removed library restores it (same id, songs and their data).
       const restored = !library && !!queryClient.getQueryData<LibraryInfo[]>(adminKeys.libraries)?.some((l) => l.id === saved.id && l.removedAt)
       toast.success(
         library

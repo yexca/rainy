@@ -15,12 +15,9 @@ export interface SaveBarProps {
   changes: readonly TagChange[]
   cover: PendingCover | null
   lyrics: LyricsDirtyState
-  /** Songs in the file after saving, or `null` when unchanged. */
   segments: number | null
   trackCount: number
-  /** Whether the editor holds unsaved changes (Revert all and Save follow it, not the review lines). */
   dirty: boolean
-  /** Files the save writes, or `null` when not known here (a cover for the whole album). */
   fileCount: number | null
   saving: boolean
   canSave: boolean
@@ -35,10 +32,6 @@ interface ReviewLine {
   to: string
 }
 
-/**
- * Footer: "N changes" opens the review (field: old → new, cover, lyrics, songs, raw keys), and
- * Save writes them directly.
- */
 export function SaveBar({
   changes,
   cover,

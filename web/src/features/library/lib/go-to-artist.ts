@@ -5,10 +5,6 @@ import type { ArtistRef } from '@/lib/api/types'
 
 import type { ActionItem } from './actions'
 
-/**
- * Menu entries that open artist pages: "Go to artist" for one artist, "Go to <name>" for each
- * of several. The artist whose page is open is left out.
- */
 export function goToArtistItems(
   artists: readonly ArtistRef[],
   pathname: string,
@@ -26,7 +22,6 @@ export function goToArtistItems(
     }))
 }
 
-/** The artists of `display` (their refs, or the one `id` when there are none). */
 export function artistRefs(artists: readonly ArtistRef[] | undefined, id: string, display: string): ArtistRef[] {
   if (artists && artists.length > 0) return [...artists]
   return id ? [{ id, name: display }] : []

@@ -18,12 +18,6 @@ import { FolderPicker } from './folder-picker'
 
 const chip = 'h-8 max-w-full gap-1.5 rounded-full px-3 text-xs font-medium max-sm:h-11'
 
-/**
- * Top of Add › Upload, Links and Online: where the music goes — library, folder, whether the
- * server organizes it by tags, and (with `review`) whether downloads wait in Add › Review. The
- * destination is shared by the three pages (`useDestination`); details open on demand from each
- * chip.
- */
 export function AddBar({ review = false }: { review?: boolean }) {
   const { t } = useTranslation('manage')
   const target = useDestinationTarget()

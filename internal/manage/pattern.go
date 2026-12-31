@@ -12,26 +12,17 @@ import (
 	"rainy/internal/util"
 )
 
-// maxComponent is the maximum length in bytes of one path component produced by the
-// rename engine (most file systems allow 255; the margin leaves room for " (n)" suffixes
-// and sidecar extensions).
 const maxComponent = 200
 
-// Pattern is a parsed rename pattern (docs/architecture/contract.md §7.6):
-//
-//	{title} {artist} {album} {albumartist} {track} {track:N} {disc} {disc:N} {year} {genre} {composer}
-//
-// "/" separates directories, "[...]" is an optional segment dropped when every token
-// inside it is empty. The original extension is appended by the caller.
 type Pattern struct {
 	src   string
 	nodes []patNode
 }
 
 type patNode struct {
-	lit      string    // literal text (may contain "/")
-	token    string    // token name ("" for literals and groups)
-	width    int       // zero-padding width for {track:N} / {disc:N}
+	lit      string
+	token    string
+	width    int
 	optional []patNode // non-nil for "[...]" groups
 }
 
@@ -40,7 +31,6 @@ var patternTokens = map[string]bool{
 	"disc": true, "year": true, "genre": true, "composer": true,
 }
 
-// ParsePattern parses and validates a rename pattern. Errors wrap store.ErrInvalid.
 func ParsePattern(src string) (*Pattern, error) {
 	if strings.TrimSpace(src) == "" {
 		return nil, fmt.Errorf("%w: the pattern is empty", store.ErrInvalid)
@@ -69,7 +59,6 @@ func ParsePattern(src string) (*Pattern, error) {
 	return p, nil
 }
 
-// String returns the pattern source.
 func (p *Pattern) String() string { return p.src }
 
 func walkNodes(nodes []patNode, fn func(patNode)) {
@@ -79,7 +68,6 @@ func walkNodes(nodes []patNode, fn func(patNode)) {
 	}
 }
 
-// parseNodes parses until the end of s or, inside a group, until the closing "]".
 func parseNodes(s string, inGroup bool) (nodes []patNode, rest string, err error) {
 	var lit strings.Builder
 	flush := func() {
@@ -155,17 +143,12 @@ func parseToken(body string) (name string, width int, err error) {
 	return name, width, nil
 }
 
-// Values are the inputs of a pattern.
 type Values struct {
 	Title, Artist, Album, AlbumArtist, Genre, Composer string
 	Track, Disc, Year                                  int
-	// MultiDisc makes {disc} render; for single-disc albums {disc} is empty so the
-	// default pattern's "[{disc}-]" disappears.
-	MultiDisc bool
+	MultiDisc                                          bool
 }
 
-// trackValues extracts pattern values from a track row. multiDisc should be true when
-// the track's album spans more than one disc.
 func trackValues(t *model.Track, multiDisc bool) Values {
 	genre := ""
 	if gs := model.SplitGenre(t.Genre); len(gs) > 0 {
@@ -216,9 +199,6 @@ func (v Values) token(name string, width int) string {
 	return ""
 }
 
-// Render expands the pattern and returns the sanitized library-relative path without the
-// extension ("Artist/Album/01 Title"). ext (without dot, may be "") is used to keep the
-// final component within maxComponent bytes. Errors wrap store.ErrInvalid.
 func (p *Pattern) Render(v Values, ext string) (string, error) {
 	var b strings.Builder
 	renderNodes(&b, p.nodes, v)
@@ -235,7 +215,7 @@ func (p *Pattern) Render(v Values, ext string) (string, error) {
 			if last {
 				return "", fmt.Errorf("%w: the pattern produces an empty file name", store.ErrInvalid)
 			}
-			continue // e.g. an empty {genre}/ directory level
+			continue
 		}
 		parts = append(parts, c)
 	}
@@ -262,7 +242,7 @@ func renderNodes(b *strings.Builder, nodes []patNode, v Values) {
 			renderNodes(&inner, n.optional, v)
 			b.WriteString(inner.String())
 		case n.token != "":
-			// Values never create directories: "EX/AMPLE" → "EX_AMPLE".
+			// Before the path is split at "/": a tag value must not make a folder.
 			b.WriteString(replaceIllegal(v.token(n.token, n.width)))
 		default:
 			b.WriteString(n.lit)
@@ -270,8 +250,6 @@ func renderNodes(b *strings.Builder, nodes []patNode, v Values) {
 	}
 }
 
-// replaceIllegal replaces characters that are invalid in file names on common file
-// systems (<>:"/\|?* and control characters) with "_".
 func replaceIllegal(s string) string {
 	return strings.Map(func(r rune) rune {
 		switch r {
@@ -285,17 +263,12 @@ func replaceIllegal(s string) string {
 	}, s)
 }
 
-// windowsReserved are device names Windows refuses as file names (with any extension).
 var windowsReserved = map[string]bool{
 	"con": true, "prn": true, "aux": true, "nul": true,
 	"com1": true, "com2": true, "com3": true, "com4": true, "com5": true, "com6": true, "com7": true, "com8": true, "com9": true,
 	"lpt1": true, "lpt2": true, "lpt3": true, "lpt4": true, "lpt5": true, "lpt6": true, "lpt7": true, "lpt8": true, "lpt9": true,
 }
 
-// sanitizeComponent makes one path component safe: illegal characters → "_", leading
-// spaces and trailing dots/spaces trimmed, Windows device names suffixed with "_", names
-// the scanner skips (hidden ".x", NAS system folders such as "@eaDir") prefixed with "_",
-// at most limit bytes (cut on a UTF-8 boundary). "." and ".." become "".
 func sanitizeComponent(c string, limit int) string {
 	c = replaceIllegal(c)
 	c = strings.TrimLeft(c, " ")
@@ -319,7 +292,6 @@ func sanitizeComponent(c string, limit int) string {
 	return strings.TrimRight(c, ". ")
 }
 
-// truncateBytes cuts s to at most n bytes without splitting a UTF-8 sequence.
 func truncateBytes(s string, n int) string {
 	if n <= 0 {
 		return ""
@@ -333,7 +305,6 @@ func truncateBytes(s string, n int) string {
 	return s[:n]
 }
 
-// renderPath renders p for a track and appends ext (the original extension, without dot).
 func renderPath(p *Pattern, v Values, ext string) (string, error) {
 	rel, err := p.Render(v, ext)
 	if err != nil {

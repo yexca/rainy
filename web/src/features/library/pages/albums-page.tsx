@@ -24,7 +24,6 @@ import { newShuffleSeed, parseShuffleSeed } from '../lib/shuffle-seed'
 
 const SORTS: readonly AlbumSort[] = ['recent', 'name', 'artist', 'year', 'played', 'frequent', 'starred', 'random']
 
-/** Natural order for each field when none is given (newest / most first for time & counts). */
 const DEFAULT_ORDER: Partial<Record<AlbumSort, SortOrder>> = {
   recent: 'desc',
   year: 'desc',
@@ -66,8 +65,6 @@ export default function AlbumsPage() {
     [setParams],
   )
 
-  // Random order comes from a seed in the URL. A visit without one (the Discover shelf's link)
-  // gets a new order, and so does choosing Random in the menu, also when it is chosen already.
   const seed = sort === 'random' ? parseShuffleSeed(params.get('seed')) : undefined
   const needsSeed = sort === 'random' && seed === undefined
   useEffect(() => {
@@ -87,7 +84,6 @@ export default function AlbumsPage() {
   const query = useInfiniteQuery(
     albumsInfiniteQuery({ sort, order, seed, starred: starred || undefined, genre: genre ?? undefined, q: text || undefined }),
   )
-  // While a new filter text loads, the previous results stay on screen (dimmed).
   const stale = query.isPlaceholderData
   const { items, total } = useFlattenedPages(query.data, query.hasNextPage)
   const { hasNextPage, isFetchingNextPage, fetchNextPage } = query

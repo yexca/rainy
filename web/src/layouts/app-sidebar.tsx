@@ -31,14 +31,9 @@ import { SidebarActions } from './header-actions'
 import { ADD_SECTION, FOOTER_NAV, LIBRARY_NAV, isSectionPath, manageSections, pathMatches, type NavItem } from './nav'
 import { QuickActionsField } from './quick-actions'
 
-/** Active items use the accent colour (Apple Music style) on a soft pill. */
 const ITEM_CLASS =
   'h-9 gap-3 rounded-lg text-[13px] data-[active=true]:font-medium data-[active=true]:text-sidebar-primary [&>svg]:size-[18px] [&>svg]:text-sidebar-foreground/70 data-[active=true]:[&>svg]:text-sidebar-primary'
 
-/**
- * On top of `ITEM_CLASS` for a rail with labels (`STYLE_RAIL`, Material): collapsed, an item is
- * its icon on a pill (filled while active or hovered) with the label on a line below.
- */
 const LABEL_RAIL_ITEM_CLASS = [
   'group-data-[collapsible=icon]:size-auto! group-data-[collapsible=icon]:flex-col group-data-[collapsible=icon]:gap-0.5 group-data-[collapsible=icon]:p-0!',
   'group-data-[collapsible=icon]:text-center group-data-[collapsible=icon]:text-[11px] group-data-[collapsible=icon]:leading-4',
@@ -80,11 +75,6 @@ function NavGroup({ label, items, itemClass }: { label: string; items: readonly 
   )
 }
 
-/**
- * Managers: one entry per section (Tracks, Add, Maintenance, Admin). Each links to its first page
- * and stays active on all of them; the section's pages are horizontal tabs in the page header. Add
- * carries the number of downloads waiting for review.
- */
 function ManageGroup({ isAdmin, itemClass }: { isAdmin: boolean; itemClass: string }) {
   const { t } = useTranslation()
   const { pathname } = useLocation()
@@ -147,7 +137,6 @@ function PlaylistsGroup({ itemClass }: { itemClass: string }) {
       </SidebarGroupAction>
       <SidebarGroupContent>
         <SidebarMenu>
-          {/* Icon rail: a single entry instead of one icon per playlist. */}
           <SidebarMenuItem className="hidden group-data-[collapsible=icon]:block">
             <SidebarMenuButton
               asChild
@@ -194,7 +183,6 @@ function PlaylistsGroup({ itemClass }: { itemClass: string }) {
   )
 }
 
-/** Entries pinned below the scrolling groups (Settings, About) while the app header holds the account menu. */
 function FooterNav({ itemClass }: { itemClass: string }) {
   const { t } = useTranslation()
   const { pathname } = useLocation()
@@ -219,10 +207,6 @@ function FooterNav({ itemClass }: { itemClass: string }) {
   )
 }
 
-/**
- * A sidebar block that folds away (its height animates) when the chrome layout has no use for it;
- * while folded it is out of the tab order and the accessibility tree.
- */
 function Fold({ open, children }: { open: boolean; children: ReactNode }) {
   return (
     <div
@@ -239,19 +223,6 @@ function Fold({ open, children }: { open: boolean; children: ReactNode }) {
   )
 }
 
-/**
- * Desktop / tablet navigation (shadcn Sidebar, collapsible to an icon rail). It sits below the
- * app header, which holds the logo, the sidebar toggle, quick controls and the account menu.
- *
- * `standalone` (styles with the `sidebar` chrome): there is no app header, so the sidebar reaches
- * the top with the toggle and logo above the groups, and the account row with the quick controls
- * replaces Settings and About at the bottom (both are in the account menu). The blocks fold in
- * and out when the style changes.
- * `quickActions` (`STYLE_QUICK_ACTIONS`): a standalone sidebar shows the `field` under the logo
- * (the header has it otherwise) or the `icon` beside the account; `none` shows neither.
- * `labelRail`: collapsed, the sidebar is a wider rail with a label under each icon; it scrolls
- * when the items do not fit.
- */
 export function AppSidebar({
   standalone = false,
   quickActions = 'icon',

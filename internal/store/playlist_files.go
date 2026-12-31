@@ -10,7 +10,7 @@ import (
 type PlaylistImportEntry struct {
 	Line    int    `json:"line"`
 	Path    string `json:"path"`
-	Status  string `json:"status"` // matched | missing | ambiguous | invalid
+	Status  string `json:"status"`
 	TrackID string `json:"trackId"`
 }
 
@@ -24,9 +24,6 @@ type PlaylistImportPreview struct {
 	Libraries []PlaylistImportLibrary `json:"libraries"`
 }
 
-// PreviewPlaylistImport matches exact indexed paths only, without reading media or
-// fetching URLs, within the libraries ctx may read. No playlist changes until the user
-// submits the matched ids.
 func (s *Store) PreviewPlaylistImport(ctx context.Context, text, baseDir string, libraryID int64) (*PlaylistImportPreview, error) {
 	parsed, err := util.ParseM3U(text, baseDir)
 	if err != nil {

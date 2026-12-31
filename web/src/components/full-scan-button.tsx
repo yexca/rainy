@@ -6,10 +6,6 @@ import { Button } from '@/components/ui/button'
 import { useStartScan } from '@/hooks/use-start-scan'
 import { cn } from '@/lib/utils'
 
-/**
- * "Full scan" of every library, offered after saving a setting that changes how tags are read, so
- * it reaches the songs already in the library (administrators). `onStarted` hides it again.
- */
 export function FullScanButton({ onStarted, className }: { onStarted?: () => void; className?: string }) {
   const { t } = useTranslation('admin')
   const start = useStartScan()

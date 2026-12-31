@@ -1,17 +1,11 @@
 import { useCallback, useRef, type PointerEvent } from 'react'
 
 export interface SliderDragOptions {
-  /** Current value (0..1), used as the starting point of relative (touch) drags. */
   getValue: () => number
   onStart?: (ratio: number) => void
   onMove: (ratio: number) => void
-  /** `committed` is false when the drag was cancelled (or a touch tap without movement). */
   onEnd: (ratio: number, committed: boolean) => void
   disabled?: boolean
-  /**
-   * Touch drags move relative to where the finger went down (the iOS scrubber behaviour:
-   * grabbing the bar doesn't jump). Mouse / pen jump to the pointer.
-   */
   relativeTouch?: boolean
 }
 
@@ -19,7 +13,6 @@ function clamp01(n: number): number {
   return Math.min(1, Math.max(0, n))
 }
 
-/** Pointer handlers for a horizontal slider track (pointer capture, relative touch drags). */
 export function useSliderDrag({ getValue, onStart, onMove, onEnd, disabled, relativeTouch = true }: SliderDragOptions) {
   const state = useRef<{
     id: number
@@ -81,7 +74,6 @@ export function useSliderDrag({ getValue, onStart, onMove, onEnd, disabled, rela
       if (event.currentTarget.hasPointerCapture(event.pointerId)) {
         event.currentTarget.releasePointerCapture(event.pointerId)
       }
-      // A touch tap on a relative slider does nothing (no accidental seeks).
       const committed = !cancelled && (!s.relative || s.moved)
       onEnd(s.last, committed)
     },

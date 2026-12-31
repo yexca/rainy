@@ -13,12 +13,11 @@ import (
 	"strings"
 )
 
-// Last.fm API 2.0 (https://www.last.fm/api). Every call is a signed POST to one fixed
-// endpoint; the web authentication page is opened by the browser, never by the server.
+// https://www.last.fm/api
 const (
 	lastfmAPI     = "https://ws.audioscrobbler.com/2.0/"
 	lastfmAuthURL = "https://www.last.fm/api/auth/"
-	lastfmBatch   = 50 // track.scrobble accepts at most 50 scrobbles
+	lastfmBatch   = 50
 )
 
 type lastfmCreds struct{ key, secret string }
@@ -29,8 +28,7 @@ type lastfm struct {
 	ua   string
 }
 
-// lastfmSign computes api_sig: every parameter except format and callback, sorted by name,
-// as name+value, followed by the shared secret, MD5 in hex.
+// Last.fm leaves format and callback out of the signature: https://www.last.fm/api/authspec
 func lastfmSign(params url.Values, secret string) string {
 	keys := make([]string, 0, len(params))
 	for k := range params {
@@ -49,14 +47,14 @@ func lastfmSign(params url.Values, secret string) string {
 	return hex.EncodeToString(sum[:])
 }
 
-// lastfmKind maps a Last.fm error code (https://www.last.fm/api/errorcodes).
+// https://www.last.fm/api/errorcodes
 func lastfmKind(code int) errKind {
 	switch code {
-	case 9: // invalid session key
+	case 9:
 		return kindAuth
-	case 10, 13, 26: // invalid API key, invalid signature, suspended API key
+	case 10, 13, 26:
 		return kindConfig
-	case 8, 11, 16, 29: // operation failed, service offline, temporarily unavailable, rate limit
+	case 8, 11, 16, 29:
 		return kindRetry
 	}
 	return kindRejected
@@ -96,7 +94,6 @@ func (c *lastfm) call(ctx context.Context, creds lastfmCreds, params url.Values,
 	return nil
 }
 
-// session exchanges an authorized web token for a session key.
 func (c *lastfm) session(ctx context.Context, creds lastfmCreds, token string) (name, key string, err error) {
 	var out struct {
 		Session struct {
@@ -148,7 +145,7 @@ func (c *lastfm) love(ctx context.Context, creds lastfmCreds, sk string, t Track
 	return c.call(ctx, creds, url.Values{"method": {method}, "sk": {sk}, "artist": {t.Artist}, "track": {t.Title}}, nil)
 }
 
-// flexInt decodes a JSON number or a numeric string (Last.fm uses both).
+// Last.fm sends the same field as a number or as a numeric string.
 type flexInt int
 
 func (f *flexInt) UnmarshalJSON(b []byte) error {
@@ -162,7 +159,6 @@ func (f *flexInt) UnmarshalJSON(b []byte) error {
 	return err
 }
 
-// scrobble submits up to lastfmBatch plays and returns how many Last.fm ignored.
 func (c *lastfm) scrobble(ctx context.Context, creds lastfmCreds, sk string, plays []Track) (ignored int, err error) {
 	p := url.Values{"method": {"track.scrobble"}, "sk": {sk}}
 	for i, t := range plays {

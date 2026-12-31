@@ -51,12 +51,9 @@ const TOOL_ICONS = {
 
 export interface TagEditorProps {
   trackIds: readonly string[]
-  /** Close immediately (after a successful save or a confirmed discard). */
   onClose: () => void
-  /** Close requested by the user (asks to discard when dirty). */
   onRequestClose: () => void
   onDirtyChange: (dirty: boolean) => void
-  /** Title element id for the surrounding Sheet/Drawer (a11y). */
   titleId?: string
 }
 
@@ -76,13 +73,11 @@ export function TagEditor({ trackIds, onClose, onRequestClose, onDirtyChange }: 
   const [saveErrors, setSaveErrors] = useState<ItemError[]>([])
 
   const single = items.length === 1 ? items[0] : undefined
-  // Lyrics and songs are edited one track at a time; several tracks show Tags and Raw tags only.
   const tab: EditorTab = !single && (selectedTab === 'lyrics' || selectedTab === 'segments') ? 'tags' : selectedTab
   const lyricsInitial = useMemo(() => initialLyricsDraft(single), [single])
   const lyrics = lyricsDraft ?? lyricsInitial
   const lyricsDirty = useMemo(() => lyricsDirtyState(single, lyricsDraft), [single, lyricsDraft])
 
-  // Songs inside the file (its cue sheet), for one track at a time.
   const singleId = single?.track.id ?? ''
   const segmentsQuery = useQuery({
     queryKey: queryKeys.segments(singleId),
@@ -109,14 +104,11 @@ export function TagEditor({ trackIds, onClose, onRequestClose, onDirtyChange }: 
   const allReadonly = items.length > 0 && readonlyCount === items.length
   const busy = saving || status === 'loading'
   const canSave = dirty && !busy && !invalid && !allReadonly
-  // Files written: every track with a tag diff, plus all of them for a cover, lyrics or songs change;
-  // not known here when the cover goes to the whole album.
   const fileCount =
     cover?.scope === 'album' ? null : cover || lyricsDirty.any || segmentsDirty ? items.length : tagEdits.length
 
   useEffect(() => onDirtyChange(dirty), [dirty, onDirtyChange])
 
-  // Release the cover preview's object URL when it is replaced or the editor unmounts.
   const previewUrl = cover?.kind === 'set' ? cover.previewUrl : null
   useEffect(
     () => () => {
@@ -130,7 +122,6 @@ export function TagEditor({ trackIds, onClose, onRequestClose, onDirtyChange }: 
 
   const applyTool = (values: Record<string, FieldValues>) => setEdits((current) => setFieldValues(items, current, values))
 
-  // An online result only fills the draft; it reaches the files through the normal save.
   const applyOnline = ({ values, cover: file, lyrics: text }: OnlineApply) => {
     if (Object.keys(values).length > 0) applyTool(values)
     if (file) {
@@ -207,7 +198,6 @@ export function TagEditor({ trackIds, onClose, onRequestClose, onDirtyChange }: 
       return
     }
 
-    // Partial success: refresh the snapshot, keep what still needs saving.
     await reload(ids)
     const failedIds = new Set(errors.map((e) => e.trackId))
     setEdits((current) => (tagsDone ? keepEdits(current, failedIds) : current))

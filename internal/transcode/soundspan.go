@@ -9,27 +9,19 @@ import (
 )
 
 const (
-	// frameSeconds is how often ebur128 reports the momentary loudness, and momentaryFrames how
-	// many frames it covers: the 400 ms that end with the frame.
+	// ebur128 reports the momentary loudness every 100 ms, over the 400 ms that end there.
 	frameSeconds    = 0.1
 	momentaryFrames = 4
 
-	// silenceDrop is how far below the loudness of the whole file (LU) counts as silence after or
-	// before music.
 	silenceDrop = 40
-	// edgeSeconds is the part at each end whose loudest moment is the level the file opens or
-	// closes at: short enough that a quiet ending is no fade-out of the loud part before it.
 	edgeSeconds = 10
-	// levelDrop is how far below that level (LU) the file has faded: about half as loud.
-	levelDrop = 10
+	levelDrop   = 10
 )
 
 const momentaryKey = "lavfi.r128.M"
 
-// momentary collects the momentary loudness (LUFS) of each frame from the lines that
-// LoudnessArgs makes ffmpeg print to stdout.
 type momentary struct {
-	line   []byte // an incomplete line
+	line   []byte
 	values []float32
 }
 
@@ -54,9 +46,6 @@ func (m *momentary) Write(p []byte) (int, error) {
 	}
 }
 
-// soundSpan finds where the sound of a file starts and ends and where it reaches and leaves
-// its level, given the momentary loudness of its frames and the loudness of the whole file. A
-// silent file starts and ends at its end; without frames the span is zero.
 func soundSpan(values []float32, integrated float64) model.SoundSpan {
 	silence := float32(max(integrated-silenceDrop, SilenceLUFS))
 	first, last := firstAbove(values, silence), lastAbove(values, silence)
@@ -76,8 +65,7 @@ func soundSpan(values []float32, integrated float64) model.SoundSpan {
 	return span
 }
 
-// startOf returns when the sound that makes frame i the first loud one starts. ebur128 reports
-// silence until the first 400 ms are complete, so sound found there may start at once.
+// ebur128 reports silence until the first 400 ms are complete, so sound found there may start at once.
 func startOf(i int) float64 {
 	if i < momentaryFrames {
 		return 0
@@ -85,9 +73,8 @@ func startOf(i int) float64 {
 	return seconds(i)
 }
 
-// endOf returns when the sound that makes frame i the last loud one ends. The momentary
-// loudness covers the frames before it too, so it falls that much later than the sound; at the
-// end of the file there is nothing to tell the two apart, and the sound goes on to the end.
+// The momentary loudness covers the frames before it too, so it falls that much later than the sound;
+// at the end of the file nothing tells the two apart.
 func endOf(i, frames int) float64 {
 	if i == frames-1 {
 		return seconds(frames)

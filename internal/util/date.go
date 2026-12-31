@@ -9,17 +9,12 @@ import (
 )
 
 var (
-	// 2023, 2023-05, 2023-05-04, 2023.5.4, 2023/05/04, with an optional ISO time after a day.
 	dateSepRe = regexp.MustCompile(`^(\d{4})(?:([-./])(\d{1,2})(?:([-./])(\d{1,2})` +
 		`(?:[T ]\d{1,2}:\d{2}(?::\d{2}(?:\.\d+)?)?(?:Z|[+-]\d{2}(?::?\d{2})?)?)?)?)?$`)
-	dateCompactRe = regexp.MustCompile(`^(\d{4})(\d{2})(\d{2})$`)                  // 20230504
-	dateKanjiRe   = regexp.MustCompile(`^(\d{4})年(?:(\d{1,2})月(?:(\d{1,2})日)?)?$`) // 2023年5月4日
+	dateCompactRe = regexp.MustCompile(`^(\d{4})(\d{2})(\d{2})$`)
+	dateKanjiRe   = regexp.MustCompile(`^(\d{4})年(?:(\d{1,2})月(?:(\d{1,2})日)?)?$`)
 )
 
-// NormalizeDate returns a tag date as "YYYY", "YYYY-MM" or "YYYY-MM-DD", or "" when s is
-// not a valid date of a year from 1000 to 2999. It accepts "-", "." or "/" between the
-// parts (one kind per date), unpadded months and days, an ISO time after a day
-// ("2023-05-04T10:00:00Z"), "20230504" and "2023年5月4日".
 func NormalizeDate(s string) string {
 	s = strings.TrimSpace(s)
 	var y, m, d string
@@ -56,8 +51,6 @@ func NormalizeDate(s string) string {
 	return fmt.Sprintf("%04d-%02d-%02d", year, month, day)
 }
 
-// DateParts splits a date from NormalizeDate into its year, month and day; the parts it
-// does not have are 0.
 func DateParts(date string) (year, month, day int) {
 	parts := strings.SplitN(date, "-", 3)
 	year, _ = strconv.Atoi(parts[0])

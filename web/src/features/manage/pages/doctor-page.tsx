@@ -67,9 +67,6 @@ export default function DoctorPage() {
   const type = ISSUE_TYPES.includes(typeParam as IssueType) ? (typeParam as IssueType) : null
 
   const queryClient = useQueryClient()
-  // The last check's report: reading it never checks, so it is cheap to refetch on library
-  // events. It is read again on every visit, so a check started in another tab or before
-  // leaving the page shows as running; while one runs it is polled until the check ends.
   const summary = useQuery({
     queryKey: manageKeys.issuesSummary,
     queryFn: ({ signal }) => api.manage.issues.summary({ signal }),
@@ -78,8 +75,7 @@ export default function DoctorPage() {
   })
   const check = useMutation({
     mutationFn: () => api.manage.issues.check(),
-    // The check outlives this page: mark it running in the cached report, so the page shows it
-    // (and polls) after leaving and coming back, before the summary is read again.
+    // Marked here too: the page may be left before the check answers.
     onMutate: async () => {
       await queryClient.cancelQueries({ queryKey: manageKeys.issuesSummary })
       queryClient.setQueryData<IssueReport>(manageKeys.issuesSummary, (old) => ({
@@ -95,7 +91,6 @@ export default function DoctorPage() {
     },
   })
   const report = summary.data
-  // A newer check (from here, another tab or another manager) replaces every list.
   const checkedAt = report?.checkedAt
   const listedCheck = useRef(checkedAt)
   useEffect(() => {
@@ -107,7 +102,6 @@ export default function DoctorPage() {
   }, [checkedAt, queryClient])
   const counts = report?.counts ?? null
   const checking = check.isPending || report?.running === true
-  // A list of issues is only there after a check; before the first one the page offers it.
   const awaitingFirst = report !== undefined && counts === null
 
   const select = (next: IssueType) =>
@@ -122,11 +116,8 @@ export default function DoctorPage() {
 
   const totalIssues = counts ? ISSUE_TYPES.reduce((n, k) => n + (counts[k] ?? 0), 0) : 0
   const countOf = (k: IssueType) => counts?.[k] ?? 0
-  // While loading every check is a card; afterwards only checks with issues stay cards and the
-  // healthy ones shrink to a row of chips.
   const flagged = counts ? ISSUE_TYPES.filter((k) => countOf(k) > 0) : ISSUE_TYPES
   const healthy = counts ? ISSUE_TYPES.filter((k) => countOf(k) === 0) : []
-  // Without an explicit choice the first check with issues is open.
   const active = counts ? (type ?? flagged[0] ?? null) : null
 
   let subtitle: string | undefined
@@ -255,7 +246,6 @@ function IssueList({ type, count }: { type: IssueType; count: number }) {
     queryKey: manageKeys.issues(type),
     queryFn: async ({ pageParam, signal }) => {
       const page = await api.manage.issues.list({ type, offset: pageParam, limit: PAGE }, { signal })
-      // Listing drops issues fixed since the check; keep this check's card count in step.
       queryClient.setQueryData<IssueReport>(manageKeys.issuesSummary, (prev) =>
         prev?.counts && prev.counts[type] !== page.total ? { ...prev, counts: { ...prev.counts, [type]: page.total } } : prev,
       )
@@ -292,7 +282,6 @@ function IssueList({ type, count }: { type: IssueType; count: number }) {
       )
     } else if (type === 'encoding') {
       bulk = (
-        // Empty track ids = every flagged track, including pages not loaded yet.
         <Button onClick={() => setDialog({ kind: 'encoding', trackIds: [] })}>
           <Languages />
           {t('doctor.fixAll')}
@@ -407,7 +396,6 @@ function IssueCard({ issue, icon: Icon, onEdit, onDialog, onPurge, onRelink, pur
     ...(fields ? { fields: formatList(fields.map((f) => ('id' in f ? t(`fields.${f.id}`) : f.key))) } : {}),
   })
   const edit = { icon: Tags, label: t('actions.editTags'), run: () => onEdit(ids) }
-  // One labelled fix per card; whatever else applies goes under More.
   const primary: CardAction =
     issue.type === 'missing_files'
       ? { icon: Link2, label: t('relink.action'), run: () => onRelink(issue.tracks[0]) }
@@ -449,7 +437,6 @@ function IssueCard({ issue, icon: Icon, onEdit, onDialog, onPurge, onRelink, pur
             </Badge>
           ) : null}
         </div>
-        {/* Phones: the actions get their own line under the text (past the 44 px cover), labels kept. */}
         <div className="flex shrink-0 items-center gap-1 max-sm:w-full max-sm:pl-14">
           <Button variant="outline" size="sm" className="max-sm:h-10" onClick={primary.run}>
             <primary.icon />

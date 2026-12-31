@@ -9,13 +9,10 @@ import (
 	"rainy/internal/util"
 )
 
-// itunes uses Apple's public iTunes Search API. It is the only provider with track and disc
-// totals and genres, and it has no lyrics.
 type itunes struct{}
 
 const itunesSearchURL = "https://itunes.apple.com/search"
 
-// itunesRegions are the storefronts offered in the UI; the first is the default.
 var itunesRegions = []string{"us", "cn", "hk", "tw", "jp", "kr", "gb", "de", "fr"}
 
 func (itunes) info() ProviderInfo {

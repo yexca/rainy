@@ -14,7 +14,7 @@ import { cn } from '@/lib/utils'
 
 import { busiestTimes, percentChange } from '../lib/listening'
 
-/** ISO weekday (0 = Monday) as a localized name. 5 Jan 2026 is a Monday. */
+// 5 January 2026 is a Monday.
 function weekdayName(weekday: number): string {
   return new Intl.DateTimeFormat(currentLocale(), { weekday: 'long' }).format(new Date(2026, 0, 5 + weekday))
 }
@@ -23,11 +23,6 @@ function hourLabel(hour: number): string {
   return new Intl.DateTimeFormat(currentLocale(), { hour: 'numeric', minute: '2-digit' }).format(new Date(2026, 0, 5, hour))
 }
 
-/**
- * The headline card of a calendar month or year report (§9.5a): listening time, the top artist
- * and song, discoveries, when the user listens most, the longest streak and the change against
- * the period before. Everything comes from the report itself.
- */
 export function ListeningRecap({ report, period, kind }: { report: ListeningReport; period: string; kind: 'month' | 'year' }) {
   const { t } = useTranslation('library')
   const showArt = useMascotArt()

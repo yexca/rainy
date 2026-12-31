@@ -32,7 +32,6 @@ export const PASSWORD_MIN = 4
 const USERNAME_MAX = 64
 const FORM_ID = 'user-form'
 
-// Messages are i18n keys of the `admin` namespace.
 const schema = z.object({
   username: z
     .string()
@@ -52,33 +51,23 @@ const schema = z.object({
 })
 type Values = z.infer<typeof schema>
 
-/** The account page's validated fields, in the order they are shown. */
 const ACCOUNT_FIELDS = ['username', 'displayName', 'email', 'password'] as const
 
-/** A listener limited to some libraries or folders (administrators and managers see all). */
 const isRestricted = (user: User | null) => !!user?.restrictLibraries && !user.isAdmin && !user.canManage
 
 export interface UserDialogProps {
   open: boolean
   onOpenChange: (open: boolean) => void
-  /** `null` = create a new user. */
   user: User | null
-  /** The signed-in admin (to prevent locking yourself out). */
   currentUserId: string
   onResetPassword?: (user: User) => void
   onResetTwoFactor?: (user: User) => void
   onDelete?: (user: User) => void
 }
 
-/**
- * Create or edit a user. On tablets and desktops, choosing "Selected" library access widens the dialog into two
- * panes: the account on the left and the library and folder tree on the right, each scrolling on its own. On phones
- * the tree is a page of its own inside the sheet.
- */
 export function UserDialog({ open, onOpenChange, user, currentUserId, onResetPassword, onResetTwoFactor, onDelete }: UserDialogProps) {
   const { t } = useTranslation('admin')
   const isMobile = useIsMobile()
-  // Each opening starts at the width the user's current access needs; it changes with the form afterwards.
   const openKey = open ? (user?.id ?? 'new') : null
   const [layout, setLayout] = useState({ key: openKey, restricted: isRestricted(user) })
   if (openKey !== layout.key) setLayout({ key: openKey, restricted: openKey ? isRestricted(user) : layout.restricted })
@@ -93,7 +82,6 @@ export function UserDialog({ open, onOpenChange, user, currentUserId, onResetPas
       open={open}
       onOpenChange={onOpenChange}
       title={user ? t('users.editTitle') : t('users.createTitle')}
-      // Editing needs no subtitle: the username is the first field.
       description={user ? undefined : t('users.createDescription')}
       size={twoPane ? 'xl' : 'md'}
       className={twoPane ? 'sm:h-[min(85dvh,44rem)]' : undefined}
@@ -121,9 +109,7 @@ export function UserDialog({ open, onOpenChange, user, currentUserId, onResetPas
 interface UserFormProps {
   user: User | null
   currentUserId: string
-  /** Show the library tree beside the form (tablets and desktops, when access is restricted). */
   twoPane: boolean
-  /** The dialog's sticky footer, where the form's buttons are rendered. */
   footer: HTMLElement | null
   onRestrictedChange: (restricted: boolean) => void
   onClose: () => void
@@ -176,7 +162,6 @@ function UserForm({
   const isAdmin = useWatch({ control, name: 'isAdmin' })
   const canManage = useWatch({ control, name: 'canManage' })
   const restrictLibraries = useWatch({ control, name: 'restrictLibraries' })
-  // Administrators and managers always see every library.
   const seesAll = isAdmin || canManage
   const restricted = restrictLibraries && !seesAll
   useEffect(() => onRestrictedChange(restricted), [restricted, onRestrictedChange])
@@ -189,7 +174,6 @@ function UserForm({
     folders.onChange(next.libraryFolders)
   }
   const libraries = useQuery({ ...librariesQuery, enabled: restricted })
-  // Phones: the tree is a page of its own.
   const [page, setPage] = useState<'account' | 'folders'>('account')
   const foldersPage = isMobile && restricted && page === 'folders'
 
@@ -209,7 +193,6 @@ function UserForm({
         libraryFolders: restrict ? effectiveFolders(values) : [],
       }
       if (user) {
-        // Editing never changes the password; that is a separate action.
         const rest: Omit<typeof body, 'password'> & { password?: string } = { ...body }
         delete rest.password
         return api.admin.users.update(user.id, isSelf ? { ...rest, isAdmin: true } : rest)
@@ -246,8 +229,7 @@ function UserForm({
     save.mutate(values)
   }
 
-  // A phone submitting from the folders page: the invalid fields are on the account page, so show it and focus
-  // the first one (while the page is visible, the form focuses it itself).
+  // The form cannot focus a field on the hidden page.
   const invalid = (fieldErrors: FieldErrors<Values>) => {
     if (!foldersPage) return
     flushSync(() => setPage('account'))
@@ -344,8 +326,6 @@ function UserForm({
 
           {user && (onResetPassword || onDelete) ? (
             <div className="flex flex-wrap gap-2">
-              {/* Your own password needs the current one, and your own two-factor sign-in the password
-                  and a code: both are in Settings → Account. */}
               {onResetPassword && !isSelf ? (
                 <Button type="button" variant="outline" size="sm" className="max-sm:h-10" onClick={() => onResetPassword(user)}>
                   <KeyRound />
@@ -425,7 +405,6 @@ function RoleSwitch({
   label: string
   description: string
   disabled?: boolean
-  /** Shown as on (implied by admin) regardless of the stored value. */
   forced?: boolean
 }) {
   const id = `role-${name}`
@@ -446,7 +425,6 @@ function RoleSwitch({
   )
 }
 
-/** "All" libraries, or the selected libraries and folders, listed as removable chips. */
 function LibraryAccess({
   control,
   seesAll,
@@ -464,7 +442,6 @@ function LibraryAccess({
   onGrantsChange: (grants: Grants) => void
   libraries: readonly LibraryInfo[] | undefined
   error?: string
-  /** Phones: open the tree page. */
   onChooseFolders?: () => void
 }) {
   const { t } = useTranslation('admin')
@@ -515,7 +492,6 @@ function LibraryAccess({
   )
 }
 
-/** The granted libraries and folders, in library order; each can be removed here without finding it in the tree. */
 function GrantChips({
   grants,
   libraries,
@@ -531,7 +507,6 @@ function GrantChips({
     return index < 0 ? Number.MAX_SAFE_INTEGER : index
   }
   const name = (id: number) => libraries?.find((l) => l.id === id)?.name ?? `#${id}`
-  // The library name prefixes a folder only when there is more than one library to tell apart.
   const prefix = (libraries?.length ?? 0) > 1
   const chips = [
     ...grants.libraryIds.map((id) => ({

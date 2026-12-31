@@ -9,18 +9,9 @@ import (
 	"unicode/utf8"
 )
 
-// MaxScriptSize bounds a source script (lx-music accepts up to 9,000,000 characters).
+// lx-music's own limit
 const MaxScriptSize = 9_000_000
 
-// ScriptInfo is the header of a source script:
-//
-//	/**
-//	 * @name Example source
-//	 * @description …
-//	 * @version 1.0.0
-//	 * @author …
-//	 * @homepage https://example.com
-//	 */
 type ScriptInfo struct {
 	Name        string
 	Description string
@@ -29,8 +20,6 @@ type ScriptInfo struct {
 	Homepage    string
 }
 
-// Header fields and their maximum length in characters (longer values are cut and end in
-// "...", like lx-music does).
 var infoLimits = []struct {
 	key   string
 	limit int
@@ -47,7 +36,6 @@ var (
 	headerLine    = regexp.MustCompile(`^\s?\*\s?@(\w+)\s(.+)$`)
 )
 
-// NormalizeScript strips a UTF-8 byte order mark and checks the size and encoding.
 func NormalizeScript(script string) (string, error) {
 	script = strings.TrimPrefix(script, byteOrderMark)
 	if strings.TrimSpace(script) == "" {
@@ -65,8 +53,6 @@ func NormalizeScript(script string) (string, error) {
 	return script, nil
 }
 
-// ParseScript reads the header comment, which must open the script. The name defaults to
-// "Source" when the header has none.
 func ParseScript(script string) (ScriptInfo, error) {
 	header := headerComment.FindString(script)
 	if header == "" {
@@ -103,14 +89,13 @@ func ParseScript(script string) (ScriptInfo, error) {
 	return info, nil
 }
 
-// validHomepage accepts only http(s) links, so the web app never renders a javascript: URL.
+// Only http(s): the web app renders these as links.
 func validHomepage(s string) bool {
 	lower := strings.ToLower(s)
 	return (strings.HasPrefix(lower, "https://") || strings.HasPrefix(lower, "http://")) &&
 		!strings.ContainsAny(s, " \t\r\n\"'<>`")
 }
 
-// ScriptHash identifies a script's content (duplicate detection).
 func ScriptHash(script string) string {
 	sum := sha256.Sum256([]byte(script))
 	return hex.EncodeToString(sum[:])

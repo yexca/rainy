@@ -13,8 +13,6 @@ import (
 	"rainy/internal/util"
 )
 
-// tally counts string occurrences and returns the most common one; ties go to the value
-// seen first (callers feed values in album order, so the first track wins ties).
 type tally struct {
 	order []string
 	n     map[string]int
@@ -43,7 +41,6 @@ func (c *tally) top() string {
 	return best
 }
 
-// ignoredArticles reads the configured articles (defaults when unset/unreadable).
 func (s *Store) ignoredArticles(ctx context.Context) []string {
 	set, err := s.GetSettings(ctx, model.DefaultSettings(0))
 	if err != nil {
@@ -52,18 +49,13 @@ func (s *Store) ignoredArticles(ctx context.Context) []string {
 	return set.IgnoredArticleList()
 }
 
-// aggregateState records whether the stored aggregates follow from the tracks, so that
-// refreshing only the albums and artists a change touched keeps them right. Its zero value
-// says no: what an earlier process left behind is unknown.
 type aggregateState struct {
 	mu       sync.Mutex
-	settled  bool     // a RefreshAll succeeded and nothing marked them stale since
-	marks    int      // MarkAggregatesStale calls
-	articles []string // the ignored articles that RefreshAll used
+	settled  bool
+	marks    int
+	articles []string
 }
 
-// MarkAggregatesStale records that tracks may have changed without the refresh of their
-// albums and artists, until the next RefreshAll. A failed refresh does it by itself.
 func (s *Store) MarkAggregatesStale() {
 	s.aggregates.mu.Lock()
 	defer s.aggregates.mu.Unlock()
@@ -71,9 +63,6 @@ func (s *Store) MarkAggregatesStale() {
 	s.aggregates.marks++
 }
 
-// AggregatesStale reports whether only RefreshAll brings the aggregates up to date: none
-// succeeded since start, MarkAggregatesStale was called after the last one began, or the
-// ignored articles, which every sort name depends on, changed since.
 func (s *Store) AggregatesStale(ctx context.Context) bool {
 	articles := s.ignoredArticles(ctx)
 	s.aggregates.mu.Lock()
@@ -81,7 +70,6 @@ func (s *Store) AggregatesStale(ctx context.Context) bool {
 	return !s.aggregates.settled || !slices.Equal(s.aggregates.articles, articles)
 }
 
-// RefreshAll recomputes every album, artist and genre.
 func (s *Store) RefreshAll(ctx context.Context) (err error) {
 	s.aggregates.mu.Lock()
 	marks := s.aggregates.marks
@@ -110,13 +98,10 @@ func (s *Store) RefreshAll(ctx context.Context) (err error) {
 	return s.RefreshGenres(ctx)
 }
 
-// RefreshGenres deletes genres no track references any more.
 func (s *Store) RefreshGenres(ctx context.Context) error {
 	_, err := s.db.W.ExecContext(ctx, `DELETE FROM genres WHERE id NOT IN (SELECT DISTINCT genre_id FROM track_genres)`)
 	return err
 }
-
-// ---- albums
 
 type albumTrackRow struct {
 	ID            string  `db:"id"`
@@ -140,7 +125,6 @@ type albumTrackRow struct {
 	UpdatedAt     int64   `db:"updated_at"`
 }
 
-// An album artist without a sort tag takes the one of the same name as the track's artist.
 const albumTrackRowSQL = `SELECT id, album_id, library_id, album, album_artist, album_artist_id, sort_album,
 	CASE WHEN sort_album_artist = '' AND artist = album_artist THEN sort_artist ELSE sort_album_artist END AS sort_album_artist, year, date, genre,
 	compilation, disc_number, has_cover, duration, size, mbz_album_id, created_at, updated_at
@@ -150,9 +134,9 @@ const albumOrder = ` ORDER BY album_id, disc_number, track_number, path, id`
 
 type albumAgg struct {
 	names, artists, sorts, genres, mbz tally
-	dates                              map[string]int    // month- or day-precise track date → tracks
-	artistNames                        map[string]string // album_artist_id → first name seen
-	artistSorts                        map[string]string // album_artist_id → first sort tag seen
+	dates                              map[string]int
+	artistNames                        map[string]string
+	artistSorts                        map[string]string
 	libs                               map[int64]int
 	discs                              map[int]bool
 	maxDisc                            int
@@ -182,7 +166,7 @@ func (g *albumAgg) add(r *albumTrackRow) {
 	g.genres.add(r.Genre)
 	g.mbz.add(r.MbzAlbumID)
 	if d := util.NormalizeDate(r.Date); len(d) > len("YYYY") {
-		g.dates[d]++ // a year alone says no more than the album's year
+		g.dates[d]++
 	}
 	g.libs[r.LibraryID]++
 	disc := r.DiscNumber
@@ -229,8 +213,6 @@ func (g *albumAgg) album(id string, articles []string) model.Album {
 	return a
 }
 
-// releaseDate is the most common month- or day-precise date of the album's tracks (ties go
-// to the earliest), or "" when there is none or it is not in the album's year.
 func (g *albumAgg) releaseDate(year int) string {
 	best, bestN := "", 0
 	for d, n := range g.dates {
@@ -244,8 +226,7 @@ func (g *albumAgg) releaseDate(year int) string {
 	return best
 }
 
-// albumChanged compares what an album shows. The search columns do not count: updated_at versions
-// the cover-art ids of clients.
+// The search columns do not count: updated_at versions cover-art ids.
 func albumChanged(old, n *model.Album) bool {
 	return old.LibraryID != n.LibraryID || old.Name != n.Name || old.SortName != n.SortName ||
 		old.AlbumArtist != n.AlbumArtist || old.AlbumArtistID != n.AlbumArtistID || old.Year != n.Year ||
@@ -270,12 +251,6 @@ const albumUpsertSQL = `INSERT INTO albums (` + albumStoredCols + `)
 		cover_track_id = excluded.cover_track_id, mbz_album_id = excluded.mbz_album_id,
 		search_text = excluded.search_text, search_readings = excluded.search_readings, created_at = excluded.created_at, updated_at = excluded.updated_at`
 
-// RefreshAlbums recomputes the given albums (nil = all) from their non-missing tracks:
-// name/artist = most common values, year = max, release_date = releaseDate, genre = most
-// common, counts, duration, size, created_at = min(tracks.created_at), cover_track_id =
-// first track with an embedded picture ordered by disc/track. updated_at = max(previous, tracks.updated_at), raised to
-// now when anything but the search columns changed. cover_path is preserved. Albums without tracks are deleted.
-// A failure marks the aggregates stale (MarkAggregatesStale).
 func (s *Store) RefreshAlbums(ctx context.Context, ids []string) (err error) {
 	all := ids == nil
 	ids = dedupe(ids)
@@ -401,11 +376,6 @@ func (s *Store) RefreshAlbums(ctx context.Context, ids []string) (err error) {
 	})
 }
 
-// ---- artists
-
-// artistTrackRow is one track_artists link of a present track. Sort is the track's sort tag
-// and Mbz its MusicBrainz artist id for that role; both only describe the link's artist when
-// the track has that one artist in the role (Whole: the joined display string is its name).
 type artistTrackRow struct {
 	ArtistID  string `db:"artist_id"`
 	Role      string `db:"role"`
@@ -425,8 +395,7 @@ const artistTrackRowSQL = `SELECT ta.artist_id, ta.role, ta.name, t.id, t.album_
 	CASE ta.role WHEN 'artist' THEN t.mbz_artist_id ELSE t.mbz_album_artist_id END AS mbz
 	FROM track_artists ta JOIN tracks t ON t.id = ta.track_id WHERE t.missing = 0`
 
-// artistOrder is the order links were written in, so that a tie between two spellings of a
-// name goes the same way whether one artist or all are refreshed.
+// The order links were written in, so that a tie between two spellings goes the same way for one artist or all.
 const artistOrder = ` ORDER BY ta.rowid`
 
 type artistAgg struct {
@@ -464,16 +433,6 @@ const artistUpsertSQL = `INSERT INTO artists (` + artistStoredCols + `)
 		album_count = excluded.album_count, song_count = excluded.song_count, mbz_artist_id = excluded.mbz_artist_id,
 		search_text = excluded.search_text, search_readings = excluded.search_readings, created_at = excluded.created_at, updated_at = excluded.updated_at`
 
-// RefreshArtists recomputes the given artists (nil = all) from the non-missing tracks
-// track_artists links to them as artist or album artist: album_count = distinct albums as
-// album artist, song_count = distinct tracks in either role, name = most common spelling,
-// sort name from the sort tags of tracks they are the only artist of (in that role) or the
-// name, index key, created_at = min. image_path is preserved. Artists without tracks are
-// deleted. The id of an alias also refreshes the artist it is merged into; an artist with
-// aliases (artist_aliases) is named after its shown name, sorted by it (by a sort tag only
-// when it is also the most common spelling), and found by every one of its names. Every artist
-// is also found by those sort tags.
-// A failure marks the aggregates stale (MarkAggregatesStale).
 func (s *Store) RefreshArtists(ctx context.Context, ids []string) (err error) {
 	all := ids == nil
 	ids = dedupe(ids)
@@ -639,8 +598,6 @@ func (s *Store) RefreshArtists(ctx context.Context, ids []string) (err error) {
 	})
 }
 
-// SetAlbumCoverPath sets an album's folder image (absolute path, "" for none) and bumps
-// updated_at (and the album artist's) when it changed.
 func (s *Store) SetAlbumCoverPath(ctx context.Context, albumID, coverPath string) error {
 	now := util.NowMs()
 	return s.db.Tx(ctx, func(tx *sqlx.Tx) error {
@@ -663,8 +620,6 @@ func (s *Store) SetAlbumCoverPath(ctx context.Context, albumID, coverPath string
 	})
 }
 
-// SetArtistImagePath sets an artist's image (absolute path, "" for none) and bumps
-// updated_at when it changed.
 func (s *Store) SetArtistImagePath(ctx context.Context, artistID, path string) error {
 	now := util.NowMs()
 	return s.db.Tx(ctx, func(tx *sqlx.Tx) error {
@@ -680,8 +635,6 @@ func (s *Store) SetArtistImagePath(ctx context.Context, artistID, path string) e
 	})
 }
 
-// TouchAlbums bumps updated_at of the given albums (cover cache busting); the new value is
-// always strictly greater than the old one.
 func (s *Store) TouchAlbums(ctx context.Context, ids []string) error {
 	ids = dedupe(ids)
 	if len(ids) == 0 {

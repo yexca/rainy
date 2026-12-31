@@ -12,10 +12,6 @@ import { Button } from '@/components/ui/button'
 import { api } from '@/lib/api/endpoints'
 import { queryKeys } from '@/lib/query-keys'
 
-/**
- * `/settings/lastfm`: Last.fm sends the browser here with `token` (and the `state` Rainy
- * issued) after the user allowed access; this finishes linking the account.
- */
 export default function LastfmCallbackPage() {
   const { t } = useTranslation('settings')
   const [params] = useSearchParams()
@@ -35,7 +31,7 @@ export default function LastfmCallbackPage() {
   })
 
   useEffect(() => {
-    // Once: a token can be exchanged only one time (StrictMode runs effects twice).
+    // A token can be exchanged only once, and StrictMode runs effects twice.
     if (started.current || !token) return
     started.current = true
     link.mutate()

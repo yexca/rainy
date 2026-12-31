@@ -9,7 +9,6 @@ import (
 	"go.senan.xyz/taglib"
 )
 
-// Keep Rainy's container/codec labels independent of the TagLib bridge's API.
 func taglibFormatCodec(format taglib.FileFormat, codec string) (string, string) {
 	switch format {
 	case taglib.FormatMPEG:
@@ -52,8 +51,7 @@ func taglibFormatCodec(format taglib.FileFormat, codec string) (string, string) 
 	}
 }
 
-// The bridge does not expose WAV/AIFF compression types. Read just the container
-// headers so compressed WAV and AIFF-C are never labelled as PCM by assumption.
+// The TagLib bridge does not expose the compression type of WAV and AIFF-C.
 func pcmContainerCodec(path string, format taglib.FileFormat) string {
 	f, err := os.Open(path)
 	if err != nil {

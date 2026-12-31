@@ -1,4 +1,3 @@
-/** Token chips offered by the rename pattern editors (docs/architecture/contract.md §7.6 rename pattern tokens). */
 export const RENAME_TOKENS = [
   '{albumartist}',
   '{artist}',

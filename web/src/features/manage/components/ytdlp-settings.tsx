@@ -23,7 +23,7 @@ import { manageKeys } from '../queries'
 import { BilibiliQrDialog } from './bilibili-qr-dialog'
 import { CookieDialog } from './cookie-dialog'
 
-/** Newer-than comparison of yt-dlp versions ("2026.08.19", "2026.08.19.1"). */
+// "2026.08.19.1" is newer than "2026.08.19".
 function isNewer(latest: string, installed: string): boolean {
   const a = latest.split('.').map(Number)
   const b = installed.split('.').map(Number)
@@ -34,10 +34,6 @@ function isNewer(latest: string, installed: string): boolean {
   return false
 }
 
-/**
- * `ytdlpEnabled`, saved as soon as it is switched (only that field is sent). Refreshes the yt-dlp
- * status and the Links page's download status.
- */
 function useYtdlpToggle() {
   const { t } = useTranslation('manage')
   const queryClient = useQueryClient()
@@ -52,16 +48,11 @@ function useYtdlpToggle() {
   })
 }
 
-/** When link downloads contact other servers, and which: under their switch. */
 function LinkDownloadsNotice() {
   const { t } = useTranslation('manage')
   return <OutboundNotice when={t('ytdlp.outbound')} services={['youtube', 'bilibili', 'soundcloud', 'github']} />
 }
 
-/**
- * The "Allow downloads from links" switch with what turning it on contacts, shown to an
- * administrator on Add › Links while downloads are off (`enabled` comes from the download status).
- */
 export function LinkDownloadsSwitch({ enabled }: { enabled: boolean }) {
   const { t } = useTranslation('manage')
   const toggle = useYtdlpToggle()
@@ -83,10 +74,6 @@ export function LinkDownloadsSwitch({ enabled }: { enabled: boolean }) {
   )
 }
 
-/**
- * Add › Links settings (administrators, in the page's settings sheet): enable downloads, install /
- * update yt-dlp, sign-in cookies. Every control saves on its own.
- */
 export function YtdlpSettings() {
   const { t } = useTranslation('manage')
   const queryClient = useQueryClient()
@@ -237,7 +224,6 @@ export function YtdlpSettings() {
   )
 }
 
-/** Toasts when a background install finishes while the page is open. */
 function useInstallNotifications(data: YtdlpInfo | undefined) {
   const { t } = useTranslation('manage')
   const wasRunning = useRef(false)
@@ -271,7 +257,6 @@ function CookieRow({
   info: CookieInfo
   onSet: () => void
   onRemove: () => void
-  /** Offered for bilibili: sign the server in by scanning a QR code. */
   onQr?: () => void
   qrDisabled?: boolean
 }) {
@@ -360,7 +345,6 @@ function Row({
   label: string
   description?: string
   inline?: boolean
-  /** Full width below the label and control: what an outbound switch contacts. */
   footer?: ReactNode
   children: ReactNode
 }) {

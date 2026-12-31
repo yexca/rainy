@@ -20,16 +20,8 @@ import { SheetVolume } from './volume-control'
 
 const FLOATING_SPRING = { type: 'spring', stiffness: 420, damping: 38 } as const
 
-/**
- * Floating Now Playing window (`window` dock mode): a bottom-right card with the artwork
- * backdrop, artwork (springs smaller while paused), title, scrubber, transport, volume and the
- * lyrics / queue toggles, which swap the artwork for the panel. The grabber shrinks it to the
- * bottom bar; the header also has the layout menu and full screen. Not modal: the page stays
- * usable and the global shortcuts keep working.
- */
 export function PlayerWindow({ track }: { track: PlayableTrack }) {
   const { t } = useTranslation('player')
-  // Opening full screen hands it the panel (lyrics): keep the window's layout while it leaves.
   const panel = useHeldWhileExiting(usePlayer((s) => s.panel))
   const isPlaying = usePlayer((s) => s.isPlaying)
   const position = usePlayer((s) => s.index + 1)
@@ -43,8 +35,6 @@ export function PlayerWindow({ track }: { track: PlayableTrack }) {
       aria-label={t('nowPlaying')}
       data-player-surface="window"
       className="ui-chrome fixed right-[calc(1.5rem+var(--safe-right))] bottom-[calc(1.5rem+var(--safe-bottom))] z-40 flex h-[min(640px,calc(100dvh-3rem-var(--safe-top)-var(--safe-bottom)))] w-[min(var(--player-window-w),calc(100vw-3rem))] flex-col overflow-hidden rounded-3xl text-white shadow-2xl shadow-black/40 ring-1 ring-black/10 dark:ring-white/10"
-      // Grows out of / shrinks into its corner; arriving, it waits a beat for the bar to sink.
-      // Under a closing full-screen stage, which collapses onto it, it is already in place.
       initial={underStage ? false : { opacity: 0, y: 32, scale: 0.9 }}
       animate={{ opacity: 1, y: 0, scale: 1, transition: { ...FLOATING_SPRING, delay: 0.06 } }}
       exit={{ opacity: 0, y: 32, scale: 0.9, transition: { ...FLOATING_SPRING, opacity: { duration: 0.18 } } }}
@@ -53,7 +43,6 @@ export function PlayerWindow({ track }: { track: PlayableTrack }) {
       <NowPlayingBackground coverArt={track.coverArt} playing={isPlaying} />
 
       <header className="relative grid h-12 shrink-0 grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] items-center px-3">
-        {/* Where the song was played from, then its place in the queue. */}
         <div className="flex min-w-0 items-center gap-1.5 pl-2">
           <PlaySourceLink track={track} variant="inline" />
           <span className="tnum shrink-0 text-[11px] font-medium text-white/55">

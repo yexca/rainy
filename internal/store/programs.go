@@ -10,35 +10,22 @@ import (
 	"rainy/internal/util"
 )
 
-// Program folders and libraries (docs/architecture/contract.md §5.4): a track of a program
-// library, or whose library-relative dir is a program folder or lies below one, is a program
-// episode (Track.Program), and an album whose present tracks all are is a program show
-// (Album.Program). Queries ask for the condition through programCond, which inlines the
-// libraries and folders like the library scope does; both lists are cached here and reloaded
-// after every change of a program folder or a library.
-
-// Values of TrackQuery.Programs, AlbumQuery.Programs and ArtistQuery.Programs.
 const (
-	ProgramsAll     = ""        // programs and everything else (internal callers)
-	ProgramsExclude = "exclude" // leave programs out
-	ProgramsOnly    = "only"    // only programs
+	ProgramsAll     = ""
+	ProgramsExclude = "exclude"
+	ProgramsOnly    = "only"
 )
 
-// Programs is what makes tracks program episodes: whole program libraries and program
-// folders of other libraries (a folder of a program library may stay marked; it changes
-// nothing). Slices are never nil.
 type Programs struct {
-	Libraries []int64               `json:"libraries"` // ids, ascending
-	Folders   []model.ProgramFolder `json:"folders"`   // by library and path
+	Libraries []int64               `json:"libraries"`
+	Folders   []model.ProgramFolder `json:"folders"`
 }
 
 func (p Programs) clone() Programs {
 	return Programs{Libraries: append([]int64{}, p.Libraries...), Folders: append([]model.ProgramFolder{}, p.Folders...)}
 }
 
-// programCache holds the programs. A change bumps gen and drops them; a load stores its
-// result only when no change happened while it read, so a slow reader never puts back a
-// list older than the last change.
+// gen counts the changes: a load that one overtook is not stored, so a slow reader never puts back an older list.
 type programCache struct {
 	mu     sync.RWMutex
 	gen    uint64
@@ -46,8 +33,6 @@ type programCache struct {
 	p      Programs
 }
 
-// get returns the cached programs and whether they are loaded, with the generation a load
-// must pass to set.
 func (c *programCache) get() (Programs, bool, uint64) {
 	c.mu.RLock()
 	defer c.mu.RUnlock()
@@ -69,7 +54,6 @@ func (c *programCache) invalidate() {
 	c.mu.Unlock()
 }
 
-// ListPrograms returns the program libraries and program folders.
 func (s *Store) ListPrograms(ctx context.Context) (Programs, error) {
 	p, ok, gen := s.programs.get()
 	if ok {
@@ -87,9 +71,6 @@ func (s *Store) ListPrograms(ctx context.Context) (Programs, error) {
 	return p.clone(), nil
 }
 
-// AddProgramFolder marks a folder of a library as a program folder (already marked: no
-// change). The path must be valid (model.CleanFolderPath, ErrInvalid otherwise); an
-// unknown library yields ErrNotFound.
 func (s *Store) AddProgramFolder(ctx context.Context, libraryID int64, path string) error {
 	p, ok := model.CleanFolderPath(path)
 	if !ok {
@@ -114,8 +95,6 @@ func (s *Store) AddProgramFolder(ctx context.Context, libraryID int64, path stri
 	return nil
 }
 
-// RemoveProgramFolder unmarks a program folder (ErrNotFound when it is not marked). Folders
-// below or above it keep their own marks.
 func (s *Store) RemoveProgramFolder(ctx context.Context, libraryID int64, path string) error {
 	p, ok := model.CleanFolderPath(path)
 	if !ok {
@@ -125,9 +104,6 @@ func (s *Store) RemoveProgramFolder(ctx context.Context, libraryID int64, path s
 	return requireAffected(s.db.W.ExecContext(ctx, `DELETE FROM program_folders WHERE library_id = ? AND path = ?`, libraryID, p))
 }
 
-// programCond returns the condition that the tracks columns <prefix>library_id and
-// <prefix>dir lie in a program library or a program folder ("0" when there is none).
-// Should the lists fail to load, the condition reads the tables itself.
 func (s *Store) programCond(ctx context.Context, prefix string) string {
 	p, err := s.ListPrograms(ctx)
 	lib, dir := prefix+"library_id", prefix+"dir"
@@ -140,7 +116,6 @@ func (s *Store) programCond(ctx context.Context, prefix string) string {
 	return programsCond(prefix, p)
 }
 
-// andNotProgram returns " AND NOT (programCond)", or "" when there is no program folder.
 func (s *Store) andNotProgram(ctx context.Context, prefix string) string {
 	c := s.programCond(ctx, prefix)
 	if c == "0" {
@@ -149,15 +124,11 @@ func (s *Store) andNotProgram(ctx context.Context, prefix string) string {
 	return " AND NOT (" + c + ")"
 }
 
-// AndNotProgram is andNotProgram for queries written outside the store (Subsonic lists).
 func (s *Store) AndNotProgram(ctx context.Context, prefix string) string {
 	return s.andNotProgram(ctx, prefix)
 }
 
-// albumProgram returns the condition that the album at alias.id is a program show: it has
-// present tracks and all of them lie in program folders ("0" when there is no program
-// folder). Every track of the album counts, whatever the library scope. A present track
-// outside the folders settles it first, so most albums cost one probe of their tracks.
+// A present track outside the folders settles it first, so most albums cost one probe.
 func (s *Store) albumProgram(ctx context.Context, alias string) string {
 	c := s.programCond(ctx, "pt.")
 	if c == "0" {
@@ -167,8 +138,6 @@ func (s *Store) albumProgram(ctx context.Context, alias string) string {
 		ELSE EXISTS (SELECT 1 FROM tracks pt WHERE pt.album_id = ` + alias + `.id AND pt.missing = 0) END)`
 }
 
-// AndNotProgramAlbum returns " AND NOT (albumProgram)" for the albums alias, or "" when
-// there is no program folder.
 func (s *Store) AndNotProgramAlbum(ctx context.Context, alias string) string {
 	c := s.albumProgram(ctx, alias)
 	if c == "0" {
@@ -177,10 +146,6 @@ func (s *Store) AndNotProgramAlbum(ctx context.Context, alias string) string {
 	return " AND NOT " + c
 }
 
-// ArtistMusicCounts returns the artist's album_count and song_count (the definitions
-// RefreshArtists stores) over the present tracks readable by ctx that are not program
-// episodes: the albums it is the album artist of with such a track, and those tracks in
-// either role.
 func (s *Store) ArtistMusicCounts(ctx context.Context, artistID string) (albums, songs int, err error) {
 	var n struct {
 		Albums int `db:"albums"`
@@ -197,8 +162,6 @@ func (s *Store) ArtistMusicCounts(ctx context.Context, artistID string) (albums,
 	return n.Albums, n.Songs, nil
 }
 
-// programsFilter adds the condition for a Programs filter value; isProgram is the
-// condition that a row is a program.
 func programsFilter(w *where, mode, isProgram string) {
 	switch mode {
 	case ProgramsExclude:
@@ -210,19 +173,15 @@ func programsFilter(w *where, mode, isProgram string) {
 	}
 }
 
-// ProgramShow is a program album with the user's progress through its episodes, the
-// readable present tracks of the album.
 type ProgramShow struct {
 	model.Album
 	Episodes      int   `db:"episodes" json:"episodes"`
-	Played        int   `db:"played_episodes" json:"played"`          // played and not bookmarked
-	InProgress    int   `db:"in_progress_episodes" json:"inProgress"` // bookmarked
-	LatestEpisode int64 `db:"latest_episode" json:"latestEpisodeAt"`  // newest episode's created_at
-	ActivityAt    int64 `db:"activity_at" json:"activityAt"`          // latest of a new episode, a play, a bookmark
+	Played        int   `db:"played_episodes" json:"played"`
+	InProgress    int   `db:"in_progress_episodes" json:"inProgress"`
+	LatestEpisode int64 `db:"latest_episode" json:"latestEpisodeAt"`
+	ActivityAt    int64 `db:"activity_at" json:"activityAt"`
 }
 
-// ListProgramShows returns the program albums readable by ctx with the user's progress,
-// most recent activity first.
 func (s *Store) ListProgramShows(ctx context.Context, userID string) ([]ProgramShow, error) {
 	shows := []ProgramShow{}
 	isProgram := s.albumProgram(ctx, "al")
@@ -251,8 +210,6 @@ func (s *Store) ListProgramShows(ctx context.Context, userID string) ([]ProgramS
 	return shows, nil
 }
 
-// TrackBookmarks returns the user's bookmarks of the given tracks that ctx may read, in no
-// particular order.
 func (s *Store) TrackBookmarks(ctx context.Context, userID string, trackIDs []string) ([]model.Bookmark, error) {
 	out := []model.Bookmark{}
 	for _, chunk := range chunks(dedupe(trackIDs)) {
@@ -268,8 +225,6 @@ func (s *Store) TrackBookmarks(ctx context.Context, userID string, trackIDs []st
 	return out, nil
 }
 
-// SetBookmarkPosition creates or moves the user's bookmark of a track, keeping the comment
-// of an existing one.
 func (s *Store) SetBookmarkPosition(ctx context.Context, userID, trackID string, positionMs int64) (*model.Bookmark, error) {
 	now := util.NowMs()
 	if _, err := s.db.W.ExecContext(ctx, `INSERT INTO bookmarks (user_id, track_id, position_ms, comment, created_at, updated_at)

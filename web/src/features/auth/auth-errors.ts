@@ -3,7 +3,6 @@ import type { TFunction } from 'i18next'
 import { isApiError } from '@/lib/api/client'
 import { errorMessage } from '@/lib/errors'
 
-/** Message for a failed login / setup request. */
 export function authErrorMessage(error: unknown, t: TFunction, mode: 'login' | 'setup'): string {
   if (isApiError(error)) {
     if (error.status === 429 || error.code === 'rate_limited') return t('auth:errors.rateLimited')

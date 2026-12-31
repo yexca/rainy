@@ -11,10 +11,6 @@ import type { PlayerTone } from './scrubber'
 
 type ButtonProps = Omit<ComponentProps<'button'>, 'children'>
 
-/**
- * Round icon button with iOS press feedback: a soft circular highlight fades in behind the glyph
- * and the glyph shrinks while pressed (transform/opacity only).
- */
 export function PressButton({
   tone,
   className,
@@ -46,7 +42,6 @@ export function PressButton({
   )
 }
 
-/** Play/pause with a cross-fading glyph. */
 export function PlayPauseButton({
   tone,
   size = 'lg',
@@ -133,7 +128,6 @@ export function NextButton({ tone, size = 'lg', className, ...props }: ButtonPro
   )
 }
 
-/** Toggle with an "on" state (accent tint in the bar, filled pill on artwork). */
 export function ModeToggle({
   tone,
   active,
@@ -186,7 +180,6 @@ export function RepeatButton({ tone, className }: { tone: PlayerTone; className?
   )
 }
 
-/** Infinite mode: keeps adding songs like the ones playing while repeat is off. */
 export function InfiniteButton({ tone, className }: { tone: PlayerTone; className?: string }) {
   const { t } = useTranslation('player')
   const infinite = usePlayer((s) => s.infinite)

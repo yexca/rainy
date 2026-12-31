@@ -9,13 +9,8 @@ import (
 	"unicode/utf8"
 )
 
-// Songs come back from the web app when a manager starts a download, so they are validated
-// before their ids reach a source script.
-
 var albumIDPattern = regexp.MustCompile(`^[0-9A-Za-z_-]{0,64}$`)
 
-// extraKeys lists the Extra keys each platform may carry and how to validate them;
-// required keys must be present.
 var extraKeys = map[string]map[string]struct {
 	valid    func(string) bool
 	required bool
@@ -65,7 +60,6 @@ func textOK(s string, max int) bool {
 	return utf8.ValidString(s) && utf8.RuneCountInString(s) <= max && !strings.ContainsAny(s, "\x00")
 }
 
-// Validate checks a song sent by a client.
 func (s Song) Validate() error {
 	bad := func(what string) error { return fmt.Errorf("%w: invalid song %s", ErrInvalid, what) }
 	if !ValidPlatform(s.Platform) {
@@ -121,8 +115,7 @@ func (s Song) Validate() error {
 
 const kugouSongPage = "https://www.kugou.com/song/"
 
-// pageURL returns the song's page on its catalogue's website (lx-music's
-// getMusicDetailPageUrl, upgraded to HTTPS).
+// getMusicDetailPageUrl in lx-music, upgraded to HTTPS
 func (s Song) pageURL() string {
 	switch s.Platform {
 	case Kuwo:
@@ -140,7 +133,6 @@ func (s Song) pageURL() string {
 	return ""
 }
 
-// Normalize validates a song sent by a client and recomputes the fields the server owns.
 func (s *Song) Normalize() error {
 	if err := s.Validate(); err != nil {
 		return err
@@ -158,8 +150,7 @@ func (s *Song) Normalize() error {
 	return nil
 }
 
-// MusicInfo returns the song in the format lx-music passes to source scripts
-// (toOldMusicInfo in lx-music's src/common/utils/tools.ts).
+// toOldMusicInfo in lx-music's src/common/utils/tools.ts
 func (s Song) MusicInfo() map[string]any {
 	types := make([]map[string]any, 0, len(s.Qualities))
 	byType := map[string]any{}

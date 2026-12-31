@@ -7,7 +7,6 @@ import { isIOS, isStandalone } from '@/lib/platform'
 
 import { SettingsRow, SettingsSection } from './settings-ui'
 
-/** "Install app" row: Chromium prompt, iOS instructions, or nothing when already installed. */
 export function InstallSection() {
   const { t } = useTranslation('settings')
   const event = useInstallPrompt((s) => s.event)
@@ -58,7 +57,6 @@ const SHORTCUTS = [
   { keys: ['Esc'], label: 'shortcuts.leaveFocus' },
 ] as const
 
-/** Keyboard shortcuts: Quick actions and the player (hidden on touch-only devices). */
 export function ShortcutsSection() {
   const { t } = useTranslation('settings')
   if (typeof window.matchMedia === 'function' && !window.matchMedia('(any-pointer: fine)').matches) return null

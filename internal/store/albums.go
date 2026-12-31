@@ -15,42 +15,36 @@ const albumCols = `al.id, al.library_id, al.name, al.sort_name, al.album_artist,
 	al.release_date, al.genre, al.compilation, al.song_count, al.disc_count, al.duration, al.size, al.cover_path, al.cover_track_id,
 	al.mbz_album_id, al.search_text, al.created_at, al.updated_at, ` + albumArtistLinks + `, ` + annotationCols
 
-// albumSelect is "SELECT <album columns>, <program> FROM <albums as seen by ctx> al".
 func (s *Store) albumSelect(ctx context.Context) string {
 	return s.albumSelectFrom(ctx, AlbumsFrom(ctx))
 }
 
-// albumSelectFrom is albumSelect over from, an albums table or sub-select.
 func (s *Store) albumSelectFrom(ctx context.Context, from string) string {
 	return `SELECT ` + albumCols + `, ` + s.albumProgram(ctx, "al") + ` AS program FROM ` + from + ` al`
 }
 
-// AlbumQuery filters ListAlbums.
 type AlbumQuery struct {
-	UserID   string
-	Q        string
-	ArtistID string // albums it is an album artist of (track_artists)
-	// SoleArtist keeps, with ArtistID, only the albums ArtistID is the only album artist of.
-	SoleArtist bool
-	Genre      string // albums containing a readable non-missing track of this genre
-	LibraryID  int64
-	FromYear   int // if FromYear > ToYear the bounds are swapped (Subsonic byYear)
-	ToYear     int
-	Starred    bool
-	Played     bool   // only albums played by UserID (play_count > 0)
-	Programs   string // ProgramsAll | ProgramsExclude | ProgramsOnly (Album.Program)
-	// CreatedAfter keeps albums whose created_at is at or after this unix ms time (0 = any).
+	UserID       string
+	Q            string
+	ArtistID     string
+	SoleArtist   bool
+	Genre        string
+	LibraryID    int64
+	FromYear     int
+	ToYear       int
+	Starred      bool
+	Played       bool
+	Programs     string
 	CreatedAfter int64
-	IDs          []string // only these albums when non-nil (an empty list matches nothing)
-	Sort         string   // name, artist, year, recent, random, played, frequent, starred, rating, songCount, duration
+	IDs          []string
+	Sort         string
 	Order        string
-	Seed         uint32 // with Sort "random": the same non-zero seed gives the same order; 0 = a new one per query
+	Seed         uint32
 	Offset       int
-	Limit        int  // 0 = unlimited
-	NoTotal      bool // skip counting the matches; ListAlbums then returns -1 as the total
+	Limit        int
+	NoTotal      bool
 }
 
-// albumDate orders albums within a year by release date, undated ones last ("NULLS LAST").
 const albumDate = "NULLIF(al.release_date, '')"
 
 var albumSorts = map[string]sortSpec{
@@ -78,7 +72,6 @@ func (q *AlbumQuery) where(ctx context.Context, s *Store) *where {
 		}
 	}
 	if q.Genre != "" {
-		// Only readable tracks count, so a hidden track's genre never matches its album.
 		w.add(`EXISTS (SELECT 1 FROM `+TracksFrom(ctx)+` t JOIN track_genres tg ON tg.track_id = t.id JOIN genres g ON g.id = tg.genre_id
 			WHERE t.album_id = al.id AND t.missing = 0 AND g.name = ?)`, q.Genre)
 	}
@@ -113,7 +106,6 @@ func (q *AlbumQuery) where(ctx context.Context, s *Store) *where {
 	return w
 }
 
-// ListAlbums returns a page of albums and the total number of matches (-1 with NoTotal).
 func (s *Store) ListAlbums(ctx context.Context, q AlbumQuery) ([]model.Album, int, error) {
 	w := q.where(ctx, s)
 	args := append([]any{q.UserID}, w.args...)
@@ -135,7 +127,6 @@ func (s *Store) ListAlbums(ctx context.Context, q AlbumQuery) ([]model.Album, in
 	order := orderBy(spec, q.Order, "al.id", q.Seed)
 	query := s.albumSelect(ctx) + join + w.sql() + order + limitClause(q.Offset, q.Limit)
 	if q.Limit > 0 {
-		// artist_links and program only for the page's albums
 		query = s.albumSelectFrom(ctx, "albums") + join + pageOf("al.id", AlbumsFrom(ctx)+" al"+join+w.sql(), order, q.Offset, q.Limit)
 		args = append([]any{q.UserID}, args...)
 	}
@@ -146,8 +137,6 @@ func (s *Store) ListAlbums(ctx context.Context, q AlbumQuery) ([]model.Album, in
 	return fillAlbums(albums), total, nil
 }
 
-// CountAlbums returns the number of albums matching q (its paging, sort and NoTotal ignored):
-// the ListAlbums total without listing a page.
 func (s *Store) CountAlbums(ctx context.Context, q AlbumQuery) (int, error) {
 	w := q.where(ctx, s)
 	return s.countAlbums(ctx, w, append([]any{q.UserID}, w.args...))
@@ -161,7 +150,6 @@ func (s *Store) countAlbums(ctx context.Context, w *where, args []any) (int, err
 	return total, nil
 }
 
-// GetAlbum returns one album.
 func (s *Store) GetAlbum(ctx context.Context, id, userID string) (*model.Album, error) {
 	var a model.Album
 	if err := s.db.R.GetContext(ctx, &a, s.albumSelect(ctx)+annotationJoin("album", "al.id")+` WHERE al.id = ?`, userID, id); err != nil {
@@ -171,9 +159,6 @@ func (s *Store) GetAlbum(ctx context.Context, id, userID string) (*model.Album, 
 	return &a, nil
 }
 
-// AlbumsAppearsOn returns albums containing non-missing tracks linked to artistID as one of
-// their artists whose album artists do not include it (compilations, features, a circle's
-// albums), ordered by year, release date and name.
 func (s *Store) AlbumsAppearsOn(ctx context.Context, artistID, userID string) ([]model.Album, error) {
 	var albums []model.Album
 	err := s.db.R.SelectContext(ctx, &albums, s.albumSelect(ctx)+annotationJoin("album", "al.id")+`
@@ -187,37 +172,31 @@ func (s *Store) AlbumsAppearsOn(ctx context.Context, artistID, userID string) ([
 	return fillAlbums(albums), nil
 }
 
-// ---- artists
-
 const artistCols = `ar.id, ar.name, ar.sort_name, ar.index_key, ar.album_count, ar.song_count, ar.mbz_artist_id,
 	ar.image_path, ar.search_text, ar.created_at, ar.updated_at, ` + annotationCols
 
-// artistSelect is "SELECT <artist columns> FROM <artists as seen by ctx> ar".
 func artistSelect(ctx context.Context) string {
 	return `SELECT ` + artistCols + ` FROM ` + ArtistsFrom(ctx) + ` ar`
 }
 
-// ArtistQuery filters ListArtists.
 type ArtistQuery struct {
 	UserID           string
 	Q                string
-	LibraryID        int64 // artists with non-missing tracks in this library
-	AlbumArtistsOnly bool  // album_count > 0
+	LibraryID        int64
+	AlbumArtistsOnly bool
 	Starred          bool
-	ExcludePrograms  bool   // only artists with a present track outside program folders (of their albums, with AlbumArtistsOnly)
-	Sort             string // name, albumCount, songCount, played, frequent, random, recent
+	ExcludePrograms  bool
+	Sort             string
 	Order            string
-	Seed             uint32 // as AlbumQuery.Seed
+	Seed             uint32
 	Offset           int
-	Limit            int // 0 = unlimited
+	Limit            int
 }
 
-// artistLetter is an artist's index letter ("#" when unset); "#" sorts before "A".
 const artistLetter = `CASE WHEN ar.index_key = '' THEN '#' ELSE ar.index_key END`
 
 var artistSorts = map[string]sortSpec{
-	// Index letter first, so each letter is one contiguous run (a Han name sorts under its
-	// pinyin initial) and the offsets of ArtistIndex line up with the list.
+	// Letters are contiguous runs, as the offsets of ArtistIndex need.
 	"name":       {expr: artistLetter, with: []string{"ar.sort_name"}, then: []string{"ar.name COLLATE NOCASE"}},
 	"albumCount": {expr: "ar.album_count", desc: true, then: []string{"ar.sort_name"}},
 	"songCount":  {expr: "ar.song_count", desc: true, then: []string{"ar.sort_name"}},
@@ -229,7 +208,6 @@ var artistSorts = map[string]sortSpec{
 	"rating":     {expr: "COALESCE(an.rating, 0)", desc: true, then: []string{"ar.sort_name"}},
 }
 
-// where returns the conditions of q over artistsCounted, those of ctx's scope included.
 func (q *ArtistQuery) where(ctx context.Context, s *Store) (*where, error) {
 	w := &where{}
 	w.tokens("ar", q.Q)
@@ -244,7 +222,7 @@ func (q *ArtistQuery) where(ctx context.Context, s *Store) (*where, error) {
 	if q.AlbumArtistsOnly {
 		role = RoleAlbumArtist
 	}
-	readable := false // a condition already requires a readable track in role
+	readable := false
 	if q.LibraryID > 0 {
 		w.add(artistHasTrack(ctx, narrow, "", inList("t.library_id", []int64{q.LibraryID})))
 		readable = role == ""
@@ -265,9 +243,7 @@ func (q *ArtistQuery) where(ctx context.Context, s *Store) (*where, error) {
 	return w, nil
 }
 
-// narrowScope reports whether ctx reads less than half of the indexed tracks: then an artist
-// list is cheaper to find from the readable tracks than artist by artist (artistHasTrack).
-// Either way gives the same artists.
+// Only picks the cheaper plan of artistHasTrack: both give the same artists.
 func (s *Store) narrowScope(ctx context.Context) (bool, error) {
 	c := trackSetCond(ctx, "st.")
 	if c == "" {
@@ -280,11 +256,7 @@ func (s *Store) narrowScope(ctx context.Context) (bool, error) {
 	return narrow, nil
 }
 
-// artistPage returns the page of artists matching w in order and, with count, the number of
-// all matches (else 0). It picks and counts the matches by id in one inner query, so the
-// album and song counts of a scoped ctx are computed for the page only, or for every match
-// when order needs them. An unseeded random order is drawn anew within the page. orderArgs
-// are the arguments of order.
+// The inner query picks and counts the matches by id, so a scoped ctx counts albums and songs for the page only.
 func (s *Store) artistPage(ctx context.Context, userID string, w *where, order string, offset, limit int, count bool, orderArgs ...any) ([]model.Artist, int, error) {
 	from := artistsCounted(ctx) + ` ar` + annotationJoin("artist", "ar.id")
 	total := "0"
@@ -320,7 +292,6 @@ func (s *Store) artistPage(ctx context.Context, userID string, w *where, order s
 	return fillArtists(artists), n, nil
 }
 
-// ListArtists returns a page of artists and the total number of matches.
 func (s *Store) ListArtists(ctx context.Context, q ArtistQuery) ([]model.Artist, int, error) {
 	w, err := q.where(ctx, s)
 	if err != nil {
@@ -337,9 +308,6 @@ func (s *Store) ListArtists(ctx context.Context, q ArtistQuery) ([]model.Artist,
 	return artists, total, nil
 }
 
-// ArtistIndex returns the index letters of ListArtists(q) sorted by name in q.Order, each
-// with its artist count and the offset of its first artist; q.Sort, Offset and Limit are
-// ignored and letters without artists are left out.
 func (s *Store) ArtistIndex(ctx context.Context, q ArtistQuery) ([]model.ArtistLetter, error) {
 	w, err := q.where(ctx, s)
 	if err != nil {
@@ -363,12 +331,10 @@ func (s *Store) ArtistIndex(ctx context.Context, q ArtistQuery) ([]model.ArtistL
 	return letters, nil
 }
 
-// GetArtist returns one artist; the id of an alias returns the artist it is merged into.
 func (s *Store) GetArtist(ctx context.Context, id, userID string) (*model.Artist, error) {
 	var a model.Artist
 	err := s.db.R.GetContext(ctx, &a, artistSelect(ctx)+annotationJoin("artist", "ar.id")+` WHERE ar.id = ?`, userID, id)
 	if errors.Is(err, sql.ErrNoRows) {
-		// The id of an alias (a link from before the merge) finds the artist it is merged into.
 		to, rerr := s.ResolveArtistID(ctx, id)
 		if rerr != nil {
 			return nil, rerr
@@ -384,8 +350,6 @@ func (s *Store) GetArtist(ctx context.Context, id, userID string) (*model.Artist
 	return &a, nil
 }
 
-// ListGenres returns genres that have non-missing tracks, with song/album counts, sorted
-// by name.
 func (s *Store) ListGenres(ctx context.Context) ([]model.Genre, error) {
 	genres := []model.Genre{}
 	err := s.db.R.SelectContext(ctx, &genres, `SELECT g.id, g.name, COUNT(DISTINCT t.id) AS song_count,
@@ -398,13 +362,9 @@ func (s *Store) ListGenres(ctx context.Context) ([]model.Genre, error) {
 	return genres, err
 }
 
-// ---- search
-
-// SearchQuery is a combined artist/album/track search. A limit <= 0 returns no items of
-// that kind (Subsonic semantics: artistCount=0 means none).
 type SearchQuery struct {
 	UserID       string
-	Q            string // "" matches everything (Subsonic search3 full sync)
+	Q            string
 	LibraryID    int64
 	ArtistOffset int
 	ArtistLimit  int
@@ -414,16 +374,12 @@ type SearchQuery struct {
 	TrackLimit   int
 }
 
-// SearchResult holds the matches of Search; slices are never nil.
 type SearchResult struct {
 	Artists []model.Artist `json:"artists"`
 	Albums  []model.Album  `json:"albums"`
 	Tracks  []model.Track  `json:"tracks"`
 }
 
-// Search matches every token of q (where.tokens) against the search columns of artists (only
-// those with albums or songs), albums and non-missing tracks. Rows found by a reading alone
-// come last (textFirst).
 func (s *Store) Search(ctx context.Context, q SearchQuery) (*SearchResult, error) {
 	res := &SearchResult{Artists: []model.Artist{}, Albums: []model.Album{}, Tracks: []model.Track{}}
 	if q.ArtistLimit > 0 {

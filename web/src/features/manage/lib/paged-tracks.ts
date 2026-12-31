@@ -1,8 +1,3 @@
-/**
- * Random-access paging over `/api/tracks` for the virtualized manager table: only the pages
- * covering the visible rows are fetched (so jumping to the end of a 50k-track library doesn't
- * load everything in between).
- */
 import { useQueries, useQueryClient, type QueryClient } from '@tanstack/react-query'
 import { useCallback } from 'react'
 
@@ -14,7 +9,6 @@ import { manageKeys } from '../queries'
 export const PAGE_SIZE = 100
 const FETCH_ALL_LIMIT = 1000
 
-/** Query options for one page of the manager table (page 0 also yields the total). */
 export function trackPageQuery(params: TrackListParams, page: number) {
   return {
     queryKey: manageKeys.trackPage(params, page),
@@ -25,18 +19,15 @@ export function trackPageQuery(params: TrackListParams, page: number) {
 }
 
 export interface PagedRows {
-  /** Row at `index`, `undefined` while its page loads. */
   rowAt: (index: number) => Track | undefined
-  /** Make sure rows `[from, to]` are loaded (e.g. before a shift-range selection) and return them with their indexes. */
   ensureRange: (from: number, to: number) => Promise<{ index: number; track: Track }[]>
 }
 
-/** Fetch (and subscribe to) the pages covering `visibleIndexes`. */
 export function usePagedRows(params: TrackListParams, visibleIndexes: readonly number[]): PagedRows {
   const queryClient = useQueryClient()
   const pages = new Set<number>()
   for (const i of visibleIndexes) pages.add(Math.floor(i / PAGE_SIZE))
-  // Subscribing re-renders the table when a visible page arrives.
+  // Subscribes only: rowAt reads the cache.
   useQueries({ queries: [...pages].sort((a, b) => a - b).map((p) => trackPageQuery(params, p)) })
 
   const rowAt = useCallback(
@@ -67,7 +58,6 @@ export function usePagedRows(params: TrackListParams, visibleIndexes: readonly n
   return { rowAt, ensureRange }
 }
 
-/** Every track matching `params` in table order (for "select all matching" actions). */
 export async function fetchAllMatching(queryClient: QueryClient, params: TrackListParams): Promise<Track[]> {
   const out: Track[] = []
   for (let offset = 0; ; offset += FETCH_ALL_LIMIT) {

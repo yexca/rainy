@@ -23,14 +23,6 @@ import { DockModeItems } from './dock-mode-menu'
 import { TimerGlyph, TimerPanelContent } from './stop-timer-button'
 import { ModeToggle } from './transport'
 
-/**
- * Right end of the bottom bar: the "Player options" menu (layout, lyrics in the bar,
- * picture-in-picture lyrics, auto-stop timer) and, while picture-in-picture lyrics or a timer is
- * on, a tinted button for each beside it, so a running mode stays in view and one press away; the
- * timer's shows the minutes left on a sleep timer. The timer panel opens
- * above this group, from the menu or from the timer button. `onMenuOpenChange` keeps the
- * auto-hiding bar up while the menu or the panel is open.
- */
 export function BarOptions({ onMenuOpenChange }: { onMenuOpenChange?: (open: boolean) => void }) {
   const { t } = useTranslation('player')
   const [pipSupported] = useState(() => pipLyricsSupport() !== null)
@@ -42,9 +34,7 @@ export function BarOptions({ onMenuOpenChange }: { onMenuOpenChange?: (open: boo
   const hasTrack = !!useCurrentTrack()
   const [panelOpen, setPanelOpen] = useState(false)
   const menuButton = useRef<HTMLButtonElement>(null)
-  /** The timer item was picked: the panel opens once the menu has closed. */
   const panelPending = useRef(false)
-  /** The panel was opened from the menu, so focus goes back to the menu button. */
   const panelFromMenu = useRef(false)
   const interactedOutside = useRef(false)
   const timerLabel = t('timer.title')
@@ -52,14 +42,12 @@ export function BarOptions({ onMenuOpenChange }: { onMenuOpenChange?: (open: boo
   const focusMenuButton = () => menuButton.current?.focus()
 
   const onMenuChange = (open: boolean) => {
-    // The timer panel takes over from the menu, so the bar stays up in between.
     if (!open && panelPending.current) return
     onMenuOpenChange?.(open)
   }
 
   const openPanel = (fromMenu: boolean) => {
     panelFromMenu.current = fromMenu
-    // The "stopped playback" message sits where the panel opens, and the panel says more.
     toast.dismiss(STOP_TOAST_ID)
     setPanelOpen(true)
   }
@@ -82,7 +70,6 @@ export function BarOptions({ onMenuOpenChange }: { onMenuOpenChange?: (open: boo
               className="size-8 rounded-md"
               onClick={() => {
                 togglePipLyrics()
-                // This button goes away with the window.
                 focusMenuButton()
               }}
             >
@@ -156,9 +143,7 @@ export function BarOptions({ onMenuOpenChange }: { onMenuOpenChange?: (open: boo
         onCloseAutoFocus={(event) => {
           const outside = interactedOutside.current
           interactedOutside.current = false
-          // Radix returns focus to the timer button; with none to return to (opened from the
-          // menu, or the timer was just turned off) the menu button takes it, unless the user
-          // clicked elsewhere.
+          // Radix returns focus to the timer button; without one, the menu button takes it.
           if (!panelFromMenu.current && timerOn) return
           event.preventDefault()
           if (!outside) focusMenuButton()

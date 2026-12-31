@@ -1,6 +1,4 @@
-// Package backup creates and checks application-state snapshots under the data
-// directory, on demand from the maintenance CLI and on a schedule while the server runs.
-// Music, trash files, caches, and yt-dlp files are backed up separately.
+// Package backup creates and checks snapshots of the application state: docs/architecture/contract.md §5.19.
 package backup
 
 import (
@@ -43,10 +41,6 @@ type Manifest struct {
 	Files      map[string]File `json:"files"`
 }
 
-// Create makes an exclusive backups/name directory. VACUUM INTO reads a consistent
-// live SQLite snapshot, including committed WAL data, without migrating the source.
-// A manifest is written only after the snapshot passes all restore checks. Names that
-// start with the scheduled prefix (any case) are reserved for Schedule.
 func Create(ctx context.Context, dataDir, name, version string) (*Manifest, error) {
 	if reservedName(name) {
 		return nil, fmt.Errorf("backup names starting with %q are reserved for scheduled backups", scheduledPrefix)
@@ -102,7 +96,6 @@ func create(ctx context.Context, dataDir, name, version string) (*Manifest, erro
 	if err := errors.Join(snapshotErr, closeErr); err != nil {
 		return nil, fmt.Errorf("creating database snapshot: %w", err)
 	}
-	// Refuse a key replaced while the database was being copied.
 	after, err := readSmall(keyPath, auth.KeySize)
 	if err != nil || !slices.Equal(key, after) {
 		return nil, errors.New("secret.key changed during backup; retry")
@@ -154,8 +147,6 @@ func create(ctx context.Context, dataDir, name, version string) (*Manifest, erro
 	return m, nil
 }
 
-// Verify checks hashes, SQLite integrity, the migration chain and the key against
-// stored credentials. It never restores files or migrates the snapshot.
 func Verify(ctx context.Context, dataDir, name string) (*Manifest, error) {
 	target, err := location(dataDir, name)
 	if err != nil {
@@ -379,7 +370,7 @@ func checkDatabase(ctx context.Context, p string, key []byte) ([]string, error) 
 				return nil, err
 			}
 			if query.jsonEncoded && encrypted != "" {
-				// store.SetValue stores strings as JSON literals ("<base64>").
+				// store.SetValue stores strings as JSON literals.
 				var decoded string
 				if err := json.Unmarshal([]byte(encrypted), &decoded); err == nil {
 					encrypted = decoded

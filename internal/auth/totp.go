@@ -17,50 +17,27 @@ import (
 	"rainy/internal/model"
 )
 
-// Two-factor sign-in (docs/architecture/contract.md §5.5). A user can add an RFC 6238 TOTP
-// code to their web sign-in, with the parameters every authenticator app supports by
-// default: HMAC-SHA1, six digits, a 30-second step, and one step of clock skew either way.
-// A code works once: the step of every accepted code is recorded, and a code of that step
-// or an earlier one is refused.
-//
-// Subsonic clients cannot send a code, so while two-factor sign-in is on Subsonic refuses
-// the account password and takes an app password instead: a random password the server
-// generates, stores encrypted like the account password (token authentication needs the
-// plain text) and shows once. A leaked account password therefore never bypasses the code.
-
 const (
-	totpPeriod      = 30
-	totpDigits      = 6
-	totpSkew        = 1
-	totpSecretBytes = 20 // 160 bits, as RFC 4226 recommends
-	// TOTPIssuer names the server in authenticator apps.
-	TOTPIssuer = "Rainy"
-	// enrollmentTTL is how long a started setup waits for its confirming code.
-	enrollmentTTL = 10 * time.Minute
-	// maxEnrollmentAttempts wrong codes end a setup.
+	totpPeriod            = 30
+	totpDigits            = 6
+	totpSkew              = 1
+	totpSecretBytes       = 20
+	TOTPIssuer            = "Rainy"
+	enrollmentTTL         = 10 * time.Minute
 	maxEnrollmentAttempts = 5
-	// appPasswordGroups of four characters make an app password (80 bits).
-	appPasswordGroups = 4
+	appPasswordGroups     = 4
 )
 
 var (
-	// ErrTOTPRequired is returned by Login for a correct password of a user with two-factor
-	// sign-in on when no code was sent.
 	ErrTOTPRequired = errors.New("a two-factor code is required")
-	// ErrTOTPInvalid is a wrong, expired or already used code.
-	ErrTOTPInvalid = errors.New("the two-factor code is not valid")
-	// ErrNoEnrollment is returned when no two-factor setup is open (or it expired).
+	ErrTOTPInvalid  = errors.New("the two-factor code is not valid")
 	ErrNoEnrollment = errors.New("no two-factor setup is open; start again")
-	// ErrTwoFactorOn is returned when a setup starts while two-factor sign-in is on.
-	ErrTwoFactorOn = errors.New("two-factor sign-in is already on")
-	// ErrTwoFactorOff is returned for an operation that needs two-factor sign-in on.
+	ErrTwoFactorOn  = errors.New("two-factor sign-in is already on")
 	ErrTwoFactorOff = errors.New("two-factor sign-in is off")
 )
 
 var totpEncoding = base32.StdEncoding.WithPadding(base32.NoPadding)
 
-// Enrollment is an open two-factor setup: the new secret in base32 and its otpauth://
-// address for authenticator apps.
 type Enrollment struct {
 	Secret    string
 	URI       string
@@ -73,13 +50,11 @@ type enrollment struct {
 	attempts  int
 }
 
-// enrollments are the open setups, by user ID, held in memory only.
 type enrollments struct {
 	mu   sync.Mutex
 	open map[string]*enrollment
 }
 
-// totpURI is the otpauth:// address of secret for username.
 func totpURI(secret, username string) string {
 	q := url.Values{}
 	q.Set("secret", secret)
@@ -91,7 +66,7 @@ func totpURI(secret, username string) string {
 	return "otpauth://totp/" + url.PathEscape(TOTPIssuer+":"+username) + "?" + strings.ReplaceAll(q.Encode(), "+", "%20")
 }
 
-// totpCode is the code of one time step (RFC 4226 dynamic truncation).
+// RFC 4226, dynamic truncation.
 func totpCode(secret []byte, step int64) string {
 	var counter [8]byte
 	binary.BigEndian.PutUint64(counter[:], uint64(step))
@@ -110,8 +85,6 @@ func totpCode(secret []byte, step int64) string {
 
 func totpStep(now time.Time) int64 { return now.Unix() / totpPeriod }
 
-// normalizeCode keeps a code of exactly six digits, allowing the space or hyphen some apps
-// show in its middle; anything else is "".
 func normalizeCode(code string) string {
 	cleaned := strings.NewReplacer(" ", "", "-", "").Replace(strings.TrimSpace(code))
 	if len(cleaned) != totpDigits {
@@ -125,8 +98,7 @@ func normalizeCode(code string) string {
 	return cleaned
 }
 
-// matchTOTP returns the step whose code equals code within the skew window, checking every
-// step so the time taken does not depend on which one matched.
+// Checks every step, so the time taken does not tell which one matched.
 func matchTOTP(secret []byte, code string, now time.Time) (int64, bool) {
 	code = normalizeCode(code)
 	current := totpStep(now)
@@ -139,8 +111,6 @@ func matchTOTP(secret []byte, code string, now time.Time) (int64, bool) {
 	return matched, ok
 }
 
-// newAppPassword returns a random app password: four groups of four lowercase letters and
-// digits, such as "abcd-efgh-2345-mnop".
 func newAppPassword() (string, error) {
 	const alphabet = "abcdefghijklmnopqrstuvwxyz234567"
 	raw := make([]byte, appPasswordGroups*4)
@@ -157,8 +127,6 @@ func newAppPassword() (string, error) {
 	return b.String(), nil
 }
 
-// BeginTwoFactor opens a setup for u with a new secret, replacing any open one. It expires
-// after ten minutes.
 func (s *Service) BeginTwoFactor(u *model.User) (Enrollment, error) {
 	if u.TOTPSecretEnc != "" {
 		return Enrollment{}, ErrTwoFactorOn
@@ -181,17 +149,12 @@ func (s *Service) BeginTwoFactor(u *model.User) (Enrollment, error) {
 	return Enrollment{Secret: encoded, URI: totpURI(encoded, u.Username), ExpiresAt: e.expiresAt}, nil
 }
 
-// CancelTwoFactor ends the open setup of a user.
 func (s *Service) CancelTwoFactor(userID string) {
 	s.enroll.mu.Lock()
 	defer s.enroll.mu.Unlock()
 	delete(s.enroll.open, userID)
 }
 
-// EnableTwoFactor turns two-factor sign-in on with the open setup's secret. code must be a
-// code of that secret (ErrTOTPInvalid; five wrong codes end the setup) and password the
-// account password (ErrInvalidCredentials). It returns the app password for Subsonic
-// clients, which is shown once.
 func (s *Service) EnableTwoFactor(ctx context.Context, u *model.User, password, code string) (string, error) {
 	if u.TOTPSecretEnc != "" {
 		return "", ErrTwoFactorOn
@@ -230,9 +193,8 @@ func (s *Service) EnableTwoFactor(ctx context.Context, u *model.User, password, 
 	if err != nil {
 		return "", err
 	}
-	// The confirming code's step is spent, so the same code cannot sign in. The update only
-	// applies while two-factor sign-in is still off: u may be stale when two confirmations
-	// race, and the loser must not replace the winner's secret and app password.
+	// u may be stale when two confirmations race: the update applies only while two-factor sign-in
+	// is off, so the loser cannot replace the winner's secret and app password.
 	on, err := s.st.EnableUserTwoFactor(ctx, u.ID, secretEnc, step, appEnc)
 	if err != nil {
 		return "", err
@@ -244,9 +206,6 @@ func (s *Service) EnableTwoFactor(ctx context.Context, u *model.User, password, 
 	return appPassword, nil
 }
 
-// DisableTwoFactor turns two-factor sign-in off after checking the account password
-// (ErrInvalidCredentials) and a current code (ErrTOTPInvalid, counted against the
-// wrong-code budget like sign-in; ErrTOTPLocked once spent). The app password goes too.
 func (s *Service) DisableTwoFactor(ctx context.Context, u *model.User, password, code string) error {
 	if u.TOTPSecretEnc == "" {
 		return ErrTwoFactorOff
@@ -260,9 +219,6 @@ func (s *Service) DisableTwoFactor(ctx context.Context, u *model.User, password,
 	return s.st.ClearUserTwoFactor(ctx, u.ID)
 }
 
-// ResetTwoFactor turns a user's two-factor sign-in off without a code and removes the app
-// password. It is the recovery for a lost authenticator, by an administrator for another
-// user or by `rainy user reset-totp` on the host.
 func (s *Service) ResetTwoFactor(ctx context.Context, userID string) error {
 	s.CancelTwoFactor(userID)
 	if err := s.st.ClearUserTwoFactor(ctx, userID); err != nil {
@@ -272,8 +228,6 @@ func (s *Service) ResetTwoFactor(ctx context.Context, userID string) error {
 	return nil
 }
 
-// NewAppPassword replaces the app password of a user with two-factor sign-in on and
-// returns it; the old one stops working at once.
 func (s *Service) NewAppPassword(ctx context.Context, u *model.User) (string, error) {
 	if u.TOTPSecretEnc == "" {
 		return "", ErrTwoFactorOff
@@ -289,9 +243,7 @@ func (s *Service) NewAppPassword(ctx context.Context, u *model.User) (string, er
 	return appPassword, s.st.SetUserAppPassword(ctx, u.ID, enc)
 }
 
-// checkCode is checkTOTP within u's wrong-code budget: ErrTOTPLocked while it is spent, a
-// wrong code counts against it and a correct one clears it. Callers check the account
-// password first.
+// Callers check the account password first: nobody without it may spend or lock the budget.
 func (s *Service) checkCode(ctx context.Context, u *model.User, code string) error {
 	if !s.codes.acquire(u.ID) {
 		return ErrTOTPLocked
@@ -301,8 +253,6 @@ func (s *Service) checkCode(ctx context.Context, u *model.User, code string) err
 	return err
 }
 
-// checkTOTP checks code against u's secret and spends its step. A code of a step already
-// spent is ErrTOTPInvalid.
 func (s *Service) checkTOTP(ctx context.Context, u *model.User, code string) error {
 	plain, err := s.crypto.Decrypt(u.TOTPSecretEnc)
 	if err != nil {
@@ -326,9 +276,6 @@ func (s *Service) checkTOTP(ctx context.Context, u *model.User, code string) err
 	return nil
 }
 
-// SubsonicPassword returns the password Subsonic token authentication checks for u: the
-// app password while two-factor sign-in is on ("" when there is none, which matches no
-// token), else the account password.
 func (s *Service) SubsonicPassword(u *model.User) (string, error) {
 	if u.TOTPSecretEnc == "" {
 		return s.Password(u)
@@ -339,8 +286,6 @@ func (s *Service) SubsonicPassword(u *model.User) (string, error) {
 	return s.crypto.Decrypt(u.AppPasswordEnc)
 }
 
-// CheckSubsonicPassword reports whether password is u's Subsonic password (see
-// SubsonicPassword), in constant time.
 func (s *Service) CheckSubsonicPassword(u *model.User, password string) bool {
 	if u == nil {
 		return false

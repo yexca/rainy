@@ -4,7 +4,6 @@ import { useTranslation } from 'react-i18next'
 
 import { Badge } from '@/components/ui/badge'
 
-/** A section of the folder explorer (subfolders, tracks, images, …) with its heading bar. */
 export function ExplorerSection({
   title,
   count,
@@ -15,7 +14,6 @@ export function ExplorerSection({
 }: {
   title: string
   count: number
-  /** `false` keeps the heading for assistive tech only (the folder holds one kind of content). */
   showTitle?: boolean
   badge?: ReactNode
   actions?: ReactNode

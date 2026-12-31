@@ -1,12 +1,4 @@
-// Package scrobble sends plays, "now playing" updates and loved tracks to the users' linked
-// Last.fm and ListenBrainz accounts (docs/architecture/contract.md §5.16).
-//
-// Both services are off until an administrator turns them on (Last.fm also needs the
-// administrator's API key and shared secret). Plays are queued in the database and sent in
-// the background with retries, so an outage or a restart loses nothing; plays older than
-// MaxAge are dropped because the services no longer accept them. Credentials (Last.fm
-// session keys, ListenBrainz tokens, the Last.fm shared secret) are encrypted with
-// secret.key, never returned by the API and never logged.
+// Package scrobble sends plays to linked Last.fm and ListenBrainz accounts: docs/architecture/contract.md §5.16.
 package scrobble
 
 import (
@@ -24,56 +16,47 @@ import (
 	"rainy/internal/util"
 )
 
-// Services lists the scrobbling services in display order.
 var Services = []string{model.ScrobbleLastfm, model.ScrobbleListenBrainz}
 
-// ValidService reports whether id is a known service.
 func ValidService(id string) bool {
 	return id == model.ScrobbleLastfm || id == model.ScrobbleListenBrainz
 }
 
 const (
-	// MaxAge is how long a play may wait in the queue (Last.fm refuses older scrobbles).
-	MaxAge = 14 * 24 * time.Hour
-	// MinDuration: Last.fm only accepts tracks longer than 30 seconds.
+	MaxAge        = 14 * 24 * time.Hour
 	MinDuration   = 30
 	flushInterval = time.Minute
 	maxBackoff    = 6 * time.Hour
 	liveTimeout   = 10 * time.Second
-	maxLive       = 4 // concurrent now-playing / love requests
+	maxLive       = 4
 	maxLoveTracks = 50
 )
 
-// Cipher encrypts credentials (*auth.Crypto).
 type Cipher interface {
 	Encrypt(plain string) (string, error)
 	Decrypt(enc string) (string, error)
 }
 
-// Options configure the service. The URLs default to the real services (tests point them
-// at local servers).
 type Options struct {
 	Store           *store.Store
 	Cipher          Cipher
 	Settings        func(context.Context) model.Settings
-	Client          *http.Client // nil → 15 s timeout, HTTPS_PROXY / HTTP_PROXY honoured
+	Client          *http.Client
 	UserAgent       string
 	LastfmAPI       string
 	LastfmAuthURL   string
 	ListenBrainzAPI string
-	NoWorker        bool // tests drive Flush themselves
+	NoWorker        bool
 }
 
-// Track is what the services receive about a play.
 type Track struct {
 	Title, Artist, Album, AlbumArtist string
 	TrackNumber                       int
 	Duration                          float64
 	MbzTrackID                        string
-	PlayedAt                          int64 // unix ms; 0 for now playing
+	PlayedAt                          int64
 }
 
-// Service sends plays to the linked accounts.
 type Service struct {
 	st       *store.Store
 	cipher   Cipher
@@ -87,15 +70,14 @@ type Service struct {
 	cancel context.CancelFunc
 	wake   chan struct{}
 	done   chan struct{}
-	live   chan struct{} // semaphore for now-playing and love requests
+	live   chan struct{}
 	liveWG sync.WaitGroup
 	flush  sync.Mutex
 
 	mu      sync.Mutex
-	pending map[string]pendingAuth // user id → Last.fm web authentication in progress
+	pending map[string]pendingAuth
 }
 
-// New creates the service and starts the background sender (unless o.NoWorker).
 func New(o Options) *Service {
 	client := o.Client
 	if client == nil {
@@ -127,7 +109,6 @@ func New(o Options) *Service {
 	return s
 }
 
-// Close stops the sender and waits for requests in flight.
 func (s *Service) Close() {
 	s.cancel()
 	<-s.done
@@ -136,8 +117,6 @@ func (s *Service) Close() {
 
 func (s *Service) nowMs() int64 { return s.now().UnixMilli() }
 
-// active returns the services the administrator enabled (and, for Last.fm, configured),
-// with the Last.fm credentials.
 func (s *Service) active(ctx context.Context) (services []string, creds lastfmCreds) {
 	set := s.settings(ctx)
 	if set.LastfmEnabled {
@@ -180,8 +159,6 @@ func trackOf(t *model.Track, playedAt int64) Track {
 	return out
 }
 
-// scrobbable reports whether the services can make sense of a track: it needs a real
-// artist and title (Last.fm additionally refuses tracks of 30 seconds or less).
 func scrobbable(t Track, service string) bool {
 	if t.Title == "" || t.Artist == "" || t.Artist == scanner.UnknownArtist {
 		return false
@@ -200,9 +177,6 @@ func (s *Service) track(ctx context.Context, trackID string) (*model.Track, erro
 	return &ts[0], nil
 }
 
-// Played records a completed play (store.RecordPlay, which keeps origin) and queues it for the
-// user's enabled accounts unless the track is a program episode (Track.Program), whose plays
-// stay local. Queueing problems are logged, never returned: the play itself is recorded.
 func (s *Service) Played(ctx context.Context, userID, trackID string, at int64, client, origin string) error {
 	if at <= 0 {
 		at = s.nowMs()
@@ -242,7 +216,6 @@ func (s *Service) Played(ctx context.Context, userID, trackID string, at int64, 
 	return nil
 }
 
-// Wake asks the sender to flush the queue now.
 func (s *Service) Wake() {
 	select {
 	case s.wake <- struct{}{}:
@@ -250,8 +223,6 @@ func (s *Service) Wake() {
 	}
 }
 
-// goLive runs fn in the background when a slot is free (dropped otherwise: now playing and
-// loves are best effort).
 func (s *Service) goLive(fn func(ctx context.Context)) {
 	select {
 	case s.live <- struct{}{}:
@@ -267,7 +238,6 @@ func (s *Service) goLive(fn func(ctx context.Context)) {
 	}()
 }
 
-// credential returns the user's decrypted credential for an enabled, linked account.
 func (s *Service) credential(ctx context.Context, userID, service string) (string, bool) {
 	a, err := s.st.GetScrobbleAccount(ctx, userID, service)
 	if err != nil || !a.Enabled || a.CredentialEnc == "" {
@@ -281,8 +251,6 @@ func (s *Service) credential(ctx context.Context, userID, service string) (strin
 	return cred, true
 }
 
-// NowPlaying tells the user's enabled accounts what is playing (best effort, background;
-// program episodes are not reported).
 func (s *Service) NowPlaying(userID, trackID string) {
 	s.goLive(func(ctx context.Context) {
 		services, creds := s.active(ctx)
@@ -312,8 +280,6 @@ func (s *Service) NowPlaying(userID, trackID string) {
 	})
 }
 
-// Loved mirrors starring or unstarring tracks to the user's Last.fm loved tracks (best
-// effort, background, at most maxLoveTracks per call; program episodes are skipped).
 func (s *Service) Loved(userID string, trackIDs []string, loved bool) {
 	if len(trackIDs) == 0 {
 		return
@@ -346,8 +312,6 @@ func (s *Service) Loved(userID string, trackIDs []string, loved bool) {
 	})
 }
 
-// noteLiveError records what a now-playing or love request says about the account: a
-// revoked credential or a configuration problem. Transient failures are only logged.
 func (s *Service) noteLiveError(ctx context.Context, userID, service string, err error) {
 	if err == nil {
 		return
@@ -360,8 +324,6 @@ func (s *Service) noteLiveError(ctx context.Context, userID, service string, err
 	}
 	slog.Debug("scrobbling request failed", "service", service, "err", err)
 }
-
-// ---- the sender
 
 func (s *Service) loop() {
 	defer close(s.done)
@@ -378,11 +340,9 @@ func (s *Service) loop() {
 	}
 }
 
-// Flush sends every due queued play (called by the sender; exported for tests).
 func (s *Service) Flush(ctx context.Context) {
 	s.flush.Lock()
 	defer s.flush.Unlock()
-	// Old plays are dropped for every service, also one the administrator turned off since.
 	for _, svc := range Services {
 		if n, err := s.st.PurgeScrobblesBefore(ctx, svc, s.nowMs()-MaxAge.Milliseconds()); err != nil {
 			slog.Warn("dropping old scrobbles", "service", svc, "err", err)
@@ -409,7 +369,7 @@ func (s *Service) Flush(ctx context.Context) {
 func (s *Service) flushUser(ctx context.Context, service, userID string, creds lastfmCreds) {
 	cred, ok := s.credential(ctx, userID, service)
 	if !ok {
-		return // paused, revoked or unlinked: the plays wait (or age out)
+		return
 	}
 	batch := lastfmBatch
 	if service == model.ScrobbleListenBrainz {
@@ -441,7 +401,6 @@ func (s *Service) flushUser(ctx context.Context, service, userID string, creds l
 			}
 			switch kindOf(err) {
 			case kindRejected:
-				// The service refuses these plays as such; retrying would never help.
 				slog.Info("a scrobbling service refused plays", "service", service, "count", len(ids), "err", err)
 				_ = s.st.DeleteScrobbles(ctx, ids)
 				_ = s.st.SetScrobbleAccountError(ctx, userID, service, err.Error(), false)
@@ -469,7 +428,6 @@ func (s *Service) flushUser(ctx context.Context, service, userID string, creds l
 	}
 }
 
-// backoff is the wait before the n-th retry: 1, 2, 4, … minutes, at most maxBackoff.
 func backoff(n int) time.Duration {
 	d := time.Minute
 	for i := 1; i < n && d < maxBackoff; i++ {
@@ -478,7 +436,6 @@ func backoff(n int) time.Duration {
 	return min(d, maxBackoff)
 }
 
-// Errors of the account and administration methods.
 var (
 	ErrInvalid       = errors.New("invalid scrobbling request")
 	ErrDisabled      = errors.New("scrobbling to this service is turned off")

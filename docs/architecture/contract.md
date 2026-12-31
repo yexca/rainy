@@ -148,18 +148,18 @@ Environment variables (all optional):
 | `RAINY_DEV_CORS` | `` | extra allowed origin for /api during development (e.g. `http://localhost:5173`) |
 | `RAINY_MODE` | `production` | `production` \| `development` \| `demo`; development: `/api` requests without a valid session or API key are signed in as `RAINY_DEV_USER` (`auth.DevelopmentMiddleware` after `auth.Middleware`; a valid session still wins); `/rest` is unchanged. Local preview only (`docker/dev.yml` defaults to it). demo: read-only showcase, see [Demo mode](../operations/configuration.md#demo-mode) — `/api` uses `auth.DemoMiddleware` instead of `auth.Middleware`, then `demoReadOnly` (§7); `/rest` signs `u=demo` in with any password and refuses write methods (§6); `app.Settings` applies `app.DemoSettings`; `cmd/rainy` scans once at startup and skips `Scanner.Schedule` and `backup.Schedule`; `app.New` refuses to start without a valid `<data>/credits.json` (`demo.LoadCredits`, §5.21) |
 | `RAINY_DEV_USER` | `dev` | development-mode account; `app.New` calls `Auth.EnsureDevelopmentUser`, which creates a missing account as an administrator with a random password and uses an existing one unchanged (`App.DevUserID`) |
-| `RAINY_DEV_HOSTS` | `` | development mode only: comma-separated host names it answers besides `localhost`, `*.localhost` and IP literals (`server` router below); lower-cased, one trailing dot dropped, empty entries skipped; a scheme, port, wildcard or other non-name stops the server |
+| `RAINY_DEV_HOSTS` | `` | development mode only: comma-separated host names it answers besides `localhost`, `*.localhost` and IP literals (`server` router below); lower-cased, one trailing dot dropped, empty entries skipped; a scheme, port, wildcard or other non-name (labels of 1–63 letters, digits, `-` or `_`, 253 characters in all) stops the server |
 | `RAINY_DEMO_CONTACT` | `` | demo mode's copyright contact, returned by `GET /api/demo` (§7.1): a bare email address or an `http(s)` link without credentials, anything else stops the server; empty = none (demo mode logs a warning) |
 
 Values are trimmed; an empty value counts as unset. Booleans accept `1/0`, `true/false`, `yes/no`,
-`on/off`. Invalid values stop the server with one error per variable.
+`on/off`, `t/f` and `y/n` in any case. Invalid values stop the server with one error per variable.
 
 `config.Load() (*config.Config, error)` reads them (`LoadFrom(lookup)` for tests); `Config` fields:
 `Address string; Port int; DataDir, MusicDir string /*absolute after Load*/; ScanInterval time.Duration; ScanOnStart bool;
 BackupInterval time.Duration; BackupKeep int; BackupOnUpgrade bool; FFmpegPath, YtdlpPath string; LogLevel, LogFormat string; SessionTTL time.Duration; TrustProxy bool; DevCORS string;
 Mode, DevUser, DemoContact string; DevHosts []string` (`Development()` reports `Mode == ModeDevelopment`, `Demo()` reports `Mode == ModeDemo`)
-plus helpers `ListenAddr()`, `DBPath()`, `CacheDir()`, `ArtworkCacheDir()`, `TrashDir()`, `TmpDir()`, `YtdlpDir()`,
-`SecretKeyPath()`, `SetupCodePath()` and `EnsureDirs()` (creates the data, cache, artwork cache, trash and tmp directories).
+plus helpers `ListenAddr()`, `DBPath()`, `CacheDir()`, `ArtworkCacheDir()`, `TrashDir()`, `TmpDir()`, `StagingDir()`, `YtdlpDir()`,
+`SecretKeyPath()`, `SetupCodePath()` and `EnsureDirs()` (creates the data, cache, artwork cache, trash, tmp and staging directories).
 
 Data dir layout:
 ```
@@ -169,6 +169,8 @@ Data dir layout:
 /config/cache/artwork/    resized cover cache
 /config/trash/<libraryId>/<original relative path>   deleted files (restorable)
 /config/tmp/              upload staging; ytdlp-job-<id>/ and online-job-<id>/ work directories of running downloads
+/config/staging/<id>/     downloads waiting for review (§7.6)
+/config/backups/          snapshots of the database and key (§5.19)
 /config/ytdlp/            yt-dlp binary installed by Rainy, cache/, cookies/<site>.enc (0700/0600, encrypted with secret.key)
 /config/credits.json      music credits written by the operator; read at startup in demo mode only (§5.21)
 ```
@@ -178,7 +180,7 @@ Runtime-editable settings live in the `settings` table (see `model.Settings`, §
 ## 5. Backend contracts
 
 ### 5.1 Database
-The schema is the numbered migrations `internal/db/migrations/0001_init.sql` … `0023_play_origin_and_skips.sql`; read them,
+The schema is the numbered migrations `internal/db/migrations/0001_init.sql` … `0025_track_sound_span.sql`; read them,
 their column comments are part of this contract. Migrations are embedded, applied in lexical order, each in its own
 transaction, and tracked in `schema_migrations(version TEXT PK, applied_at INTEGER)`. Released migrations are immutable;
 a schema change adds the next number (see [Migrations](../development/migrations.md)).
@@ -212,7 +214,7 @@ with `/`, text columns `NOT NULL DEFAULT ''` unless NULL carries meaning.
 | `program_folders` | `(library_id, path)` | library folders (library-relative, never the root) whose tracks, in them and below them, are program episodes (`Track.Program`, §5.4); cascade on library delete |
 | `radio_stations` | id | stream and homepage URLs |
 | `edit_log` | autoincrement | user, action, track, path at the time, JSON `details` |
-| `trash` | id | original library-relative path, path under `<data>/trash`, size and names of the deleted file |
+| `trash` | id | original library-relative path, path under `<data>/trash`, size and names of the deleted file; the deleted track stays a missing track, indexed at the placeholder path `.rainy-trash/<track id>` so that its original path is free |
 | `lx_sources` | id | lx-music source scripts (§5.15): script, `script_hash` (unique), priority `position`, last start result, update notice |
 | `scrobble_accounts`, `scrobble_queue` | `(user_id, service)`; autoincrement | linked Last.fm / ListenBrainz accounts with encrypted credentials, and the plays waiting to be sent (§5.16) |
 | `daily_mixes`, `weekly_mixes` | `(user_id, day)`; `(user_id, week)` | stored mixes as JSON track ids (§5.18) |
@@ -237,6 +239,7 @@ func (d *DB) Optimize(ctx context.Context) error // PRAGMA optimize=0x10002 on W
 func (d *DB) Tx(ctx context.Context, fn func(tx *sqlx.Tx) error) error // on W; rollback on error/panic
 func (d *DB) Close() error                                              // writer closed last (WAL checkpoint)
 // package dbtest: func New(t testing.TB) *db.DB — temp dir file DB, migrated, closed via t.Cleanup
+//                 func SeedFile(t testing.TB, path string) — only the migrated file, for tests that start app.New; the migrations run once per test binary
 ```
 
 ### 5.2 Models (`internal/model`)
@@ -245,14 +248,17 @@ shape (mirrored in `web/src/lib/api/types.ts`, §8). Fields marked *computed* ar
 filled by the store before returning (`Fill()` helpers).
 
 ```go
-type Library struct { ID int64; Name, Path string; Program bool; CreatedAt, UpdatedAt, LastScanAt int64 }
-// json: id,name,path,program,createdAt,updatedAt,lastScanAt
+type Library struct { ID int64; Name, Path string /*absolute*/; Program bool; CreatedAt, UpdatedAt, LastScanAt int64
+    RemovedAt int64 /*0 = active; a removed library is kept until an administrator purges it (§7.7)*/ }
+// json: id,name,path,program,createdAt,updatedAt,lastScanAt,removedAt
+func (l *Library) Removed() bool
 
 type User struct {
     ID, Username, DisplayName, Email string
     PasswordEnc string          // json:"-"
     IsAdmin, CanManage, CanDownload bool
-    RestrictLibraries bool       // only LibraryIDs and LibraryFolders are readable; never set for admins and managers
+    RestrictLibraries bool       // only LibraryIDs and LibraryFolders are readable; never set for admins and managers;
+                                 // without it every library is readable, also one added later
     LibraryIDs []int64          // db:"-"; granted whole libraries when restricted, else []
     LibraryFolders []LibraryFolder // db:"-"; granted folders when restricted, else []
     APIKeyHash *string          // json:"-"
@@ -263,23 +269,24 @@ type User struct {
 }
 type LibraryFolder struct { LibraryID int64; Path string } // json: libraryId,path; Path library-relative, never ""
 func (f LibraryFolder) Contains(libraryID int64, dir string) bool // dir is f or lies below it
-func CleanFolderPath(p string) (string, bool)        // "/" separators, no surrounding slashes; false for the root, "", ".", ".." segments, control characters
+func CleanFolderPath(p string) (string, bool)        // "/" separators, no surrounding slashes; false for the root, "", ".", ".." segments, control characters, invalid UTF-8, over 1024 bytes
 func (u *User) CanEdit() bool { return u.IsAdmin || u.CanManage }
 func (u *User) HasDownloadRole() bool { return u.IsAdmin || u.CanDownload }
 func (u *User) MayDownload(s Settings) bool { return u.HasDownloadRole() && s.EnableDownloads } // the download rule of §6, §7.5, /auth/status
 func (u *User) RestrictedLibraries() ([]int64, []LibraryFolder, bool) // granted libraries and folders and true, or false for every library
 func (u *User) ReadableLibraries() []int64         // libraries reached whole or through a folder, sorted
 func (u *User) NormalizeLibraries()                // admins and managers are never restricted; grants are [] unless restricted;
-                                                   // folders cleaned, sorted, distinct, without those a granted library or folder contains
+                                                   // folders cleaned, sorted, distinct, without those a granted library or folder contains;
+                                                   // an invalid folder stays, for the store to refuse
 
 type Track struct {
-    ID string; LibraryID int64; Path, Dir, Filename, Suffix string; Size, Mtime int64
+    ID string; LibraryID int64; Path, Dir /*"" = the library root*/, Filename, Suffix /*lower-case, no dot*/ string; Size, Mtime int64
     Title, Album, Artist, AlbumArtist, AlbumID, ArtistID, AlbumArtistID string
     TrackNumber, TrackTotal, DiscNumber, DiscTotal int; DiscSubtitle string
     Year int; Date string; OriginalYear int
     Genre string; Genres []string /*computed from Genre, split on "; "*/; Composer, Comment string
     Lyrics string /*json:"-" — only loaded by GetTrack*/; HasLrc bool; BPM int; Compilation bool
-    Duration float64; Bitrate, SampleRate, BitDepth, Channels int; Codec string; HasCover bool
+    Duration float64; Bitrate /*kbit/s*/, SampleRate, BitDepth, Channels int; Codec string; HasCover bool
     CoverHash string /*json:"-" — hex SHA-256 of the embedded picture ReadPicture returns, "-" unreadable, "" none or not read yet*/
     RGTrackGain, RGTrackPeak, RGAlbumGain, RGAlbumPeak *float64
     MbzTrackID, MbzAlbumID, MbzArtistID, MbzAlbumArtistID string
@@ -321,16 +328,18 @@ type Album struct {
     CreatedAt, UpdatedAt int64
     StarredAt *int64; Rating, PlayCount int; PlayedAt int64
     Program bool // selected by the store, never stored: the album has present tracks and all lie in program folders
-    Artists []ArtistRef // selected by the store: the album artists of its present tracks, AlbumArtistID first, then in tag order
+    Artists []ArtistRef // selected by the store: the album artists of its present tracks, AlbumArtistID first, then in tag order;
+                        // their encoded form is ArtistLinks (json:"-")
     Starred bool; CoverArt string // computed
 }
-type DiscArt struct { Disc int; Path string /*json:"-"*/; CoverArt string /*set by the API: util.DiscCoverArtID*/ } // album_discs
+type DiscArt struct { Disc int; Path string /*json:"-"; absolute*/; CoverArt string /*set by the API: util.DiscCoverArtID*/ } // album_discs
 type Artist struct {
     ID, Name, SortName, IndexKey string; AlbumCount, SongCount int; MbzArtistID string
     ImagePath string /*json:"-"*/; SearchText, SearchReadings string /*json:"-"*/; CreatedAt, UpdatedAt int64
     StarredAt *int64; Rating, PlayCount int; PlayedAt int64
     Starred bool; CoverArt string // computed
 }
+type ArtistLetter struct { Key string /*"#" or "A".."Z": Artist.IndexKey*/; Count, Offset int /*list offset of its first artist*/ }
 type Genre struct { ID, Name string; SongCount, AlbumCount int }
 type Playlist struct {
     ID, Name, Comment, OwnerID string; OwnerName string /*joined*/; Public bool
@@ -339,7 +348,7 @@ type Playlist struct {
     AlbumsUpdatedAt int64 /*json:"-"; latest updated_at of its tracks' albums, versions CoverArt*/
 }
 type PlayQueue struct { TrackIDs []string; Segments []int /*segment position per entry, 0 = whole track*/
-    CurrentID string; PositionMs int64; ChangedBy string; UpdatedAt int64
+    CurrentID string; PositionMs int64; ChangedBy string /*"web" or the Subsonic client name*/; UpdatedAt int64
     CurrentIndex int /*json:"-"; position of the current entry in TrackIDs, normalized by the store (CurrentPos)*/ }
 type Bookmark struct { TrackID string; PositionMs int64; Comment string; CreatedAt, UpdatedAt int64 }
 type ProgramFolder struct { LibraryID int64; Path string; CreatedAt int64 } // json: libraryId,path,createdAt; Path never ""
@@ -358,13 +367,14 @@ type Settings struct {
     GenreSeparators   string `json:"genreSeparators"`   // default ";/,"
     ArtistSeparators  string `json:"artistSeparators"`  // default "/ 、 ; ； & feat. ft." (DefaultArtistSeparators): space-separated texts that split one ARTIST / ALBUMARTIST value (§5.8); "" = only multi-valued tags split
     ArtistSplitExceptions string `json:"artistSplitExceptions"` // default "": newline-separated artist names ArtistSeparators never split (§5.8); trimmed, de-duplicated, ≤ 4000 runes
-    IgnoredArticles   string `json:"ignoredArticles"`   // default "The El La Los Las Le Les"
-    CoverArtFiles     string `json:"coverArtFiles"`     // default "cover.*,folder.*,front.*,album.*,albumart*.*"
+    IgnoredArticles   string `json:"ignoredArticles"`   // default "The El La Los Las Le Les", separated by spaces
+    CoverArtFiles     string `json:"coverArtFiles"`     // default "cover.*,folder.*,front.*,album.*,albumart*.*", the first match wins
     LyricsPriority    string `json:"lyricsPriority"`    // default "lrc" (sidecar .lrc first) | "embedded" (embedded tag first)
     TranscodeFormat   string `json:"transcodeFormat"`   // default "mp3" (mp3|opus|aac)
-    TranscodeBitrate  int    `json:"transcodeBitrate"`  // default 192
+    TranscodeBitrate  int    `json:"transcodeBitrate"`  // default 192 (kbit/s)
     RenamePattern     string `json:"renamePattern"`     // default "{albumartist}/{album}/[{disc}-]{track:2} {title}"
     OrganizeByTags    bool   `json:"organizeByTags"`    // default true: uploads and downloads are placed by RenamePattern unless the request's `organize` says otherwise (§7.6)
+    ReviewDownloads   bool   `json:"reviewDownloads"`   // default true: link and online downloads wait for review unless the request's `review` says otherwise (§7.6)
     FixEncodingOnScan bool   `json:"fixEncodingOnScan"` // default true: repair GBK/Big5/SJIS mojibake when *reading* (files untouched)
     EnableDownloads   bool   `json:"enableDownloads"`   // default true
     OnlineMetadata    bool   `json:"onlineMetadata"`    // default false: allow managers to search online catalogues (§5.13)
@@ -414,21 +424,23 @@ never embed them in another JSON struct: the promoted method would drop the oute
 Helpers: `User.CanEdit()` (admin or manager), `User.MayDownload(settings)` (download role while
 `enableDownloads` is on; given `App.Settings`, which keep it off in demo mode), `User.RestrictedLibraries()`, `User.NormalizeLibraries()`, `Fill()` on `User`/`Track`/`Album`/`Artist` (derived fields),
 `PlayQueue.CurrentPos()` (normalized current index, −1 when absent), `SplitGenre(s)` / `GenreJoiner` (`"; "`),
-`FormatDuration(d)`, and `Settings.ScanIntervalDuration()`, `IgnoredArticleList()`, `CoverArtPatterns()`.
+`FormatDuration(d)` (short form: `1h30m`, `0`), and `Settings.ScanIntervalDuration()` (0 when off or invalid), `IgnoredArticleList()`,
+`ArtistSeparatorList()`, `ArtistSplitExceptionList()`, `CoverArtPatterns()`.
 
 ### 5.3 util
 ```go
 func NewID() string                              // 22 chars base62, crypto/rand
 func HashID(parts ...string) string              // trim + lower each part; lower-hex md5 of strings.Join(parts,"\x00"), first 22 chars
 func AlbumID(albumArtist, name string) string; func ArtistID(name string) string; func GenreID(name string) string
-func NowMs() int64; func FromMs(ms int64) time.Time; func RFC3339Ms(ms int64) string
+func NowMs() int64; func FromMs(ms int64) time.Time; func RFC3339Ms(ms int64) string // 0 → the zero time, ""
 func NormalizeDate(s string) string              // tag date → "YYYY" | "YYYY-MM" | "YYYY-MM-DD", "" unless valid (years 1000–2999);
                                                  // "-" "." "/" separators (one kind), unpadded parts, an ISO time after a day,
                                                  // "20230504", "2023年5月4日"
 func DateParts(date string) (year, month, day int) // of a NormalizeDate result; missing parts are 0
-func NormalizeSearch(parts ...string) string     // lower, NFKD, strip marks, full-width→ASCII, drop apostrophes, other
-                                                 // punctuation/symbols → space ("EX/AMPLE" → "ex ample"), collapse spaces; joined by " "
-func SearchTokens(q string) []string             // NormalizeSearch(q) split on spaces (empty → nil)
+func NormalizeSearch(parts ...string) string     // lower, NFKD, strip marks (kana voicing marks too: "ガ" → "カ"), full-width→ASCII,
+                                                 // drop apostrophes, other punctuation/symbols → space ("EX/AMPLE" → "ex ample"),
+                                                 // collapse spaces; CJK characters stay; joined by " "
+func SearchTokens(q string) []string             // the distinct words of NormalizeSearch(q) (empty → nil)
 func Readings(parts ...string) string            // Latin readings of the Chinese characters (pinyin without tones, every reading of a
                                                  // character) and kana (Hepburn and the other common spellings) of parts: syllables
                                                  // separated by " ", the readings of one by "|" ("" = may be left out), runs by "/"
@@ -437,19 +449,25 @@ func Readings(parts ...string) string            // Latin readings of the Chines
 func IsReadingToken(token string) bool           // a search token that can match readings: 1–64 letters a–z
 func MatchReadings(readings, token string) bool  // token reads consecutive syllables of a run from the start of one; the last may be incomplete
 func EscapeLike(s string) string                 // escape % _ \ for LIKE … ESCAPE '\'
-func StripArticle(name string, ignoredArticles []string) string
+func StripArticle(name string, ignoredArticles []string) string // drops a leading article (any case) and its space, unless nothing remains
 func SortName(name string, ignoredArticles []string) string // strip leading article + space, lowercase NormalizeSearch
-func IndexKey(name string, ignoredArticles []string) string  // "A".."Z" | "#"; Han → pinyin initial (go-pinyin)
-func FirstNonEmpty(values ...string) string
+func IndexKey(name string, ignoredArticles []string) string  // "A".."Z" | "#"; article and leading punctuation skipped, accents folded;
+                                                 // Han → pinyin initial (go-pinyin); digits, kana, hangul → "#"
+func FirstNonEmpty(values ...string) string      // the first that is not blank, untrimmed
 const CoverKindAlbum, CoverKindArtist, CoverKindTrack, CoverKindPlaylist, CoverKindDisc = "al", "ar", "tr", "pl", "dc"
 func CoverArtID(kind string, id string, version int64) string // → "al-<id>_<base36(version)>"; "" for an empty id
-func ParseCoverArtID(s string) (kind, id string)  // tolerant: missing prefix → kind "", strips "_<ver>"
+func ParseCoverArtID(s string) (kind, id string)  // tolerant: missing or unknown prefix → kind "" (any kind), strips "_<ver>"
 func SplitCoverArtID(s string) (kind, id, version string)
 func DiscCoverArtID(albumID string, disc int, version int64) string // → "dc-<albumID>-<disc>_<base36(version)>"; "" for disc < 1
 func ParseDiscID(id string) (albumID string, disc int, ok bool)     // "<albumID>-<disc>" (the id part of a "dc" id)
-func MimeType(suffix string) string               // audio + image types; default application/octet-stream
-func IsImageSuffix(suffix string) bool
-func SplitMulti(values []string, seps string) []string // split each value on any rune in seps, trim, dedupe (case-insensitive), drop empty
+func MimeType(suffix string) string               // audio, image and text types, dot and case ignored; default application/octet-stream
+func IsImageSuffix(suffix string) bool            // a type Rainy takes as a cover: jpg, jpeg, png, webp
+func SplitMulti(values []string, seps string) []string // split each value on any rune in seps (none when ""), trim, drop empty, dedupe
+                                                 // (case-insensitive, the first spelling wins); never nil
+func SplitArtists(values []string, seps, keep []string) []string // the artist rules of §5.8: seps = artistSeparators, keep =
+                                                 // artistSplitExceptions; then as SplitMulti
+func ParseM3U(text, baseDir string) ([]M3UEntry, error); func FormatM3U(tracks []M3UTrack) (string, error) // playlist files, §7.4;
+                                                 // control characters in exported names become spaces
 var ErrUnsafePath error
 func SafeJoin(root, rel string) (string, error)  // clean; reject abs, "..", NUL; result must stay under root
 func EnsureWithinRoot(root, abs string) error     // link-aware: the resolved path stays under the resolved root; a dangling or
@@ -458,8 +476,9 @@ func ResolveLinks(p string) (string, error)       // absolute path with symlinks
                                                   // (filepath.EvalSymlinks skips junctions); p must exist; link loops fail
 func IsLink(mode fs.FileMode) bool                // Lstat/DirEntry mode that may be a link: ModeSymlink, or on Windows an
                                                   // irregular non-directory (junction, mount point); resolve before following
-func IsWithin(root, abs string) bool; func ToRel(root, abs string) (string, error)
-func PathParts(rel string) (dir, filename, suffix string) // suffix lower-case, without dot
+func IsWithin(root, abs string) bool              // root itself or lexically inside it
+func ToRel(root, abs string) (string, error)     // "" for root itself; ErrUnsafePath outside it
+func PathParts(rel string) (dir, filename, suffix string) // suffix lower-case, without dot; "\" separates too
 func IsHiddenOrSystem(name string) bool           // ".*" (incl. ".@__thumb"), "@eaDir", "#recycle", "#snapshot", "@Recycle",
                                                   // "$RECYCLE.BIN", "lost+found", "System Volume Information" (case-insensitive)
 func DirSize(root string) (int64, error)         // sum of regular files; skips unreadable entries, returns the first error
@@ -468,6 +487,27 @@ func DirSize(root string) (int64, error)         // sum of regular files; skips 
 type Picture struct { Size int; Path string }   // json: size,path; one SVG path over a Size × Size module square (4-module quiet zone)
 func Encode(text string) (*Picture, error)       // error correction level M
 ```
+
+Safe paths: `SafeJoin` takes `/` and `\` separators and returns the root for `""` and `"."`. On every OS it refuses (as
+`ErrUnsafePath`) an empty root, a NUL byte, an absolute or volume path (`/x`, `\x`, `C:\x`, `C:x`, `\\server\share`) and
+any `..` component, also one that would stay inside the root. On Windows it also refuses a component of only dots and
+spaces, one with `:` (an alternate data stream) and a reserved device name (`NUL`, `COM1`), which the system would turn
+into something else. The check is lexical; `EnsureWithinRoot` then resolves the links of both paths. A path that does
+not exist yet is judged by its deepest existing ancestor, but a component missing in a link's target makes the link
+dangling, since creating a file there would follow it. Unresolvable is a link whose target cannot be read, a Windows
+target relative to a drive (`C:x`, `\x`), and a path through more than 255 links. A last component that Windows reports
+as irregular without a readable target (a compressed or cloud placeholder file) is a file, not a link. Resolved Windows
+paths are compared with short (8.3) names expanded and in the letter case on disk.
+
+Readings: every character is one syllable with all its readings, because only the listener knows which one a name uses
+and the combinations of a long title are too many to write out. A repeated run is kept once. Chinese characters have
+only their pinyin, in Japanese names too, as reading those needs a dictionary (the sort tags often have it); ü reads `v`
+and `u`. Kana are read as hiragana after widening half-width ones, and `々 ゝ ヽ ゞ ヾ` repeat the character before them
+(`ゞ ヾ` voiced). `は`, `へ` and `を` also read as the particles `wa`, `e` and `o`; a long vowel or `ー` may be left out
+(`とうきょう` → `toukyou`, `tokyo`); `っ` doubles the next consonant, with `t` before `ch` too (`マッチ` → `matchi`, `macchi`);
+`ん` also reads `m` before b, m and p; a small kana contracts (`シャ` → `sha`, `ファ` → `fa`, `ウィ` → `wi`, `クァ` → `kwa`, `イェ`
+→ `ye`) and a small vowel may also just follow (`ねぇ` → `nee`). A token matches from the start of a syllable: `chongq`
+finds 重庆, `hongqing` does not.
 
 ### 5.4 store (`internal/store`)
 ```go
@@ -480,6 +520,8 @@ func (s *Store) DB() *db.DB   // for package-local specialised queries elsewhere
 CreateUser(ctx, u *model.User) error; GetUser(ctx, id) (*model.User, error) // users carry their library access; an unknown granted library or an invalid folder → ErrInvalid
 GetUserByUsername(ctx, username) (*model.User, error); GetUserByAPIKeyHash(ctx, hash) (*model.User, error)
 ListUsers(ctx) ([]model.User, error); UpdateUser(ctx, u *model.User) error; DeleteUser(ctx, id) error // Create/UpdateUser apply NormalizeLibraries
+                                         // and replace the library and folder grants, except those on removed libraries: they stay even when left
+                                         // out and apply again after a restore. UpdateUser writes no password, API key or sign-in time
 SetUserProfile(ctx, id string, displayName, email *string) error // a user's own save: writes only these two (nil keeps one), never username, roles or library access
 CountUsers(ctx) (int, error); SetUserPassword(ctx, id, passwordEnc string) error // also removes the app password
 SetUserAPIKeyHash(ctx, id string, hash *string) error; TouchUserLogin(ctx, id) error; TouchUserSeen(ctx, id) error
@@ -487,10 +529,10 @@ EnableUserTwoFactor(ctx, id, secretEnc string, step int64, appPasswordEnc string
 ClearUserTwoFactor(ctx, id) error // turns it off and removes the app password
 SpendTOTPStep(ctx, id string, step int64) (bool, error) // false when that step or a later one was accepted already
 SetUserAppPassword(ctx, id, appPasswordEnc string) error // ErrNotFound unless two-factor sign-in is on
-CreateSession(ctx, *model.Session) error; GetSession(ctx, tokenHash) (*model.Session, error)
+CreateSession(ctx, *model.Session) error; GetSession(ctx, tokenHash) (*model.Session, error) // expired ones too: the caller checks ExpiresAt
 TouchSession(ctx, tokenHash string, expiresAt int64) error; TouchSessionAt(ctx, tokenHash string, seenAt, expiresAt int64) error
-DeleteSession(ctx, tokenHash) error
-DeleteUserSessions(ctx, userID) error; PurgeExpiredSessions(ctx) error
+DeleteSession(ctx, tokenHash) error // no error for an unknown one
+DeleteUserSessions(ctx, userID) error; DeleteOtherUserSessions(ctx, userID, keepTokenHash string) error /*"" keeps none*/; PurgeExpiredSessions(ctx) error
 
 // Libraries. Active ones have removed_at = 0; ListLibraries and GetLibrary (scans, Subsonic folders, pickers, media)
 // see only them, the *WithRemoved variants (admin listing, restore, purge) see removed ones too.
@@ -500,12 +542,13 @@ CreateLibrary(ctx, *model.Library) error // ErrConflict for the path of any libr
 UpdateLibrary(ctx, *model.Library) error // active only (removed → ErrNotFound)
 RemoveLibrary(ctx, id int64) ([]string, error) // sets removed_at, marks its tracks missing and returns their ids; keeps track
                                          // rows, annotations, bookmarks, playlist entries, play history, program folders and
-                                         // user grants; no refresh. Already removed → ErrConflict
+                                         // user grants (**Deletes** below); no refresh. Already removed → ErrConflict
 RestoreLibrary(ctx, *model.Library) error // removed → active with the given name and program flag, same id and path;
                                          // tracks stay missing until a scan; active → ErrConflict
 PurgeLibrary(ctx, id int64) error        // removed only (active → ErrConflict): deletes the row, its tracks with their
                                          // annotations and bookmarks, program folders and grants (cascade); then RefreshAll
-DeleteEmptyRemovedLibraries(ctx) ([]int64, error) // deletes removed libraries without track rows, returns their ids
+DeleteEmptyRemovedLibraries(ctx) ([]int64, error) // deletes removed libraries without track rows (every song moved to
+                                         // another library), their program folders and grants with them; returns their ids
 SetLibraryScanned(ctx, id int64, at int64) error
 LibraryTrackCounts(ctx) (map[int64]int, error) // non-missing tracks per library
 LibraryKeptCounts(ctx) (map[int64]int, error)  // track rows per removed library
@@ -513,7 +556,7 @@ LibraryKeptCounts(ctx) (map[int64]int, error)  // track rows per removed library
 // Tracks
 type TrackQuery struct {
     UserID string; Q string; IDs []string /*non-nil empty matches nothing*/; AlbumID, ArtistID /*linked as artist or album artist (track_artists)*/ string
-    Genre string /*genre name*/; LibraryID int64; Dir string /*exact*/; DirPrefix string /*dir and its sub-directories*/
+    Genre string /*genre name, any case*/; LibraryID int64; Dir string /*exact, case-sensitive like DirPrefix*/; DirPrefix string /*dir and its sub-directories*/
     FromYear, ToYear int /*swapped when From > To*/; Starred bool; Played bool /*play_count > 0*/
     Missing string /*"" exclude missing | "include" | "only"*/
     Programs string /*ProgramsAll "" | ProgramsExclude | ProgramsOnly — program episodes, see below*/
@@ -546,7 +589,7 @@ TrackIDByCoverVersion(ctx, v int64) (string, error) // smallest id of the live t
                                                    // version v (first 12 hex digits); ErrNotFound when none
 func CoverVersionMatches(t *model.Track, v int64) bool // v is t's cover_hash version (has_cover, live) or its updated_at
 MarkTracksMissing(ctx, ids []string, missing bool) error
-DeleteTracks(ctx, ids []string) error               // purge rows (skips cascade) + track annotations + bookmarks; playlist entries stay
+DeleteTracks(ctx, ids []string) error               // purge rows; what goes with them and what stays: **Deletes** below
 UpdateTrackPath(ctx, id string, path string) error  // sets path, dir, filename, suffix, the search columns, updated_at; ErrConflict if taken
 AlbumIDsForTracks(ctx, ids []string) ([]string, error); ArtistIDsForTracks(ctx, ids []string) ([]string, error) // every linked artist
 type Adoption struct { Keep, From string }; type Adopted struct { Albums, Artists []string }
@@ -560,7 +603,8 @@ AdoptFile(ctx, keepID, fromID string) error // the missing track keepID takes ov
                                          // artists and genres
                                          // refresh. Unknown id → ErrNotFound; keepID live or in the trash, fromID missing, or
                                          // keepID == fromID → ErrConflict
-AdoptFiles(ctx, []Adoption) (Adopted, error) // AdoptFile for many pairs, 200 per tx, without the refresh (returns what to refresh)
+AdoptFiles(ctx, []Adoption) (Adopted, error) // AdoptFile for many pairs, 200 per tx, without the refresh (returns what to refresh);
+                                         // a pair that fails undoes its tx and stops, the earlier ones stay
 TracksWithUserData(ctx, ids []string) (map[string]bool, error) // ids someone used: a track annotation with a star, rating or
                                          // plays, a bookmark, a play or a playlist entry; reports that only, never whose
 type RelinkCandidate struct { Track model.Track; LibraryName string; SameAlbum bool } // json track libraryName sameAlbum
@@ -575,17 +619,19 @@ SetAlbumArtists(ctx, changes []AlbumArtistChange) error // one tx (scanner album
                                                    // annotations of an album left without non-missing tracks move to the albums
                                                    // its tracks went to (earliest star, highest rating, summed plays, latest play)
 
-// Aggregates (called by scanner/manage after track changes)
-RefreshAlbums(ctx, ids []string) error   // nil = all. Recompute from non-missing tracks (name/artist from most common,
-                                         // year=max, release_date = most common month- or day-precise util.NormalizeDate of
+// Aggregates (called by scanner/manage after track changes: the track writes above and RemoveLibrary do not refresh
+// them; AdoptFile, PurgeLibrary, SetArtistAliases, DeleteArtistAliases and RelinkArtistAliases refresh what they change)
+RefreshAlbums(ctx, ids []string) error   // nil = all. Recompute from non-missing tracks (name/artist from most common, ties: the
+                                         // first in album order; library_id = the library most of them are in; year=max,
+                                         // release_date = most common month- or day-precise util.NormalizeDate of
                                          // tracks.date (ties: earliest; "" unless in year), genre=most common, counts,
                                          // duration, size, created_at=min, cover_track_id=first has_cover ordered by disc,track; updated_at = max(tracks.updated_at, now if anything but the search columns changed)); delete albums with 0 tracks.
                                          // Search columns: name, album artist and their sort tags (ARTISTSORT when the album artist
                                          // is the track's artist and has none).
                                          // Preserves cover_path (scanner sets it).
 RefreshArtists(ctx, ids []string) error  // nil = all; from the track_artists links of present tracks: album_count = albums as album
-                                         // artist, song_count = tracks in either role, name = most common spelling, sort name and
-                                         // MusicBrainz id from tracks it is the only artist of in that role; delete artists with no links;
+                                         // artist, song_count = tracks in either role, name = most common spelling (ties: the one
+                                         // linked first), sort name and MusicBrainz id from tracks it is the only artist of in that role; delete artists with no links;
                                          // an alias id also refreshes its artist; an artist with aliases takes its shown name (a sort
                                          // tag only when that is the most common spelling). Search columns: all its names and those sort
                                          // tags; a change of them alone leaves updated_at
@@ -593,22 +639,23 @@ RefreshGenres(ctx) error                 // delete orphan genres
 RefreshAll(ctx) error                    // RelinkArtistAliases, then albums, artists and genres
 RefreshSearch(ctx) error                 // rewrites the search columns of every track, then RefreshAll, unless the settings value
                                          // "search.version" is the store's searchVersion; updated_at stays. app.New runs it: scans
-                                         // only write tracks whose files changed. Raise searchVersion when the columns' rules change
+                                         // only write tracks whose files changed. Raise searchVersion when the columns' rules change;
+                                         // an interrupted run starts over at the next start
 AggregatesStale(ctx) bool                // only RefreshAll brings the aggregates up to date: none succeeded since start, they
                                          // were marked stale after the last one began, or settings.ignoredArticles changed since
 MarkAggregatesStale()                    // tracks changed without the refresh of their albums and artists; a failed
                                          // RefreshAlbums, RefreshArtists or RefreshAll does it by itself
-SetAlbumCoverPath(ctx, albumID, coverPath string) error // bumps updated_at when changed
+SetAlbumCoverPath(ctx, albumID, coverPath string) error // bumps updated_at of the album and its album artist when changed
 SetAlbumDiscArt(ctx, albumID string, art map[int]string) error // replaces album_discs (disc → path); bumps updated_at
                                          // of the album and its album artist when changed
 AlbumDiscArt(ctx, albumID string) ([]model.DiscArt, error) // by disc, never nil
 ListDiscArt(ctx) (map[string]map[int]string, error)        // album id → disc → path (scanner)
-SetArtistImagePath(ctx, artistID, path string) error
+SetArtistImagePath(ctx, artistID, path string) error // bumps updated_at when changed
 TouchAlbums(ctx, ids []string) error     // bump updated_at (cover cache busting)
 
 // Albums / artists / genres
 type AlbumQuery struct {
-    UserID, Q, ArtistID /*an album artist of it (track_artists)*/, Genre string; SoleArtist bool /*with ArtistID: its only album artist*/; LibraryID int64; FromYear, ToYear int /*swapped when From > To*/
+    UserID, Q, ArtistID /*an album artist of it (track_artists)*/, Genre string; SoleArtist bool /*with ArtistID: its only album artist*/; LibraryID int64 /*the one most of its tracks are in*/; FromYear, ToYear int /*swapped when From > To*/
     Starred bool; Played bool /*play_count > 0*/; Programs string /*ProgramsAll | ProgramsExclude | ProgramsOnly — program shows*/
     CreatedAfter int64 /*created_at >= it, unix ms; 0 = any*/; IDs []string /*only these when non-nil; empty matches nothing*/
     Sort string /*"name","artist","year","recent","random","played","frequent","starred","rating","songCount","duration"*/
@@ -625,7 +672,7 @@ GroupAlbums(ctx, artistID, userID string) ([]model.Album, error) // albums of th
                                          // album artist, neither its own albums nor AlbumsAppearsOn's, outside program folders,
                                          // ordered by year, release_date (undated last) newest first, then sort name; never nil
 type ArtistQuery struct {
-    UserID, Q string; LibraryID int64; AlbumArtistsOnly bool /*album_count>0*/; Starred bool
+    UserID, Q string; LibraryID int64 /*has a present track there, in either role*/; AlbumArtistsOnly bool /*album_count>0*/; Starred bool
     ExcludePrograms bool /*only artists with a readable present track outside program folders (of their own albums with AlbumArtistsOnly)*/
     Sort string /*"name","albumCount","songCount","played","frequent","random","recent","starred","rating"*/; Order string; Seed uint32 /*as TrackQuery*/; Offset, Limit int
 }
@@ -642,15 +689,18 @@ type SearchQuery struct { UserID, Q string; LibraryID int64; ArtistOffset, Artis
 type SearchResult struct { Artists []model.Artist; Albums []model.Album; Tracks []model.Track }
 Search(ctx, SearchQuery) (*SearchResult, error) // every token must match search_text (LIKE %tok% ESCAPE '\') or, for a util.IsReadingToken, search_readings
                                      // (util.MatchReadings, registered as the SQL function rainy_reads; the Q filters of the lists match
-                                     // alike); rows found by a reading alone come last; artists only album_count>0 or song_count>0;
+                                     // alike); rows found by a reading alone come last ("you" is also how many Chinese
+                                     // names are read); artists only album_count>0 or song_count>0;
                                      // a limit <= 0 returns no items of that kind; slices never nil
 
 // Annotations & plays (itemType: "track"|"album"|"artist")
-SetStarred(ctx, userID, itemType string, ids []string, starred bool) error // unknown ids → ErrNotFound; batch is atomic
+SetStarred(ctx, userID, itemType string, ids []string, starred bool) error // unknown ids → ErrNotFound; batch is atomic; starring again
+                                     // keeps the first time
 SetRating(ctx, userID, itemType, id string, rating int) error   // 0 clears; unknown id → ErrNotFound
-RecordPlay(ctx, userID, trackID string, at int64, client, origin string /*model.PlayOrigin…*/) error // +1 play_count & played_at on track, its album, its artist;
+RecordPlay(ctx, userID, trackID string, at int64, client, origin string /*model.PlayOrigin…*/) error // +1 play_count & latest played_at on track, its album and
+                                     // each of its artists and album artists once;
                                      // insert play_history with the track's title/artist/album/album artist/ids/duration snapshot
-RecentlyPlayedTracks(ctx, userID string, limit int) ([]model.Track, error)
+RecentlyPlayedTracks(ctx, userID string, limit int) ([]model.Track, error) // distinct, newest first, without missing ones; limit ≤ 0 = 50
 const SkipKeep = 180 days
 RecordSkip(ctx, userID, trackID string, at int64) error // a track_skips row, nothing else (0 = now); prunes; program episodes: no-op; ErrNotFound
 PruneSkips(ctx) error                // deletes the skips older than SkipKeep; app.New runs it
@@ -664,12 +714,13 @@ type PlayTime struct { At int64; Duration float64 }
 ListeningTimes(ctx, userID string, from, to int64) ([]PlayTime, error)  // oldest first
 type ListeningTopItem struct { ID, Name, Artist string; Plays int; Duration float64 }
 ListeningTop(ctx, userID, kind string /*TopTracks|TopAlbums|TopArtists|TopGenres|TopClients*/, from, to int64, limit int) ([]ListeningTopItem, error)
-                                     // most plays first, ties most recent first; plays without an id are skipped; unknown kind → ErrInvalid
+                                     // most plays first, ties most recent first; plays without an id are skipped; genres are the
+                                     // track's present ones (a purged track has none); limit ≤ 0 = 10; unknown kind → ErrInvalid
 ListeningFavorites(…) ([]ListeningTopItem, error) // ListeningTop for the recommendations only (§5.18): ranks with a play of a suggested song
                                      // (origin auto, mix or picks) counting half
 ListeningFirsts(ctx, userID string, from, to int64) (tracks, artists int, err error) // first-ever plays inside the period
 FirstPlayAt(ctx, userID) (int64, error)
-ListPlays(ctx, userID string, from, to int64, offset, limit int) ([]model.Play, int, error) // newest first
+ListPlays(ctx, userID string, from, to int64, offset, limit int) ([]model.Play, int, error) // newest first; limit ≤ 0 = 50
 
 // Recommendations (§5.18)
 SimilarArtists(ctx, artistID, userID string, limit int) ([]model.Artist, error) // SimilarArtistIDs as artists, best first, without "Various Artists" and "[Unknown Artist]"
@@ -696,9 +747,9 @@ TrackLinksOf(ctx, trackIDs []string) (map[string]*TrackLinks, error) // track ar
                                      // with neither are left out
 type Candidate struct { ID, ArtistID, AlbumArtistID, AlbumID string; Duration float64; Plays int; PlayedAt int64; Starred bool; Rating int }
 type CandidateQuery struct { ArtistIDs, GenreIDs []string /*artist or album artist listed OR has a genre; both empty = all*/
-    Played string /*PlayedAny "" | PlayedNever | PlayedBefore*/; Before int64; Favorites bool /*starred or ≥ 2 plays*/; Limit int /*≤ 1000*/ }
+    Played string /*PlayedAny "" | PlayedNever | PlayedBefore*/; Before int64; Favorites bool /*starred or ≥ 2 plays*/; Limit int /*0 = 50, ≤ 1000*/ }
 RecommendCandidates(ctx, userID string, q CandidateQuery) ([]Candidate, error) // random sample of non-missing tracks outside program
-                                     // folders with the user's signals
+                                     // folders with the user's signals; every match is as likely as any other, in random order
 type DailyMixRow struct { Day string; TrackIDs []string; CreatedAt int64 }
 GetDailyMix(ctx, userID, day string) (*DailyMixRow, error)      // ErrNotFound
 SaveDailyMix(ctx, userID string, mix DailyMixRow, pruneBefore int64) (*DailyMixRow, error) // the day's first mix wins; prunes the
@@ -714,24 +765,28 @@ ReplaceWeeklyMix(ctx, userID string, mix WeeklyMixRow, prevCreatedAt int64) (*We
 ListScrobbleAccounts(ctx, userID) ([]model.ScrobbleAccount, error); GetScrobbleAccount(ctx, userID, service) (*model.ScrobbleAccount, error)
 SaveScrobbleAccount(ctx, *model.ScrobbleAccount) error          // link / re-link: enabled, error cleared, queue kept
 SetScrobbleAccountEnabled(ctx, userID, service string, enabled bool) error // pausing drops the account's queue; ErrNotFound
-SetScrobbleAccountError(ctx, userID, service, msg string, revoked bool) error; MarkScrobbleAccountSent(ctx, userID, service string, at int64) error
+SetScrobbleAccountError(ctx, userID, service, msg string, revoked bool) error // "" clears the error; revoked also empties the credential
+MarkScrobbleAccountSent(ctx, userID, service string, at int64) error // clears the error
 DeleteScrobbleAccount(ctx, userID, service) error               // with its queue
 CountScrobbleAccounts(ctx, service) (int, error)                 // linked (credential present)
 EnqueueScrobble(ctx, model.QueuedScrobble, services []string) ([]string, error) // for the user's enabled, linked accounts among services
 ScrobbleDueUsers(ctx, service string, now int64) ([]string, error); DueScrobbles(ctx, userID, service string, now int64, limit int) ([]model.QueuedScrobble, error)
 DeleteScrobbles(ctx, ids []int64) error; DeferScrobbles(ctx, ids []int64, next int64, msg string) error
 PurgeScrobblesBefore(ctx, service string, before int64) (int64, error); CountQueuedScrobbles(ctx, userID, service) (int, error)
-GetValue(ctx, key) (string, error); SetValue(ctx, key, value string) error // settings rows outside model.Settings ("" deletes):
+GetValue(ctx, key) (string, error); SetValue(ctx, key, value string) error // settings rows outside model.Settings ("" deletes), so
+                                     // GET /api/admin/settings never returns them:
                                      // ValueLastfmAppKey "lastfm.apiKey", ValueLastfmSigningEnc "lastfm.secretEnc" (encrypted)
 
 // Playlists (tracks join non-missing tracks only; create / set / append silently drop unknown track ids)
 PreviewPlaylistImport(ctx, text, baseDir string, libraryID int64) (*PlaylistImportPreview, error) // §7.4; read-only indexed-path matching
-ListPlaylists(ctx, userID string) ([]model.Playlist, error) // own + public
-GetPlaylist(ctx, id string) (*model.Playlist, error)
+const MaxPlaylistTracks = 10000 // entries of a playlist, hidden ones included (§7.4): every read, cover mosaic and ZIP walks them all
+ListPlaylists(ctx, userID string) ([]model.Playlist, error) // own + public, by name
+GetPlaylist(ctx, id string) (*model.Playlist, error) // whoever asks: callers check owner and public
 PlaylistTracks(ctx, id, userID string) ([]model.Track, error) // playlist order, missing and out-of-scope tracks skipped (the "visible" list)
 CreatePlaylist(ctx, *model.Playlist, trackIDs []string) error; UpdatePlaylist(ctx, *model.Playlist) error; DeletePlaylist(ctx, id) error
 SetPlaylistTracks(ctx, id string, trackIDs []string) error // replaces the visible order; entries of hidden tracks stay right after
-                                     // the visible entry they followed (at the end when it was removed); entries of purged tracks are dropped
+                                     // the visible entry they followed (of a song listed twice, the same occurrence; at the end when it was
+                                     // removed); entries of purged tracks are dropped
 AppendPlaylistTracks(ctx, id string, trackIDs []string) error
 RemovePlaylistPositions(ctx, id string, positions []int) error // indexes into the visible list (like Subsonic songIndexToRemove);
                                      // out-of-range ignored; then renumber contiguous
@@ -742,24 +797,26 @@ GetPlayQueue(ctx, userID) (*model.PlayQueue, error) // empty queue (non-nil Trac
 SavePlayQueue(ctx, userID string, q *model.PlayQueue) error // Segments of another length (Subsonic: nil) or with negatives → zeros
 ListSegments(ctx, trackID) ([]model.Segment, error)  // in time order, [] without a sheet (no scope check: callers read the track first)
 SetSegments(ctx, trackID, sig string, segs []model.Segment) error // scanner only: replaces the rows (positions renumbered 1…n),
-                                     // segment_count and segments_sig; bumps updated_at when the segments change
+                                     // segment_count and segments_sig; bumps updated_at when the segments change; unknown track → no-op
 TrackLoudness(ctx, trackID string, size, mtime int64) (model.Loudness, error) // of that file version, else ErrNotFound (no scope check: callers read the track first)
 SetTrackLoudness(ctx, trackID string, size, mtime int64, l model.Loudness) error // replaces another version's; unknown track → no-op
 ListBookmarks(ctx, userID) ([]model.Bookmark, error); UpsertBookmark(ctx, userID string, b *model.Bookmark) error; DeleteBookmark(ctx, userID, trackID) error
 TrackBookmarks(ctx, userID string, trackIDs []string) ([]model.Bookmark, error) // of readable tracks only, unordered
 SetBookmarkPosition(ctx, userID, trackID string, positionMs int64) (*model.Bookmark, error) // keeps an existing comment
 ListRadioStations(ctx) ([]model.RadioStation, error); GetRadioStation(ctx, id); CreateRadioStation(ctx, *model.RadioStation) error; UpdateRadioStation; DeleteRadioStation
-GetSettings(ctx, defaults model.Settings) (model.Settings, error); SaveSettings(ctx, model.Settings) error
+GetSettings(ctx, defaults model.Settings) (model.Settings, error); SaveSettings(ctx, model.Settings) error // unknown keys and
+                                     // values that do not decode are ignored, one by one: the default stands
 ListLxSources(ctx) ([]model.LxSource, error) /*by position, without scripts*/; GetLxSource(ctx, id) (*model.LxSource, error) /*with script*/
 CreateLxSource(ctx, *model.LxSource) error /*appended to the priority order; duplicate script → ErrConflict*/
-ReplaceLxSourceScript(ctx, *model.LxSource) error; SetLxSourceFlags(ctx, id string, enabled, allowUpdateAlert *bool) error
-SetLxSourceLoaded(ctx, id, platformsJSON, lastError string, at int64) error; SetLxSourceUpdateAlert(ctx, id, log, url string, at int64) error
+ReplaceLxSourceScript(ctx, *model.LxSource) error /*clears what the old script reported: platforms, error, update notice*/; SetLxSourceFlags(ctx, id string, enabled, allowUpdateAlert *bool) error
+SetLxSourceLoaded(ctx, id, platformsJSON, lastError string, at int64) error /*an error keeps the platforms*/; SetLxSourceUpdateAlert(ctx, id, log, url string, at int64) error
 DeleteLxSource(ctx, id) error; ReorderLxSources(ctx, ids []string) error /*every id exactly once, else ErrInvalid*/
 AddEditLog(ctx, *model.EditLogEntry) error; ListEditLog(ctx, trackID string, offset, limit int) ([]model.EditLogEntry, int, error)
 DownloadedTrackIDs(ctx, sources []string, limit int) (map[string][]string, error) // per details.source of "download" rows: track ids,
                                      // newest first, each once, ≤ limit per source; sources without rows are absent (staging duplicates)
 AddTrash(ctx, *model.TrashEntry) error; ListTrash(ctx) ([]model.TrashEntry, error); GetTrash(ctx, id) (*model.TrashEntry, error); DeleteTrash(ctx, id) error
-    // AddTrash reserves the associated track ID in the same transaction and releases its indexed path.
+    // AddTrash reserves the associated track ID in the same transaction and releases its indexed path. A path that a trashed
+    // track still holds is released when another file is indexed (UpsertTracks) or restored there.
 FinishTrashRestore(ctx, *model.TrashEntry) error // for audio, checks that the index path is free or belongs to this track
     // rebinds the missing track to that path if present (it stays missing until a scan reads the file, so a
     // later quick scan completes an interrupted restore), clears shared IDs from other entries, and removes the entry atomically
@@ -772,26 +829,41 @@ All returned tracks/albums/artists/playlists have computed fields filled:
 - `Album.CoverArt` = `CoverArtID("al", id, updated_at)`; `Artist.CoverArt` = `CoverArtID("ar", id, updated_at)`;
   `Playlist.CoverArt` = `CoverArtID("pl", id, max(updated_at, albums_updated_at))` (latest version of its albums).
   A disc's art is `DiscCoverArtID(album_id, disc, album.updated_at)`, set by `GET /api/albums/{id}` (§7).
+  Every bump of the `updated_at` of an album, artist or playlist raises it by at least 1, so its cover-art id changes.
 - `ContentType` = `util.MimeType(suffix)`, `Starred` = `StarredAt != nil`, `HasLyrics` = `lyrics != '' || has_lrc`
   (list queries select `(lyrics != '') AS has_embedded_lyrics` instead of the full text).
 
 `SearchResult`, `LibraryStats`, `FormatStat` and `ListeningTotals` carry the JSON tags of their §8 types and are
 returned by the API as they are.
 
+**Deletes.** What goes with a row, and what stays:
+- A track (`DeleteTracks`, `PurgeLibrary`) takes its genre and artist links, segments, loudness and skips (cascade), and
+  every user's annotation and bookmark of it. Playlist entries, queues, stored mixes and plays (with their snapshot) keep
+  its id, and edit log entries stay.
+- A library (`PurgeLibrary`, `DeleteEmptyRemovedLibraries`) takes its program folders and grants (cascade), and
+  `PurgeLibrary` its tracks. Trash entries stay, and files are never touched. `RemoveLibrary` deletes nothing.
+- An album or artist row left without present tracks is deleted by the refresh, the album with its disc art (cascade). The
+  annotations stay and apply again when a track brings the same id back.
+- A user (`DeleteUser`) takes every row with their `user_id` in every table but `edit_log`, and their playlists, public
+  ones too (cascade). Edit log and trash entries keep the username.
+
 **Library scope.** `WithLibraryScope(ctx, ids []int64, folders ...model.LibraryFolder) context.Context` makes the
 library reads done with ctx see only the tracks of those whole libraries and of those folders and every folder below
 them (none = nothing). A folder matches a track's `dir` by path segment, so `Artist` never covers `Artist B` or
-`Artists`. `LibraryScope(ctx) (ids, restricted bool)` reports the libraries readable at least in part, and
-`CanReadLibrary(ctx, id) bool` whether one is. `auth.WithUser` sets the scope for users limited to some libraries or
-folders (§5.5); other contexts read every library. Within a scope:
+`Artists`; a folder that `model.CleanFolderPath` does not return unchanged is ignored. `LibraryScope(ctx) (ids, restricted
+bool)` reports the libraries readable at least in part, `CanReadLibrary(ctx, id) bool` whether one is, and
+`CanReadPath(ctx, id, path) bool` whether a library-relative file or folder is: in a whole library, or at or below a
+granted folder. Folder images and disc art outside the tracks are checked with it before they are served.
+`auth.WithUser` sets the scope for users limited to some libraries or folders (§5.5); other contexts (administrators,
+managers, the scanner, background jobs) read every library. Within a scope:
 - Unreadable tracks do not exist: `GetTrack` → `ErrNotFound`, `GetTracks`, `ListTracks`, `Search`,
   `RecentlyPlayedTracks`, recommendation and similar-artist queries leave them out; `RecordPlay`, `SetStarred` and
   `SetRating` on them → `ErrNotFound`, and playlists cannot gain them.
-- An album or artist exists when one of its tracks is readable. Artist `album_count` and `song_count` count only
+- An album or artist exists when one of its present tracks is readable. Artist `album_count` and `song_count` count only
   readable present tracks; album aggregates cover every track of the album. Genres count readable tracks, and the
   `AlbumQuery.Genre` filter matches an album only through a readable track of that genre.
-- `ListLibraries` and `GetLibrary` return the libraries readable at least in part; playlist import matches readable
-  tracks only.
+- `ListLibraries`, `GetLibrary` and their `*WithRemoved` variants return the libraries readable at least in part; playlist
+  import matches readable tracks only.
 - Unreadable playlist entries are hidden like entries of missing files: left out of the visible list, song count and
   duration, kept by `SetPlaylistTracks` and `RemovePlaylistPositions`.
 - Listening reports use the play snapshot for unreadable tracks; `ListPlays` attaches no track to them.
@@ -833,14 +905,15 @@ const MaxArtistAliases = 50
 SetArtistAliases(ctx, artistID, artistName string, names []string, display string) error // merges names (order kept; trimmed, empty and
                                                                          // case-insensitive duplicates dropped) and shows the artist as display ("" or its own name, else
                                                                          // an alias); relinks track_artists, tracks.artist_id / album_artist_id of the tracks of every name
-                                                                         // gained or lost (updated_at bumped), gives the artist each user's earliest favorite, highest rating
-                                                                         // and most plays among it and new aliases (the aliases keep theirs), refreshes the touched albums
+                                                                         // gained or lost (updated_at bumped), gives the artist each user's earliest favorite, highest rating,
+                                                                         // most plays and latest play among it and new aliases (the aliases keep theirs), refreshes the touched albums
                                                                          // and artists; ErrInvalid for its own name, a name over 200 runes, over 50 names, another artist's
                                                                          // alias, an artist with aliases, an artistID that is an alias or a display that is not its name
 DeleteArtistAliases(ctx, artistID string) error                          // splits every alias off (relinking as above); ErrNotFound without aliases
 ArtistAliases(ctx, artistID string) (*model.ArtistAliases, error)        // nil without aliases
 ListMergedArtists(ctx, userID string) ([]model.MergedArtist, error)      // every artist with aliases, by shown name, resolved as ArtistMembers; never nil
 RelinkArtistAliases(ctx) error                                          // relinks the tracks of every alias and merged artist that do not follow artist_aliases
+                                                                         // (a write that raced a change of them)
 ResolveArtistID(ctx, id string) (string, error)                          // the artist an alias id is merged into, else id
 AndNotProgram(ctx, prefix string) string; AndNotProgramAlbum(ctx, alias string) string // " AND NOT …" conditions for queries outside the store
 ```
@@ -856,10 +929,12 @@ store (Subsonic, artwork): use them in place of `tracks`, `albums` and `artists`
 ### 5.5 auth
 ```go
 const CookieName = "rainy_session"
-func LoadOrCreateKey(path string) ([]byte, error)
-type Crypto struct{...}; func NewCrypto(key []byte) *Crypto
-func (c *Crypto) Encrypt(plain string) (string, error); func (c *Crypto) Decrypt(enc string) (string, error)
-func NewToken() string            // 32 random bytes, base64url
+func LoadOrCreateKey(path string) ([]byte, error) // 32 random bytes; a missing file is written atomically (0600), one of another
+                                                  // length is an error
+type Crypto struct{...}; func NewCrypto(key []byte) *Crypto // AES-256-GCM; a key of another length is stretched with SHA-256
+func (c *Crypto) Encrypt(plain string) (string, error)      // base64(nonce || ciphertext)
+func (c *Crypto) Decrypt(enc string) (string, error)        // ErrDecrypt: wrong key or damaged value
+func NewToken() string            // 32 random bytes, base64url without padding (43 characters)
 func HashToken(tok string) string // sha256 hex
 type Service struct{...}
 func NewService(st *store.Store, c *Crypto, sessionTTL time.Duration) *Service
@@ -876,9 +951,12 @@ func (s *Service) Login(ctx, username, password, userAgent, ip string) (token st
 func (s *Service) LoginWithCode(ctx, username, password, code, userAgent, ip string) (token string, u *model.User, err error)
         // rate limited: ErrRateLimited, ErrInvalidCredentials; with two-factor sign-in on, a correct password without a code
         // is ErrTOTPRequired (not a failure) and a wrong or reused code ErrTOTPInvalid (a failure, and one of the
-        // wrong-code budget); ErrTOTPLocked while that budget is spent
-// Two-factor sign-in (RFC 6238 TOTP: SHA-1, 6 digits, 30 s, ±1 step; each accepted step is spent, so a code works once)
-func (s *Service) BeginTwoFactor(u *model.User) (Enrollment, error)  // new secret held in memory for 10 min; ErrTwoFactorOn
+        // wrong-code budget); ErrTOTPLocked while that budget is spent; the code of a user without it is ignored
+// Two-factor sign-in: RFC 6238 TOTP with what every authenticator app supports (SHA-1, 160-bit secret, 6 digits, 30 s), ±1 step,
+// compared in constant time; spaces and dashes in a code are ignored. Each accepted step is spent, the confirming one of
+// EnableTwoFactor too: a code of that step or an earlier one is refused, so a code works once
+func (s *Service) BeginTwoFactor(u *model.User) (Enrollment, error)  // new secret held in memory for 10 min, replacing an open one;
+                                                                     // ErrTwoFactorOn
 type Enrollment struct { Secret, URI string; ExpiresAt time.Time }   // base32 secret, otpauth:// URI (issuer "Rainy")
 func (s *Service) CancelTwoFactor(userID string)
 func (s *Service) EnableTwoFactor(ctx, u *model.User, password, code string) (appPassword string, err error)
@@ -891,7 +969,7 @@ func (s *Service) ResetTwoFactor(ctx, userID string) error                      
 func (s *Service) NewAppPassword(ctx, u *model.User) (string, error)              // replaces it; ErrTwoFactorOff
 func (s *Service) SubsonicPassword(u *model.User) (string, error)  // app password while two-factor sign-in is on ("" = none), else Password
 func (s *Service) CheckSubsonicPassword(u *model.User, password string) bool // constant time; "" never matches
-func (s *Service) CreateSession(ctx, userID, userAgent, ip string) (string, error) // first-run setup
+func (s *Service) CreateSession(ctx, userID, userAgent, ip string) (string, error) // sign-in and first-run setup; the plain token
 // First-run setup code, in memory (setup.go)
 func (s *Service) BeginSetup() (string, error)          // new code, replacing any earlier one; app.New while no user exists
 func (s *Service) SetupCode() string                    // the open code ("" when none); cmd/rainy prints it and app writes it to a file (§5.12); no response carries it
@@ -909,11 +987,12 @@ func (s *Service) Logout(ctx, token string) error
 func (s *Service) SessionUser(ctx, token string) (*model.User, error)         // sliding expiry (touch at most once per minute)
 func (s *Service) GenerateAPIKey(ctx, userID string) (string, error)          // returns plain key once, stores hash
 func (s *Service) RevokeAPIKey(ctx, userID string) error
-func (s *Service) UserByAPIKey(ctx, key string) (*model.User, error)
+func (s *Service) UserByAPIKey(ctx, key string) (*model.User, error)          // this and SessionUser: ErrInvalidCredentials when unknown
 func (s *Service) Middleware(next http.Handler) http.Handler // session cookie, or "Authorization: Bearer <session token or API key>"
                                      // → ctx user; never rejects; refreshes the cookie when the sliding expiry moves
 func (s *Service) EnsureDevelopmentUser(ctx, username string) (*model.User, error) // RAINY_MODE=development account (§4)
-func (s *Service) DevelopmentMiddleware(userID string) func(http.Handler) http.Handler // signs anonymous requests in as userID
+func (s *Service) DevelopmentMiddleware(userID string) func(http.Handler) http.Handler // signs anonymous requests in as userID,
+                                                                                       // read again each time so role changes apply
 const DemoUsername = "demo"
 func (s *Service) EnsureDemoUser(ctx) (*model.User, error) // RAINY_MODE=demo account: a missing one is created as a listener
                                                            // with a random password; stored roles are never changed
@@ -922,33 +1001,43 @@ func (s *Service) DemoUser(ctx, userID string) (*model.User, error) // loads it 
 func (s *Service) DemoMiddleware(userID string) func(http.Handler) http.Handler // every request is DemoUser; credentials are
                                                                                 // never read and no cookie is set (500 when it cannot load)
 func RequireUser(next http.Handler) http.Handler     // 401 JSON if no user
-func RequireManager(next http.Handler) http.Handler  // 403 unless CanEdit()
-func RequireAdmin(next http.Handler) http.Handler    // 403 unless IsAdmin
+func RequireManager(next http.Handler) http.Handler  // 401 if no user, 403 unless CanEdit()
+func RequireAdmin(next http.Handler) http.Handler    // 401 if no user, 403 unless IsAdmin
 func WithUser(ctx context.Context, u *model.User) context.Context // also sets the store library scope of a restricted user
 func UserFrom(ctx context.Context) *model.User
-func RequestToken(r *http.Request) (token string, fromCookie bool); func ClientIP(r *http.Request) string
+func RequestToken(r *http.Request) (token string, fromCookie bool) // the session cookie, else the bearer token
+func WithTrustedProxy(ctx context.Context) context.Context // set by realIP (§5.12) under RAINY_TRUST_PROXY: X-Forwarded-Proto counts
+func ClientIP(r *http.Request) string // RemoteAddr (realIP rewrites it) without port and zone, IPv4-mapped addresses as IPv4
 func SetSessionCookie(w http.ResponseWriter, r *http.Request, token string, ttl time.Duration) // HttpOnly, SameSite=Lax, Path=/, Secure over TLS or X-Forwarded-Proto=https behind RAINY_TRUST_PROXY
 func ClearSessionCookie(w http.ResponseWriter, r *http.Request)
-func WriteError(w http.ResponseWriter, status int, code, msg string) // the §7 error envelope; api writes its errors with it
+func WriteError(w http.ResponseWriter, status int, code, msg string) // the §7 error envelope, no-store; api writes its errors with it
 var ErrInvalidCredentials, ErrRateLimited, ErrDecrypt error
 var ErrTOTPRequired, ErrTOTPInvalid, ErrNoEnrollment, ErrTwoFactorOn, ErrTwoFactorOff error
 var ErrTOTPLocked error // errors.Is(ErrTOTPLocked, ErrRateLimited)
 var ErrSetupCodeInvalid error
 var ErrValidation error // wrapped by ErrInvalidUsername, ErrWeakPassword
 ```
-Login rate limit: in-memory, per (ip) and per (username): 10 failures / 10 min → locked for 5 min. Unknown usernames
-are compared against a dummy password so the timing does not reveal whether an account exists.
+Login rate limit: in-memory, per (ip) and per (username, any case): 10 failures / 10 min → locked for 5 min. Unknown
+usernames are compared against a dummy password so the timing does not reveal whether an account exists. A sign-in clears
+the failures of its username, never those of its address: an account of one's own must not reset the count between
+guesses at others. A username over 128 bytes is refused and counts for the address alone.
+
+Every `Limiter` holds at most 10,000 keys, so made-up usernames and addresses cannot fill the memory. A full one drops
+expired keys first, then unlocked ones, then locked ones, but none with an attempt in flight.
 
 Setup code: 12 characters from `23456789ABCDEFGHJKLMNPQRSTUVWXYZ` (60 bits) in groups of four (`XXXX-XXXX-XXXX`), from
 `crypto/rand`, compared as SHA-256 hashes with `subtle.ConstantTimeCompare`. Wrong codes have their own limit, per (ip)
 only: 5 failures / 15 min → locked for 15 min (`ErrRateLimited`, also for the right code). There is no global limit, so
-nobody who reaches the port can lock the operator out of setup. A restart makes a new code and clears the limit.
+nobody who reaches the port can lock the operator out of setup, and 60 bits are out of reach of guessing. A code over
+64 bytes is wrong. A restart makes a new code and clears the limit.
 
 Two-factor wrong-code budget: in-memory, per user ID, apart from the login rate limit and only reached after the correct
 password (so it cannot be spent or used to lock a user out without the password, and users without two-factor sign-in
 never touch it). 5 wrong codes (sign-in or `DisableTwoFactor`; in-flight checks count) lock the code step for 15 min,
 also for the right code (`ErrTOTPLocked`); each further lock doubles, up to 24 h. A correct code, `ChangePassword` and
-`ResetTwoFactor` clear it, as does 24 h without a wrong code after the last lock ends. A restart clears it.
+`ResetTwoFactor` clear it, as does 24 h without a wrong code after the last lock ends. A restart clears it; `rainy user`
+commands run in a process of their own and do not reach the budget of a running server. At 10,000 users it drops expired
+entries, then unlocked ones, never a locked one.
 
 App password: 16 random characters from the lowercase base32 alphabet in four groups of four (80 bits), generated by the
 server, stored encrypted like `password_enc` (Subsonic token authentication needs the plain text), and returned only by
@@ -971,11 +1060,11 @@ func (b *Bus) Publish(e Event); func (b *Bus) Subscribe() (<-chan Event, func())
 func (b *Bus) Subscribers() int
 
 // nowplaying
-type Entry struct { UserID, Username, TrackID, Player string; Since int64 } // json camelCase; one per (user, player)
+type Entry struct { UserID, Username, TrackID, Player string; Since int64 } // json camelCase; one per (user, player); Player: "web" or the Subsonic client name
 const TTL = 15 * time.Minute
 type Tracker struct{...}; func New() *Tracker
-func (t *Tracker) Set(e Entry); func (t *Tracker) Remove(userID, player string)
-func (t *Tracker) List() []Entry // entries older than TTL are dropped
+func (t *Tracker) Set(e Entry) /*Since 0 = now*/; func (t *Tracker) Remove(userID, player string)
+func (t *Tracker) List() []Entry // newest first; entries older than TTL are dropped
 ```
 
 ### 5.7 tags
@@ -994,36 +1083,58 @@ type Metadata struct {
     Duration float64; Bitrate, SampleRate, BitDepth, Channels int; Codec string
     HasPicture bool
     PictureHash string // with ReadOptions.HashPicture: hex SHA-256 of the ReadPicture bytes, PictureHashUnreadable ("-") if unreadable, "" without one
-    Raw map[string][]string // all tags as returned by taglib (keys upper-case)
+    Raw map[string][]string // all tags as returned by taglib (keys upper-case), never repaired
 }
 type ReadOptions struct { FixEncoding bool /*repair mojibake in text fields (not Raw)*/; HashPicture bool /*set PictureHash (scans)*/ }
 type Picture struct { Type, Description, MimeType string } // json: type description mimeType
 type Properties struct { Format, InnerCodec, Codec string; Duration float64; Bitrate, SampleRate, BitDepth, Channels int; Pictures []Picture }
-func SetFFmpeg(ffmpeg string)                                // enables the ffprobe/ffmpeg read fallback (app.New passes RAINY_FFMPEG_PATH)
+    // Codec is the label tracks show: "mp3", "flac", "mp4/aac", "ogg/opus", "wav/pcm", … (container/inner codec); Bitrate in kbit/s
+func SetFFmpeg(ffmpeg string)                                // enables the ffprobe/ffmpeg read fallback (app.New passes RAINY_FFMPEG_PATH); a missing binary leaves it off
 func Read(path string, opt ReadOptions) (*Metadata, error) // tags + properties; ffprobe fallback when enabled
 func ReadRaw(path string) (map[string][]string, error)
 func ReadProperties(path string) (*Properties, error)
-func Write(path string, changes map[string][]string) error // merge: listed keys replaced, empty slice deletes the key; other keys untouched
-func Rebuild(path string, fallback map[string][]string) (source string, err error) // read old tags, TagLib-write verified copy, replace original
-func ReadPicture(path string) ([]byte, error)               // first embedded picture, nil if none
-func WritePicture(path string, img []byte) error             // front cover at index 0 (WebP/GIF/BMP converted to JPEG); nil removes all pictures
+func Write(path string, changes map[string][]string) error // merge: listed keys replaced, no or only blank values delete the key; other keys untouched
+func Rebuild(path string, fallback map[string][]string) (source string, err error) // read old tags, TagLib-write verified copy, replace original;
+    // source "file", "file+index" (some tags from fallback) or "index" (all of them); the caller holds the library lock
+func ReadPicture(path string) ([]byte, error)               // the picture marked as front cover, else the first one; nil if none
+func WritePicture(path string, img []byte) error             // front cover at index 0 (WebP/GIF/BMP converted to JPEG); nil removes all pictures; text tags kept
 func SniffFormat(path string) string            // extension of the audio format the content is ("flac", "m4a", "mp3", "aac", "ogg", "opus", "wav", "aiff", …; an ID3v2 tag skipped), "" if unknown
 func ExtensionFits(ext, format string) bool     // the extension suits that content (one container's extensions count as one: m4a/m4b/alac, ogg/oga/opus/spx, aif/aiff)
 func FixMojibake(s string) (fixed string, encoding string, changed bool) // strict GBK/Big5/Shift-JIS heuristics, and UTF-8 read as Latin-1
 const EncodingUTF8, EncodingGBK, EncodingBig5, EncodingShiftJIS = "utf-8", "gbk", "big5", "shift_jis"
-var ErrUnsupported, ErrWriteFailed, ErrInvalidKey, ErrInvalidImage error
+var ErrUnsupported, ErrWriteFailed, ErrInvalidKey, ErrInvalidImage error // wrapped: a file that cannot be parsed or holds no audio stream; a file
+    // or file system that is read-only, or a format that cannot store the tags; a key that is empty or holds a tab, line break, NUL or "="; no image
 ```
 Every call instantiates a fresh TagLib WASM module, so the functions are safe for concurrent use.
 Parsing rules: `TRACKNUMBER "3/12"` → 3,12 (also `TRACKTOTAL`/`TOTALTRACKS`); same for discs;
 `DATE`/`YEAR` → `Date` (the raw value, which albums normalize with `util.NormalizeDate` for their release date) and the
-first 4-digit year; `ORIGINALDATE`/`ORIGINALYEAR`; `COMPILATION` (or the iTunes `TCMP` / `CPIL`
-frames) "1"/"true"; ReplayGain `"-6.50 dB"`, with Opus `R128_*` gains as a fallback; lyrics from `LYRICS` then
-`UNSYNCEDLYRICS`; the values of `ARTIST` / `ALBUMARTIST` are kept in `Artists` / `AlbumArtists` (blank and case-insensitively repeated
+first 4-digit year (1000–2999), else that of `RELEASEDATE`; `ORIGINALDATE`/`ORIGINALYEAR`; `COMPILATION` (or the iTunes `TCMP` / `CPIL`
+frames) "1"/"true"/"yes"; ReplayGain `"-6.50 dB"` (gains beyond ±100 dB ignored), with Opus `R128_*` gains as a fallback
+(+5 dB, from −23 to −18 LUFS); lyrics from `LYRICS` then `UNSYNCEDLYRICS`, then a `LYRICS:<description>`; `DISCSUBTITLE` or `SETSUBTITLE`;
+`COMMENT` or `DESCRIPTION`; the values of `ARTIST` / `ALBUMARTIST` are kept in `Artists` / `AlbumArtists` (blank and case-insensitively repeated
 values dropped) and joined with `MultiValueJoiner` (`" / "`) into `Artist` / `AlbumArtist`; multi-valued `COMPOSER` is
-joined the same way. `FixMojibake` never
-changes valid Western text (accented Latin, punctuation, symbols); every heuristic has adversarial tests.
+joined the same way.
+
+`FixMojibake` never changes valid Western text (accented Latin, punctuation, symbols), since a wrong repair would corrupt
+correct tags; every heuristic has adversarial tests. It undoes two mistakes, tried in this order:
+- **UTF-8 read as Latin-1 / Windows-1252**: every character stands for one byte, the bytes are valid UTF-8, and each
+  character they decode to is one that real text has at that place. An accented capital before punctuation (`CAFÉ–BAR`,
+  `OLÉ…`) decodes to stray letters of other scripts and stays.
+- **GBK, Shift-JIS or Big5 read as Latin-1**: every character is at most U+00FF and at least two are not ASCII; every
+  non-ASCII byte belongs to a valid double-byte character, all of them CJK, kana or CJK punctuation (no half-width
+  katakana, no four-byte GB18030) with at least one CJK character or kana. Decodings that look like accented Latin words
+  are refused: a single character next to ASCII letters (`Größe`) or made of two symbols (`12 ½½`), and characters that
+  all stand alone beside a letter (`Coração, coração`, `«Été»`). When several encodings fit, the one with the more common
+  characters wins.
+
+`WritePicture` embeds JPEG and PNG as they are; other formats become a JPEG (quality 92, transparency on white) because
+most players cannot show them, and an image over 100 megapixels is refused with `ErrInvalidImage`. It reads the text tags
+again afterwards, writes back any that the picture hid (a WAV with only INFO tags gets an ID3 tag that wins over them),
+and fails when they cannot be kept.
+
 Fallback reader: when TagLib cannot parse a file, `ReadRaw`, `ReadProperties` and `ReadPicture` use ffprobe / ffmpeg
-(looked up next to the configured ffmpeg); duplicate keys prefer values that decoded cleanly (no U+FFFD). Writing
+(looked up next to the configured ffmpeg), for at most 30 s, 4 MiB of metadata and 20 MiB of picture; duplicate keys
+prefer values that decoded cleanly (no U+FFFD), and lossy codecs get a bit depth of 0. Writing
 always requires TagLib: files only ffprobe can read return per-track errors on save.
 TagLib uses non-throwing UTF-8 conversion: a WAV with invalid-UTF-8 LIST/INFO tags still
 reads its correctly declared UTF-16/UTF-8 ID3 tags, properties and cover without ffprobe.
@@ -1031,7 +1142,8 @@ Reading never rewrites the file. Invalid bytes in an INFO-only file can still be
 U+FFFD; these lossy values cannot be repaired by `FixMojibake`. Rebuild uses readable
 indexed fallbacks for lossy fields and fails without changing the original if such a
 field cannot be reconstructed. Indexed values containing U+FFFD or invalid UTF-8 are
-never used as fallbacks. WAV INFO remains an active tag container saved normally through
+never used as fallbacks. The original is replaced only when the copy has all these tags, the same sample rate and
+channels, a duration within 1 s and no fewer pictures. WAV INFO remains an active tag container saved normally through
 TagLib; it is not converted to JUNK. Rewritten INFO text may be normalized to UTF-8,
 so rebuilding does not promise byte-for-byte preservation of tag containers.
 Codec labels remain independent of the TagLib bridge; WAV and AIFF-C
@@ -1066,13 +1178,18 @@ func (s *Scanner) Start(ctx context.Context, opt Options) error  // async (detac
 func (s *Scanner) Run(ctx context.Context, opt Options) error    // sync
 func (s *Scanner) Status() Status
 func (s *Scanner) RescanFiles(ctx context.Context, libraryID int64, relPaths []string) ([]model.Track, error)
-    // sync; for each path: re-read (or mark missing / delete if file gone), upsert, refresh affected
-    // albums/artists/genres (old and new ids), update album cover paths; returns current tracks for existing files.
+    // sync; for each path: re-read (or mark missing if the file is gone, never delete), upsert, refresh affected
+    // albums/artists/genres (old and new ids), update album cover paths; returns current tracks for existing files, in the
+    // order given, and an error naming those it could not read or save. An image path updates the covers of the albums in
+    // its folder and below. Publishes no event (the caller does).
     // Paths are library-relative; only `\` and outer `/` are normalised (spaces belong to file names)
-func (s *Scanner) RescanDir(ctx context.Context, libraryID int64, relDir string) error // quick scan of one dir subtree
+func (s *Scanner) RescanDir(ctx context.Context, libraryID int64, relDir string) error // quick scan of one dir subtree, with the
+    // covers of every album in it; tracks of a folder that is gone go missing. Publishes "library" (rescan) when a track changed
 func (s *Scanner) RemoveLibrary(ctx context.Context, id int64) error // store.RemoveLibrary, reconciliation of its tracks,
-    // deletion of empty removed libraries, RefreshAll and covers; the caller holds the library lock
-func (s *Scanner) Schedule(ctx context.Context) // loop: reads settings.ScanInterval each cycle; runs quick scans until ctx done
+    // deletion of empty removed libraries, RefreshAll and covers; the caller holds the library lock and publishes the event
+func (s *Scanner) Schedule(ctx context.Context) // loop: re-reads settings.ScanInterval at least every minute; runs a quick scan
+    // once that long passed since the start or the last scan of any kind; when ctx is done it does what Shutdown does
+func (s *Scanner) Shutdown()                    // cancels a running scan, waits up to 10 s for it, refuses new ones (ErrClosed)
 func (s *Scanner) LockLibrary() func()          // exclusive lock around file mutations (manage) and scans; returns unlock (idempotent)
 func (s *Scanner) TryLockLibrary(ctx context.Context) (func(), error) // LockLibrary that gives up with ctx.Err() (HTTP handlers)
 ```
@@ -1082,21 +1199,26 @@ callers that mutate files hold `LockLibrary` (or `TryLockLibrary`) across the mu
 both old and new paths on renames. Scans stop promptly when their context is cancelled.
 
 Behaviour: walk each library (skip `util.IsHiddenOrSystem` names, dirs containing a `.rainyignore`
-file), audio files only; quick scan re-reads only when size/mtime differ, the track is missing, or it has an embedded
+file, and, with a warning, names containing a `\`, which library paths treat as a separator), audio files only; quick scan
+re-reads only when size/mtime differ, the track is missing, or it has an embedded
 picture without a `cover_hash` (when nothing else differs, only the hash is written with `SetCoverHashes`, and the track does
-not count as updated); full scan
-re-reads everything. Worker pool (NumCPU) reads tags; single writer upserts in batches of 200.
+not count as updated); a `.lrc` file that came or went changes only the lyrics flag; full scan
+re-reads everything and writes the tracks that differ. A file that cannot be read counts as an error and leaves its track,
+if it has one, as it is. Worker pool (NumCPU) reads tags; single writer upserts in batches of 200.
 Links (symlinks, Windows junctions) are followed only while `util.ResolveLinks` places them inside the library root,
 the rule every read and write applies through `util.EnsureWithinRoot`: a link out of the root, or a dangling one, is
 not followed and is logged; its subtree counts as unreadable, so tracks already indexed behind it are left unchanged
 (never marked missing). `RescanFiles` leaves a path behind such a link unchanged too; cover images and cue sheets
 linked from outside the root are ignored; a link loop is walked once
 ([Library management](library-management.md#links)).
-Unseen tracks → `missing=1` (deleted files are marked missing, never purged by a scan). Moved-file detection
-after the walk: a new file matching a vanished track by size + duration (±1 s) + title reuses that track id (path
-updated); files keeping their name are matched first, and a track that vanished in this scan beats an older missing
-one. A live track moved onto the path of an old *missing* row keeps its own id and the stale row is purged (its
-annotations are lost). A track in the trash reserves its own ID for restoration and is excluded from these matches.
+Unseen tracks → `missing=1` (deleted files are marked missing, never purged by a scan), also those below a folder that got a
+`.rainyignore`, but not those the scan leaves unchanged (links above, offline protection below). Moved-file detection
+after the walk: a new file matching a vanished track of the library by size + duration (±1 s) + title (case-insensitive)
+reuses that track id (path updated); files keeping their name (renamed folders) are matched first, so that copies of a song
+keep their own ids, and a track that vanished in this scan beats an older missing one, which could be an old copy; then the
+one from the same folder wins, then the smallest path. A file at the path of a *missing* track brings that track back,
+unless it matches a track that vanished in this scan: then that live track moved there and keeps its own id, and the stale
+row is purged (its annotations are lost). A track in the trash reserves its own ID for restoration and is excluded from these matches.
 A replacement file can be indexed at the original path while the trash entry continues to refer to the deleted track.
 
 Cross-library reconciliation runs after `scanAll` (once, after every selected library), `RescanDir`, `RescanFiles` and
@@ -1105,7 +1227,8 @@ removed, whichever library is scanned first:
 - every track added in the run is matched against the missing tracks of every library, removed ones included;
 - every track that went missing in the run and is still unmatched is matched against live tracks of *other*
   libraries that nobody has used (`store.TracksWithUserData`: no star, rating, play, bookmark or playlist entry), which covers a file copied
-  to its new library before the old one was deleted or before its library was removed.
+  to its new library before the old one was deleted or before its library was removed. Inside one library a copy that is
+  still there keeps its own id when another copy is deleted.
 
 Matching uses the moved-file criteria: files keeping their name first, then a track that vanished in the run before an
 older missing one, then the smallest `(library_id, path, id)`. On a match the missing track adopts the file
@@ -1116,10 +1239,11 @@ left without tracks are deleted and a `library` event is published. Removed libr
 Fallbacks when building a `model.Track`: title ← filename without extension; album ←
 `"[Unknown Album]"`; artist ← ARTIST, else ALBUMARTIST, else `"[Unknown Artist]"`; album artist ← ALBUMARTIST, else
 `"Various Artists"` if compilation, else artist (the raw tag is kept in `album_artist_tag`); genres split on
-`settings.genreSeparators`. Each value of a multi-valued ARTIST or ALBUMARTIST tag is its own artist (`Track.Artists` /
+`settings.genreSeparators`; bit rate ← size / duration when the file does not tell it. Each value of a multi-valued ARTIST or ALBUMARTIST tag is its own artist (`Track.Artists` /
 `AlbumArtists`, stored in `track_artists`); `util.SplitArtists` also splits each value on the space-separated texts of
-`settings.artistSeparators`, by default `/ 、 ; ； & feat. ft.` (`model.DefaultArtistSeparators`), so a name such as `Up/Down` splits unless it is listed below; empty splits only multi-valued tags. A separator with a letter or
-digit, such as `feat.`, matches only as a word, and a bracket the split leaves open is dropped (`A (feat. B)` → A, B).
+`settings.artistSeparators`, by default `/ 、 ; ； & feat. ft.` (`model.DefaultArtistSeparators`), so a name such as `Up/Down` splits unless it is listed below; empty splits only multi-valued tags. Separators match case-insensitively, the longest first. One with a letter or
+digit, such as `feat.`, matches only as a word (after the start, a space or an opening bracket, and before a space or the
+end), and a bracket the split leaves unmatched at the end of a part is dropped (`A (feat. B)` → A, B).
 A name of `settings.artistSplitExceptions` is never split where it fills a whole part: it starts where the part starts
 (after spaces and opening brackets) and ends the value or is followed, after spaces, by a separator or a closing
 bracket; it matches case-insensitively, the longest name wins, and the tag's spelling is kept (`Solo & Example & Band`
@@ -1135,12 +1259,13 @@ artist gets its artists as album artists; a shared artist or `"Various Artists"`
 - **MusicBrainz releases.** Non-missing tracks with the same `MUSICBRAINZ_ALBUMID` (case-insensitive, across folders
   and libraries) form one album. Its album artist is the most common explicit album artist of its tracks (ALBUMARTIST,
   else `"Various Artists"` for a compilation); without one, the artist of its tracks, or their shared artist when there
-  are several. Its album name is the most common one. The album id is `util.AlbumID(albumArtist, name)` unless another
+  are several. Its album name is the most common one (both case-insensitive, on a tie the first by path). The album id is `util.AlbumID(albumArtist, name)` unless another
   release has the same album artist and name; then each such release gets
   `util.HashID("album", albumArtist, name, mbzAlbumID)`.
 - **Folder groups.** Non-missing tracks without ALBUMARTIST, compilation flag or MusicBrainz album id are grouped by
   album folder (the track's folder, or its parent for per-disc folders such as `CD1` or `Disc 2`) and album name
-  (case-insensitive). A group keeps each track's own artist as album artist when it has one artist, when the album is
+  (case-insensitive). A per-disc folder is named `CD`, `Disc`, `Disk`, `DVD` or `Vinyl` and a number of up to three digits,
+  with or without more after it (`DVD 1 - Live`). A group keeps each track's own artist as album artist when it has one artist, when the album is
   `"[Unknown Album]"`, or when two different artists share a disc and track number (different albums with the same
   name in one folder); otherwise every track gets the group's shared artist.
 
@@ -1157,8 +1282,9 @@ all stored ones, where it is the cheaper way. A scan or rescan that stops after 
 cancellation) marks the aggregates stale: the same scan runs `RefreshAll` when it goes on with other libraries, else
 the next one does, even when it finds no change.
 
-Every scan then resolves for all albums the cover paths via `artwork.FindFolderImage` in each
-album's directories (settings.CoverArtFiles; one level up from per-disc folders such as `CD1` or `Disc 2`), disc art
+Every scan then resolves for all albums the cover paths, as `artwork.FindFolderImage` does, in each
+album's directories (settings.CoverArtFiles; the folder with most of its tracks first, each per-disc folder such as `CD1` or
+`Disc 2` before the one above it), disc art
 in the same folders and artist images (below), since images change without audio changes, and calls `SetLibraryScanned`.
 It publishes `scan` events (throttled ≤ 2/s) and a final `library` event, which a cancelled scan leaves out. Its reason is
 `scan_unchanged` when the scan left the index as it was: no track added, updated, removed or moved (sidecar lyrics,
@@ -1172,7 +1298,8 @@ Disc art is an image named `disc`, `disk` or `cd`, optionally followed by a disc
 is; a numberless one belongs to the lowest disc of the tracks in its folder (in the parent of per-disc folders, the
 album's lowest disc) and counts only when no numbered image claims that disc, one in a folder of the disc's tracks
 before one in the parent. Within a folder names are tried alphabetically; discs the album's tracks do not reach are
-ignored. Like cover paths, the stored art of an album with a folder that cannot be listed is kept.
+ignored. An album with tracks in an unavailable library keeps its cover path and disc art. The disc art is also kept when a
+folder of the album cannot be listed, the cover path when that folder comes before the first match.
 
 An artist image is first an image in `<library root>/.artists/` (skipped by the walk like every hidden folder) whose
 name without extension equals one of the artist's track_artists names (any role) after `artistNameKey`
@@ -1188,13 +1315,14 @@ folder's name after `artistNameKey`, else the one album artist of more than half
 `image_path` is the first match (or `''`). A full scan recomputes every artist. A rescan recomputes every artist of the
 touched albums and, of the folders around them (their candidate folders), every artist whose image is in one of them
 and every album artist that owns one holding an `artist.*` other than its image; the other artists there keep their
-image. An artist with tracks in an unavailable library keeps its image. Under a folder-level library scope a `.artists` image is outside the
+image, as nothing of theirs changed. An artist with tracks in an unavailable library keeps its image. Under a folder-level library scope a `.artists` image is outside the
 readable folders, so artwork falls back to the album cover.
 
-Offline protection: a library whose root is missing, unreadable or empty while the database has tracks for it is
-skipped with `ErrLibraryUnavailable`; unreadable sub-directories are excluded from missing-marking; a directory that
-is completely empty but held ≥ 20 live tracks is treated like an unreadable one (offline bind mount or NAS
-share), so its tracks stay until the directory itself is deleted, with a logged warning.
+Offline protection: a library whose root is missing or unreadable, or holds no audio file while the library has live
+tracks, is skipped with `ErrLibraryUnavailable` (a rescan of a missing or unreadable root fails with it too); tracks in
+sub-directories that cannot be read are neither marked missing nor candidates for a moved file; a directory that
+is completely empty but held ≥ 20 live tracks in it and below it is treated like an unreadable one (offline bind mount or NAS
+share), so its tracks stay until the directory itself is deleted or anything is put in it, with a logged warning.
 
 Segments: the sidecar `<basename>.cue` of an audio file (else the first `.cue` whose name matches it
 case-insensitively, as manage finds it) marks the songs inside it. Scans and `RescanFiles` (also for a `.cue` path,
@@ -1208,7 +1336,8 @@ type cue.Sheet struct { Files int; Title, Performer string; Segments []cue.Segme
 func cue.Parse(text string) cue.Sheet           // unknown commands ignored; tracks without INDEX 01 left out; in time order
 func cue.Format(filename string, segs []cue.Segment, durationMs int64) string
 func cue.Update(old, filename string, segs []cue.Segment, durationMs int64) string // Format keeping old's other lines
-func cue.Retarget(text, oldName, newName string) (string, bool) // the FILE entry of a renamed audio file (its stem), the rest unchanged
+func cue.Retarget(text, oldName, newName string) (string, bool) // the FILE entry of a renamed audio file gets its new stem and
+    // keeps its own extension (`Album.wav` for `Album.flac`); the rest, and an entry naming another file, unchanged
 func cue.ParseTime(s string) (int64, bool); func cue.FormatTime(ms int64) string // mm:ss:ff ↔ ms
 const scanner.MaxCueSize = 256 << 10
 func scanner.ReadCue(p string) (string, error)  // ≤ MaxCueSize, decoded with lyrics.DecodeText
@@ -1218,7 +1347,8 @@ func scanner.CuePath(audioAbs string) string
 Only a sheet with exactly one `FILE` describes segments (the file name in it is not compared). A track starts at its
 `INDEX 01` and ends at `REM RAINY END` inside it, else at the next track's `INDEX 00` (the gap before the next
 song), else at the next track's `INDEX 01`, else at the end of the file; ends past the file are cut there, empty
-segments dropped, at most 99 kept; a file of unknown duration gets no segments until its duration is known. `TITLE` and `PERFORMER` of a track become its title and artist (the sheet's
+segments and tracks that do not start after the one before them dropped, at most 99 kept; times are `mm:ss:ff` in
+frames of 1/75 s (minutes may pass 99), so what is written is rounded to a frame; a file of unknown duration gets no segments until its duration is known. `TITLE` and `PERFORMER` of a track become its title and artist (the sheet's
 `PERFORMER` when a track has none; an empty `PERFORMER ""` keeps it empty). `cue.Update` rewrites a sheet with new
 segments and keeps the rest of it: the lines outside tracks (album `TITLE` and `PERFORMER`, `REM DATE`, `CATALOG`, …),
 the `FILE` type, and the other lines (`ISRC`, `FLAGS`, `PREGAP`, `POSTGAP`, `REM` …) of every track whose `INDEX 01`
@@ -1233,24 +1363,28 @@ type Service struct{...}
 func New(st *store.Store, cacheDir string) *Service
 func (s *Service) Get(ctx context.Context, coverArtID string, size int) (*Image, error)
     // kinds: "al" (cover_path → embedded of cover_track_id → disc art of its lowest disc), "tr" (embedded → its album),
-    // "ar" (image_path → latest album it is the only album artist of), "pl" (2x2 mosaic of first 4 distinct album covers, or single),
+    // "ar" (image_path → latest album it is the only album artist of: a collaboration's cover often shows someone else),
+    // "pl" (2x2 mosaic of the first 4 distinct albums with a cover, each cut to a square; with fewer the first one's cover),
     // "dc" (one disc's art, no fallback), "" (try track, album, artist, playlist ids).
     // A "tr" id whose version no longer names the track's picture (store.CoverVersionMatches) is served from
     // TrackIDByCoverVersion, else ErrNotFound: a shared id never serves a different picture under its URL.
-    // An unusable candidate (file gone, corrupt image) falls back to the next one.
-    // size>0 → fit within size×size (clamped to MinSize..MaxSize, never upscaled), JPEG q85, cached on disk;
-    // size=0 → original bytes (a playlist mosaic renders at 600px).
-func (s *Service) Placeholder(size int) *Image // neutral gradient image with a music-note glyph (for Subsonic clients), 16–1024px
+    // An unusable candidate (file gone, corrupt image, a file over 64 MiB, more than 64 megapixels) falls back to the next
+    // one; a mosaic tile without any stays plain grey.
+    // size>0 → fit within size×size (clamped to MinSize..MaxSize, never upscaled), JPEG q85 with transparency on white, cached
+    // on disk; a JPEG or PNG that already fits is not encoded again. size=0 → original bytes (a playlist mosaic renders at 600px).
+func (s *Service) Placeholder(size int) *Image // neutral gradient image with a music-note glyph (for Subsonic clients), 16–1024px,
+    // 512 for size ≤ 0; snapped up to one of eight sizes, each rendered once and kept in memory
 func (s *Service) ClearCache() (freed int64, err error)
 func (s *Service) CacheSize() (int64, error)
 func FindFolderImage(root, dir string, patterns []string) string // first match by pattern priority, case-insensitive;
     // jpg/jpeg/png/webp; a linked image counts only when it resolves inside the library root
-func MatchFolderImage(names []string, patterns []string) string
+func MatchFolderImage(names []string, patterns []string) string // glob patterns; names of one pattern alphabetically, dot files skipped
 func EncodeJPEG(img image.Image, quality int) ([]byte, error) // q85 for the cache; manage writes covers at q90
 ```
 The disk cache (`<cacheDir>/<k[0:2]>/<k>.img`) is keyed by the identity of the source image (file path + mtime +
 size, or track id + `updated_at` + mtime + `cover_hash` for embedded pictures) and the size, so edited covers never serve stale bytes and
-a mosaic follows its albums' versions; it is pruned in the background to `MaxCacheBytes`, oldest first. Folder and
+a mosaic follows its albums' versions. Once it is larger than `MaxCacheBytes` it is pruned in the background to 90 % of
+that, least recently used first (a file counts as used at most once a day). Folder and
 artist images outside every library root are refused.
 
 ### 5.10 transcode & lyrics
@@ -1260,18 +1394,21 @@ Both packages serve the native API and Subsonic alike.
 const FormatMP3, FormatOpus, FormatAAC, FormatRaw = "mp3", "opus", "aac", "raw"
 const MinBitRate, DefaultBitRate = 32, 192          // encoder maxima: mp3 320, aac 320, opus 256
 var ErrUnavailable, ErrBusy, ErrUnsupportedFormat error // ErrBusy: every slot (4 per CPU, 16–64) stayed taken for 5 s
-type Service struct{...}; func New(ffmpegPath string) *Service
+type Service struct{...}; func New(ffmpegPath string) *Service // a path or a name looked up in PATH; "" = "ffmpeg"
 func (s *Service) Available() bool; func (s *Service) Version() string; func (s *Service) Path() string
-type Options struct { Format string /*mp3|opus|aac*/; BitRate int /*kbps*/; Offset float64 /*seconds*/ }
-func (s *Service) Stream(ctx context.Context, w io.Writer, inputPath string, o Options) error // input as an absolute file: URL
+    // the binary is looked up at most once a minute, so ffmpeg installed while the server runs is found without a restart
+type Options struct { Format string /*mp3|opus|aac*/; BitRate int /*kbps; ≤ 0 = DefaultBitRate*/; Offset float64 /*seconds*/ }
+func (s *Service) Stream(ctx context.Context, w io.Writer, inputPath string, o Options) error // input as an absolute file: URL; the first
+    // audio stream, without tags or pictures; ffmpeg is stopped when ctx ends or w fails. A stream keeps its slot while the client reads
 func Args(inputPath string, o Options) ([]string, error)   // fixed ffmpeg argument list
 type Loudness struct { Integrated float64 /*LUFS, ≥ SilenceLUFS*/; Peak float64 /*true peak, 1 = full scale*/; Sound model.SoundSpan }
 const SilenceLUFS = -70
 func (s *Service) Loudness(ctx context.Context, inputPath string) (Loudness, error) // one ffmpeg ebur128 pass over the first audio stream; takes no transcoding slot
 func LoudnessArgs(inputPath string) []string               // fixed ffmpeg argument list; the momentary loudness of each 100 ms goes to stdout
     // Sound comes from the momentary loudness (400 ms windows): silence is more than 40 LU below Integrated (or below -70 LUFS), the
-    // opening and closing levels are the loudest moments of the first and last 10 s of sound, and Rise and Fall lie 10 LU below
-    // them. Accurate to about 0.2 s; sound within the first 0.3 s starts at 0
+    // opening and closing levels are the loudest moments of the first and last 10 s of sound (short enough that a quiet ending is
+    // not taken for a fade-out of the loud part before it), and Rise and Fall lie 10 LU below them, about half as loud.
+    // Accurate to about 0.2 s; sound within the first 0.3 s starts at 0
 func IsFormat(f string) bool; func ClampBitRate(format string, kbps int) int
 func IsLossless(t *model.Track) bool     // by suffix or codec; a known lossy codec wins over the bit depth (TagLib reports 16 bit for AAC)
 func ContentType(format string) string   // mp3→audio/mpeg, opus→audio/ogg, aac→audio/aac
@@ -1288,15 +1425,21 @@ clamped to the encoder's range.
 type Line struct { Start int64 `json:"start"` /*ms; -1 when unsynced*/; Text string `json:"text"`; Words []Word `json:"words,omitempty"` }
 type Word struct { Start, End int64 /*ms; End -1 = unknown, a line's last word only*/; Text string } // json camelCase; the texts joined are Line.Text
 type Lyrics struct { Synced bool; Lines []Line; Source string /*"lrc"|"embedded"|"none"*/; Raw string; Offset int64; Lang string } // json camelCase
-func Parse(text string) *Lyrics      // LRC ([mm:ss.xx], multi-timestamp lines, [offset:], metadata tags, word stamps) or plain text
+func Parse(text string) *Lyrics      // LRC or plain text; Source "embedded", or "none" without lines
 func LrcPath(audioAbsPath string) string
 func Load(t *model.Track, audioAbsPath string) (*Lyrics, error) // default priority ("lrc"): sidecar .lrc then .LRC (≤ 1 MiB), then embedded t.Lyrics; Source "none" + empty Lines if neither
 func LoadWithPriority(t *model.Track, audioAbsPath, priority string) (*Lyrics, error) // "lrc" or "embedded" (defaults to "lrc"); falls back to the other source when empty
 func DecodeText(b []byte) string     // UTF-8 (BOM stripped), UTF-16 with a BOM, else the legacy CJK encoding (GB18030, Big5,
-                                     // Shift-JIS) that decodes with the fewest errors
+                                     // Shift-JIS) that decodes with the fewest errors; text with kana that is valid Shift-JIS is Shift-JIS
 ```
-`[offset:]` is already applied to the times of lines and words (`Offset` is informational only). In synced lyrics,
-untimed lines following a timed line take its time (translations).
+LRC time tags are `[mm:ss]`, `[mm:ss.x]` to `[mm:ss.xxx]` and `[mm:ss:xx]`; a line can have up to 64 of them, one per time
+it is sung, and a line whose tags are all invalid (`[00:61.00]`) is dropped. Metadata tags (`[ti:]`, `[ar:]`, `[al:]`,
+`[by:]`, `[length:]`, …) are left out of the lines; `[la:]`, `[lang:]` or `[language:]` sets `Lang`. Text without any time
+tag is plain text: blank lines around it are dropped and runs of them become one. At most 10,000 lines are kept.
+`[offset:]` is already applied to the times of lines and words (`Offset` is informational only); a positive one makes
+them earlier. In synced lyrics,
+untimed lines following a timed line take its time (translations), unless that line has no text (a break).
+A `.lrc` file that is itself a link is ignored, wherever it leads.
 
 Word stamps inside a timed line, `<mm:ss.xx>` or bracketed `[mm:ss.xx]` (with a fraction, else it is text), leave the
 text and become `Line.Words`. A stamp times the text up to the next one, text before the first starts with the line,
@@ -1319,16 +1462,18 @@ behind §7.6 `/manage/staging`) instead of `place`. Folder previews: `StatFolder
 (conditional requests are answered from its size and mtime) and `FolderImageFile.Read` reads and sniffs it; `FolderText`.
 The service's other exported methods back the §7.6 endpoints one to one; the HTTP contract is the public surface.
 Rules: every file operation goes through `util.SafeJoin` and `util.EnsureWithinRoot`, holds the scanner's library lock
-(waiting at most 90 s, then `409 conflict`), calls `scanner.RescanFiles` afterwards (old and new paths), writes an
-`edit_log` row, and publishes a `library` event. Read-only mounts fail with `manage.ReadonlyError`, which the API
-answers as `409 readonly` with a helpful message.
+(waiting at most 90 s, then `409 conflict`), calls `scanner.RescanFiles` afterwards where files stay in the library, writes
+an `edit_log` row, and publishes a `library` event; the steps, their exceptions and what a failure leaves behind are in
+[Rules for every file operation](library-management.md#rules-for-every-file-operation). A library folder that is not
+accessible is `409 conflict`. Read-only mounts and files the server may not write fail with `manage.ReadonlyError`,
+which the API answers as `409 readonly` with a message that explains the volume mount and `PUID` / `PGID`.
 
 Trash restoration checks the original destinations of the file and its sidecars before moving any of them
 ([Trash](library-management.md#trash)). Conflicts are reported per entry and leave it available for retry.
 
 Relinking (`RelinkCandidates`, `Relink`) changes no file: under the library lock, `store.AdoptFile` lets a missing,
 untrashed track take over the file of a live one (it keeps its id and user data, merged with the other track's, whose
-row goes away), `RescanFiles` re-reads that file, a removed library left without songs is deleted
+row goes away), `RescanFiles` re-reads that file (album grouping, covers), a removed library left without songs is deleted
 (`DeleteEmptyRemovedLibraries`), an edit-log row `relink` is written and a `library` event published.
 The doctor's checks, counts and lists cover only the tracks and albums readable in ctx (`TracksFrom`, `AlbumsFrom`).
 The doctor checks only in `CheckIssues(ctx) (*IssueReport, error)`, which runs the checks in parallel, keeps the result
@@ -1336,12 +1481,20 @@ in memory per library scope (at most 16 scopes, oldest dropped; none survive a r
 running in that scope; the check is detached from ctx (bounded by 15 minutes and service shutdown). `IssueReport(ctx)`
 returns the kept result without checking, and `Issues` pages it: before the first check it returns no issues, and it
 checks the issues of the requested page again, dropping fixed ones from the report (an issue may also shrink or split).
+Issues about one track come in path order, those about an album by album sort name, `duplicates` by artist and title.
 That re-check runs without holding the report's lock, so the summary and other pages never wait on it; when two pages of
 one list are checked at once, the list the first one stored is kept.
-The encoding check reads raw tags only of files whose size or mtime changed since its last read (cache keyed by path;
+The encoding check looks at the indexed text of every live track and, while `settings.fixEncodingOnScan` is on (scans
+then repair that text), at the raw tags of the files with non-ASCII text in a format that can hold ID3 tags (`mp3`, `mp2`,
+`aif`, `aiff`, `wav`, `ape`, `wv`, `mpc`, `tta`; the others store UTF-8 by specification).
+It reads raw tags only of files whose size or mtime changed since its last read (cache keyed by path;
 `EnsureWithinRoot` before each read), and a check over every library drops the cache entries of files no track uses.
+The doctor's `missing_tags` issues are the tracks with a scanner fallback (§5.8: a title equal to the file name,
+`[Unknown Artist]`, `[Unknown Album]`) or without a track number, its `no_cover` issues the albums without folder image,
+embedded picture and disc art.
 The doctor's missing-file issues carry `hasUserData` (`store.TracksWithUserData`). Its `duplicates` issues group live
-tracks with the same normalized artist and title within 2 s of each other; its `album_duplicates` issues group the
+tracks with the same normalized artist and title within 2 s of each other (sorted by duration, each within 2 s of the
+next); its `album_duplicates` issues group the
 live tracks of one album that share a normalized title within 2 s or a disc and track number (> 0), whatever their
 artists, carry that album, and leave out a set that one `duplicates` group already holds. An issue's `message` is
 English; `fields`, `encoding` and `shared` (§8) carry what it says as codes, from which the web app words every issue in
@@ -1360,8 +1513,12 @@ type App struct {
     DemoUserID string // the RAINY_MODE=demo account (Auth.EnsureDemoUser); "" otherwise
     DemoCredits *demo.Credits // <data>/credits.json in demo mode (demo.LoadCredits, §5.21); nil otherwise
     BeforePurge func(ctx context.Context) (string, error) // backup.BeforePurge in the data dir (§5.19); replaceable in tests
+    UsersMu sync.Mutex    // held by /api and /rest while they change a user, so concurrent requests cannot remove the last
+                          // administrator, and an administrator's save cannot bring back a profile the user changed meanwhile
+    SettingsMu sync.Mutex // held while a settings update is read, merged and stored: the store writes every field
 }
-func New(ctx context.Context, cfg *config.Config) (*App, error) // EnsureDirs, open DB, Migrate, Optimize and Store.RefreshSearch (errors logged), key, tags.SetFFmpeg, services,
+func New(ctx context.Context, cfg *config.Config) (*App, error) // EnsureDirs, open DB, Migrate, Optimize and Store.RefreshSearch (errors only logged:
+                                                                 // they cost speed or search hits until the next start), key, tags.SetFFmpeg, services,
                                                                  // in demo mode the library from RAINY_MUSIC_DIR when no library exists (not even a removed one) and the path passes library boundary checks;
                                                                  // Auth.BeginSetup when no user exists after the development or demo account is made, writing the code
                                                                  // to Cfg.SetupCodePath (0600, temp file + rename; a failed write is only logged); with users, a leftover file is removed.
@@ -1374,7 +1531,7 @@ func (a *App) Settings(ctx context.Context) model.Settings       // store.GetSet
                                                                  // DemoSettings applied in demo mode
 func DemoSettings(s model.Settings) model.Settings              // enableDownloads, onlineMetadata(+ChinaIp), ytdlpEnabled(+BilibiliRefresh),
                                                                  // lxSourcesEnabled, lastfmEnabled, listenBrainzEnabled off
-func (a *App) Close() error // stops downloads, the scrobble sender, source scripts and a running yt-dlp install, then closes the DB
+func (a *App) Close() error // stops scans, downloads, background rescans, the scrobble sender, source scripts and a running yt-dlp install, then closes the DB
 
 // server
 func New(a *app.App) *http.Server
@@ -1388,15 +1545,21 @@ ends in `.localhost`, is an IP literal or is in `Config.DevHosts` — DNS rebind
 /rest/*          subsonic.New(app).Routes()       (CORS: allow any origin)
 /api/*           api.New(app).Routes()            (auth middleware; JSON; RAINY_DEV_CORS origin when set)
 /api/health      {"status":"ok"} (public; docker healthcheck)
-/*               SPA from embedded web/dist (GET/HEAD): exact file if it exists; a missing file under assets/ or with a
+/*               SPA from embedded web/dist (GET/HEAD; a page that says how to build it when it is missing): exact file if it exists; a missing file under assets/ or with a
                  static extension → 404; any other path → index.html.
                  Cache-Control: /assets/* → public, max-age=31536000, immutable;
                  index.html, sw.js, registerSW.js, manifest.webmanifest → no-cache; other files → public, max-age=3600
 ```
 gzip applies on all three to compressible types (JSON, XML, JavaScript, CSS, HTML, SVG, manifest, plain text) —
-never audio, images or `text/event-stream`; HEAD, 204, 206 and 304 responses pass through. With
+never audio, images or `text/event-stream`; HEAD, 204, 206 and 304 responses and those that declare less than 1 KiB pass
+through, and a compressed response has a weak `ETag`. `/rest` allows any origin because it signs in with request
+parameters, never with a cookie. With
 `RAINY_TRUST_PROXY`, the last `X-Forwarded-For` hop is trusted, else `X-Real-IP` (normalized; `X-Forwarded-Proto` counts only then). On shutdown, request contexts
 are cancelled 3 s after `Shutdown` starts, which ends SSE streams and long downloads.
+
+Every request logs one line: method, path, status, bytes, duration and client address, never the query string, which holds
+the credentials of Subsonic clients. `GET` and `HEAD` log at debug, other methods and 4xx answers except 401 and 404 at info,
+5xx at error. A panic is logged with its stack and answers `500 internal` when the response has not started.
 
 `api` package layout: `api.go` (New, Routes: public `/health` and auth routes, one `RequireUser` group for the
 per-area routes, `/manage` behind `RequireManager`, `/admin` behind `RequireAdmin`), `helpers.go`, and per-area files
@@ -1404,8 +1567,11 @@ that each define `func (a *API) routesX(r chi.Router)`; area functions sharing a
 (wrap single routes with `r.With`). `helpers.go` provides `writeJSON`, `writeError`, `writeErr(w, r, err)` (maps
 errors via `errorFrom`, logs 5xx), `writeNoContent`, `decodeJSON` (≤ 1 MiB; an empty body is not an error),
 `decodeJSONLimit`, `pageParams`, `queryBool/Int/Int64/List`, `userFrom`, `writePage[T]`, `nonNil[T]`, and the error
-type `*api.Error` with `newError`, `badRequest`, `forbidden`, `notFound`. Errors wrapping `errors.ErrUnsupported`
-become `501 not_implemented`.
+type `*api.Error` with `newError`, `badRequest`, `forbidden`, `notFound`. `errorFrom` keeps an `*api.Error` as it is; a store or
+artwork not-found becomes `404`; a store conflict or a running scan `409 conflict`; a read-only file system or a denied
+permission `409 readonly`; `store.ErrInvalid`, `auth.ErrValidation` and an unsafe path `400`; `auth.ErrInvalidCredentials` `401`;
+`auth.ErrRateLimited` `429`; `errors.ErrUnsupported` `501 not_implemented`; a cancelled or timed-out request `503`; anything else
+`500` with a fixed message.
 
 ### 5.13 metasearch
 Online metadata lookup. It is used only by the §7.6 `/manage/metadata/*` and
@@ -1434,15 +1600,21 @@ func (s *Service) SetMusicBrainzInterval(d time.Duration) // spacing of MusicBra
 type GroupCandidate struct { MBID, Name, Type, Disambiguation, Country string; Members []GroupMember } // json camelCase
 type GroupMember struct { MBID, Name string; Former bool }             // json: mbid name former
 ```
-`GroupMembers` looks up `mbid` (a lowercase UUID, the artist's `MbzArtistID`) when the artist found there is named
-`name` or has it as an alias, and otherwise, also when MusicBrainz answers 404 for `mbid`, searches
-`musicbrainz.org/ws/2/artist` for `name` by name and alias; it keeps non-person artists named so, at most three,
-and loads each one's "member of band" relations (current members first; a member is former when every one of its
-relations has ended), leaving out a candidate whose lookup answers 404. MusicBrainz requests carry the
+In a `Result` an unknown number is 0 and unknown text empty. Only iTunes gives track and disc totals, genres and
+album artists; it has no lyrics, and its `region` is a store: `us` (the default), `cn`, `hk`, `tw`, `jp`, `kr`, `gb`,
+`de` or `fr`, any other being `ErrInvalid`. Kugou and Kuwo give no track numbers or dates. A lyrics translation that
+has only empty timed lines is dropped.
+
+`GroupMembers` looks up `mbid` (a lowercase UUID, the artist's `MbzArtistID`) and uses it when the artist found there
+is named `name` or has it as an alias (ignoring case), since a track of several artists may carry another one's id.
+Otherwise, also when MusicBrainz answers 404 for `mbid`, it searches `musicbrainz.org/ws/2/artist` for `name` by name
+and alias; it keeps non-person artists named so, at most three, and loads each one's "member of band" relations
+(current members first; a member is former when every one of its relations has ended), leaving out a candidate whose
+lookup answers 404. No match is an empty list. MusicBrainz requests carry the
 `Rainy/<version> ( https://github.com/yexca/rainy )` user agent and are spaced at least one second apart across the
 service; a caller waiting for its turn returns as soon as its context ends. A request MusicBrainz answers with 503
-or 429 (it sheds load when busy) is tried again up to twice after its `Retry-After` (one second without one); a
-`Retry-After` over five seconds or a third busy answer fails with `ErrUpstream`. Every `Retry-After` holds back the
+or 429 (it sheds load when busy) is tried again up to twice after its `Retry-After` in seconds (one second without
+one); a `Retry-After` over five seconds or a third busy answer fails with `ErrUpstream`. Every `Retry-After` holds back the
 service's next request, and a request whose turn is more than five seconds away fails with `ErrUpstream` unsent.
 Rules: fixed endpoint URLs; the query is one encoded parameter (or a JSON value), ≤ 200 characters;
 provider ids are validated per provider before any request; responses are capped (4 MiB JSON,
@@ -1450,10 +1622,11 @@ provider ids are validated per provider before any request; responses are capped
 `kuwo.cn`, `mzstatic.com`, and `migu.cn` (for §5.15; host or subdomain, default port, no userinfo), redirects stay on
 the same host (≤ 3) and never leave HTTPS once a request reached it (a plain-HTTP API URL such as Kugou's search may
 stay on HTTP; covers are always fetched over HTTPS), and only JPEG/PNG/GIF/WebP bytes are returned. Errors never include the query.
-QQ Music falls back to its older mobile search (no track numbers) when the desktop search refuses.
-With `Options.ChinaIP`, requests to the NetEase, QQ Music, Kugou, and Kuwo APIs carry an
-`X-Real-IP` header with a random address from a few mainland-China ISP /16 blocks (a new one per
-lookup); iTunes and cover downloads never do.
+QQ Music falls back to its older mobile search (no track or disc numbers) when the desktop search refuses, which it
+does to a caller for a while.
+With `Options.ChinaIP`, requests to the NetEase, QQ Music, Kugou, and Kuwo APIs, which hide some songs from
+callers outside China, carry an `X-Real-IP` header with a random address from a few China Telecom and China Unicom
+/16 blocks (a new one per lookup); iTunes and cover downloads never do.
 Kugou's search endpoint is plain HTTP only; everything else uses HTTPS.
 
 ### 5.14 ytdlp
@@ -1487,6 +1660,7 @@ type Item struct { Path, Thumbnail, ID, Title string; Artists []string; Album st
     TrackNumber int; Date, WebpageURL, PlaylistTitle string; PlaylistIndex int }
 func (it Item) Tags() map[string][]string               // TITLE ARTIST ALBUM ALBUMARTIST DATE TRACKNUMBER COMMENT(=source URL)
 type Progress struct { Phase string /*downloading|processing*/; Item, Items int; Title string; Fraction, Speed float64; ETA int }
+                                                        // of the current entry; unknown: Fraction and ETA -1, the rest 0
 type Status struct { Managed, Installed bool; Version, Error, Latest string; CheckedAt int64; Asset, JSRuntime string
     FFmpeg bool; Install InstallState }                 // json camelCase; jsRuntime deno|node|quickjs|""
 type InstallState struct { Running bool; Error string; FinishedAt int64 }
@@ -1500,48 +1674,71 @@ var ErrInvalid, ErrNotInstalled, ErrUnmanaged, ErrBusy, ErrUpstream, ErrUnsuppor
 Rules:
 - **Links**: only the exact hosts `youtube.com`, `www.`/`m.`/`music.youtube.com`, `youtu.be`, `bilibili.com`,
   `www.`/`m.`/`space.bilibili.com`, `b23.tv`, `soundcloud.com`, `www.`/`m.soundcloud.com` and `on.soundcloud.com`;
-  http(s) only, no user info, no port, ≤ 2048 bytes; the first URL in pasted share text is used. YouTube and
+  http(s) only (a missing `https://` is added), no user info, no port but 80 or 443, ≤ 2048 bytes; the first URL in
+  pasted share text is used. Every link is passed on as https, without its port and fragment. YouTube and
   bilibili `m.` hosts are rewritten to `www.`, SoundCloud `www.` and `m.` to `soundcloud.com`, and SoundCloud's share
-  parameters (`si`, `utm_*`) are dropped. A `b23.tv` or `on.soundcloud.com` share link is resolved by one redirect
-  that must lead to a non-share link of the same site (yt-dlp has no extractor for them).
-- **Invocation** (fixed argument list, no shell): `--ignore-config --no-plugin-dirs --use-extractors default,-generic`,
-  `--match-filters !is_live`, `--max-filesize 2G`, `-f bestaudio/best -x` (`--audio-format <f> --audio-quality 0`
-  unless `best`), `--write-thumbnail --convert-thumbnails jpg`, `--no-playlist --playlist-items 1` (or `--yes-playlist
-  --playlist-items 1:100`), `--paths <dir>/out -o %(id)s.%(ext)s`, `--cache-dir <data>/ytdlp/cache`,
+  parameters (`si`, `utm_*`), which name the share and not the track, are dropped. A `b23.tv` or
+  `on.soundcloud.com` share link is resolved by one redirect that must lead to a non-share link of the same site
+  (yt-dlp has no extractor for them).
+- **Invocation** (fixed argument list, no shell): `--ignore-config --no-plugin-dirs --use-extractors default,-generic`
+  (no configuration file or plugin adds options, and only the supported sites are read), `--no-color --newline
+  --progress --progress-delta 0.5 --no-simulate --no-mtime`, `--match-filters !is_live`, `--max-filesize 2G` (the
+  upload limit), `-f bestaudio/best -x` (`--audio-format <f> --audio-quality 0` unless `best`), `--write-thumbnail
+  --convert-thumbnails jpg`, `--no-playlist --playlist-items 1` (or `--yes-playlist --playlist-items 1:100`),
+  `--paths <dir>/out -o %(id)s.%(ext)s`, `--cache-dir <data>/ytdlp/cache`,
   `--ffmpeg-location <abs ffmpeg>`, `--js-runtimes <deno|node|quickjs>:<path>` for the first runtime found on
-  PATH, `--cookies <dir>/cookies.txt` only when cookies are stored for the site, and the link last after `--`.
+  PATH (YouTube needs one; Deno comes first because it runs the site's scripts in a sandbox), `--cookies
+  <dir>/cookies.txt` only when cookies are stored for the site, and the link last after `--`.
   Progress and results come from `--progress-template` / `--print` marker lines; reported files must be regular
-  audio files inside `<dir>/out`. The process runs in its own process group (killed as a group on cancel),
-  with `TMPDIR` inside the work dir. Fragmented (DASH) MP4 results, which bilibili serves and TagLib reads no
-  duration from, are remuxed with `ffmpeg -i file:<in> -map 0:a:0 -c copy -movflags +faststart file:<out>`.
+  audio files inside `<dir>/out`. Fragmented (DASH) MP4 results, which bilibili serves and TagLib reads no
+  duration from, are remuxed with `ffmpeg -nostdin -hide_banner -loglevel error -y -i file:<in> -map 0:a:0 -c copy
+  -map_metadata 0 -movflags +faststart file:<out>` (≤ 10 minutes; when it fails, the file stays as it is).
+- **Process**: of the server's environment, yt-dlp gets only `PATH`, `HOME`, `USERPROFILE`, `SYSTEMROOT`, `COMSPEC`,
+  `PATHEXT`, `WINDIR`, `LANG`, `LC_*`, `XDG_*`, `SSL_CERT_FILE`, `SSL_CERT_DIR`, `REQUESTS_CA_BUNDLE`, `CURL_CA_BUNDLE`,
+  `HTTP_PROXY`, `HTTPS_PROXY`, `ALL_PROXY` and `NO_PROXY` (in any case), so no secret in it reaches yt-dlp or a site's
+  scripts; `TMPDIR`, `TMP` and `TEMP` point into the work dir, and `PYTHONIOENCODING` is `utf-8`. It runs in its own
+  process group: a cancel sends the group SIGTERM and, 10 s later, SIGKILL, and what is left of the group when yt-dlp
+  exits is killed. On Windows (development only) a cancel kills yt-dlp itself and not its children.
+- **Metadata** of an `Item`: the title is the track name, else the entry's title, else its id; the artists are the
+  track's artists, else its creators, else the uploader or channel without YouTube's ` - Topic` ending; the date is the
+  release date, else the release year, else the upload date.
 - **Playlist links**: `--no-playlist` only picks the video of a video-in-playlist link. Without `Playlist`, a run whose
   first entry reports a playlist index and a playlist count other than 1 (a link to a playlist or album itself) is
   stopped at that entry's `before_dl` marker, before anything is downloaded, and `Download` returns `ErrPlaylist`.
 - **Binary**: managed installs download the platform asset (`yt-dlp_musllinux[_aarch64]` on Alpine, `yt-dlp_linux
   [_aarch64]`, `yt-dlp_macos`, `yt-dlp[_arm64].exe`) from `https://github.com/yt-dlp/yt-dlp/releases/download/<tag>/`,
   where `<tag>` comes from the GitHub releases API and must match `YYYY.MM.DD[.N]` (URLs in the API answer are
-  never followed); the file must match the release's `SHA2-256SUMS` and report `<tag>` from `--version` before it
-  atomically replaces `<data>/ytdlp/yt-dlp`. Redirects stay on `github.com` / `*.githubusercontent.com` (HTTPS);
-  sizes are capped (2 MiB JSON, 256 MiB binary). With `RAINY_YTDLP_PATH`, Rainy never installs or updates.
+  never followed); the file must match the release's `SHA2-256SUMS` and report `<tag>` from `--ignore-config
+  --no-plugin-dirs --version` before it atomically replaces `<data>/ytdlp/yt-dlp`. Redirects (≤ 5) stay on `github.com`,
+  `api.github.com` and `*.githubusercontent.com`, HTTPS only; sizes are capped (2 MiB JSON, 64 KiB checksums, 256 MiB
+  binary), and an install takes at most 15 minutes. `Status.Error` says why an existing binary cannot be used; it and
+  `Install.Error` name a failed file operation without its path. With `RAINY_YTDLP_PATH`, Rainy never installs or updates.
 - **Cookies** are credentials: a Netscape `cookies.txt` (≤ 512 KiB, ≤ 2000 cookies) is filtered to the site's own
   domain (`youtube.com` / `bilibili.com` / `soundcloud.com` and subdomains), encrypted with `secret.key` (AES-GCM, like passwords) and
   written 0600 to `<data>/ytdlp/cookies/<site>.enc`. No endpoint returns them, logs and errors never quote them, and a
-  run gets a private plain-text copy in its work dir that is deleted with it. Undecryptable files are ignored.
+  run gets a private plain-text copy in its work dir, which yt-dlp may rewrite, that is deleted with it. Undecryptable
+  files are ignored. `SignedIn` means that one of the site's sign-in cookies is stored and has not expired, `ExpiresAt`
+  is the earliest expiry of those (0: unknown or a session cookie), and `Dropped` counts the cookies of other domains.
 - **bilibili QR sign-in**: `StartBilibiliQR` asks `passport.bilibili.com/x/passport-login/web/qrcode/generate` for a
   code (its URL must be https on `passport.` or `account.bilibili.com`; the key 32 letters and digits) and draws it as
   a `qrsvg.Picture`. One sign-in runs per process; the server polls `…/qrcode/poll` every 2 s for at most 180 s
   (86101 waiting, 86090 scanned, 86038 expired, 0 confirmed). On confirmation it keeps only the account cookies
-  (`SESSDATA`, `bili_jct`, `DedeUserID`, `DedeUserID__ckMd5`, `sid`; printable values ≤ 1000 bytes) and stores them
-  like pasted cookies, plus the refresh token in `<data>/ytdlp/cookies/bilibili.login.enc` (encrypted JSON, 0600).
-  Pasting or removing bilibili cookies deletes that file.
+  (`SESSDATA`, `bili_jct`, `DedeUserID`, `DedeUserID__ckMd5`, `sid`; printable values ≤ 1000 bytes), read from the
+  sign-in address in the answer when the answer sets none, and stores them like pasted cookies, plus the refresh token
+  in `<data>/ytdlp/cookies/bilibili.login.enc` (encrypted JSON, 0600). Pasting or removing bilibili cookies deletes that
+  file. Without `SESSDATA` and `bili_jct` the sign-in is `failed`, with the reason in `Error`. A cancelled sign-in is
+  `expired`; a confirmation that arrives after that stores nothing.
 - **bilibili renewal**: while `Options.BilibiliRefresh` allows it (`ytdlpEnabled` and `ytdlpBilibiliRefresh`), a loop
   checks the QR sign-in 2 minutes after start and then hourly whether 12 h passed since its last check. A check asks
   `…/web/cookie/info`; when bilibili wants a refresh it reads `refresh_csrf` from
   `www.bilibili.com/correspond/1/<hex RSA-OAEP(SHA-256) of "refresh_<ms>">`, posts `…/web/cookie/refresh`, stores the
-  new cookies and token, then posts `…/web/confirm/refresh` with the old token (retried at the next check until it
-  succeeds). Code -101 or 86095 marks the sign-in `expired` (no more checks until a new sign-in); any other failure
-  `failed`. Every request goes only to those two hosts with the stored cookies, follows no redirect, reads at most
-  1 MiB within 20 s, and the refresh token, QR key and cookie values are never logged or returned.
+  new cookies and token, then posts `…/web/confirm/refresh` with the old token, which ends the old cookies' session.
+  When that fails, the next check tries it again, until it succeeds or bilibili refuses it for another reason than risk
+  control (codes -352 and -412; trying on would block every later renewal); the old session then lasts until bilibili
+  ends it. Cookies pasted or removed during a renewal win over it. No browser holds a QR sign-in, so only the server
+  renews it. Code -101 or 86095 marks the sign-in `expired` (no more checks until a new sign-in); any other failure
+  `failed`. Every request goes only to those two hosts with the stored cookies, follows no redirect, reads at most 1 MiB
+  within 20 s, and the refresh token, QR key and cookie values are never logged or returned.
 
 ### 5.15 lxmusic
 Online music in the style of lx-music: song search in the five catalogues lx-music knows, and lx-music *custom source*
@@ -1565,6 +1762,7 @@ func (s *Service) Candidates(ctx, platform string, sel Selection) ([]Candidate, 
 func (s *Service) Usable(ctx, sel Selection) (int, error); Available(ctx, sel Selection) (map[string][]string, error)
 func (s *Service) MusicURL(ctx, sourceID string, song Song, want string) (link, quality string, err error)
 func (s *Service) Download(ctx, link string, w io.Writer, limit int64, progress func(done, total int64)) (int64, error)
+                                                             // total -1: unknown
 func (s *Service) Lyrics(ctx, song Song) (text, translation string, err error); Cover(ctx, song Song) ([]byte, error)
 type Song struct { Platform, ID /*lx songmid*/, Title string; Artists []string; Album, AlbumID string; Duration float64
     CoverURL string; Qualities []Quality; Extra map[string]string; PageURL string }   // json camelCase
@@ -1589,42 +1787,54 @@ Rules:
   validated (`Normalize`): known platform, per-platform id and `Extra` formats, bounded text, covers on the metasearch
   image hosts; `PageURL` is recomputed. `MusicInfo` builds lx-music's old-format musicInfo (`toOldMusicInfo`).
 - **Scripts** are stored in `lx_sources` (≤ 9,000,000 bytes, UTF-8, must open with the lx-music `/** @name … */` header;
-  name 24, description 36, author 56, version 36, homepage 1024 characters, homepages only `http(s)`; sha256 dedupe).
+  name 24, description 36, author 56, version 36, homepage 1024 characters, a longer value cut and ended with `...`,
+  homepages only `http(s)`; a script without a name is called `Source`; sha256 dedupe).
   A script starts on first use (or on reload) in its own goja runtime driven by one event-loop goroutine; it gets the
   lx-music desktop API `window.lx` (`EVENT_NAMES`, `on('request')`, `send('inited' | 'updateAlert')`, `request`,
-  `utils.crypto.{aesEncrypt, rsaEncrypt, randomBytes, md5}`, `utils.buffer.{from, bufToString}`, `utils.zlib`,
-  `currentScriptInfo`, `version` `2.0.0`, `env` `desktop`) plus `setTimeout`/`setInterval`, `console` (debug log,
-  rate limited), `atob`/`btoa`, `TextEncoder`/`TextDecoder`, `URLSearchParams`, `navigator`; nothing else (no `require`,
-  file system, processes or `fetch`). Buffers are plain `Uint8Array`s, as they reach scripts through Electron's bridge.
+  `utils.crypto.{aesEncrypt, rsaEncrypt, randomBytes, md5}` (AES-128/192/256 in ECB, CBC and CTR mode; RSA with
+  1024-bit keys and no padding), `utils.buffer.{from, bufToString}`, `utils.zlib`, `currentScriptInfo`, `version`
+  `2.0.0`, `env` `desktop`) plus `window`/`self`, `setTimeout`/`setInterval`, `queueMicrotask`, `console` (debug log, 60
+  lines a minute), `atob`/`btoa`, `TextEncoder`/`TextDecoder`, `URLSearchParams`, `navigator`; nothing else (no
+  `require`, file system, processes or `fetch`). Buffers are plain `Uint8Array`s, as they reach scripts through
+  Electron's bridge.
   The start succeeds when `inited` lists at least one of the five platforms with valid qualities (20 s); an uncaught
-  error or unhandled rejection before that fails it. The platforms and qualities, or the error, are saved in the row;
-  a failed start is retried after 2 minutes (or on reload); idle scripts stop after 15 minutes.
+  error or unhandled rejection before that fails it, and a later one is only logged. The platforms and qualities, or the
+  error, are saved in the row; a failed start is retried after 2 minutes (or on reload); idle scripts stop after 15 minutes.
 - **Limits**: every run of script code stops after 10 s (the runtime is then discarded at once, its waiting calls fail,
   and the next use starts a new one, even while a built-in function that ignores the interrupt still runs), a request
   event must answer within 20 s with an `http(s)` link ≤ 2048 bytes, ≤ 10,000 call stack frames (deeper recursion fails
   the running start, call or callback with `maximum call stack size exceeded`, which scripts cannot catch; the script
-  keeps running), a
-  regular expression match that needs lookahead or backreferences (goja runs those on regexp2) gives up after 1 s and
-  counts as no match, ≤ 1000 timers, ≤ 8 concurrent `lx.request`s, request bodies ≤ 4 MiB, responses ≤ 10 MiB, request
-  timeout ≤ 60 s. Other built-in functions are not interrupted: `JSON.stringify` and `join` of very deeply nested values
-  run to completion. `lx.request` follows needle's behaviour: no redirects, bodies from
-  `body`/`form`/`formData` (objects as query strings, JSON only with a JSON content type), JSON responses parsed. Like
+  keeps running), a regular expression match that needs lookahead or backreferences (goja runs those on regexp2) gives
+  up after 1 s and counts as no match, ≤ 1000 timers (delays ≤ 24 h, intervals ≥ 10 ms), ≤ 10,000 queued callbacks (more stop the
+  script), ≤ 8 concurrent and 32 pending `lx.request`s, request URLs ≤ 8192 bytes, bodies ≤ 4 MiB, responses ≤ 10 MiB,
+  request timeout ≤ 60 s, `randomBytes` ≤ 64 KiB, inflated data ≤ 32 MiB, error texts and update notices cut at 1024
+  bytes, a notice's link dropped when longer. Other built-in functions are not interrupted: `JSON.stringify` and `join`
+  of very deeply nested values run to completion. `lx.request` follows needle's behaviour: redirects are not followed but returned to the script,
+  bodies from `body`/`form`/`formData` (objects as query strings, JSON only with a JSON content type; for GET and HEAD
+  the query string joins the URL), JSON responses parsed, and raw non-ASCII characters in the URL escaped. Like
   lx-music's V8 preload, a missing options object throws `TypeError: Cannot read properties of undefined (reading
   'method')` at once and a missing callback only fails when the response arrives (scripts probe both).
   Memory is not bounded.
-- **Network guard** for scripts, script links and audio downloads: `http(s)` only, no user info, and every dialled
-  address (after DNS) must be public — loopback, private, link-local, CGNAT, multicast, documentation and reserved
-  ranges (also IPv4-mapped and NAT64) are refused. A configured `HTTP(S)_PROXY` is dialled directly, with the target
-  resolved and checked first. A request whose `Host` header names another host or port than its URL (case and default
-  port aside) is refused as `ErrBlocked`, since a proxy fetches the host that header names. Script links and audio
-  downloads follow ≤ 5 redirects, each target checked by the guard before it is requested; a script link redirected to
-  a refused URL is `ErrInvalid` (400) naming the reason, too many redirects `ErrUpstream`.
+- **Network guard** for scripts, script links, catalogue searches and audio downloads: `http(s)` only, no user info, no
+  `localhost` or `*.localhost`, and every address must be public. An address in the URL is checked before the request,
+  and the one dialled again after DNS, so a public name that resolves to a private address is refused. Refused are
+  unspecified, loopback, private, link-local and multicast addresses, IPv6 addresses with a zone, and `0/8` (this
+  network), `100.64/10` (CGNAT), `192.0.0/24` (protocol assignments), `192.0.2.0/24`, `198.51.100.0/24` and
+  `203.0.113.0/24` (documentation), `198.18/15` (benchmarking), `240/4` (reserved), `64:ff9b:1::/48` (local NAT64),
+  `100::/64` (discard), `2001:db8::/32` (documentation), `::/96` (IPv4-compatible), `::ffff:0:0:0/96`
+  (IPv4-translated), `2002::/16` (6to4), `2001::/32` (Teredo) and `fec0::/10` (site-local); an IPv4-mapped or NAT64
+  (`64:ff9b::/96`) address counts as the IPv4 address in it. A configured `HTTP(S)_PROXY` may have a private address,
+  only for requests that go through it; as the proxy dials the target, the target's name is resolved first and refused
+  when any of its addresses is not public. A request whose `Host` header names another host or port than its URL (case
+  and default port aside) is refused as `ErrBlocked`, since a proxy fetches the host that header names. Script links and
+  audio downloads follow ≤ 5 redirects, never from HTTPS back to plain HTTP, each target checked by the guard before it is
+  requested; a script link redirected to a refused URL is `ErrInvalid` (400) naming the reason, too many redirects or
+  one back to plain HTTP `ErrUpstream`.
 - **Downloads** (manage): `Candidates` lists enabled sources by priority (fixed mode: only the chosen one), skipping
   sources known not to provide the platform. `MusicURL` picks the best quality up to the requested one that both the
-  song and the source list (else the lowest above it). `Download` reports an HTTP error status as `*LinkError`;
-  `LinkExpired(err)` is true for 401, 403 and 410 and for hosts that do not resolve (lx-music's "refresh the link"
-  cases). Lyrics come from metasearch (Kuwo, Kugou by hash, QQ Music,
-  NetEase) or Migu's `lrcUrl`/`trcUrl`; covers from the metasearch image hosts.
+  song and the source list (else the lowest above it); a song that lists none takes the source's. `Download` reports an
+  HTTP error status as `*LinkError`; `LinkExpired(err)` is true for 401, 403 and 410 and for hosts that do not resolve
+  (lx-music's "refresh the link" cases). Lyrics come from metasearch (Kuwo, Kugou by hash, QQ Music, NetEase) or Migu's `lrcUrl`/`trcUrl`; covers from the metasearch image hosts.
 
 ### 5.16 scrobble
 Sends plays, "now playing" and loved tracks to the users' linked Last.fm and ListenBrainz accounts. Nothing is sent for a
@@ -1636,8 +1846,10 @@ and Subsonic `scrobble` with `submission=true`), "now playing" through `NowPlayi
 func New(o Options) *scrobble.Service // starts the sender (unless o.NoWorker)
 type Options struct { Store *store.Store; Cipher Cipher /* *auth.Crypto */; Settings func(ctx) model.Settings; Client *http.Client
     UserAgent, LastfmAPI, LastfmAuthURL, ListenBrainzAPI string /*tests*/; NoWorker bool }
-func (s *Service) Close(); Wake(); Flush(ctx)                // Flush: send every due queued play (the sender calls it)
-func (s *Service) Played(ctx, userID, trackID string, at int64, client, origin string) error // store.RecordPlay, then queue for enabled accounts (without origin)
+func (s *Service) Close(); Wake(); Flush(ctx)                // Close waits for requests in flight; Flush: send every due queued play
+                                                             // (the sender calls it)
+func (s *Service) Played(ctx, userID, trackID string, at int64, client, origin string) error // store.RecordPlay, then queue for enabled accounts (without origin);
+                                                             // at ≤ 0 = now; a queueing problem is logged only, the play stays recorded
 func (s *Service) NowPlaying(userID, trackID string)          // background, best effort
 func (s *Service) Loved(userID string, trackIDs []string, loved bool) // Last.fm track.love / unlove; background, ≤ 50 tracks
 func (s *Service) Status(ctx, userID) ([]AccountStatus, error) // every service, in Services order
@@ -1647,7 +1859,8 @@ func (s *Service) LinkListenBrainz(ctx, userID, token string) (*AccountStatus, e
 func (s *Service) SetEnabled(ctx, userID, service string, enabled bool) (*AccountStatus, error); Unlink(ctx, userID, service) error
 func (s *Service) AdminInfo(ctx) (*AdminInfo, error); SetLastfmCredentials(ctx, apiKey, secret *string) error // nil = keep, "" = remove
 var Services = []string{"lastfm", "listenbrainz"}; func ValidService(id string) bool; const MaxAge = 14 * 24h; MinDuration = 30
-type AccountStatus struct { Service string; Available, Linked, NeedsRelink bool; Username string; Enabled bool; Queued int
+type AccountStatus struct { Service string; Available /*turned on and configured*/, Linked, NeedsRelink bool; Username string
+    Enabled bool /*not paused*/; Queued int /*plays waiting*/
     LastError string; LastErrorAt, LastSentAt, LinkedAt int64 }                            // json camelCase
 type AdminInfo struct { Lastfm LastfmAdmin; ListenBrainz ListenBrainzAdmin }             // json: lastfm listenBrainz
 type LastfmAdmin struct { Enabled bool; APIKey string; HasSecret, Configured bool; Users int } // json: enabled apiKey hasSecret configured users
@@ -1656,23 +1869,27 @@ type Error struct { Service string; Code int; Message string }; func (e *Error) 
 var ErrInvalid, ErrDisabled, ErrNotConfigured, ErrNotLinked, ErrExpired error
 ```
 Rules:
-- **Queue**: `Played` queues a snapshot (title, artist, album, album artist, track number, duration, MusicBrainz id, time)
-  for each enabled, linked account of an active service, skipping tracks without a real title and artist (`[Unknown
-  Artist]`) and, for Last.fm, tracks of 30 s or less; `[Unknown Album]` is sent without an album. Program episodes
-  (`Track.Program`) are never queued, reported as now playing or loved; their plays stay in the local history. The sender runs every
-  minute and when woken, drops plays older than `MaxAge` for every service (Last.fm refuses them), and sends each user's due plays oldest
-  first in batches (Last.fm `track.scrobble` 50, ListenBrainz `submit-listens` 100: `single` for one listen, `import`
-  otherwise). Outcomes: accepted → removed (`last_sent_at`); an outage, rate limit, redirect or network error → the batch waits
+- **Queue**: `Played` queues a snapshot (title, artist, album, album artist, track number, duration, MusicBrainz id,
+  time) for each enabled, linked account of an active service, skipping tracks without a real title and artist
+  (`[Unknown Artist]`) and, for Last.fm, tracks of 30 s or less (an unknown length is sent); `[Unknown Album]` is sent
+  without an album. Program episodes (`Track.Program`) are never queued, reported as now playing or loved; their plays
+  stay in the local history. The sender runs every minute and when woken, drops plays older than `MaxAge` for every
+  service (Last.fm refuses them), and sends each user's due plays oldest first in batches (Last.fm `track.scrobble` 50,
+  its maximum; ListenBrainz `submit-listens` 100: `single` for one listen, `import` otherwise). Outcomes: accepted →
+  removed (`last_sent_at`); an outage (Last.fm 8, 11, 16), rate limit (29), redirect or network error → the batch waits
   1, 2, 4 … minutes (≤ 6 h) and the account shows the error; a revoked credential (Last.fm error 9, ListenBrainz 401) →
-  the credential is cleared (`needsRelink`) and the plays wait until the user links again; a wrong API key or signature
-  (Last.fm 10, 13, 26) → kept and retried; any other refusal → the batch is dropped. Plays Last.fm ignores are dropped.
-  Pausing an account drops its queue; unlinking deletes the account and its queue.
+  the credential is cleared (`needsRelink`) and the plays wait until the user links again; a wrong or suspended API key
+  or a wrong signature (Last.fm 10, 13, 26) → kept and retried; any other refusal → the batch is dropped. Plays Last.fm
+  ignores are dropped. Pausing an account drops its queue; unlinking deletes the account and its queue.
+- **Now playing and loves** are not queued: at most 4 such jobs run at once, for 10 s each, and more are dropped. A revoked
+  credential or a wrong API key shows on the account, any other failure is only logged.
 - **Last.fm** (`https://ws.audioscrobbler.com/2.0/`, signed POSTs: `api_sig` = MD5 of the sorted `name`+`value` pairs
   without `format`/`callback`, followed by the shared secret). Web authentication: `LastfmAuthURL` accepts an absolute
   `http(s)` callback (≤ 1024 bytes, no user info or fragment), adds a random `state` bound to the user for 15 minutes
-  (in memory), and returns Last.fm's web authentication page (`https://www.last.fm/api/auth/` with the API key and `cb`); the browser opens it, Last.fm sends it back
-  with `token`, and `LinkLastfm` requires the same user's `state` before exchanging the token (`auth.getSession`). The
-  API key and shared secret must be 32 hex characters; the secret is encrypted with `secret.key` and never returned.
+  (in memory), and returns Last.fm's web authentication page (`https://www.last.fm/api/auth/` with the API key and
+  `cb`); the browser opens it, Last.fm sends it back with `token`, and `LinkLastfm` requires the same user's `state`
+  before exchanging the token (`auth.getSession`). The API key and shared secret must be 32 hex characters; the secret
+  is encrypted with `secret.key` and never returned.
 - **ListenBrainz** (`https://api.listenbrainz.org`, `Authorization: Token <user token>`): `LinkListenBrainz` checks the
   token with `/1/validate-token` first. Listens carry `submission_client` "Rainy" and its version.
 - **Credentials** (session keys, user tokens, the shared secret) are encrypted with `secret.key`, never returned, logged or
@@ -1687,7 +1904,8 @@ type Query struct { From, To int64 /*unix ms; From 0 = since the first play, To 
 func (s *Service) Report(ctx, userID string, q Query) (*Report, error) // ErrInvalid when To <= From
 func LoadLocation(name string) *time.Location                        // IANA name; "" / unknown → UTC
 func BucketFor(from, to int64) string                                // hour ≤ 3 days, day ≤ 93 days, week ≤ 731 days, else month
-func Timeline(times []store.PlayTime, from, to int64, bucket string, loc *time.Location) []Bucket
+func Timeline(times []store.PlayTime, from, to int64, bucket string, loc *time.Location) []Bucket // times sorted by At; empty buckets
+                                                                     // included, at most about 5000
 func Clock(times []store.PlayTime, loc *time.Location) [7][24]int    // weekday 0 = Monday
 func ActiveDays(times []store.PlayTime, loc *time.Location) (days, longest int)
 type Report struct { From, To int64; TZ, Bucket string; FirstPlayAt int64; Totals store.ListeningTotals; Previous *store.ListeningTotals
@@ -1697,10 +1915,12 @@ type Bucket struct { Start int64; Plays int; Duration float64 }
 type TopEntry struct { ID, Name, Artist string; Plays int; Duration float64; CoverArt string; Available bool }
 type TopTrack struct { TopEntry; Track *model.Track }
 ```
-Rules: `To` is capped at now + 1 ms; for all time `From` becomes the first play. `Previous` covers the period of the same
-length right before (`nil` for all time). Buckets, the clock and active days use the viewer's time zone (`tz`); weeks start
-on Monday. Durations are the sum of the played tracks' lengths. Top artists / albums / tracks carry the live library items
-(`Available`, cover art, the live track) and fall back to the snapshot names when an item no longer exists.
+Rules: `To` is capped at now + 1 ms; for all time `From` becomes the first play (without any play, 24 hours ago).
+`Limit` counts the artists, albums and tracks; genres and clients are always the top 10. `Previous` covers the period of
+the same length right before (`nil` for all time). Buckets, the clock and active days use the viewer's time zone (`tz`);
+weeks start on Monday. Durations are the sum of the played tracks' lengths. Top artists / albums / tracks carry the live
+library items (`Available`, cover art, the live track) and fall back to the snapshot names when an item no longer
+exists.
 
 ### 5.18 recommend
 Picks songs for a user from their own library, plays, stars and ratings; nothing leaves the server. Subsonic's
@@ -1727,7 +1947,7 @@ Rules:
   the recent window (mix and picks: 1 day; daily: 3 days; weekly: 7 days), −0.25 within 7 days; less for a skipped
   song (see **Skips**); daily only, less for a song recent daily mixes offered (see **Daily**). Songs rated one star
   and excluded ids are never picked. Picking takes the best scores with at most two songs per artist (weekly: three;
-  track artist, else album artist), lifting the cap only when the library cannot fill the request, then moves songs so
+  track artist, else album artist, as the album artist of a compilation would group unrelated songs), lifting the cap only when the library cannot fill the request, then moves songs so
   one artist doesn't play twice in a row when another can go between.
 - **Similar artists** (`store.SimilarArtistIDs`): the sum, over the given artists and the genres of their tracks, of
   √(share of the given artist's tracks with the genre × share of the other album artist's tracks with it) × (ln(N / n) + 0.1),
@@ -1750,6 +1970,7 @@ Rules:
   played or offered yesterday. The per-artist caps stay. An artist is **disliked** from −1.5: one song rated one star is
   enough when nothing else is known, one rated two stars is not, and neither is one bad song of an artist the user likes.
   It is the liking of the track artist, else the album artist, except in **Try new**; **Rediscover** goes by the song alone.
+- **Program episodes** are never seeds and never returned, not even from a stored mix older than the marking of their folder.
 - **Mix**: seeds are the given tracks that exist and aren't missing (the user's top artists of 90 days without any).
   Sources: tracks by the seeds' artists and album artists (1.0), by `SimilarArtistIDs` of them (0.8, 10 artists), songs
   played together with the seeds (0.6–0.9, only with seeds, see below), with the
@@ -1777,7 +1998,8 @@ Rules:
   A song the user's daily mix of one of the four local days before offered, played or not, scores 0.8, 0.6, 0.4 or 0.2
   less, from the day before to four days before (its latest day counts). That is a penalty like the one for a recent play
   and adds to it: quotas, the artist cap and the size stay, so a small library or source repeats songs, those offered
-  longest ago first. The mix a day's new one replaces does not count.
+  longest ago first. Yesterday's 0.8 puts a song of the best source behind a random one but stays below the 1 of a recent
+  play, so of the songs that repeat, those not heard come first. The mix a day's new one replaces does not count.
   `Service.KeepMixesInMemory` (demo mode, called by `app.New`) keeps daily and weekly mixes in memory with the same rules
   instead of `daily_mixes` and `weekly_mixes`; they are made again after a restart.
 - **Weekly**: the local week of `loc`, Monday to Sunday, keyed by its Monday's date; made and stored on the first request
@@ -1799,7 +2021,7 @@ Rules:
   artists, top is the most heard track artist other than `[Unknown Artist]`). A
   track's novelty is 0.6 × the mean over its track artists (`[Unknown Artist]` ignored) + 0.4 × the mean over its genres;
   with only one side it is that side's and the score loses 0.25, and a track with neither is never picked, nor one below
-  0.4. Score: 1 − |novelty − 0.75| + the mean liking of its track artists − its skips + a random part in [0, 0.3); the best scores are taken with one song per artist (track
+  0.4. It aims at 0.75 as the most novel songs are often badly tagged rather than new to the user. Score: 1 − |novelty − 0.75| + the mean liking of its track artists − its skips + a random part in [0, 0.3); the best scores are taken with one song per artist (track
   artist, else album artist) and per album. Reason: the track's least played genre (`newGenre` when never played, else
   `rareGenre`, with its name) when it is at least as novel as the artists' mean, else `newArtist` when none of its artists
   was played, else `rareArtist`.
@@ -1849,13 +2071,15 @@ are outside the snapshot; see [backup and restore](../operations/database.md#bac
 
 `serve` runs Schedule until shutdown and waits for it before closing the
 database. Interval 0 returns at once. The first check runs five minutes after
-startup, then every quarter interval clamped to one minute through one hour.
+startup, past the startup scan, then every quarter interval clamped to one minute through one hour.
 RunDue snapshots when no complete scheduled snapshot (one with a manifest) lies
-within one interval of `now` in either direction, then calls Prune. Prune keeps
-the newest `max(keep, 1)` complete scheduled snapshots by timestamp and removes
-the other scheduled directories, including ones without a manifest; it never
-reads or removes other names, and it skips entries that are not plain
-directories. A failed check is logged and retried at the next one.
+within one interval of `now` in either direction, then calls Prune. A snapshot
+from the future, left after the clock was set back, therefore holds scheduling
+up for at most one interval. Prune keeps the newest `max(keep, 1)` complete
+scheduled snapshots by timestamp and removes the other scheduled directories,
+including ones without a manifest; it never reads or removes other names, and it
+skips entries that are not plain directories. A failed check is logged and
+retried at the next one.
 
 `app.Migrate(ctx, cfg, d)` is the only production path to `db.Migrate`; both
 `app.New` and the `rainy user` commands call it. With `cfg.BackupOnUpgrade` it
@@ -1874,7 +2098,8 @@ BeforePurge, before it deletes anything (§7.7). BeforePurge creates
 taken by a purge in the same second, the next free second, up to a minute
 ahead), keeps the newest three
 complete pre-purge snapshots and removes the other pre-purge directories (a
-pruning failure is only logged). A failed snapshot returns an error, and the
+pruning failure is only logged). Purges take turns, so that one cannot remove
+the unfinished snapshot of another. A failed snapshot returns an error, and the
 library is not purged. The three automatic kinds never prune each other.
 
 ### 5.20 outbound
@@ -1894,6 +2119,9 @@ func NewClient(o Options) *http.Client
 func ReadAll(r io.Reader, limit int64) ([]byte, error) // ErrTooLarge past limit
 var ErrRedirect, ErrTooLarge error
 ```
+A client with the zero `Redirects` returns the 3xx response itself. A nil `Allow` accepts any host, so only a client
+whose transport checks every hop leaves it out. `Timeout` covers the whole exchange with the body; 0 leaves it to the
+request's context, for long downloads. A custom `DialContext` replaces the dialer together with `DialTimeout`.
 Refused redirects name only the target host. A guard test fails on any other `http.Client` construction and on
 `http.DefaultClient`, `http.DefaultTransport`, `http.Get`, `http.Head`, `http.Post`, or `http.PostForm` in
 production code.
@@ -1912,11 +2140,12 @@ type Credits struct { Changes string; Albums []Album; Images []Image } // json: 
 func LoadCredits(dataDir string) (*Credits, error) // <dataDir>/credits.json, at most 1 MiB; a missing file is an error
 func ParseCredits(b []byte) (*Credits, error)
 ```
-Decoding refuses unknown fields and trailing data. Strings are trimmed; `albums` is not empty; each album needs `title`,
-`artist` and `license.name`, each image `subject` and `license.name`; `year` is 0 or four digits; names are at most
-500 characters, notes 2000, `changes` 4000; at most 20 sources per entry and 5000 entries. Every link is an absolute
-`http(s)` URL without userinfo (the web app renders them as links). Errors name the field (`albums[3].license.url: …`).
-Lists in the result are never nil.
+Decoding refuses unknown fields, so that a misspelt one is not dropped unnoticed, and trailing data. Strings are
+trimmed; `albums` is not empty; each album needs `title`, `artist` and `license.name`, each image `subject` and
+`license.name`; `year` is 0 or four digits; names are at most 500 characters, notes 2000, `changes` 4000; at most 20
+sources per entry and 5000 albums and images together. Every link is an absolute `http(s)` URL without userinfo, at most
+2048 bytes (the web app renders them as links). Errors name the field (`albums[3].license.url: …`). Lists in the result
+are never nil.
 
 ### 5.22 loudness
 
@@ -1939,12 +2168,19 @@ the span: then the file is measured again, and the stored measurement stands whe
 ## 6. Subsonic / OpenSubsonic (`/rest`)
 
 - Routes: `/rest/{method}` and `/rest/{method}.view`, GET, HEAD and POST (`application/x-www-form-urlencoded`,
-  ≤ 4 MiB, merged with query; OpenSubsonic `formPost`). Unknown methods answer error 70 with HTTP 404.
-- Response: `f=xml` (default), `json`, `jsonp` (`callback`). Envelope attributes: `status`,
+  ≤ 4 MiB, merged with query; OpenSubsonic `formPost`). Unknown methods answer error 70 with HTTP 404,
+  other HTTP methods error 0 with 405.
+- Response: `f=xml` (default), `json`, `jsonp` (`callback`; plain JSON when it is not a script name of at most 128
+  characters). Envelope attributes: `status`,
   `version="1.16.1"`, `type="rainy"`, `serverVersion=buildinfo.Version`, `openSubsonic=true`.
   XML namespace `http://subsonic.org/restapi`. Model response structs with both `xml` and `json` tags
-  (lists → JSON arrays, omit empty optional fields). Failures are HTTP 200 with a failed envelope. The golden files
-  in `internal/subsonic/testdata` pin the exact shapes.
+  (scalars → XML attributes, lists → repeated elements and JSON arrays, text → JSON `value`). Empty optional fields are
+  left out, but most OpenSubsonic fields (`bpm`, `sortName`, `genres`, …) are sent in JSON even when empty, as its
+  specification asks. Failures are HTTP 200 with a failed envelope. The golden files in `internal/subsonic/testdata` pin the
+  exact shapes.
+- Parameters: a value that does not parse is error 0. Booleans are `true`/`1`/`yes`/`on` and `false`/`0`/`no`/`off`. A count
+  above the maximum is lowered to it: `search2` and `search3` 10000 of each kind (default 20, large pages for a full
+  synchronization), `getArtistInfo(2)` 100 artists, other lists 500.
 - Auth: `u` + (`p` plain or `enc:<hex>`) | (`t`=md5(password+`s`), `s`) | `apiKey` (OpenSubsonic).
   For a user with two-factor sign-in on, `p` and `t` check the app password (§5.5) and the account password answers
   40. The account methods `createUser`, `updateUser`, `deleteUser` and `changePassword` need password
@@ -1953,15 +2189,16 @@ the span: then the file is measured again, and the stored measurement stands whe
   Every other method accepts every mechanism. A new password set through `updateUser` or `changePassword` signs the
   user out everywhere and revokes their API key and app password.
   Error codes: 0 generic, 10 missing parameter, 40 wrong credentials, 42 authentication mechanism not supported (the
-  account methods), 43 multiple conflicting auth, 44 invalid API key, 50 not authorized, 70 not found; 41 is never
-  returned. Failed
-  authentications are rate limited: 20 failures within 10 minutes per IP or per username lock that key for 5 minutes.
-  `getOpenSubsonicExtensions` is public. The client name `c` (default `subsonic`, ≤ 128 bytes) names the player.
+  account methods), 43 multiple conflicting auth (`apiKey` with another credential, `p` with `t`), 44 invalid API key,
+  50 not authorized, 70 not found; 41 is never returned. Failed authentications are rate limited: 20 failures within 10
+  minutes per IP or per username lock that key for 5 minutes. `getOpenSubsonicExtensions` is public. The client name `c`
+  (default `subsonic`, ≤ 128 bytes) names the player. Requests update the user's last-seen time at most once a minute.
   Each method is registered as a read (`rd`) or a write (`wr`, anything that changes state). In demo mode a write
   answers error 50 before authentication, `u=demo` (any case) signs in as `Auth.DemoUser` with any password or token,
   other usernames answer 40 and `apiKey` answers 44, `download` is refused, last-seen is not recorded, and user
   responses leave out `email`.
-- IDs: same ids as the native API. Folder browsing is **simulated**: `getIndexes` lists album artists,
+- IDs: same ids as the native API. Folder browsing is **simulated**: `getIndexes` lists album artists
+  (grouped `A`–`Z`, then `#`; empty with `ifModifiedSince` when no artist changed and no library was scanned since),
   `getMusicDirectory(artistId)` → albums as directories, `getMusicDirectory(albumId)` → songs.
   `getMusicFolders` → the libraries the user may read.
 - Implemented: `ping getLicense getOpenSubsonicExtensions tokenInfo getScanStatus startScan getMusicFolders getIndexes
@@ -1976,14 +2213,20 @@ the span: then the file is measured again, and the stored measurement stands whe
   `getPodcastEpisode` and `getVideoInfo` answer error 70; podcast, share and chat mutations and `jukeboxControl` answer
   error 0 "… is not supported by this server".
 - Permissions: `startScan`, radio station writes, `getUsers` and changes to other users are admin-only (`getUser`
-  and `changePassword` work on your own account); admins may pass `username` to `getPlaylists`; only the owner or an
-  admin modifies a playlist. `download` needs download permission (admin or `canDownload`) while
+  and `changePassword` work on your own account); admins may pass `username` to `getPlaylists` for that user's own playlists,
+  private ones included; only the owner or an admin modifies a playlist (error 50, or 70 when it is not visible to the
+  caller). `download` needs download permission (admin or `canDownload`) while
   `settings.enableDownloads` is on, which applies to everyone, administrators included (`User.MayDownload`, §7.5);
   the `downloadRole` of `getUser(s)` reports that same decision for the user. While `settings.enableDownloads` is off
   that is `false` for everyone, so `updateUser` can grant `canDownload` but ignores `downloadRole=false`.
   `uploadRole` and `coverArtRole` of `getUser(s)` both report whether the user manages the library (admin or
   `canManage`). In `createUser` and `updateUser` only `uploadRole` sets `canManage`; `coverArtRole` is ignored, because
-  managers also change files and read every library.
+  managers also change files and read every library. `settingsRole`, `playlistRole` and `streamRole` are always true, the
+  roles not named here (except `adminRole`) false. `createUser` grants downloads unless `downloadRole=false`.
+  `updateUser` checks every value before it changes anything. Admins cannot take their own admin role away or delete
+  themselves, and one administrator always remains (error 0).
+- `startScan` starts a quick scan of every library (`fullScan=true`: a full one) and answers the scan status, also while a
+  scan runs. `count` is the number of files seen so far during a scan, else of the songs the user may read.
 - Library access: a user limited to some libraries or folders (§5.4 library scope) sees only them through every
   method: ids of unreadable items and `musicFolderId` values of other libraries answer error 70 (`getCoverArt` answers
   its placeholder). `getUser(s)` `folder` and `getMusicFolders` list the libraries readable at least in part. `createUser`
@@ -1996,41 +2239,64 @@ the span: then the file is measured again, and the stored measurement stands whe
   with timed words (§5.10 `Line.Words`), and that line's `end`. `byteStart` and `byteEnd` (inclusive) are UTF-8 offsets
   in the cue line's `value`. When the end of a line's last word is unknown, the line, its cue line and all its cues go
   without `end`. A paired translation stays a line of the same entry: nothing in the file tells it from a romanization.
-  `agents` is not sent.
+  `agents` is not sent. Times include the file's `[offset:]` (§5.10), and `lang` is `xxx` when unknown.
+- `getLyrics` finds a song by its exact title and artist or album artist (any case), one with lyrics first, and answers its
+  lines as text; without a match `lyrics` is empty. Both methods follow `settings.lyricsPriority`; lyrics that cannot be
+  read count as none.
 - `search3` with `query=""` (or `""` quoted) returns everything, paged — required by Symfonium & co.
+  Quotes around a query and a trailing `*` (Lucene syntax some clients send) are ignored. `search` joins `any`, `artist`,
+  `album` and `title` into one query for songs and ignores `newerThan`.
 - `getAlbumList2` types: random, newest, highest, frequent, recent, alphabeticalByName,
   alphabeticalByArtist, starred, byYear (fromYear>toYear → the same range, descending; 0 works as either
-  bound), byGenre.
+  bound), byGenre. `highest` lists only albums the user rated, `frequent` and `recent` only played ones.
 - Program episodes and shows (§5.4 program folders) are left out of `getRandomSongs`, every `getAlbumList(2)` type,
   `getSimilarSongs(2)` and `getTopSongs`; search, starred items, folder browsing, playlists, bookmarks and lookups by
   id include them.
 - `getSimilarSongs(2)`, `getTopSongs` and `getArtistInfo(2)` are computed from the local library (similar artists via
-  `store.SimilarArtistIDs` and `SimilarArtists`); nothing is fetched from other services. An artist without albums of
-  their own lists the albums they appear on (`getArtist`, artist directories). An artist id or name (`getTopSongs`) of a merged alias
-  (`artist_aliases`) answers for the artist it is merged into. `getAvatar` answers error 70.
+  `store.SimilarArtistIDs` and `SimilarArtists`); nothing is fetched from other services. `getArtistInfo(2)` and
+  `getSimilarSongs(2)` take an artist, album or song id, `getAlbumInfo(2)` an album or song id. Similar songs are random
+  songs by that artist and up to 10 similar ones; top songs are ordered by the plays of all users. An artist without albums of
+  their own lists the albums they appear on (`getArtist`, artist directories). An artist id or name (`getTopSongs`) of a
+  merged alias (`artist_aliases`) answers for the artist it is merged into. `getAvatar` answers error 70, so clients
+  show a picture of their own.
 - `stream`: `maxBitRate`, `format` (`raw` = original), `timeOffset`, `estimateContentLength`; raw files via
   `http.ServeContent` (Range support). Transcoding via `transcode.Decide`/`Stream`. With ffmpeg available, ape, wma,
   dsf, dff, wv, mpc and tta files are transcoded to the default format unless `format=raw`, and their songs carry
   `transcodedContentType` / `transcodedSuffix`. Only a transcode starts at `timeOffset`: an offset above 0 transcodes
   a file that would otherwise be sent as it is, in the requested format (the default format when none or an unknown
   one is named) at the file's bit rate (at least the default bit rate, at most `maxBitRate`); `format=raw` sends the
-  original from the start. Without ffmpeg every request gets the original file.
+  original from the start. Without ffmpeg every request gets the original file. With `estimateContentLength=true` a
+  transcode declares bit rate × remaining duration plus 2 % and 16 KiB as its length and always sends that many bytes: a
+  shorter output is padded with zeros, which decoders ignore, and a longer one is cut, which costs the tail of the song.
+  A transcode that fails before its first byte answers an error; later the stream just ends.
+- `getCoverArt` takes a cover-art id (§5.3) or the bare id of an album, song, artist or playlist. `size` is snapped up to
+  64/128/256/384/512/768/1024/2048 (0 = original), so that odd sizes cannot flood the artwork cache. Without art, or when the
+  image cannot be read, it answers a placeholder, so that clients always have a picture; another user's private playlist
+  is error 70.
 - `download` sends the original file of a song, or an uncompressed zip of an album's or playlist's songs (at most
   500 songs and 4 GiB; larger answer error 0). Zip entry names are unique, compared case-insensitively: a clash gets
-  ` (2)`, ` (3)`, … before the extension. `stream` answers error 0 when every transcoding slot stays taken for
-  5 s (§5.10).
-- `getPlayQueueByIndex` / `savePlayQueueByIndex` use `play_queues.current_index`, shared with the web player.
-- `scrobble`: `submission=false` → now playing (+ `scrobble.NowPlaying`); `true` → `scrobble.Played` (`store.RecordPlay`
-  plus the Last.fm / ListenBrainz queue, §5.16; at most 1000 ids per submission). Each `time` (ms) pairs with the `id`
-  at its position; a blank or missing `time` means now and a future one is clamped to now. Every `time` is checked
-  before anything is recorded, so an invalid one fails the whole submission with error 0. Songs that are unknown,
-  purged or outside the user's libraries are skipped and logged, the others are recorded and the answer is ok, so an
-  offline backlog that names a deleted song is not failed and re-sent with its other plays counted again. A database
-  error stops the submission; the plays recorded before it stay. `submission=false` with an unknown song answers
-  error 70.
-  `star`/`unstar` take at most 500 ids; `star`/`unstar` of songs → `scrobble.Loved`. A playlist holds at most
-  10000 songs (`store.MaxPlaylistTracks`, shared with `/api`); `createPlaylist` / `updatePlaylist` names are at most
-  200 characters and comments 2000.
+  ` (2)`, ` (3)`, … before the extension. Songs of a playlist are numbered (`001 - …`), those of an album with several discs
+  are in `Disc N/` folders, and a song whose file cannot be opened is left out. `stream` answers error 0 when every
+  transcoding slot stays taken for 5 s (§5.10).
+- `getPlayQueueByIndex` / `savePlayQueueByIndex` use `play_queues.current_index`, shared with the web player. A client saves
+  at most 5000 songs (error 0). Unknown and missing songs are left out of the answers, and `currentIndex` counts without
+  them; when the current song is gone, the first remaining one, from its start, takes its place, so `current` is always
+  among the entries. `savePlayQueue` without `current` takes the first song, and saving no ids empties the queue;
+  `savePlayQueueByIndex` answers error 10 when `currentIndex` is not a position in the ids.
+- `scrobble`: `submission=false` → now playing, the last `id` (+ `scrobble.NowPlaying`); `true` → `scrobble.Played`
+  (`store.RecordPlay` plus the Last.fm / ListenBrainz queue, §5.16; at most 1000 ids per submission, enough for an
+  offline backlog without keeping other writes waiting). Each `time` (ms) pairs with the `id` at its position; a blank
+  or missing `time` means now and a future one is clamped to now. Every `time` is checked before anything is recorded,
+  so an invalid one fails the whole submission with error 0. Songs that are unknown, purged or outside the user's
+  libraries are skipped and logged, the others are recorded and the answer is ok, so an offline backlog that names a
+  deleted song is not failed and re-sent with its other plays counted again. A database error stops the submission; the
+  plays recorded before it stay. `submission=false` with an unknown song answers error 70. `star`/`unstar` take at most
+  500 ids: `id` is a song, album or artist, `albumId` and `artistId` name the type, and an unknown one is error 70;
+  `star`/`unstar` of songs → `scrobble.Loved`. `setRating` rates the same items 1–5, 0 removes the rating.
+  `createPlaylist` with `playlistId` replaces the songs of that playlist, and its name when one is given;
+  `updatePlaylist` changes the metadata, removes `songIndexToRemove` (positions in the list before the call), then
+  appends `songIdToAdd`. A playlist holds at most 10000 songs (`store.MaxPlaylistTracks`, shared with `/api`);
+  `createPlaylist` / `updatePlaylist` names are at most 200 characters and comments 2000.
 - Song (`Child`) fields: id, parent (albumId), isDir=false, title, album, artist, track, year, genre,
   coverArt, size, contentType, suffix, transcodedContentType/transcodedSuffix when relevant, duration,
   bitRate, bitDepth, samplingRate, channelCount, path, playCount, played, discNumber, created, albumId,
@@ -2040,12 +2306,16 @@ the span: then the file is measured again, and the stored measurement stands whe
   displayComposer, replayGain{trackGain,albumGain,trackPeak,albumPeak} (the tags; without a gain tag, the stored
   measured loudness as trackGain and trackPeak, §5.22).
 - Album (`AlbumID3`) `releaseDate{year,month,day}` holds the known parts of `Album.ReleaseDate`, or the year alone
-  when the album has no release date; it is left out when the year is unknown too.
+  when the album has no release date; it is left out when the year is unknown too. `discTitles` holds the disc subtitles
+  of the songs, in `getAlbum` only.
+- Radio station addresses are absolute `http(s)` URLs.
 
 ## 7. Native API (`/api`) — JSON contract
 
-- Auth: session cookie `rainy_session` (set by login/setup) or `Authorization: Bearer <token>`.
-  `SameSite=Lax` cookie; all state-changing endpoints are non-GET.
+- Auth: session cookie `rainy_session` (set by login/setup) or `Authorization: Bearer <token>`;
+  the cookie wins when a request has both. `SameSite=Lax` cookie; all state-changing endpoints are non-GET and refuse
+  cross-origin requests ([Secure development](../development/security.md#authentication-and-authorization)).
+- JSON responses are `Cache-Control: no-store`.
 - Errors: HTTP status + `{"error":{"code":"<code>","message":"<human text>"}}`, codes:
   `bad_request 400, unauthorized 401, forbidden 403, not_found 404, method_not_allowed 405, conflict 409,
   demo_read_only 403, readonly 409, rate_limited 429, internal 500, not_implemented 501, unavailable 503,
@@ -2055,17 +2325,18 @@ the span: then the file is measured again, and the stored measurement stands whe
   `/playlists/import/preview`, and for the outbound GETs `/manage/metadata/{search,lyrics,cover}` and
   `/manage/online/{search,cover}`; `/admin/system`, `/admin/libraries`, `/admin/users`, `/admin/sources`,
   `/admin/scrobbling` and `/admin/scan` leave out host paths, email addresses, source links, the Last.fm API key and
-  the scan's `lastError` (`errors` still counts it, and `failures` keeps its library-relative entries). A body over its limit is
+  the scan's `lastError` (`errors` still counts it, and `failures` keeps its library-relative entries), and `writable` of a
+  library is always false there, since testing it writes a file. A body over its limit is
   `413` with code `bad_request`; a cancelled request is `503 unavailable`. `bad_request` and `conflict` messages
   say what went wrong or what to do (the web UI shows them as they are); `internal` messages are fixed. Per-item,
   staged-item and job errors (`ItemError.error`, `StagedItem.error`, `StagedError.error`, `DownloadJob.error`) never
   carry host paths or raw filesystem errors: those become fixed messages and are logged in full.
 - JSON bodies: at most 1 MiB unless an endpoint says otherwise; an empty body counts as `{}`.
 - Lists: `?offset=0&limit=50&sort=<field>&order=asc|desc` → `{"items":[...],"total":N}` (`Page<T>`).
-  limit default 50, max 1000. With `sort=random` (albums, artists, tracks), `seed=<integer from 1 to 4294967295>` fixes
+  limit default 50 (also for 0, a negative or an invalid one), max 1000 (a higher one is lowered to it). With `sort=random` (albums, artists, tracks), `seed=<integer from 1 to 4294967295>` fixes
   the order, so the pages of one seed hold every item once; without it each request draws its own order, whose pages
   overlap. Any other `seed` is `400 bad_request`.
-- Booleans in query strings: `1|true|yes|on`.
+- Booleans in query strings: `1|true|yes|on`. Lists in query strings are comma-separated, repeated, or both.
 - Creating endpoints answer `201` (setup, playlists, radio stations, admin users, libraries, sources); work started
   in the background answers `202`.
 
@@ -2075,14 +2346,14 @@ the span: then the file is measured again, and the stored measurement stands whe
 | GET | `/api/auth/status` (public) | | `{initialized:boolean, user:User|null, version:string, demo:boolean, mayDownload:boolean}` (`demo`: RAINY_MODE=demo; `mayDownload`: §7.5 downloads are served to this user now, false without a user; the web app shows download actions only then, while `user.canDownload` is the stored role) |
 | GET | `/api/demo` | | `DemoInfo` `{contact, credits}` (`RAINY_DEMO_CONTACT`, `App.DemoCredits`); `404 not_found` unless RAINY_MODE=demo |
 | POST | `/api/auth/setup` (public, only when 0 users) | `{username,password,setupCode}` | 201 `User` (+cookie) — creates admin and ends the setup code, deleting its file (App.EndSetup, §5.12); 400 invalid username or password (checked first, so it spends no attempt); 403 once set up; 401 `setup_code_invalid` for a missing or wrong code; 429 `rate_limited` after too many wrong codes from the client IP |
-| POST | `/api/auth/login` (public) | `{username,password,code?}` | `User` (+cookie); 401 wrong credentials, 429 locked (§5.5). With two-factor sign-in on: 401 `totp_required` for a correct password without `code`, 401 `totp_invalid` for a wrong or reused code, 429 `rate_limited` while the user's wrong-code budget is spent (§5.5) |
+| POST | `/api/auth/login` (public) | `{username,password,code?}` | `User` (+cookie); 401 wrong credentials, 429 locked (§5.5). `code` is ignored without two-factor sign-in; with it on: 401 `totp_required` for a correct password without `code`, 401 `totp_invalid` for a wrong or reused code, 429 `rate_limited` while the user's wrong-code budget is spent (§5.5) |
 | POST | `/api/auth/logout` (public, so an expired session can clear its cookie) | | 204 |
 | GET | `/api/me` | | `User` |
 | PUT | `/api/me` | `{displayName? (≤ 100), email? (≤ 254, valid address)}` | `User`, read after the save. Only the given fields are written (`SetUserProfile`, under `App.UsersMu`), so a save never changes the user's roles or library access, even one an administrator changed meanwhile |
 | PUT | `/api/me/password` | `{currentPassword,newPassword}` | 204 (ends the user's other sessions and revokes the API key and the app password); 403 wrong current password (not 401, so the client stays signed in), 429 after too many wrong passwords |
 | POST | `/api/me/apikey` | | `{apiKey:string}` (shown once) |
 | DELETE | `/api/me/apikey` | | 204 |
-| POST | `/api/me/totp/setup` | | `TotpSetup` (a new secret held 10 min, replacing an open setup); 409 while two-factor sign-in is on |
+| POST | `/api/me/totp/setup` | | `TotpSetup` (a new secret held 10 min, replacing an open setup; no other response carries it); 409 while two-factor sign-in is on |
 | DELETE | `/api/me/totp/setup` | | 204 (ends the open setup) |
 | PUT | `/api/me/totp` | `{password,code}` | `{appPassword}` (shown once): turns two-factor sign-in on with the open setup and ends the user's other sessions; 403 wrong password, 400 `totp_invalid`, 409 no open setup (expired, or ended after 5 wrong codes), 429 after too many wrong attempts |
 | DELETE | `/api/me/totp` | `{password,code}` | `User`: turns it off and removes the app password; 403, 400 `totp_invalid`, 409 when off, 429 as above or while the wrong-code budget is spent (§5.5) |
@@ -2096,8 +2367,8 @@ the span: then the file is measured again, and the stored measurement stands whe
 | GET | `/api/albums/{id}` | | `AlbumDetail` (`Album & {tracks: Track[], discs: number[], discArt: DiscArt[], coverIsDisc: boolean}`): `discArt` by disc number (`{disc, coverArt}`, a `dc-` cover-art id), `coverIsDisc` when the album has no folder image or embedded picture, so its cover is its lowest disc's art |
 | GET | `/api/artists` | `q, sort, seed, order, offset, limit, all (include non-album artists), starred, libraryId, programs(include)` | `Page<Artist>` |
 | GET | `/api/artists/index` | `q, order, all, starred, libraryId, programs(include)` (as `/api/artists`) | `ArtistLetter[]`: the letters of `/api/artists?sort=name` with the same filters, in list order, each with its count and the offset of its first artist (`ArtistIndex`) |
-| GET | `/api/artists/{id}` | | `ArtistDetail` (`Artist & {albums: Album[], appearsOn: Album[], programs: Album[], topTracks: Track[]}`; albums, appears-on and top tracks leave program shows and episodes out, `programs` lists the artist's shows, most recent first, then the shows it appears in; `albumCount` and `songCount` count music only, `ArtistMusicCounts`; `members: ArtistMember[]` lists a group's members in the manager's order and `memberOf: ArtistMember[]` the groups the artist is a member of, by name, `ArtistMembers`; `names: ArtistAliases | null` the artist's names when other names are merged into it (an alias id answers with that artist); `groupAlbums: Album[]` the albums of those groups that are in neither `albums` nor `appearsOn`, newest first, `GroupAlbums`) |
-| GET | `/api/artists/{id}/similar` | `limit=12` (max 50) | `Artist[]`: the artists sharing genres with this one (`store.SimilarArtists`, §5.18), best first; empty without any |
+| GET | `/api/artists/{id}` | | `ArtistDetail` (`Artist & {albums: Album[], appearsOn: Album[], programs: Album[], topTracks: Track[]}`; albums, appears-on and top tracks leave program shows and episodes out, `topTracks` holds up to 10 songs, the ones this user played most first, then random others; `programs` lists the artist's shows, most recent first, then the shows it appears in, so the page of an artist with nothing else is not empty; `albumCount` and `songCount` count music only, `ArtistMusicCounts`; `members: ArtistMember[]` lists a group's members in the manager's order and `memberOf: ArtistMember[]` the groups the artist is a member of, by name, `ArtistMembers`; `names: ArtistAliases | null` the artist's names when other names are merged into it (an alias id answers with that artist); `groupAlbums: Album[]` the albums of those groups that are in neither `albums` nor `appearsOn`, newest first, `GroupAlbums`) |
+| GET | `/api/artists/{id}/similar` | `limit=12` (max 50) | `Artist[]`: the artists sharing genres with this one (`store.SimilarArtists`, §5.18), best first; empty without any. A request of its own, so the artist page does not wait for it |
 | GET | `/api/tracks` | `q, sort, seed, order, offset, limit, albumId, artistId, genre, starred, fromYear, toYear, libraryId, dir, dirPrefix, missing(include|only), ids(comma), programs(include|only)` | `Page<Track>` |
 | GET | `/api/tracks/{id}` | | `Track` |
 | GET | `/api/tracks/{id}/segments` | | `TrackSegment[]` (the songs inside a readable track's file, from its `.cue` sheet; `[]` without one) |
@@ -2147,9 +2418,10 @@ Star and rating requests reject unknown item ids with `404` and leave annotation
 | GET | `/api/queue` | | `{trackIds, segments, currentId, currentIndex, positionMs, changedBy, updatedAt, tracks: Track[]}` (`tracks` without missing ones; `segments` and `currentIndex` index the unfiltered `trackIds`, −1 when absent; `positionMs` is the position in the current track's file, also when it plays a segment) |
 | PUT | `/api/queue` | `{trackIds (≤ 10000), currentId, positionMs, currentIndex?, segments?}` (`currentIndex` picks which copy of a song queued twice is current; `segments` holds one segment position per id, 0 = the whole track, else `400`; `positionMs` is a position in the file, so Subsonic clients resume the right place) | 204 |
 | GET | `/api/radios` | | `RadioStation[]` |
-| POST/PUT/DELETE | `/api/radios`, `/api/radios/{id}` (admin) | `{name, streamUrl, homepageUrl?}` | 201 / 200 `RadioStation`, 204 |
+| POST/PUT/DELETE | `/api/radios`, `/api/radios/{id}` (admin) | `{name (≤ 200), streamUrl, homepageUrl?}` (absolute `http(s)` links, ≤ 2048 bytes) | 201 / 200 `RadioStation`, 204 |
 
-Only the owner (or an admin) may modify a playlist; others get 403. Someone else's private playlist is 404.
+Only the owner (or an admin) may modify a playlist; others get 403. Someone else's private playlist, its cover included, is 404 for
+everyone but an admin.
 
 Playlist files contain at most 10,000 entries and 512 KiB of UTF-8 text. Import accepts
 M3U/M3U8, a BOM, CRLF, comments, and either path separator. Paths are library-relative,
@@ -2176,11 +2448,11 @@ download permission. Paths that cannot be represented safely in M3U cause an err
 |---|---|---|---|
 | GET, HEAD | `/api/stream/{trackId}` | `format=raw|mp3|opus|aac, bitrate, offset` (seconds) | audio. raw → `http.ServeContent` (Range); transcode → chunked with `X-Content-Duration`; `503` with `Retry-After` when `transcode.ErrBusy` |
 | GET, HEAD | `/api/download/{trackId}` | | file (attachment) |
-| GET | `/api/download/album/{albumId}` | | streamed, uncompressed zip: an `Artist - Album/` folder with the tracks, their `.lrc` sidecars, the `.cue` sheets of tracks with segments, the folder image and the disc art (at its place among the tracks) |
+| GET | `/api/download/album/{albumId}` | | streamed, uncompressed zip: an `Artist - Album/` folder with the tracks, their `.lrc` sidecars, the `.cue` sheets of tracks with segments, the folder image and the disc art (at its place among the tracks); names are made safe as in the rename pattern (§7.6), a name used twice gets ` (2)`, and files not on disk are left out (`404` when none is there) |
 | GET | `/api/cover/{coverArtId}` | `size` (snapped up to 64/128/256/512/1024/2048; 0 = original) | image. `Cache-Control: private, max-age=31536000, immutable` when id has `_<version>`, else `private, no-cache`; ETag; `nosniff` and a sandbox CSP; `404` when none |
 | GET | `/api/lyrics/{trackId}` | | `Lyrics` |
 | GET | `/api/loudness/{trackId}` | `sound=true`: also measure a file whose stored loudness has no `sound` | `Loudness` of the track's file, measured on the first request (§5.22); `503` when it is unavailable or (with `Retry-After`) another file is being measured |
-| GET | `/api/events` | | `text/event-stream`: `retry: 5000`, then `event: scan|library|nowPlaying` + `data: <json>` blocks, starting with the current now-playing list; `scan` goes to administrators only (without `lastError` in demo mode); `: ping` every 25 s, when the session or API key is checked again and a revoked one ends the stream; at most 16 streams per user (per IP in demo mode) and 128 in all, `429` beyond |
+| GET | `/api/events` | | `text/event-stream`: `retry: 5000`, then `event: scan|library|nowPlaying` + `data: <json>` blocks, starting with the current now-playing list; `scan` goes to administrators only (without `lastError` in demo mode); `: ping` every 25 s, when the session or API key is checked again (also before an event once the last check is 5 s old) and a revoked one ends the stream, as does a client that reads nothing for 30 s; `nowPlaying` leaves out tracks the user cannot read; at most 16 streams per user (per IP in demo mode) and 128 in all, `429` beyond |
 
 Streaming uses `transcode.Decide` with the server's transcode settings; a requested format the file already has is
 still transcoded when `offset > 0` (only a transcode can start at an offset). Without ffmpeg the original file is
@@ -2195,17 +2467,17 @@ served. Downloads (single files and album zips) need download permission (admin 
 | POST | `/api/manage/tags` | `{edits: TagEdit[]}` | `BatchResult` |
 | POST | `/api/manage/tags/rebuild` | `{trackIds: string[]}` | `BatchResult` |
 | GET | `/api/manage/tracks/{id}/picture` | | embedded picture bytes (404 if none; raster image types only, else `application/octet-stream`; sandbox CSP) |
-| POST | `/api/manage/cover` | multipart: `file` (≤ 32 MiB), `trackIds` (comma list) **or** `albumId`, `embed` (default true), `saveToFolder` (default false) | `BatchResult` |
+| POST | `/api/manage/cover` | multipart: `file` (≤ 32 MiB, else `413`; ≤ 100 megapixels), `trackIds` (comma list) **or** `albumId`, `embed` (default true), `saveToFolder` (default false) | `BatchResult` |
 | DELETE | `/api/manage/cover` | `{trackIds?, albumId?, removeFolderImage?:boolean}` | `BatchResult` |
 | PUT | `/api/manage/tracks/{id}/lyrics` | `{text, target:'embedded'|'lrc'}` (empty text removes) | `Track` |
-| PUT | `/api/manage/tracks/{id}/segments` | `{segments: {startMs, endMs, title, artist}[]}` (≤ 99, in time order, ≥ 1 s each, not overlapping, within the track — an end ≤ 1 s past it is its end; else `400`; `[]` removes the sheet) | `Track` — writes the sidecar `<basename>.cue` (UTF-8 with BOM; gaps as the next track's `INDEX 00`, an early end of the last song as `REM RAINY END`; the rest of an existing sheet is kept, `cue.Update`); `409` when the existing sheet describes several files |
+| PUT | `/api/manage/tracks/{id}/segments` | `{segments: {startMs, endMs, title, artist}[]}` (≤ 99, in time order, ≥ 1 s each, not overlapping, within the track — an end ≤ 1 s past it is its end; `title` and `artist` one line of ≤ 500 bytes, with a `"` written as `'`, which cue sheets cannot hold; else `400`; `[]` removes the sheet) | `Track` — writes the sidecar `<basename>.cue` (UTF-8 with BOM, without which Windows cue tools assume a legacy code page; gaps as the next track's `INDEX 00`, an early end of the last song as `REM RAINY END`; the rest of an existing sheet is kept, `cue.Update`); `409` when the existing sheet describes several files |
 | POST | `/api/manage/rename/preview` | `{trackIds, pattern}` | `{items: RenamePlan[]}` |
 | POST | `/api/manage/rename` | `{trackIds, pattern}` | `BatchResult` |
-| GET | `/api/manage/placement` | | `Placement` (`settings.organizeByTags` and `settings.renamePattern`, for managers who cannot read the settings) |
+| GET | `/api/manage/placement` | | `Placement` (`settings.organizeByTags`, `renamePattern` and `reviewDownloads`, for managers who cannot read the settings) |
 | GET | `/api/manage/libraries` | | `LibraryInfo[]`: the active libraries, by id, with `path` empty (host paths stay in `/api/admin/libraries`); the upload, download and folder targets of managers, who read every library; `[]` until an admin adds one |
-| POST | `/api/manage/upload` | multipart: `files` (repeated; ≤ 1000 files, ≤ 2 GiB each, ≤ 32 GiB per request, else 413), `libraryId`, `dir?`, `organize?` | `BatchResult` (with `untagged`) |
+| POST | `/api/manage/upload` | multipart: `files` (repeated; ≤ 1000 files, else `400`; ≤ 2 GiB each, else an item error; ≤ 32 GiB per request, else `413`), `libraryId`, `dir?`, `organize?` | `BatchResult` (with `untagged`) |
 | POST | `/api/manage/delete` | `{trackIds}` | `BatchResult` (files moved to trash) |
-| GET | `/api/manage/trash` | | `TrashEntry[]` |
+| GET | `/api/manage/trash` | | `TrashEntry[]` (newest first) |
 | POST | `/api/manage/trash/restore` | `{ids}` | `BatchResult` |
 | POST | `/api/manage/trash/purge` | `{ids?}` (omit = empty trash) | `{purged:number}` |
 | POST | `/api/manage/missing/purge` | `{trackIds?}` (omit = all missing) | `{purged:number}` (missing files only: never trashed tracks or the songs of a removed library, §7.7) |
@@ -2220,21 +2492,21 @@ served. Downloads (single files and album zips) need download permission (admin 
 | GET | `/api/manage/artists/{id}/members/musicbrainz` | | `{candidates: GroupCandidate[]}`: MusicBrainz groups named like the artist, with their members (§5.13 `GroupMembers`); changes nothing. 403 while `settings.onlineMetadata` is off, 404 for an artist without readable songs, 503 when MusicBrainz fails |
 | GET | `/api/manage/program-folders` | | `Programs` (`{libraries: number[], folders: ProgramFolder[]}`: program library ids and program folders) |
 | PUT, DELETE | `/api/manage/program-folders` | `{libraryId, path}` (library-relative folder, never the root) | `Programs` after marking (idempotent) or unmarking (404 when not marked); publishes `library` with reason `programs` |
-| GET | `/api/manage/folders` | `libraryId, dir` | `FolderListing` |
-| GET | `/api/manage/folders/file` | `libraryId, path, v?` | raster image bytes (≤ 32 MiB; `nosniff`, sandbox CSP, weak `ETag` from size and mtime; a matching `If-None-Match` gets `304` without the file being read) |
-| GET | `/api/manage/folders/text` | `libraryId, path` | `FolderTextPreview` (`.lrc/.txt/.cue/.log/.md/.nfo/.m3u/.m3u8`, ≤ 256 KiB, decoded via `lyrics.DecodeText`) |
-| POST | `/api/manage/folders/rescan` | `{libraryId, dir}` | 202 `{"status":"accepted"}` |
+| GET | `/api/manage/folders` | `libraryId, dir` | `FolderListing` (hidden and system entries left out; folders and files in natural order, `2` before `10`, ignoring case) |
+| GET | `/api/manage/folders/file` | `libraryId, path, v?` | raster image bytes (≤ 32 MiB and an image by its content, else `400`; `nosniff`, sandbox CSP, weak `ETag` from size and mtime; a matching `If-None-Match` gets `304` without the file being read) |
+| GET | `/api/manage/folders/text` | `libraryId, path` | `FolderTextPreview` (`.lrc/.txt/.cue/.log/.md/.nfo/.m3u/.m3u8`, cut at 256 KiB with `truncated: true`, decoded via `lyrics.DecodeText`; `400` for binary content) |
+| POST | `/api/manage/folders/rescan` | `{libraryId, dir}` | 202 `{"status":"accepted"}`; a quick scan of the folder runs in the background, holding the library lock, and publishes `library` |
 | GET | `/api/manage/issues/summary` | | `IssueReport`: the last check of the caller's library scope, never a new one (`checkedAt` and `counts` `null` before the first check; `running` while one runs) |
 | POST | `/api/manage/issues/check` | | `IssueReport` after running every check (joins one already running in that scope; it goes on if the request ends) |
-| GET | `/api/manage/issues` | `type, offset, limit` | `Page<Issue>` of the last check (empty before the first); the issues on the page are checked again and the fixed ones leave the report (`total` and the counts shrink) |
+| GET | `/api/manage/issues` | `type, offset, limit` (default 50, ≤ 200) | `Page<Issue>` of the last check (empty before the first); the issues on the page are checked again and the fixed ones leave the report (`total` and the counts shrink) |
 | POST | `/api/manage/encoding` | `{trackIds?, apply:boolean}` (omitted `trackIds` = every issue of the last check, or of a fresh scan before the first) | `{items: EncodingFix[], result?: BatchResult}` |
-| GET | `/api/manage/log` | `trackId?, offset, limit` (default 50, ≤ 1000) | `Page<EditLogEntry>` |
+| GET | `/api/manage/log` | `trackId?, offset, limit` (default 50, ≤ 1000) | `Page<EditLogEntry>` (newest first) |
 | GET | `/api/manage/metadata` | | `MetadataStatus` |
 | GET | `/api/manage/metadata/search` | `provider, q, limit? (≤30, default 20), region?` | `{items: MetadataResult[]}` |
 | GET | `/api/manage/metadata/lyrics` | `provider, id` | `MetadataLyrics` (404 when the provider has none) |
 | GET | `/api/manage/metadata/cover` | `url` (a result's `coverUrl`/`thumbUrl`) | image bytes (raster type, `nosniff`, sandbox CSP) |
-| GET | `/api/manage/downloads` | | `DownloadsStatus` |
-| POST | `/api/manage/downloads` | `{url, libraryId, dir?, organize?, review?, format?: 'best'|'m4a'|'mp3'|'opus', playlist?}` | 202 `DownloadJob` |
+| GET | `/api/manage/downloads` | | `DownloadsStatus` (jobs newest first) |
+| POST | `/api/manage/downloads` | `{url, libraryId, dir?, organize?, review?, format?: 'best'|'m4a'|'mp3'|'opus' (default best), playlist?}` | 202 `DownloadJob` |
 | DELETE | `/api/manage/downloads/{id}` | | 204 (cancels a queued/running job; removes a finished one) |
 | GET | `/api/manage/online` | | `OnlineStatus` |
 | GET | `/api/manage/online/search` | `platform, q, page? (≥1), limit? (≤50, default 30)` | `OnlineSearchResult` |
@@ -2248,11 +2520,16 @@ served. Downloads (single files and album zips) need download permission (admin 
 | POST | `/api/manage/staging/discard` | `{ids (1–500)}` | `{discarded:number}` |
 
 Batch endpoints answer 200 with per-item errors; they answer `409 readonly` only when every item failed because the
-library is read-only. Waiting for the library lock gives up after 90 s with `409 conflict`. Deleting moves files to
-`<data>/trash/<libraryId>/<path>` and marks the tracks missing; `removeFolderImage` and replacing a folder cover with
-`saveToFolder` move the old `cover.*` images to the trash too (a trash entry with an empty `trackId`). Sidecar `.lrc` and `.cue` files move with
-their track to the trash and back; a shared one stays with the file that remains. Edit-log `details` per action: `tags` / `lyrics` / `encoding`
-`{"changes":{KEY:{old,new}}}` (+ `target` for lyrics, `encoding` for encoding), `segments` `{segments, changes:{CUE:{old,new}}}`, `tag_rebuild` `{source}`, `rename`
+library is read-only. They take at most 5000 items, else `400`. An id list that may be omitted to mean all selects
+nothing when it is empty. Waiting for the library lock gives up after 90 s with `409 conflict`. Deleting moves files to
+`<data>/trash/<libraryId>/<path>` and marks the tracks missing; `removeFolderImage` moves the images matching
+`settings.coverArtFiles` to the trash too, and `saveToFolder` every `cover.*` image it replaces (a trash entry with an
+empty `trackId`; an identical one is overwritten instead, and a `cover.*` that is a link is deleted, never followed).
+Sidecar `.lrc` and `.cue` files, found whatever the case of their names, move with
+their track to the trash and back; one shared by audio files of the same name (`Song.mp3`, `Song.flac`) stays with the
+file that remains. Management never follows a sidecar that is a link: it stays where it is, and saving lyrics or songs
+replaces it with a file. Edit-log `details` per action: `tags` / `lyrics` / `encoding`
+`{"changes":{KEY:{old,new}}}` (+ `target` for lyrics, `encoding` for encoding), `segments` `{segments, changes:{CUE:{old,new}}}` (the texts of `lyrics` and `segments` are cut after 8 KiB), `tag_rebuild` `{source}`, `rename`
 `{from,to}`, `restore` `{trashId,from,to}`, `delete` `{trashId,trashPath}` (+ `replacedBy` for replaced folder images),
 `cover` `{op,embedded,folderImage?}`, `upload` `{name,size}`, `download` (below; `reviewed: true` when imported from
 the staging area), `purge` `{trashId}` or
@@ -2262,10 +2539,20 @@ the staging area), `purge` `{trashId}` or
 request leaves it out, `settings.organizeByTags` (default on) decides, so every way of adding music files it the same
 way; an explicit `true` / `false` overrides the setting for that request (a job keeps the value it started with, and a
 retry sends it again). Organized files go where `settings.renamePattern` puts them, under `dir`; otherwise they keep
-their names (and an upload's relative sub-directories) in `dir`. Existing files are never overwritten. A file without tags is still imported — organized, under the scanner's fallback names
-(`[Unknown Artist]/[Unknown Album]/…`, §5.8). Tracks imported without an artist or album tag are listed by id in
+their names (and an upload's relative sub-directories) in `dir`. Existing files are never overwritten: a name that is
+taken, compared case-insensitively on every file system, gets ` (n)`. An uploaded file that is empty, hidden, or not audio
+by its extension or content is an item error, and the others are imported. A file without tags is still imported — organized, under the scanner's fallback names
+(`[Unknown Artist]/[Unknown Album]/…`, §5.8), where a file for which the pattern gives no name goes too. Tracks imported without an artist or album tag are listed by id in
 `BatchResult.untagged` (uploads; omitted when empty) and `DownloadJob.untagged` so the web app can ask for the missing
 tags.
+
+A `dir` or `path` with a hidden or system part (`util.IsHiddenOrSystem`: `.rainy`, `@eaDir`, `#recycle`, …) is `400`
+wherever an import or `/folders` takes one: scans skip those folders, and they may hold data that is not the
+library's. `/folders`, its files and its rescan use the first library when `libraryId` is 0 or left out.
+
+Tag, lyrics and song edits that change nothing write and log nothing. `embedded` lyrics are the `LYRICS` tag; removing
+them clears `UNSYNCEDLYRICS` too. `lrc` is a UTF-8 file named like the audio file (`TrackTags.lrc` reads one that is not
+UTF-8 as GB18030). Lyrics and songs of a track whose file is missing are `409`, so no sidecar is left without its audio file.
 
 The `/metadata/search`, `/lyrics`, and `/cover` endpoints answer `403 forbidden` while
 `settings.onlineMetadata` is off (the default) and send nothing outside the server; invalid input
@@ -2273,25 +2560,28 @@ is `400`, a provider failure `503 unavailable` (§5.13).
 
 `POST /downloads` answers `403 forbidden` while `settings.ytdlpEnabled` is off, `400` for a link that is not a
 supported YouTube / bilibili / SoundCloud link or a bad target, and `409 conflict` when yt-dlp is not installed or cannot run,
-ffmpeg is missing, or 20 jobs are already waiting. Jobs live in memory (the newest 200 finished ones are kept; a
+ffmpeg is missing, or 20 link downloads are unfinished (waiting or running). Jobs live in memory (the newest 200 finished ones are kept; a
 restart cancels running jobs), run two at a time for at most 3 hours, and re-check the setting when they start.
 A link to a playlist itself started without `playlist` downloads nothing and fails with `needsPlaylist` (§5.14).
 A job downloads into `<data>/tmp/ytdlp-job-<id>/`, writes the tags of `ytdlp.Item.Tags()` and a centre-cropped square
 JPEG cover from the thumbnail through TagLib, and then imports the files exactly like an upload (not organized:
 `<dir>/<title>.<ext>`, playlists `<dir>/<playlist>/<NN> <title>.<ext>`; organized: the rename pattern): library lock,
-rescan, one `download` edit-log row per file (`{title, source, size}`), and a `library` event.
+rescan, one `download` edit-log row per file (`{title, source, size}`), and a `library` event. A job of either kind that
+imported or staged a file finishes `done`, with `error` and `errors` saying what failed besides it; when tags, lyrics or a
+cover cannot be fetched or written, that is logged and the file is imported as it is.
 
 `GET /downloads` lists both kinds of jobs (`kind` `link` | `online`). `/online/search`, `/online/cover` and
 `POST /online/downloads` answer `403 forbidden` while `settings.lxSourcesEnabled` is off, `400` for invalid input (unknown
-platform, a song that does not validate, a bad target), `409 conflict` when 100 online jobs are already waiting, and
+platform, a song that does not validate, a bad target), `409 conflict` when the songs would make more than 100 online jobs unfinished, and
 `503 unavailable` when a catalogue fails. An online job (three run at a time, at most 3 hours) re-checks the setting when
 it starts, asks the `Candidates` in order for a link, and downloads it into `<data>/tmp/online-job-<id>/` (≤ 1 GiB); a
-source error, an HTTP error or a file that is not audio (judged by its content: FLAC, MP3, M4A, Ogg/Opus, WAV, APE,
+source error, an HTTP error or a file that is not audio (judged by its content, which also gives it its extension, as links can carry a wrong name or
+return a web page: FLAC, MP3, M4A, Ogg/Opus, WAV, APE,
 WavPack) moves on to the next source — except that an expired link (`lxmusic.LinkExpired`) first makes the job ask the
 same source for a new link once, like lx-music — and the job fails with every source's reason when none delivers. It then writes
 `TITLE`, `ARTIST` (one value per artist), `ALBUM`, optionally `LYRICS` (the catalogue's LRC with the translation paired
-as same-timestamp lines) and the catalogue cover through TagLib, and imports the file like an upload (not organized:
-`<dir>/<title> - <artists>.<ext>`; organized: the rename pattern) with one `download` edit-log row
+as same-timestamp lines; a translated line without an original at its time is dropped) and the catalogue cover through TagLib, and imports the file like an upload (not organized:
+`<dir>/<title> - <artists>.<ext>`, artists joined with `、`; organized: the rename pattern) with one `download` edit-log row
 (`{title, source: the song's catalogue page, quality, via: the source name, size}`).
 
 **Staging** (downloads held for review). `review` is optional like `organize`: when a download request leaves it out,
@@ -2313,16 +2603,30 @@ missing library, read-only library) leave the item staged and are listed in `err
 items are not part of any library, are visible to every manager, and survive restarts.
 
 Tag keys are TagLib property names, upper-case (`TITLE, ARTIST, ALBUM, ALBUMARTIST, TRACKNUMBER,
-DISCNUMBER, DATE, GENRE, COMPOSER, COMMENT, LYRICS, BPM, COMPILATION, DISCSUBTITLE, …`). `[]` deletes.
+DISCNUMBER, DATE, GENRE, COMPOSER, COMMENT, LYRICS, BPM, COMPILATION, DISCSUBTITLE, …`). `[]` deletes. A key is at most
+64 letters, digits, spaces and `_-.:/`, starting with a letter or digit; `PICTURE`, `METADATA_BLOCK_PICTURE`, `COVERART`
+and `COVERARTMIME` are refused (covers have their own endpoints). One edit holds at most 200 keys, a key 100 values, and
+a value 256 KiB of UTF-8 without control characters other than tabs and line breaks. Values are trimmed, except those of
+`LYRICS`, `UNSYNCEDLYRICS` and `COMMENT`, and empty ones dropped. An invalid key or value, or a track edited twice,
+refuses the whole request with `400`.
 Rename pattern tokens: `{title} {artist} {album} {albumartist} {track} {track:N} {disc} {disc:N}
 {year} {genre} {composer}`; `/` separates directories; `[...]` is an optional segment dropped if every
 token inside is empty; the original extension is always appended; illegal characters (`<>:"/\|?*`
-and control chars) → `_`; trailing dots/spaces trimmed; each component ≤ 200 bytes; empty directory levels are
-dropped. `{disc}` is empty for single-disc albums, so the default pattern's `[{disc}-]` disappears. A plan is a
+and control chars) → `_`, also a `/` in a tag value, which never makes a folder; leading spaces and trailing dots/spaces
+trimmed; a Windows device name (`con`, `nul`, `com1`, …) gets a `_` after it, and a name scans would skip (`.x`,
+`@eaDir`) one before it; each component ≤ 200 bytes with its extension (file systems allow 255, which leaves room for
+suffixes); empty directory levels are
+dropped. A pattern has at most 1024 bytes, at least one token, widths of 1–9 and no nested `[...]`, else `400`. `{genre}`
+is the first genre. `{disc}` is empty for single-disc albums, so the default pattern's `[{disc}-]` disappears; an album has
+several discs when its tracks or the files of the import say so, or when a tag gives a disc total above 1. A plan is a
 `conflict` when several tracks of the batch would get one name, when a file already exists at the target (so names
-cannot be swapped within one batch), or when the path belongs to another (missing) track. Sidecar `.lrc` and `.cue` files move
-with their track (a moved `.cue` of one file gets its `FILE` entry renamed, `cue.Retarget`); folder images move only when every audio file of a leaf folder moves to the same new folder (never
-from the library root or a folder whose sub-folders still hold audio). Directories left empty — or holding only
+cannot be swapped within one batch), or when the path belongs to another (missing) track; names are compared
+case-insensitively, but changing only the case of a name is allowed. It is `invalid` when the track is unknown, its file
+is missing, or the pattern gives no file name. Sidecar `.lrc` and `.cue` files move
+with their track (a moved `.cue` of one file gets its `FILE` entry renamed, `cue.Retarget`, so that other players still
+find the audio; if it was in another encoding, it becomes UTF-8 with a BOM), and one whose new name is taken stays; folder images move only when every audio file of a leaf folder moves to the same new folder (never
+from the library root or a folder whose sub-folders still hold audio or cannot be read), and an image whose name is
+taken there stays. Directories left empty — or holding only
 `.DS_Store`, `Thumbs.db`, `ehthumbs.db`, `desktop.ini`, `._*` files and `@eaDir` / `.@__thumb` directories — are
 removed (never the library root).
 
@@ -2335,7 +2639,7 @@ removed (never the library root).
 | DELETE | `/api/admin/users/{id}` | | 204 (403 for your own account) |
 | DELETE | `/api/admin/users/{id}/totp` | | `User`: turns another user's two-factor sign-in off and removes their app password (recovery for a lost authenticator); 403 for your own account, which needs `DELETE /api/me/totp` (or `rainy user reset-totp` on the host) |
 | GET | `/api/admin/libraries` | | `LibraryInfo[]` (active and removed libraries, by id; `removedAt` tells them apart) |
-| POST | `/api/admin/libraries` | `{name, path, program?}` | 201 `LibraryInfo` (path must be an existing dir; 400 when it overlaps the data dir, 409 when it overlaps another active library; `program` makes it a program library, §5.4). The path of a removed library restores that library instead: 200 `LibraryInfo` with the same id, the submitted name and program flag, and a scan |
+| POST | `/api/admin/libraries` | `{name, path, program?}` | 201 `LibraryInfo` (path must be an existing dir; 400 when it overlaps the data dir, 409 when it overlaps another active library; `program` makes it a program library, §5.4) and a quick scan of it, which is skipped while another scan runs. Overlaps are compared with symbolic links resolved, and in any letter case on Windows. The path of a removed library restores that library instead: 200 `LibraryInfo` with the same id, the submitted name and program flag, and a scan |
 | PUT | `/api/admin/libraries/{id}` | `{name?, path?, program?}` | `LibraryInfo` (same path rules; an omitted field keeps its value; 409 for a removed library) |
 | DELETE | `/api/admin/libraries/{id}` | | 204: removes the library (`Scanner.RemoveLibrary`, §5.8): its songs become missing tracks that keep their user data, program folders and grants, until the folder is added again, the files appear in another library, or a purge; never touches files. 409 for a removed library |
 | POST | `/api/admin/libraries/{id}/restore` | | `LibraryInfo`: a removed library becomes active again and is scanned (400 when its folder no longer exists, 409 when it overlaps an active library or the library is not removed) |
@@ -2378,7 +2682,7 @@ Automatic fallback or one fixed source is chosen with `PUT /api/admin/settings` 
 | GET | `/api/listening/report` | `from?, to?` (unix ms; 0 = since the first play / now), `tz?` (IANA), `limit?` (≤ 50, default 10) | `ListeningReport` (400 when `to <= from`) |
 | GET | `/api/listening/history` | `from?, to?, offset, limit` (default 50, ≤ 500) | `Page<Play>` (newest first) |
 | GET | `/api/me/scrobbling` | | `ScrobbleAccount[]` (Last.fm, ListenBrainz) |
-| POST | `/api/me/scrobbling/lastfm/auth` | `{callback}` (absolute http(s) link Last.fm sends the browser back to) | `{url}` to open (403 while `lastfmEnabled` is off, 409 without an API account, 400 bad callback) |
+| POST | `/api/me/scrobbling/lastfm/auth` | `{callback}` (absolute http(s) link Last.fm sends the browser back to, on the `Origin` of the request when it names one) | `{url}` to open (403 while `lastfmEnabled` is off, 409 without an API account, 400 bad callback) |
 | POST | `/api/me/scrobbling/lastfm` | `{token, state}` (from the callback) | `ScrobbleAccount` (400 unknown / expired state or a token Last.fm refuses, 503 unreachable) |
 | POST | `/api/me/scrobbling/listenbrainz` | `{token}` | `ScrobbleAccount` (403 while off, 400 invalid token, 503 unreachable) |
 | PUT | `/api/me/scrobbling/{service}` | `{enabled}` (pausing drops the waiting plays) | `ScrobbleAccount` (404 not linked) |
@@ -2405,7 +2709,7 @@ export interface User {
   restrictLibraries: boolean; libraryIds: number[]; libraryFolders: LibraryFolder[]
   createdAt: number; updatedAt: number; lastLoginAt: number; lastSeenAt: number
 }
-export interface LibraryFolder { libraryId: number; path: string }
+export interface LibraryFolder { libraryId: number; path: string } // path: never the root
 export interface AuthStatus { initialized: boolean; user: User | null; version: string; demo: boolean; mayDownload: boolean }
 export interface DemoLink { name: string; url: string } // license url may be ''
 export interface DemoAlbumCredit { title: string; artist: string; year: number; tracks: number; license: DemoLink; sources: DemoLink[]; note: string }
@@ -2572,27 +2876,39 @@ export type DownloadJobStatus = 'queued' | 'running' | 'importing' | 'done' | 'e
 export type DownloadJobKind = 'link' | 'online'
 export interface DownloadJob {
   id: string; kind: DownloadJobKind; url: string /*online: the song's catalogue page*/; site: '' | DownloadSite; title: string; status: DownloadJobStatus
-  phase: '' | 'downloading' | 'processing'; progress: number /*0…1, -1 unknown*/; item: number; items: number
-  speed: number; eta: number; error: string; libraryId: number; dir: string; organize: boolean; review: boolean
-  format: '' | DownloadFormat; playlist: boolean; needsPlaylist: boolean /*error: a playlist link without playlist*/; trackIds: string[]; untagged: string[] /*the trackIds without an artist or album tag*/
+  phase: '' | 'downloading' | 'processing'; progress: number /*0…1, -1 unknown*/; item: number; items: number /*current playlist entry (1-based) and their number, 0 unknown*/
+  speed: number /*bytes/s*/; eta: number /*seconds, -1 unknown*/; error: string /*the failure, or what failed for some entries of a done job*/
+  libraryId: number; dir: string; organize: boolean; review: boolean
+  format: '' | DownloadFormat; playlist: boolean /*both for links only*/; needsPlaylist: boolean /*error: a playlist link without playlist*/; trackIds: string[]; untagged: string[] /*the trackIds without an artist or album tag*/
   stagedIds: string[] /*review: the staged items*/; errors: ItemError[]
   createdBy: string; createdAt: number; startedAt: number; finishedAt: number
-  online: OnlineJob | null
+  online: OnlineJob | null // null for links
 }
 export type OnlinePlatform = 'kw' | 'kg' | 'tx' | 'wy' | 'mg'
 export type OnlineQualityType = '128k' | '320k' | 'flac' | 'flac24bit'
-export interface OnlineQuality { type: OnlineQualityType; size: string; hash?: string }
+export interface OnlineQuality { type: OnlineQualityType; size: string /*as shown, '' unknown*/; hash?: string }
 export interface OnlineSong {
   platform: OnlinePlatform; id: string; title: string; artists: string[]; album: string; albumId: string
-  duration: number; coverUrl: string; qualities: OnlineQuality[]; extra: Record<string, string>; pageUrl: string
+  duration: number; coverUrl: string; qualities: OnlineQuality[] /*lowest first*/
+  extra: Record<string, string> /*ids the source scripts need, sent back as they are*/; pageUrl: string
 }
 export interface OnlineSearchResult { items: OnlineSong[]; total: number; page: number; limit: number }
-export interface OnlineStatus { enabled: boolean; sources: number; platforms: { id: OnlinePlatform; qualities: OnlineQualityType[] }[] }
-export interface OnlineJob { song: OnlineSong; quality: OnlineQualityType; got: '' | OnlineQualityType; source: string; lyrics: boolean; cover: boolean }
-export interface DownloadsStatus { enabled: boolean; ready: boolean; sites: { id: DownloadSite; cookies: boolean }[]; jobs: DownloadJob[] }
+export interface OnlineStatus {
+  enabled: boolean; sources: number // the enabled sources, in fixed mode only the chosen one
+  platforms: { id: OnlinePlatform; qualities: OnlineQualityType[] }[] // what those sources offered when they last started
+}
+export interface OnlineJob {
+  song: OnlineSong; quality: OnlineQualityType /*the best wanted*/; got: '' | OnlineQualityType /*the one asked for*/
+  source: string /*name of the source that answered*/; lyrics: boolean; cover: boolean
+}
+export interface DownloadsStatus {
+  enabled: boolean; ready: boolean // yt-dlp is installed and runs, and ffmpeg is there
+  sites: { id: DownloadSite; cookies: boolean }[]; jobs: DownloadJob[] // newest first
+}
 export interface StagedItem {
-  id: string; kind: DownloadJobKind; source: string; site: '' | DownloadSite; title: string; name: string
-  format: string; size: number; duration: number; libraryId: number; dir: string; organize: boolean
+  id: string; kind: DownloadJobKind; source: string /*the link or the song's catalogue page*/; site: '' | DownloadSite
+  title: string /*as the site or catalogue gave it*/; name: string /*library-relative name when not organized*/
+  format: string /*extension without dot*/; size: number; duration: number; libraryId: number; dir: string; organize: boolean
   createdBy: string; createdAt: number; tags: TagMap /*without LYRICS*/; hasCover: boolean
   target: string /*'' with error*/; error: string; conflict: StagedConflict
 }
@@ -2643,13 +2959,13 @@ export interface SystemInfo {
   ffmpeg: { available: boolean; version: string; path: string }
   libraries: LibraryInfo[]
 }
-export interface CookieInfo { site: DownloadSite; configured: boolean; count: number; signedIn: boolean; expiresAt: number; updatedAt: number
-  via: '' | 'file' | 'qr'; refreshable: boolean; checkedAt: number; refreshedAt: number; refreshError: '' | 'expired' | 'failed' }
+export interface CookieInfo { site: DownloadSite; configured: boolean; count: number; signedIn: boolean; expiresAt: number /*first sign-in cookie to expire, 0 unknown or a session*/; updatedAt: number
+  via: '' | 'file' | 'qr'; refreshable: boolean /*a QR sign-in the server can renew*/; checkedAt: number; refreshedAt: number; refreshError: '' | 'expired' | 'failed' }
 export interface CookieSaveResult extends CookieInfo { dropped: number }
-export interface QRPicture { size: number; path: string }   // one SVG path over a size × size module square
+export interface QRPicture { size: number; path: string }   // one SVG path over a size × size module square, quiet zone included
 export type BilibiliQRStatus = '' | 'waiting' | 'scanned' | 'signed_in' | 'expired' | 'failed'
-export interface BilibiliQRState { state: BilibiliQRStatus; error: string; expiresAt: number; qr: QRPicture | null }
-export interface TotpSetup { secret: string; uri: string; qr: QRPicture; expiresAt: number }
+export interface BilibiliQRState { state: BilibiliQRStatus; error: string; expiresAt: number; qr: QRPicture | null } // expiresAt (else 0) and qr while waiting or scanned
+export interface TotpSetup { secret: string /*base32*/; uri: string /*otpauth://*/; qr: QRPicture; expiresAt: number }
 export interface AppPassword { appPassword: string }
 export interface YtdlpInstallState { running: boolean; error: string; finishedAt: number }
 export interface YtdlpInfo {
@@ -2660,9 +2976,10 @@ export type LxSourceMode = 'auto' | 'fixed'
 export type LxSourceStatus = 'idle' | 'loading' | 'ready' | 'error'
 export interface LxSourceUpdateAlert { log: string; url: string; at: number }
 export interface LxSource {
-  id: string; name: string; description: string; version: string; author: string; homepage: string; sourceUrl: string
+  id: string; name: string; description: string; version: string; author: string; homepage: string
+  sourceUrl: string // the link it came from, '' for a file
   size: number; enabled: boolean; position: number; allowUpdateAlert: boolean
-  platforms: { platform: OnlinePlatform; qualities: OnlineQualityType[] }[]; status: LxSourceStatus; error: string
+  platforms: { platform: OnlinePlatform; qualities: OnlineQualityType[] }[] /*from its last successful start*/; status: LxSourceStatus; error: string
   updateAlert: LxSourceUpdateAlert | null; loadedAt: number; createdAt: number; updatedAt: number
 }
 export interface LxSourcesInfo { enabled: boolean; mode: LxSourceMode; sourceId: string; sources: LxSource[] }
@@ -2692,11 +3009,11 @@ export interface ListeningReport {
 export interface MixInput { seeds: string[]; exclude?: string[]; limit?: number; similar?: boolean }
 export interface DailyMix { date: string; createdAt: number; tracks: Track[] }
 export interface WeeklyMix { week: string /* the Monday, local YYYY-MM-DD */; createdAt: number; tracks: Track[] }
-export interface PickReason { kind: 'newArtist' | 'rareArtist' | 'newGenre' | 'rareGenre'; name: string }
+export interface PickReason { kind: 'newArtist' | 'rareArtist' | 'newGenre' | 'rareGenre'; name: string /*of the genre, '' for an artist reason*/ }
 export interface SongPicks { quick: Track[]; tryNew: Track[]; onRepeat: Track[]; rediscover: Track[]; reasons: Record<string, PickReason> }
 export type ScrobbleService = 'lastfm' | 'listenbrainz'
 export interface ScrobbleAccount {
-  service: ScrobbleService; available: boolean; linked: boolean; needsRelink: boolean
+  service: ScrobbleService; available: boolean /*turned on, and Last.fm configured*/; linked: boolean; needsRelink: boolean /*the service revoked access*/
   username: string; enabled: boolean; queued: number; lastError: string; lastErrorAt: number; lastSentAt: number; linkedAt: number
 }
 export interface ScrobblingAdmin {
@@ -2736,9 +3053,9 @@ web/src/
 ### 9.1 Routes
 | Path | Page | Feature |
 |---|---|---|
-| `/login`, `/setup` | auth pages (no shell) | auth |
+| `/login`, `/setup` | auth pages (no shell). Sign-in shows the code field only once the server answers `totp_required`, then sends username, password and code together and returns to the page that asked for it (`redirectTarget` in `@/lib/navigation`: a path of this site only, else Home); setup goes to `/login` when someone else finished it first | auth |
 | `/welcome` | Demo welcome notice (no shell, `AuthLayout` + `AuthCard`): software not a service, openly licensed music, read-only, the copyright contact; Music credits dialog; Enter the demo (disabled while `GET /api/demo` loads) → `acceptDemoNotice()` and back to the page asked for; when `/api/demo` failed the notice shows an error with retry and entering is `acceptDemoNotice(false)` (this page load only, not stored). Demo servers only (`DemoOnly`) | demo |
-| `/demo` | About this demo: the notice, Subsonic sign-in (`demo`, any password), privacy, and the music credits (`GET /api/demo`); in the account menu on demo servers only (`DemoOnly`) | demo |
+| `/demo` | About this demo: the notice, Subsonic sign-in (`demo`, any password), privacy, and the music credits (`GET /api/demo`); in the account menu on demo servers only (`DemoOnly`), in place of Log out | demo |
 | `/` | Home | library |
 | `/search` | Search | library |
 | `/library` | Mobile library hub (list of sections; below 768px Radio is left out while it has a tab, see §9.3 Layout) | library |
@@ -2753,7 +3070,7 @@ web/src/
 | `/listening` | Listening report (overview + history; `?range=7d|30d|90d|12m|all|m<YYYY-MM>|y<year>&tab=history`) | library |
 | `/daily` | Daily mix (today's songs, play / shuffle) | library |
 | `/weekly` | Weekly mix (this week's songs, play / shuffle) | library |
-| `/settings`, `/settings/:tab` | User settings as route tabs: Account (`/settings`: profile, password, two-factor sign-in, log out), `appearance` (+ mascot), `playback` (+ keyboard shortcuts), `apps` (Subsonic apps, install app), `scrobbling`; `/settings#<section>` redirects to the section's tab, `#about` to `/about`, an unknown tab to `/settings` | settings |
+| `/settings`, `/settings/:tab` | User settings as route tabs: Account (`/settings`: profile, password, two-factor sign-in, log out), `appearance` (+ mascot), `playback` (+ keyboard shortcuts, except on touch-only devices), `apps` (Subsonic apps; install app: the browser's prompt or the iOS steps, absent where neither applies or once installed), `scrobbling`. A demo server leaves out the profile form, password, two-factor sign-in, log out and API keys. `/settings/:tab#<section>` scrolls to the section, `/settings#<section>` redirects to the section's tab, `#about` to `/about`, an unknown tab to `/settings` | settings |
 | `/settings/lastfm` | Last.fm sign-in callback (links the account, then back to `/settings/scrobbling`) | settings |
 | `/about` | About Rainy: tagline, version, Subsonic compatibility, overview, AI models used, reference projects, technologies, license (linked from the sidebar footer and the account menu) | settings |
 | `/manage/sections` | Manage list (`MANAGE_HOME`): the manager sections the role can see, opened by the phone Manage tab | manage |
@@ -2777,7 +3094,10 @@ component; `router.tsx` lazy-loads them. Manage routes are guarded (canManage/ad
 guarded (isAdmin); unauthenticated users are redirected to `/login` (or `/setup` when not initialized), and on a demo
 server `RequireAuth` sends a visitor to `/welcome` until `demoNoticeAccepted()` (`@/lib/demo`: localStorage
 `rainy.demoNotice` equals the notice version, kept in memory too when storage is refused; bump the version when the
-notice says something new); any other path shows the not-found page.
+notice says something new). `/login` and `/setup` send a signed-in user on the same way, lead to each other by
+`initialized`, and still render, with a notice, while the server cannot be reached; elsewhere the offline screen with
+a retry takes their place. `DemoOnly` pages lead Home on any other server. A page that fails to render or load shows its error
+inside the shell, so the player keeps going; any other path shows the not-found page.
 
 ### 9.2 Cross-feature contracts
 A feature imports another feature only through the `@/features/…` modules listed in this section (player store, types,
@@ -2785,10 +3105,15 @@ dock and settings API, and track actions). Shared code (`components`, `hooks`, `
 features only through the player store, types and dock and the shell slots listed here; `src/router.tsx` composes pages.
 `web/eslint.config.js` enforces both lists.
 - `@/lib/api/endpoints` — `api.albums.list(params)`, `api.albums.get(id)`, … one function per endpoint in §7.
-  Errors throw `ApiError { status, code, message, retryAfter }` (`retryAfter`: seconds from a `Retry-After` header). `401` from any call (except auth endpoints)
-  invalidates the `['auth']` query so the router redirects to `/login`.
+  Errors throw `ApiError { status, code, message, retryAfter }` (`retryAfter`: seconds from a `Retry-After` header);
+  a request that gets no answer throws status 0 with code `network`, a success answer with broken JSON code `parse`, and an
+  aborted one rejects with the browser's `AbortError`. `401` from any call (except auth endpoints)
+  invalidates the `['auth']` query so the router redirects to `/login`, after `clearUserSessionState()` (`@/lib/query-client`;
+  also on sign-out, even when that request fails, and when another user signs in) has dropped what the user left in this browser: cached queries, the queue,
+  recent searches, and whatever a module registered with `registerSessionReset` (`@/lib/session-reset`). A query is fresh for
+  30 s, is not refetched on window focus, and is retried once unless the answer was a 4xx.
 - `@/lib/cover` — `coverUrl(coverArt: string, size: number): string` snaps size to 64/128/256/512/1024 (device-pixel aware), returns `''` for empty ids.
-- `@/lib/format` — `formatDuration(sec)`, `formatDurationLong(sec)`, `formatBytes(n)`, `formatDate(ms)`, `formatRelative(ms)`, `formatBitrate`.
+- `@/lib/format` — `formatDuration(sec)`, `formatDurationLong(sec)`, `formatBytes(n)`, `formatDate(ms)`, `formatRelative(ms)`, `formatBitrate`; 0 shows as "—" for dates and as "Never" for a relative time, bytes use binary multiples.
 - `@/stores/ui` — `useUI` zustand store: `tagEditor: {open: boolean, trackIds: string[]}`, `openTagEditor(ids)`, `closeTagEditor()`, `addToPlaylist: {open, trackIds}`, `openAddToPlaylist(ids)`, `closeAddToPlaylist()`, `segments: {open, track: Track | null}`, `openSegments(track)`, `closeSegments()`; `headerTitle: {title: string, shown: boolean, back?: {to?: string, fallback?: string}} | null`, `setHeaderTitle(v)` (the title a page without a top bar of its own hands to the app header, and on phones its back button's target, see §9.3); `miniPlayerHidden`/`setMiniPlayerHidden(b)` (phones: a page bar covers the tab bar, so the shell hides the mini player; the manager's selection bar sets it while mounted); persisted as `rainy.ui`: `sidebarOpen`/`setSidebarOpen(b)`, `mascotArt`/`setMascotArt(b)` (mascot illustrations, default on), `mascotCompanion`/`setMascotCompanion(b)` (corner companion, default on), `radioTab`/`setRadioTab(b)` (whether Radio last had something to show, for `useRadioAvailable` before its lists load, default off).
   The shell mounts `<TagEditorHost/>` (from `@/features/manage/tag-editor-host`; the editor is a chunk of its own, loaded when the sheet first opens, with a spinner and then, if it cannot be loaded, Try again and Reload in the sheet) and `<AddToPlaylistHost/>` (from `@/features/library/components/add-to-playlist-host`), which also mounts `<SegmentsHost/>`: the songs of one track's file, with Play songs (all in order) and Add to queue; and `<ActionSheetHost/>`: the one phone action sheet that every "…" menu (`ActionMenu`) opens through `useActionSheet` (`features/library/lib/action-sheet.ts`), so a sheet stays open when the row that opened it unmounts.
 - `@/features/player/store` — `usePlayer` zustand store (persisted as `rainy.player`: `volume`, `muted`, `repeat`, `infinite`, `nowPlayingLyrics`, `stageTurntable`):
@@ -2811,10 +3136,10 @@ features only through the player store, types and dock and the shell slots liste
     appendAuto(tracks: readonly PlayableTrack[]): void; clearAuto(): void; toggleInfinite(): void       // toggling off runs stopSimilar
     stopSimilar(): void                       // similarTo = null, and clearAuto
     play(): void; pause(): void; togglePlay(): void
-    next(): void                              // by the user; ignores repeat-one; at the end wraps with repeat-all, else stops
-    prev(): void                              // restarts the track after 3 s, else the previous one
+    next(): void                              // by the user; ignores repeat-one; at the end wraps with repeat-all, else stops on the last track, rewound
+    prev(): void                              // restarts the track after 3 s, else the previous one (wraps with repeat-all)
     jumpTo(index: number): void; removeAt(index: number): void; move(from: number, to: number): void
-    clearQueue(): void; clearUpcoming(): void; onTrackEnded(): void
+    clearQueue(): void; clearUpcoming(): void; onTrackEnded(stop?: boolean): void // stop: the auto-stop timer ends here, the next entry loads paused
     onTrackFailed(): void                     // the engine moves on from an entry that can't be played: next() without a skip
     setVolume(v: number): void; toggleMute(): void; toggleShuffle(): void; cycleRepeat(): void
     setNowPlayingOpen(open: boolean): void    // opening shows the lyrics when the surface's nowPlayingLyrics is on, else drops a lyrics panel (radio keeps its panel); closing restores the previous panel while it is still lyrics
@@ -2827,7 +3152,13 @@ features only through the player store, types and dock and the shell slots liste
   export const useCurrentTrack: () => PlayableTrack | undefined
   ```
   Queue entries are `PlayableTrack` (`Track & {streamUrlOverride?, isRadio?, autoAdded?, segment?, from?, fromName?, origin?}`); `autoAdded` marks songs infinite
-  mode or `playSimilar` added. `from` is the in-app path an entry was played from and `fromName` that page's name when it was queued
+  mode or `playSimilar` added. Each entry is a copy of its track, so a song can be queued twice; `entryKey(entry)` tells
+  entries apart and survives `patchTrack`. `playNext` and `addToQueue` start playback when nothing is loaded. Shuffling
+  (`opts.shuffle` overrides the current mode) puts the current or picked song first, else a random one, and the rest in
+  random order after it; turning it off restores `originalQueue` at the current song.
+  A radio station is an entry with `isRadio` and its stream URL as `streamUrlOverride`, which the engine plays as it is:
+  it has no duration, seeking, preload, scrobbles or server queue, and the UI shows a "Live" badge in place of the scrubber.
+  `from` is the in-app path an entry was played from and `fromName` that page's name when it was queued
   (`QueueOptions { from?: string | null; fromName?: string; origin?: PlayOrigin }`: `from` omitted, the page open now —
   `location.pathname + location.search`, named by `document.title` less " · Rainy"; `null`, none). `usePlayCollection`
   passes the collection's page and `CollectionSource.name` (`collectionPath` in `lib/collection-source.ts`, unit-tested:
@@ -2841,7 +3172,7 @@ features only through the player store, types and dock and the shell slots liste
   Infinite mode (`engine/infinite.ts`, pure helpers in `lib/infinite.ts`, started by `<AudioEngine/>`): with
   `infinite` on, `repeat` off and a current entry that is neither radio nor a program episode (`program`), when two or
   fewer entries follow the current one it posts `/recommend/mix` (seeds: see below, ≤ 5;
-  exclude: the queue with its skipped songs, ≤ 500; limit 10) and calls `appendAuto` (duplicates of queued songs dropped);
+  exclude: the last 500 songs of the queue, skipped ones too; limit 10) and calls `appendAuto` (duplicates of queued songs dropped);
   a request that failed or added nothing is not repeated until the queue changes or moves on (`refillKey`: length, index and
   the ids around the current entry, not what was skipped), and results for a replaced queue are dropped.
   "Play similar songs" (`playSimilar`) sets `similarTo` and `repeat` off, and its queue is refilled the same way whatever
@@ -2889,7 +3220,7 @@ features only through the player store, types and dock and the shell slots liste
   file). The engine plays only `start`–`end`, publishes times relative to `start` (`fileTime` maps back), seeks the
   loaded element instead of reloading for the next song of the same file (or lets it play on when that song starts within
   0.3 s of the position), never preloads a segment, and does not
-  scrobble it. Lyrics of a segment entry are the synced lines within it, timed from its start (unsynced lyrics: none).
+  scrobble it. Lyrics of a segment entry are the synced lines within it (or up to 2 s before it), timed from its start (unsynced lyrics: none).
   The local and server queues keep each entry's segment position (§7.4; the server position is in the file, `entryTime` maps it back); a restored position whose segment is gone
   drops that entry; segments that cannot be loaded (offline, a server error) fail the restore, so the saved queue is
   kept for the next start.
@@ -2897,7 +3228,12 @@ features only through the player store, types and dock and the shell slots liste
   buffering, overlap, seek(t)`, `overlap` while the song before still plays on under the current one, §9.4; the engine publishes with `update` and registers its seek handler) so lists don't re-render.
   The seek handler schedules a debounced server save even while paused. Queue saves run one at a time. A flush
   requested during a save uses the latest queue and position once the active request finishes. A waiting page-hide
-  flush retains its keepalive flag. With a compact local queue, the saved queue tracks the current occurrence's index
+  flush retains its keepalive flag. While playing, the position is saved there about every 30 s; nothing is sent while a
+  radio station is the current entry, in demo mode, or when neither the queue nor the position (to 5 s, exact after a seek) changed.
+  The local queue (`rainy.queue`) holds whole entries, or, when they exceed the storage quota, only track ids and segment
+  positions without radio (*compact*); the position is kept apart (`rainy.queue.position`, every second while playing).
+  Both are deleted on sign-out. At startup the queue saved here by the signed-in user is restored, else the server's.
+  With a compact local queue, the saved queue tracks the current occurrence's index
   after omitting radio entries and uses its original index to find the saved position.
 - `@/features/player/types` — `PlayableTrack`, `EntrySegment`, `segmentEntry(track, segment, fallbackTitle)`, `fileTime(entry, t)`, `RepeatMode`, `PlayerPanel`, `isLive(track)`, and the stream quality,
   transcode format and ReplayGain mode lists and types.
@@ -2908,6 +3244,9 @@ features only through the player store, types and dock and the shell slots liste
   `clampLongTrackMinutes`, `MIN_LONG_TRACK_MINUTES`/`MAX_LONG_TRACK_MINUTES`, `useStopTimer` and `idleOptions` ("When you're away", §9.4 *Auto-stop timer*), `useInstallPrompt`/`promptInstall`, and
   `canControlVolume()`/`canPlayFormat(format)`.
 - `@/features/player/dock` — `usePlayerDock` zustand store (persisted as `rainy.player-dock`): `mode: 'window' | 'bar'` (unknown values, including the retired `compact`, fall back to `bar`), `barAutoHide: boolean` (the bar is unpinned), `barLyrics: boolean` (§9.4 *Lyrics in the bar*), `setMode(mode)`, `setBarAutoHide(b)`, `setBarLyrics(b)`. `<PlayerDock/>` mirrors it to `<html data-player-dock="bar|collapsed|window|idle">`, which `index.css` maps to `--player-reserve` (full-width bottom space: sidebar, side panel; none for the floating bar), `--player-clearance` (`.page-pad`, sticky footers) and `--player-toast-bottom/right`.
+- `@/components/artist-links` — `<ArtistLinks display artists fallbackId>` shows the display artist string with each of its
+  artists linked to their page; with one artist, or when the string does not name them all in order, the whole string links
+  to `fallbackId`, and is plain text when that is empty.
 - `@/lib/query-keys` — `queryKeys` and `LIBRARY_QUERY_ROOTS`: every query showing library data starts with one of these
   roots so `library` server events refresh it; `random` (`['random', …]`, e.g. the home song picks) is deliberately not a
   root so shuffled lists don't reshuffle under the user. `libraryEventAffects(reason, key)` (unit-tested) picks the queries
@@ -2915,7 +3254,7 @@ features only through the player store, types and dock and the shell slots liste
   `home`, `genres`, `programs`, `bookmarks` and the album and artist lists; `cover`, `programs` → all but `genres`,
   `lyrics`, `segments`, `bookmarks`; `artists` → all but `lyrics`, `segments`, `bookmarks`; any other or unknown reason,
   and a reconnected event stream → every root. Inside the library feature, `lib/star.ts` (`useToggleStar`,
-  `patchStarred`) patches starred state into cached queries; the player has its own `hooks/use-toggle-star.ts`.
+  `patchStarred`) patches starred state into cached queries and the queue at once, and puts it back with an error toast when the request fails; the player has its own `hooks/use-toggle-star.ts`.
 - `@/lib/admin-queries` — `adminKeys` and the admin `queryOptions` (`librariesQuery`, `settingsQuery`, …) plus
   `DEFAULT_RENAME_PATTERN`; `@/hooks/use-libraries` — `useLibraries()` (the active libraries: administrators'
   from `/admin/libraries`, other managers' from `/manage/libraries`; empty until one is added), `useOptionalSettings()`, `useDefaultRenamePattern()`; `@/hooks/use-start-scan` —
@@ -2925,14 +3264,14 @@ features only through the player store, types and dock and the shell slots liste
   `useRadioAvailable(enabled = true)` (a station or a program show exists, `radioAvailable` in `@/lib/radio-available`,
   unit-tested; until both lists have loaded, or when they fail, the last answer seen in this browser, `useUI.radioTab`;
   `false` when disabled). Shared by the Radio page and the phone tab bar (§9.3 Layout).
-- `@/features/library/components/track-actions` — `<TrackActionsMenu tracks={Track[]} context?:{playlistId?:string, position?:number} trigger?>` renders a "…" button (DropdownMenu on desktop, Drawer action sheet on mobile) with: Play next, Add to queue, Play similar songs (a single track, neither a program episode nor a segment entry), Add to playlist, Go to album, Go to artist (one "Go to {name}" entry per artist when the tracks have several, `goToArtistItems`), Star/Unstar, Songs… (a single track with `segmentCount > 0` → `openSegments`), Download, Edit tags (managers → `openTagEditor`), Remove from playlist (when in playlist context).
+- `@/features/library/components/track-actions` — `<TrackActionsMenu tracks={Track[]} context?:{playlistId?:string, position?:number} trigger?>` renders a "…" button (DropdownMenu on desktop, Drawer action sheet on mobile) with: Play next, Add to queue, Play similar songs (a single track, neither a program episode nor a segment entry), Add to playlist, Go to album, Go to artist (one "Go to {name}" entry per artist when the tracks have several, `goToArtistItems`; tracks by different artists offer only a first artist they share; the page that is open has no entry), Star/Unstar, Songs… (a single track with `segmentCount > 0` → `openSegments`), Download, Edit tags (managers → `openTagEditor`), Remove from playlist (when in playlist context).
 - `@/features/library/components/artist-members-dialog` — `<ArtistMembersDialog open onOpenChange artist={{id, name, members: {name}[]}} onSaved?>` edits a group's members (a `MultiValueInput` of names in order: `,` `，` `、` `;` or Enter adds one, a pasted list splits; MusicBrainz suggestions while online metadata is on) and saves them with `PUT /api/manage/artists/{id}/members`; the artist page's **Edit members** and Maintenance › Groups open it.
 
 ### 9.3 Design system
 - Aesthetic: calm, modern, Apple-Music-inspired minimalism. Lots of whitespace, big artwork, restrained colour; the accent is used sparingly (play buttons, active nav, progress).
-- shadcn style `new-york`, CSS variables. Light + dark (follows system, user override). Style presets (`lib/theme-styles.ts` `STYLES`, `<html data-style>`, persisted as `rainy.style`, default `apple`): `anthropic` (base tokens in `index.css`: warm paper surfaces, terracotta `--primary`, radius `0.625rem`, Segoe UI / system Latin faces, serif `h1`), `openai` (neutral, an ink `--primary` — near-black in light, near-white in dark —, `0.5rem`, Inter Variable; `[data-slot="button"]` is a pill), `apple` (cool grey, blue, `0.875rem`, system font), `google-md` (blue-tinted, Material blue, `0.875rem`, Roboto when installed); each sets `--background`…`--ring` (taken from the style's design source, see [Design](../development/design.md#theme)), `--radius`, `--app-font-latin` (CJK fallbacks follow in `--app-font` = Tailwind `font-sans`) and `--app-font-heading` for light and dark; the sidebar tokens follow `--card`/`--accent`/`--border`. `useTheme()` exposes `style`/`setStyle`; `STYLE_PREVIEWS` holds each style's page backgrounds (`<meta name="theme-color">`, mirrored in the `index.html` pre-paint script and `pwa.config.ts` for the default). A style is also a layout and a starting colour: `STYLE_CHROME` maps it to a chrome layout (`header` | `sidebar`, `<html data-chrome>`, set by `applyTheme`; `apple` and `openai` → `sidebar`), `STYLE_QUICK_ACTIONS` to how Spotlight search shows in the chrome (`icon` | `field` | `none`; `openai` and `google-md` → `field`, `apple` → `none`) and `STYLE_RAIL` to the collapsed sidebar (`icons` | `labels`; `google-md` → `labels`), see Layout below; `STYLE_DEFAULT_ACCENT` the colour it starts with (`cover`, immersive mode, for `apple`; `original` elsewhere). Colours selectable in settings (`ACCENTS` = `cover` (immersive mode, below), `original` (the style's own accent), `blue`, `green`, `purple`, `pink`, `orange`; CSS vars `--primary`/`--primary-foreground`/`--ring`; persisted as `rainy.accent` and read by `storedAccent(saved, legacy, style, current)`: `parseAccent` reads the values `RETIRED_ACCENTS` lists as their hue, and unset or unknown values take `STYLE_DEFAULT_ACCENT[style]`; `storeAccent` also writes `rainy.accent.model` = `'2'` (`current`) and removes the legacy `rainy.immersive` key. Without the marker a saved colour is read the old way once and stored again (`accentNeedsMigration`): while `rainy.immersive` is set, `'1'` reads as `cover` and `'0'` keeps the saved highlight (`original` for none); unset, a colour saved under a style that starts with `cover` (`apple`, immersive by default then) reads as `cover`; `setStyle` also sets the colour to `accentForStyle(saved, from, to)`: the old style's starting colour becomes the new style's, a colour the user picked against it stays): each style offers the hues of its design source, `STYLE_ACCENTS[style]` holding their light and dark `primary`/`foreground` (`styleAccents(style)`: `anthropic` original, blue, green; `openai` original, blue, purple, orange; `apple` original, purple, pink, orange; `google-md` original, green, purple, orange), matching the `:root[data-style][data-accent]` / `:root.dark[data-style][data-accent]` rules in `index.css` (sources in `theme-styles.ts`). `useTheme().accent` carries `resolveAccent(saved, style)`: a hue the style lacks shows as `original` while the saved value stays (`useTheme().savedAccent`; the style cards preview `accentForStyle(saved, current, card)` resolved for each style), and `cover` stays `cover`; `<html data-accent>` carries `accentAttribute` of it, `original` for `cover` (the cover's tokens replace it once applied; the `index.html` pre-paint script mirrors the offered lists, the retired mapping and that old-colour reading, and paints `original` for anything else). An `@media (prefers-contrast: more)` block in `index.css` swaps in higher-contrast values for `apple`, `openai` and `anthropic` (light rules `:root:not(.dark)[…]`). Pickers (`AccentPicker`, labelled `accent.label`) list `accentChoices(style)` — `cover`, a thin divider, then `styleAccents(style)` — and draw each swatch as an `accent-swatch` utility from `swatchStyle(accentSwatch(accent, style), wheel)`, so it shows the current theme's colour and its check mark the on-colour; `cover` is a colour wheel (`IMMERSIVE_SWATCH`, labelled `accent.cover`), and Settings → Appearance shows `appearance.immersiveHint` under the label while it is chosen (`appearance.accentHint` otherwise).
-- The artist page (`pages/artist-page.tsx`) shows, each only when it has something: top songs, releases, members, groups, programs and, last, a `HorizontalShelf` of similar artists. The shelf has its own query (`similarArtistsQuery`, `['artists', id, 'similar']`), so the page does not wait for it, and stays away when it fails.
-- Cover colours (`lib/cover-theme.ts`): one pipeline for everything a cover colours. `extractCoverSeeds` samples the artwork (48 px canvas, `coverSeedsQuery` / `useCoverSeeds` in `hooks/use-cover-seeds.ts`, cached per cover under `['cover-seeds', coverArt]`) for a dominant background and a vivid accent. A cover whose image fails to load (an item without artwork) caches `null` seeds like a cover with nothing to sample, so the colours on screen stay instead of an earlier cover's; since the image may also have failed on a passing network error, `null` seeds and the neutral Now Playing palette made from them are stale after a minute (`MISSING_COVER_STALE_TIME`) and sampled again when next used. The player takes its tone from them (`playerTone`: the dominant colour, or the accent for a mostly grey cover that has one): `nowPlayingPalette(seeds)` is the Now Playing gradient (top at OKLCH lightness 0.36–0.5, chroma ≤ 0.16 and kept at ≥ 4.5:1 against white text; bottom at 0.55× that lightness) and `nowPlayingTint(seeds)` the phone mini player tint (below). Immersive mode (below) uses them through `coverTheme(seeds, siteDark)`, which derives the tokens (`--background`, `--foreground`, `--card`, `--popover`, `--secondary`, `--muted(-foreground)`, `--accent`, `--border`, `--input`, and `--primary`/`--primary-foreground`/`--ring` unless the cover is greyscale), whether the app renders dark, and the backdrop fields. A dark app theme always gets a deep page; a light theme gets a pale tint, or a deep page for dark covers. Text tokens keep ≥ 4.5:1 contrast. With any colour but `cover` the app takes nothing from a cover (the player still does): album, playlist and artist pages (`<Page {...useCoverTheme(coverArt)}>`, which then only sets the page's classes) keep the style's own tokens like every other page, and there is no separate album colours setting.
+- shadcn style `new-york`, CSS variables. Light + dark (follows system, user override). Style presets (`lib/theme-styles.ts` `STYLES`, `<html data-style>`, persisted as `rainy.style`, default `apple`): `anthropic` (base tokens in `index.css`: warm paper surfaces, terracotta `--primary`, radius `0.625rem`, Segoe UI / system Latin faces, serif `h1`), `openai` (neutral, an ink `--primary` — near-black in light, near-white in dark —, `0.5rem`, Inter Variable; `[data-slot="button"]` is a pill), `apple` (cool grey, blue, `0.875rem`, system font), `google-md` (blue-tinted, Material blue, `0.875rem`, Roboto when installed); each sets `--background`…`--ring` (taken from the style's design source, see [Design](../development/design.md#theme)), `--radius`, `--app-font-latin` (CJK fallbacks follow in `--app-font` = Tailwind `font-sans`) and `--app-font-heading` for light and dark; the sidebar tokens follow `--card`/`--accent`/`--border`. `useTheme()` exposes `style`/`setStyle`; a theme, style or colour changed in one tab applies in the others; `STYLE_PREVIEWS` holds each style's page backgrounds (`<meta name="theme-color">`, mirrored in the `index.html` pre-paint script and `pwa.config.ts` for the default). A style is also a layout and a starting colour: `STYLE_CHROME` maps it to a chrome layout (`header` | `sidebar`, `<html data-chrome>`, set by `applyTheme`; `apple` and `openai` → `sidebar`), `STYLE_QUICK_ACTIONS` to how Spotlight search shows in the chrome (`icon` | `field` | `none`; `openai` and `google-md` → `field`, `apple` → `none`) and `STYLE_RAIL` to the collapsed sidebar (`icons` | `labels`; `google-md` → `labels`), see Layout below; `STYLE_DEFAULT_ACCENT` the colour it starts with (`cover`, immersive mode, for `apple`; `original` elsewhere). Colours selectable in settings (`ACCENTS` = `cover` (immersive mode, below), `original` (the style's own accent), `blue`, `green`, `purple`, `pink`, `orange`; CSS vars `--primary`/`--primary-foreground`/`--ring`; persisted as `rainy.accent` and read by `storedAccent(saved, legacy, style, current)`: `parseAccent` reads the values `RETIRED_ACCENTS` lists as their hue, and unset or unknown values take `STYLE_DEFAULT_ACCENT[style]`; `storeAccent` also writes `rainy.accent.model` = `'2'` (`current`) and removes the legacy `rainy.immersive` key. Without the marker a saved colour is read the old way once and stored again (`accentNeedsMigration`): while `rainy.immersive` is set, `'1'` reads as `cover` and `'0'` keeps the saved highlight (`original` for none); unset, a colour saved under a style that starts with `cover` (`apple`, immersive by default then) reads as `cover`; `setStyle` also sets the colour to `accentForStyle(saved, from, to)`: the old style's starting colour becomes the new style's, a colour the user picked against it stays): each style offers the hues of its design source, `STYLE_ACCENTS[style]` holding their light and dark `primary`/`foreground` (`styleAccents(style)`: `anthropic` original, blue, green; `openai` original, blue, purple, orange; `apple` original, purple, pink, orange; `google-md` original, green, purple, orange), matching the `:root[data-style][data-accent]` / `:root.dark[data-style][data-accent]` rules in `index.css` (sources in `theme-styles.ts`). `useTheme().accent` carries `resolveAccent(saved, style)`: a hue the style lacks shows as `original` while the saved value stays (`useTheme().savedAccent`; the style cards preview `accentForStyle(saved, current, card)` resolved for each style), and `cover` stays `cover`; `<html data-accent>` carries `accentAttribute` of it, `original` for `cover` (the cover's tokens replace it once applied; the `index.html` pre-paint script mirrors the offered lists, the retired mapping and that old-colour reading, and paints `original` for anything else). An `@media (prefers-contrast: more)` block in `index.css` swaps in higher-contrast values for `apple`, `openai` and `anthropic` (light rules `:root:not(.dark)[…]`). Pickers (`AccentPicker`, labelled `accent.label`) list `accentChoices(style)` — `cover`, a thin divider, then `styleAccents(style)` — and draw each swatch as an `accent-swatch` utility from `swatchStyle(accentSwatch(accent, style), wheel)`, so it shows the current theme's colour and its check mark the on-colour; `cover` is a colour wheel (`IMMERSIVE_SWATCH`, labelled `accent.cover`), and Settings → Appearance shows `appearance.immersiveHint` under the label while it is chosen (`appearance.accentHint` otherwise).
+- The artist page (`pages/artist-page.tsx`) shows, each only when it has something: top songs, releases, members, groups, programs and, last, a `HorizontalShelf` of similar artists. Below 1024px it shows 5 top songs until Show all, above all of them in two or three columns read downwards. The releases are one grid, newest first (undated ones last in their year), filtered by pills (`lib/artist-releases.ts`, unit-tested; kept in `?releases=`): All, Albums (chosen by default), Group albums, Appears on and Compilations, each only when it has releases, and All only next to two others; the artist's own and group albums stay under theirs when tagged as compilations, such as a best-of. The counts leave program shows out; an artist with nothing else shows their number. A member or group without songs the user can see is no link. The address of a name merged into another artist (§7.2) changes to that artist's. The shelf has its own query (`similarArtistsQuery`, `['artists', id, 'similar']`), so the page does not wait for it, and stays away when it fails.
+- Cover colours (`lib/cover-theme.ts`): one pipeline for everything a cover colours. `extractCoverSeeds` samples the artwork (48 px canvas, `coverSeedsQuery` / `useCoverSeeds` in `hooks/use-cover-seeds.ts`, cached per cover under `['cover-seeds', coverArt]`) for a dominant background, where the edge pixels count double so that the page continues the artwork, and a vivid accent: a colour that covers at least 2% of the cover and is not grey, chosen for its vividness more than its size and for its distance from the background; a greyscale cover has none. A cover whose image fails to load (an item without artwork) caches `null` seeds like a cover with nothing to sample, so the colours on screen stay instead of an earlier cover's; since the image may also have failed on a passing network error, `null` seeds and the neutral Now Playing palette made from them are stale after a minute (`MISSING_COVER_STALE_TIME`) and sampled again when next used. The player takes its tone from them (`playerTone`: the dominant colour, or the accent for a mostly grey cover that has one): `nowPlayingPalette(seeds)` is the Now Playing gradient (top at OKLCH lightness 0.36–0.5, chroma ≤ 0.16 and kept at ≥ 4.5:1 against white text; bottom at 0.55× that lightness) and `nowPlayingTint(seeds)` the phone mini player tint (below). Immersive mode (below) uses them through `coverTheme(seeds, siteDark)`, which derives the tokens (`--background`, `--foreground`, `--card`, `--popover`, `--secondary`, `--muted(-foreground)`, `--accent`, `--border`, `--input`, and `--primary`/`--primary-foreground`/`--ring` unless the cover is greyscale), whether the app renders dark, and the backdrop fields. A dark app theme always gets a deep page; a light theme gets a pale tint, or a deep page for dark covers. Text tokens keep ≥ 4.5:1 contrast. With any colour but `cover` the app takes nothing from a cover (the player still does): album, playlist and artist pages (`<Page {...useCoverTheme(coverArt)}>`, which then only sets the page's classes) keep the style's own tokens like every other page, and there is no separate album colours setting.
 - Immersive mode (the `cover` colour; `useTheme().immersive` = `accent === 'cover'`, `useImmersive()`; chosen with `setAccent`, on by default for `apple`, see above): the whole app takes on the cover colours, the highlight (`--primary`/`--primary-foreground`/`--ring`) included (the style's `original` without a cover or for a greyscale one). Cover pages publish their cover (`useCoverTheme(coverArt, loading)` sets `usePageCover`; while the page query is pending the cover on screen stays, and a page that unmounts lets go of its cover after the commit, so the next cover page takes over without the colours passing through the playing track's or the user's theme; album cards prefetch `coverSeedsQuery(coverArt)` with the album on hover or press); `<ImmersiveTheme/>` (`features/library/components/immersive-theme.tsx`, mounted in the app shell) takes that cover, else the playing track's (`useCurrentTrack`), and hands `coverTheme(seeds, resolvedTheme === 'dark')` to `useTheme().setOverride`, which `applyTheme` sets inline on `<html>` (tokens, `.dark`, colour scheme, background, `<meta name="theme-color">`) and removes again when there is no cover or the mode is off; the previous cover's colours stay while the next one is sampled. When one override replaces another, `applyTheme` glides the tokens (`morphColors` in `lib/theme-morph.ts`): the override's properties are registered as inherited `<color>` custom properties (`CSS.registerProperty`, when an override is first painted), `<html>` transitions them inline (700ms, `cubic-bezier(0.4, 0, 0.2, 1)`) while a temporary rule holds every other element's transitions (except elements that only move or fade: `data-chrome-motion`, vaul drawers and overlays, sonner toasts, and the `transition-transform` and `transition-opacity` utilities, so drawers, toasts and press effects keep animating), and `<html>`'s background is `var(--background)`, so it follows; nothing is captured, so the page keeps scrolling, loading and taking presses during the change, and a next override retargets the running glide. Turning the mode on or off, a style change, a background tab, reduced motion or a browser without `CSS.registerProperty` changes the colours at once. `resolvedTheme` stays the user's choice. The picture-in-picture lyrics window copies the inline style. Backdrop: `coverTheme` also returns `backdrop`, three hex colour fields (the cover's hue, the accent's — a neighbouring hue without one — and one on the other side, a step lighter than the page in a deep theme and darker in a pale one); `--muted-foreground` and `--primary` are checked (≥ 4.5:1) against the hardest of the page and the fields, and `--card`, `--secondary`, `--muted` and `--accent` are translucent veils (`--popover` stays opaque). `<ImmersiveTheme/>` adds them to the override as `--immersive-field-0`…`2` and renders them as `fixed inset-0 -z-10` radial gradients of those properties (no blur filters; `animate-blob` from 768px while `isPlaying`, never with reduced motion), so `applyTheme` changes the fields and the tokens in one step. `applyTheme` marks `<html data-immersive>` while an override is applied, and `index.css` then makes the app see-through over the fields: `body` and the `SidebarInset` are transparent, `--sidebar` is `transparent` (the sidebar), and the app header (`.chrome-bar`, normally `--sidebar`) is glass (45% `--background`, 24px backdrop blur) because pages scroll under it. On phones (< 768px) `<PhoneChromeSky/>` (below) repaints the fields behind the header, the mini player and the tab bar with the `sky-fields` utility (the three fields as radial-gradient backgrounds placed like `<Backdrop>`'s, from an element's top edge `--sky-y`; keep `FIELD_CLASSES` and the utility in sync), and the manager's phone selection bar does the same from its top edge (`sky-bottom-bar`, `--sky-y: calc(100dvh - var(--sky-bar-h))`), so the phone chrome shows the backdrop without a backdrop filter. Cover pages paint no background in immersive mode. `ArtworkBackdrop` (the blurred artwork glow behind a cover page's hero) renders in immersive mode only (`useImmersive()`) and fades out through a `mask-image` over the see-through page; from 768px it scrolls with the hero (`className` sizes it). Below 768px it draws nothing in the page and publishes its cover instead (`usePhoneCoverGlow(coverArt, phoneHeight)` sets `useCoverGlow` in `lib/use-cover-theme.ts`; a page that unmounts lets go after the commit, like `usePageCover`), and `<CoverGlow/>` (from `immersive-theme.tsx`) draws it fixed to the viewport's top edge down to `phoneHeight` below the app header (`.cover-glow`: the same mask, `--glow-h`) twice — in the app shell at `-z-[5]`, over the fields and under the page, and inside `<PhoneChromeSky/>` —, so the chrome surface repaints the glow behind the header exactly as the backdrop shows it, whatever the cover; both copies fade in together once the image loads (`loaded`) and, where `animation-timeline: scroll()` is supported, fade out on the root scroll timeline over the first `--glow-h` of scrolling; elsewhere `usePhoneCoverGlow` gives the same linear fade by setting `--cover-glow-fade` (the copies' opacity) on `<html>` from the scroll position, at most once a frame. With the mode off no cover image is drawn behind the hero, which sits on the style's plain page.
 - Font: `var(--app-font-latin), "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", "Noto Sans CJK SC", system-ui, sans-serif` (Latin faces per style, see above); tabular numbers for times (`tabular-nums`).
 - Type scale: page title `text-3xl font-bold tracking-tight` (mobile large title 34px/41px bold; from 768px the title collapses into the page's top bar on scroll, which shows the 14px semibold title with the 12px muted subtitle beside it — `PageHeader` handles it; album, artist and playlist pages use `DetailNavBar`, a nav bar that collapses over their hero, instead; `PageHeader bar={false}` (Home, whose title is a greeting) has no top bar of its own: the title keeps its place, and once it has scrolled away the app header shows it after the logo, behind a divider (`useUI.headerTitle`, 14px semibold, truncated) — the sidebar chrome, which has no app header, shows none; below 768px no `PageHeader` and no `DetailNavBar` draws a bar, so phones show one header: an empty band keeps the title or hero in place and, once the title has scrolled away, the app header shows it after the logo as for Home; with `back` (and on every `DetailNavBar`) the app header's `BackButton` (`components/back-button.tsx`, 44px chevron in `--primary`) replaces the logo, and once the title has scrolled away the title follows it (17px semibold, truncated, no divider); `PageHeader`'s `navActions` sit beside the large title, and the hero's `leading` (favorite, or a playlist's reorder button) and `trailing` ("…") controls flank the stretched Play/Shuffle buttons. A `PageHeader` `back` string always opens that page; other back buttons go back through history or, without any, to Home, or to a `DetailNavBar`'s `parent` (`/albums`, `/radio` for program shows, `/artists`, `/playlists`)), section title `text-xl font-semibold`, body `text-sm`, secondary `text-muted-foreground`.
@@ -2940,11 +3279,11 @@ features only through the player store, types and dock and the shell slots liste
 - Glass surfaces (`.glass`: player bar, side panel, floating action bars): opaque `bg-background` on phones (including landscape viewports up to 540px high); larger screens use 75% translucent backgrounds with 24px backdrop blur and 150% saturation. Never animate backdrop filters.
 - Phone chrome surface (< 768px, `layouts/phone-chrome-sky.tsx`, `.chrome-sky`): the app header and the tab bar draw no background or hairline. One `fixed inset-0 z-[15]` layer (`pointer-events: none`, `aria-hidden`; over the page, under its sticky bars, `z-20` floating bars and the chrome at `z-40`) paints `--background` — and in immersive mode the colour fields (`sky-fields`) and a cover page's glow (`<CoverGlow/>`, above) — behind them, masked to two bands: the top one opaque down to 6px above the header's bottom edge, fading out 10px below it; the bottom one opaque from the bottom edge up to the tab bar plus the safe area (plus the mini player and its 8px gap while a track is loaded, `data-mini`), fading out over 1.5rem above that into the `.page-pad` clearance. Content dissolves into the chrome as it scrolls under it, and with the fields painted at the same viewport positions the chrome reads as the backdrop itself.
 - Collapsed top bars (`.glass-bar` on `PageHeader`'s bar and `DetailNavBar`): a soft scroll edge with no hairline. The bar stays transparent; its `::before` layer reaches `--bar-fade` (1.5rem) below it and fades in over 200ms. Phones (< 768px) render neither bar (the app header takes the back button and the collapsed title). Windows no taller than 540px (same breakpoint as `.glass`) paint `--background` down to the fade, then fade it out; taller ones blur the layer (16px, 150% saturation) under a `--background` tint fading from 70% (25% in immersive mode) to transparent, masked from opaque at half its height to transparent.
-- Layout: every width → a full-width app header (`layouts/app-header.tsx`, `--app-header-h` = 48px + safe area). ≥ 768px it uses the sidebar colours with a bottom border, the sidebar toggle and logo on the left and, on the right (`layouts/header-actions.tsx`), a bordered round tray of quick controls (Spotlight search, Appearance popover with theme, style, colour (immersive mode is its `cover` swatch), language and a link to `/settings/appearance`), a divider, and the account menu (`UserMenu variant="header"`: avatar, plus the display name and role from 1024px; its menu holds Settings, About and Log out); < 768px it draws no surface of its own (it sits on the phone chrome surface above), the logo (or a page's back button) on the left and, on the right, Spotlight search, the Appearance popover and the account menu (`UserMenu variant="avatar"`, same menu), 36px buttons set edge to edge, each stretched to a 44px-tall touch target by an `::after` layer — no tray outline or divider (managers get Manage before Spotlight search while Radio has a tab, see the tab bar below). Spotlight search (`layouts/quick-actions.tsx`) is a `Search` icon button (`QuickActions`: `aria-keyshortcuts`, tooltip with the shortcut; the chrome may render more than one) that, like Ctrl/⌘+K anywhere (toggles), opens the unified cmdk Spotlight palette (`QuickActionsHost`, mounted in the app shell): a centered `Dialog` ≥ 768px (max 672px, 768px from 1024px; list up to `min(36rem, 70dvh)`), a full-screen layer on phones (`MobileSearchLayer`: a `Dialog` sized to the visual viewport so the keyboard never hides the results, with a filled field and a Cancel button on top; the keyboard's Search key opens `/search?q=` instead of the first row, and rows show a press state instead of cmdk's selection). Idle screen (`layouts/spotlight-idle.tsx`): Recent searches (`@/lib/recent-searches`, all 10, as wrapping chips from `components/recent-search-chip.tsx`, shared with the Search page; the remove button is inline on coarse pointers and a hover corner badge on fine pointers), Playback (only with a queued track: one card with the cover, title, artist and previous / play-pause / next buttons that act without closing the palette; selecting the card opens Now Playing), Library (≥ 768px: a 4-column grid of tiles for `LIBRARY_NAV` plus `/playlists`), Playlists (≥ 768px: up to 6 of the user's, `queryKeys.playlists`, as a 3-column grid of cover cards); phones show only Recent searches and Playback. Every page and command (shuffle, new playlist, the manager, admin and settings pages, About) matches a query. The commands are built in `layouts/spotlight-actions.ts` (`useSpotlightActions`, `matchesText`). A non-empty query (`useImeValue` + `isImeKeyEvent` IME guard, `shouldFilter={false}`) debounces `api.search` (180ms; songs play from the result list, albums and artists navigate), filters playlists and page/playback actions client-side (`matchesText`), and offers "See all results for …" → `/search?q=`. From 768px the sidebar and content sit below it, with Settings and About pinned in the sidebar footer (`FOOTER_NAV`; icons on the rail), and page top bars (`PageHeader`, `DetailNavBar`) and the player side panel stick at `top: var(--app-header-h)`; `PageHeader` renders its bar beside its `<header>`, directly in `<Page>`, so the bar stays pinned for the whole page, and the folder navigator's rail sticks below it from `calc(var(--app-header-h) + var(--page-bar-h))` (`--page-bar-h`: 44px, 48px from 768px). Sidebar chrome (`STYLE_CHROME[style] === 'sidebar'`: `apple`, `openai`; ≥ 768px only, phones keep the header): `:root[data-chrome="sidebar"]` sets `--app-header-h` to `--safe-top`, so the sidebar, the content and everything that sticks below the header move to the top; `AppHeader hidden` slides the bar up out of view (inert, only a strip over the safe area stays) and `AppSidebar standalone` shows the sidebar toggle and logo above its groups (`SidebarToggle`, `Brand`) and, in place of `FOOTER_NAV`, `SidebarActions` in its footer — the account row (`UserMenu variant="sidebar"`: avatar, name and role, menu opening upwards with Settings, About and Log out) with the Appearance popover (opening to the right) and, for the `icon` entry, Spotlight search beside it; on the icon rail they stack with the avatar at the bottom. Both layouts stay mounted and animate on a style switch (300ms: header `translate`, sidebar `top`, the sidebar blocks' `grid-template-rows`); the unused one is `inert` and `aria-hidden`. `applyTheme` suppresses transitions on every element except those marked `data-chrome-motion`, which must not transition colours. The Appearance popover has one open state shared by the header and sidebar buttons (`HeaderActions`/`SidebarActions` `active` says which chrome is in use): it stays open across style changes that keep the chrome, and closes when the chosen style changes the chrome (tablets and desktops). Spotlight entry (`STYLE_QUICK_ACTIONS`, passed as `quickActions` to `AppHeader`, `AppSidebar`, `HeaderActions` and `SidebarActions`; ≥ 768px, phones keep the icon): `none` puts no Spotlight button in the chrome; `field`: `QuickActionsField`, a rounded pill button with a search icon, placeholder and shortcut, replaces the icon button in chrome — centred in the header (max 28rem) or under the logo in a standalone sidebar (icon only on the rail). The field also renders in the top-right header actions of Home (`appearance="page"`) when the active style's entry is `none` (`apple`), opening the same palette. Rail with labels (`STYLE_RAIL` `labels`): `--sidebar-width-icon` is 5rem instead of 3.25rem and a collapsed menu item is its icon on a 48×32px pill (`--sidebar-accent` while active or hovered) with its label on a line below (11px, truncated; tooltips stay); the collapsed content scrolls. Desktop ≥ 1024px → left sidebar (208px, `--sidebar-width: 13rem`, shadcn Sidebar, collapsible to icons) + content + floating 56px bottom player bar. 768–1023px → collapsed icon sidebar. < 768px → no sidebar; bottom tab bar (`mobileTabs` in `layouts/nav.ts`: Home `/`, Library `/library`, Playlists `/playlists`, and Manage `/manage` for managers; once `useRadioAvailable()` (`hooks/use-radio-available.ts`: `radiosQuery` or `programsQuery` from `lib/radio-queries.ts` returns an item, queried on phones only) is true, Radio `/radio` follows Library, `/radio` pages leave the Library tab, and Manage becomes a wrench icon link first in the header's right-hand controls, `text-primary` on `/manage` and `/admin`) 49px + safe area, floating mini player (56px capsule, 8px side margins) above it.
+- Layout: every width → a full-width app header (`layouts/app-header.tsx`, `--app-header-h` = 48px + safe area). ≥ 768px it uses the sidebar colours with a bottom border, the sidebar toggle and logo on the left and, on the right (`layouts/header-actions.tsx`), a bordered round tray of quick controls (Spotlight search, Appearance popover with theme, style, colour (immersive mode is its `cover` swatch), language and a link to `/settings/appearance`), a divider, and the account menu (`UserMenu variant="header"`: avatar, plus the display name and role from 1024px; its menu holds Settings, About and Log out); < 768px it draws no surface of its own (it sits on the phone chrome surface above), the logo (or a page's back button) on the left and, on the right, Spotlight search, the Appearance popover and the account menu (`UserMenu variant="avatar"`, same menu), 36px buttons set edge to edge, each stretched to a 44px-tall touch target by an `::after` layer — no tray outline or divider (managers get Manage before Spotlight search while Radio has a tab, see the tab bar below). Spotlight search (`layouts/quick-actions.tsx`) is a `Search` icon button (`QuickActions`: `aria-keyshortcuts`, tooltip with the shortcut; the chrome may render more than one) that, like Ctrl/⌘+K anywhere (toggles), opens the unified cmdk Spotlight palette (`QuickActionsHost`, mounted in the app shell): a centered `Dialog` ≥ 768px (max 672px, 768px from 1024px; list up to `min(36rem, 70dvh)`), a full-screen layer on phones (`MobileSearchLayer`: a `Dialog` sized to the visual viewport so the keyboard never hides the results, with a filled field and a Cancel button on top; the keyboard's Search key opens `/search?q=` instead of the first row, and rows show a press state instead of cmdk's selection). Idle screen (`layouts/spotlight-idle.tsx`): Recent searches (`@/lib/recent-searches`, all 10, as wrapping chips from `components/recent-search-chip.tsx`, shared with the Search page; the remove button is inline on coarse pointers and a hover corner badge on fine pointers), Playback (only with a queued track: one card with the cover, title, artist and previous / play-pause / next buttons that act without closing the palette; selecting the card opens Now Playing), Library (≥ 768px: a 4-column grid of tiles for `LIBRARY_NAV` plus `/playlists`), Playlists (≥ 768px: up to 6 of the user's, `queryKeys.playlists`, as a 3-column grid of cover cards); phones show only Recent searches and Playback. Every page and command (shuffle, new playlist, the manager, admin and settings pages, About) matches a query. The commands are built in `layouts/spotlight-actions.ts` (`useSpotlightActions`, `matchesText`). A non-empty query (`useImeValue` + `isImeKeyEvent` IME guard, `shouldFilter={false}`) debounces `api.search` (180ms; songs play from the result list, albums and artists navigate), filters playlists and page/playback actions client-side (`matchesText`: a substring, else cmdk's fuzzy score for abbreviations), and offers "See all results for …" → `/search?q=`. From 768px the sidebar and content sit below it, with Settings and About pinned in the sidebar footer (`FOOTER_NAV`; icons on the rail), and page top bars (`PageHeader`, `DetailNavBar`) and the player side panel stick at `top: var(--app-header-h)`; `PageHeader` renders its bar beside its `<header>`, directly in `<Page>`, so the bar stays pinned for the whole page, and the folder navigator's rail sticks below it from `calc(var(--app-header-h) + var(--page-bar-h))` (`--page-bar-h`: 44px, 48px from 768px). Sidebar chrome (`STYLE_CHROME[style] === 'sidebar'`: `apple`, `openai`; ≥ 768px only, phones keep the header): `:root[data-chrome="sidebar"]` sets `--app-header-h` to `--safe-top`, so the sidebar, the content and everything that sticks below the header move to the top; `AppHeader hidden` slides the bar up out of view (inert, only a strip over the safe area stays) and `AppSidebar standalone` shows the sidebar toggle and logo above its groups (`SidebarToggle`, `Brand`) and, in place of `FOOTER_NAV`, `SidebarActions` in its footer — the account row (`UserMenu variant="sidebar"`: avatar, name and role, menu opening upwards with Settings, About and Log out) with the Appearance popover (opening to the right) and, for the `icon` entry, Spotlight search beside it; on the icon rail they stack with the avatar at the bottom. Both layouts stay mounted and animate on a style switch (300ms: header `translate`, sidebar `top`, the sidebar blocks' `grid-template-rows`); the unused one is `inert` and `aria-hidden`. `applyTheme` suppresses transitions on every element except those marked `data-chrome-motion`, which must not transition colours. The Appearance popover has one open state shared by the header and sidebar buttons (`HeaderActions`/`SidebarActions` `active` says which chrome is in use): it stays open across style changes that keep the chrome, and closes when the chosen style changes the chrome (tablets and desktops). Spotlight entry (`STYLE_QUICK_ACTIONS`, passed as `quickActions` to `AppHeader`, `AppSidebar`, `HeaderActions` and `SidebarActions`; ≥ 768px, phones keep the icon): `none` puts no Spotlight button in the chrome; `field`: `QuickActionsField`, a rounded pill button with a search icon, placeholder and shortcut, replaces the icon button in chrome — centred in the header (max 28rem) or under the logo in a standalone sidebar (icon only on the rail). The field also renders in the top-right header actions of Home (`appearance="page"`) when the active style's entry is `none` (`apple`), opening the same palette. Rail with labels (`STYLE_RAIL` `labels`): `--sidebar-width-icon` is 5rem instead of 3.25rem and a collapsed menu item is its icon on a 48×32px pill (`--sidebar-accent` while active or hovered) with its label on a line below (11px, truncated; tooltips stay); the collapsed content scrolls. Desktop ≥ 1024px → left sidebar (208px, `--sidebar-width: 13rem`, shadcn Sidebar, collapsible to icons) + content + floating 56px bottom player bar. 768–1023px → collapsed icon sidebar, which can be opened until the next load (from 1024px the state is kept, `sidebarOpen`). Ctrl/⌘+B toggles the sidebar like its button. < 768px → no sidebar; bottom tab bar (`mobileTabs` in `layouts/nav.ts`: Home `/`, Library `/library`, Playlists `/playlists`, and Manage `/manage` for managers; once `useRadioAvailable()` (`hooks/use-radio-available.ts`: `radiosQuery` or `programsQuery` from `lib/radio-queries.ts` returns an item, queried on phones only) is true, Radio `/radio` follows Library, `/radio` pages leave the Library tab, and Manage becomes a wrench icon link first in the header's right-hand controls, `text-primary` on `/manage` and `/admin`) 49px + safe area, floating mini player (56px capsule, 8px side margins) above it.
 - Navigation tiers (`layouts/nav.ts`): `LIBRARY_NAV` for listening (including the listening report `/listening`, which the
-  phones' Library hub lists too); `FOOTER_NAV` (Settings `/settings`, About `/about`) is pinned in the sidebar footer below the scrolling groups (the sidebar chrome shows the account row there instead; its menu has both); managers get the sections of `manageSections(isAdmin)` (`NavSection`: label, icon, route `tabs`) — `TRACKS_SECTION` ("Tracks": the list `/manage` and the folders `/manage/folders`, two views switched by an icon segmented control, `TracksViewSwitch`, in the page header's actions on desktop and beside the title on phones), `ADD_SECTION` ("Add": Upload, Links, Online, Review `REVIEW_PATH`), `MAINTENANCE_SECTION` ("Maintenance": groups, doctor, trash, history) and, for admins, `ADMIN_SECTION` ("Admin": libraries, users, settings `/admin/settings` and status `/admin/status`). Every tab is one page; Spotlight also lists, for administrators, the Links and Online settings sheets (`?settings=1`). Each is one sidebar item that links to its first tab and is active on every tab (`isSectionPath`); Add carries the number of downloads waiting for review (`stagingCountQuery` in `lib/admin-queries.ts`) as a `SidebarMenuBadge`. A section's pages are one row of horizontal route tabs (`SectionTabs` in `layouts/section-tabs.tsx`, links with `aria-current`, scrolling sideways on phones) in each page header; `useSectionHeader` (`layouts/use-section-header.ts`) gives every section page the section's name as its title, the open tab's name as its document title, and on phones a back button to `MANAGE_HOME`. On phones the "Manage" tab (`MANAGE_TAB`, active on every `/manage` and `/admin` path) opens `/manage/sections`: the sections as grouped rows (Tracks, Add, Maintenance; then Admin for administrators), Tracks with the track count (`trackCountQuery`, `/tracks?limit=1`) and Add with the number waiting. `useManageLink` (`layouts/use-mobile-nav.ts`) makes the tab, or the header button, lead back to the manager page last open on this page load from elsewhere and to the list from a manager page; it remembers only pages the role may open (`isManagePage`), without the `settings` parameter, and forgets the page on sign-out or an account switch (`registerSessionReset`).
+  phones' Library hub lists too); then the user's playlists with a New playlist button (one "All playlists" entry on the icon rail); `FOOTER_NAV` (Settings `/settings`, About `/about`) is pinned in the sidebar footer below the scrolling groups (the sidebar chrome shows the account row there instead; its menu has both); managers get the sections of `manageSections(isAdmin)` (`NavSection`: label, icon, route `tabs`) — `TRACKS_SECTION` ("Tracks": the list `/manage` and the folders `/manage/folders`, two views switched by an icon segmented control, `TracksViewSwitch`, in the page header's actions on desktop and beside the title on phones), `ADD_SECTION` ("Add": Upload, Links, Online, Review `REVIEW_PATH`), `MAINTENANCE_SECTION` ("Maintenance": groups, doctor, trash, history) and, for admins, `ADMIN_SECTION` ("Admin": libraries, users, settings `/admin/settings` and status `/admin/status`). Every tab is one page; Spotlight also lists, for administrators, the Links and Online settings sheets (`?settings=1`). Each is one sidebar item that links to its first tab and is active on every tab (`isSectionPath`); Add carries the number of downloads waiting for review (`stagingCountQuery` in `lib/admin-queries.ts`) as a `SidebarMenuBadge`. A section's pages are one row of horizontal route tabs (`SectionTabs` in `layouts/section-tabs.tsx`, links with `aria-current`, scrolling sideways on phones) in each page header; `useSectionHeader` (`layouts/use-section-header.ts`) gives every section page the section's name as its title, the open tab's name as its document title, and on phones a back button to `MANAGE_HOME`. On phones the "Manage" tab (`MANAGE_TAB`, active on every `/manage` and `/admin` path) opens `/manage/sections`: the sections as grouped rows (Tracks, Add, Maintenance; then Admin for administrators), Tracks with the track count (`trackCountQuery`, `/tracks?limit=1`) and Add with the number waiting. `useManageLink` (`layouts/use-mobile-nav.ts`) makes the tab, or the header button, lead back to the manager page last open on this page load from elsewhere and to the list from a manager page; it remembers only pages the role may open (`isManagePage`), without the `settings` parameter, and forgets the page on sign-out or an account switch (`registerSessionReset`).
 - Page width (`components/page.tsx`): `<Page>` (`.page-x .page-pad`) holds `<PageHeader>` first. Pages are full width by default (library browsing, collections, detail pages, listening reports) or pass `centered` (`<Page centered>`, `.page-frame` + `.page-centered`, centered up to `--page-max-w` = `72rem` / 1152px from 768px up) for management (`Tracks`, `Add`, `Maintenance`), `Admin`, `Settings`, and `About`, so the header, subtitle, section tabs, and body share one centered column across every tab (`PageHeader`'s subtitle sits on the title's baseline to its right, wrapping to its own line when it does not fit, so on every page the header height does not change when a count loads or is absent) while `.bleed-x` sticky bars span the full content pane. Multi-section forms stack with `grid gap-8`. Pages do not add their own page-level `max-w-*`/`mx-auto` wrappers. Bars inside a page (the Tracks actions with the table's column headings, the trash and review selection bars) and the history day headings do not stick: they scroll with the page, with no background, and a `hairline-b` separates each from the rows below (the trash and review bars span the screen on phones like their rows).
-- CSS vars in `index.css`: `--tabbar-h`, `--miniplayer-h`, `--playerbar-h`, `--playerbar-gap` (the floating bar's bottom margin, 1.25rem), `--player-window-w` (400px), `--player-reserve`, `--player-clearance`, `--mascot-right` (companion right offset; on the floating bar near its right end in `bar` mode, from `--playerbar-inset-right`, which `<PlayerDock/>` publishes on `<html>` as the pill's distance from its slot's right edge; beside the floating window in `window` mode), `--mascot-reserve` (0 by default; the companion's height plus 1rem — 8rem, 9rem from 1024px — while `<html data-mascot-companion>` is set; `.page-pad` adds `max(2rem, --mascot-reserve)` above `--player-clearance` from 768px, and the sticky admin-settings and Online action bars sit `max(1rem, --mascot-reserve)` above it), `--app-header-h` (app header height, safe area included), `--safe-top/right/bottom/left` (env(safe-area-inset-*)), `--player-toast-bottom/right`, `--player-panel-w` (set on `<html>` by script while the player side panel is open); pages use `.page-pad` bottom padding utility so content never hides behind player chrome. Never hard-code `--playerbar-h` for spacing: the bar may be hidden or replaced by a floating player.
+- CSS vars in `index.css`: `--tabbar-h`, `--miniplayer-h`, `--playerbar-h`, `--playerbar-gap` (the floating bar's bottom margin, 1.25rem), `--player-window-w` (400px), `--player-reserve`, `--player-clearance`, `--mascot-right` (companion right offset; on the floating bar near its right end in `bar` mode, from `--playerbar-inset-right`, which `<PlayerDock/>` publishes on `<html>` as the pill's distance from its slot's right edge; beside the floating window in `window` mode), `--mascot-reserve` (0 by default; the companion's height plus 1rem — 8rem, 9rem from 1024px — while `<html data-mascot-companion>` is set; `.page-pad` adds `max(2rem, --mascot-reserve)` above `--player-clearance` from 768px, and the sticky admin-settings and Online action bars sit `max(1rem, --mascot-reserve)` above it), `--app-header-h` (app header height, safe area included), `--safe-top/right/bottom/left` (env(safe-area-inset-*)), `--player-toast-bottom/right` (toasts sit above the bar or beside the floating window, over it only where the viewport is too narrow for both; on phones they show at the top, 8px below the app header), `--player-panel-w` (set on `<html>` by script while the player side panel is open); pages use `.page-pad` bottom padding utility so content never hides behind player chrome. Never hard-code `--playerbar-h` for spacing: the bar may be hidden or replaced by a floating player.
 - Motion: `motion/react` springs (`type:'spring', stiffness: 400, damping: 36`), `MotionConfig reducedMotion="user"`. Press feedback on mobile: `active:scale-[0.97]` transitions.
 - Icons: lucide-react, `size-4`/`size-5`, `strokeWidth={1.75}`; transport controls use filled glyphs (`fill="currentColor"`).
 - Density: desktop list rows 48px; mobile rows 60px with 44px artwork, iOS-style hairline separators inset from the artwork.
@@ -2955,8 +3294,8 @@ features only through the player store, types and dock and the shell slots liste
 - Virtual track lists keep only loaded rows and section headers in memory; unloaded rows have implicit positions and keys. Pass stable `getItemKey` functions to the track and queue virtualizers so scrolling reuses measurements. Artist browsing loads 200 items per page. Non-name sorts load the next page near the end of the visible list. The name view lays out its letter headers, A–Z rail and rows from `/api/artists/index` (`lib/artist-rows.ts`) and loads only the pages around the visible rows (`useArtistPages`), so a letter jump loads from that letter's offset; unloaded artists show placeholders.
 
 ### 9.4 iOS-style player
-- **Mini player** (mobile): floating opaque capsule above the tab bar in the playing cover's colour: `color-mix(in oklab, var(--now-playing-tint, var(--primary)) 40%, var(--background))`, gliding over 700ms when it changes, no border, with a shadow. `<NowPlayingTint/>` (`features/library/components/immersive-theme.tsx`, mounted by the shell on phones, immersive mode on or off) sets `--now-playing-tint` on `<html>` to `nowPlayingTint(seeds)` of the playing track's cover (`useCoverSeeds`, the previous cover's while the next is sampled): the dominant colour's hue — the accent's for a mostly grey cover that has one — at OKLCH lightness 0.55, chroma ≤ 0.16, so the title (`--foreground`) and the artist line (`--foreground` at 75%) keep ≥ 4.5:1 on the mix over a light or a dark page; without a cover it is unset and the accent shows. Artwork 40px circle, title/artist (one line each, ellipsis), play/pause + next; the elapsed part of the track is a `--foreground` 10% fill growing from the left behind the content (none for radio); tap → Now Playing; swipe up also opens. A sideways swipe (`onPan`, direction-locked against the vertical drag) moves the artwork and title with the finger: past 56px or a 400px/s flick, left plays the next entry (`next()`) and right the previous one (`jumpTo(index - 1)`, never restarting the song), both wrapping with repeat-all, and left also goes on at the end of the queue in infinite mode (not for radio), as the next button does; the content slides out on that side and in from the other (no slide under reduced motion). With nothing that way it only stretches and springs back. The click that ends a swipe (pointer moved > 8px since the press) is dropped.
-- **Now Playing** (full-screen sheet, mobile; large centered modal/overlay on desktop): slides up with a spring, drag-down to dismiss (grabber at top), background = static cover-colour gradients on phones (including landscape viewports up to 540px high); larger screens add one container-sized cover with 32px blur, drifting only during playback and without reduced motion. Cross-fade on cover changes only, once the new cover's palette (`useCoverPalette`: `nowPlayingPalette` of the cover's seeds, the ones immersive mode and the mini player use; it keeps the previous palette while the next one is extracted) and blurred image are ready; the old layer stays opaque underneath until the new one has faded in. Palette extraction otherwise updates the existing layer. Light text. Popups opened inside Now Playing and the floating window take its colours, in either theme and with immersive mode on or off: `NowPlayingPopups` (`now-playing-background.tsx`, around the sheet and stage in `NowPlayingSheet` and the window in `PlayerDock`) provides `useCoverPalette`'s palette as `PopupSurfaceContext` (`hooks/use-popup-surface.ts`, which crosses portals); `usePopupSurface` gives `DropdownMenuContent`/`SubContent`, `ContextMenuContent`/`SubContent`, `PopoverContent`, `SelectContent`, `HoverCardContent` and `DrawerContent` `data-surface="player"`, `.dark` and `--surface-top`/`--surface-bottom`, and `[data-surface="player"]` in `index.css` makes them glass (70% of the gradient's bottom mixed with its top, at 80% opacity, 24px backdrop blur) with white text, translucent white fills and borders, and a white `--primary`. Dialogs (`DialogContent`, `AlertDialogContent`, `SheetContent`, and on phones both `ResponsiveDialog`s, the shared one and the library feature's) reset the context and keep the page theme. Artwork large and rounded, **scales down with a spring when paused** and back up when playing (Apple Music behaviour). The album page shows disc art with `<DiscFace/>` (`components/disc-face.tsx`: `animate-disc-spin`, 8 s a turn, paused in place when it stops, still under reduced motion): the hero's disc (and a circular cover that is the disc) shows the disc in the player, stays out and turns while it plays, and the section heading of that disc turns with it. Title (semibold) + "artist · album" (each linked to its page, like the desktop bar's byline; scrolls as a marquee when too long; following a link closes the sheet or stage) with a star button and "…" menu. Scrubber: thin track that thickens while dragging, elapsed / −remaining underneath in tabular nums. Transport: prev / play-pause / next, large filled glyphs, press-scale feedback. Volume slider (hidden on iOS where `audio.volume` is read-only). Opens on the lyrics panel when the surface remembers it (`lib/now-playing-lyrics.ts`: the phone sheet — `MOBILE_QUERY` or `LANDSCAPE_PHONE_QUERY` — defaults to the artwork, the stage to the lyrics; toggling the lyrics inside Now Playing updates that surface's choice). Bottom row (phone sheet): lyrics toggle, then the translation toggle while the lyrics show or the turntable toggle while the artwork shows (not for radio), AirPlay button when `window.WebKitPlaybackTargetAvailabilityEvent` exists (`audio.webkitShowPlaybackTargetPicker()`), auto-stop timer, queue toggle; on phones lyrics and queue share one `panel` and replace the artwork. Stage (≥ 768px, header toggles): lyrics and queue are independent — lyrics (`panel === 'lyrics'`) fill a right column; the queue (stage-local state, open on entry only when `panel === 'queue'`) slides the artwork into an 80px thumbnail beside the title, moves the scrubber, transport and volume up (shared `layoutId` / `layout` springs) and rises below them as a rounded floating card (translucent black, backdrop blur, ring) in the left column. The turntable toggle (`Disc3`, "Turntable"; not for radio) flips `stageTurntable`: while it is on and the queue is closed, the large cover becomes the record on a turntable. Both are one element, `<StageArtwork/>` (`components/stage-artwork.tsx`; the platter and tonearm in `components/turntable.tsx`, geometry and timing in `lib/turntable.ts`), sized from its column's width and the viewport's height: the cover `min(column, viewport − 380px)` (at least 160px); the turntable, 112 × 100 units around a 92-unit record, as wide as the column at most and as tall as the cover less the lyric line's 68px (the full cover height with the lyrics column), so the controls do not move. Switching on, over 500 ms on the stage's curve, the cover shrinks, rounds into the record and slides onto the platter (its corner radius going to half its size), its picture fading to the song's disc art (`hooks/use-disc-art.ts` `useDiscArt`: `album.discArt` for `discNumber || 1`, read through the album page's `queryKeys.album` query; the cover stays on the record when there is none); the platter grows in under it from 120 ms, the grooves, sheen, spindle and arm base fade in from 220 ms, and the arm swings in from off the turntable to its rest from 300 ms and then, while the song plays, drops. Switching off, the arm swings away and the platter fades first, and from 80 ms the record turns back upright the shorter way while it becomes the cover again. Without the lyrics column `<CurrentLyricLineSlot/>` opens under the title as the record shrinks and the line fades in: the synced line being sung (by `barLyricIndex`) with its translation while translations show, at a fixed height, opening the lyrics on click. The artwork flight lands on the picture's box (`data-player-artwork-face`, round on the turntable), which does not turn: the record turns inside it (`data-player-artwork-spin`) and reports its angle to the flight (`registerArtworkAngle`). When playback starts the arm drops onto the record (700 ms) and the record speeds up after 550 ms to a turn every 3.6 s; on pause the record slows to a stop where it is and the arm lifts after 350 ms; the record turns by frames (eased speed, `hooks/use-record-spin.ts`), not a CSS animation. While down, the arm follows the song from the outer groove towards the centre (`tonearmAngle(currentTime / duration)`, the groove radius shrinking evenly), so a seek swings it there. The cover springs smaller while paused; the record does not. Under reduced motion the switch is a cross-fade, the record stands still and the arm moves without animation. The turntable is decorative (`aria-hidden`). The phone sheet's turntable toggle flips the same `stageTurntable`: `<SheetArtwork/>` (`stage-artwork.tsx`, the same element and transitions as the stage's, without the artwork flight or the double-click to the play source) centres the record in the artwork area rather than the whole turntable, so the tonearm sits to its right. `sheetRecordSize` (`lib/turntable.ts`) sizes the record: at most the area's content width, with the tonearm's base (`TURNTABLE_REACH`, 63/92 of the record right of its centre) 12px inside the area's padding box and the turntable inside the area's height; the cover is `min(width, height)` of the area's content box. In portrait, `<CurrentLyricLineSlot/>` opens under the title while the record still measures at least 200px beside it, its 68px taken from the artwork area (`hooks/use-sheet-area.ts` measures the area and the slot together, so the record's size does not follow the opening slot); landscape and shorter portrait sheets show the record alone. The lyrics and queue panels keep the cover thumbnail. Lyrics view: synced lines, active line bold/bright with others dimmed, auto-scroll with smooth centring, tap a line to seek; plain lyrics scroll normally. In the line being sung, timed words (`DisplayLine.words`) light up one by one, each over its own length (400ms when its end is unknown), and those to come are at 45%; under reduced motion they switch at once (`SungText` in `components/sung-words.tsx`, also in the turntable's line and the document picture-in-picture window; the bottom bar and the Safari canvas show whole lines). `useActiveIndex` finds the line and the word: a timer counts on from the last published position, so they change on time. Bilingual lyrics (`groupBilingual`: consecutive synced lines with the same `start` → original + translations; otherwise space-separated `original 中文` or bracketed `original「中文」` lines when most non-credit lines split; the brackets are dropped) render the translation beneath each line (~0.68em, dimmer), without timed words of its own; lines carry `lang` from `guessLang` (`ja`/`ko`/`zh`, with matching CJK font stacks in `index.css`). `TranslationToggle` (bottom action row on phones, stage header, side panel header; only while lyrics are open and have translations) flips the persisted playback pref `lyricsTranslation` (default on, also in Settings → Playback). Queue view: "Playing Next" list with drag handles (dnd-kit), shuffle / repeat / infinite (∞, `InfiniteButton`; also in the side panel header and Settings → Playback) toggles, clear; `autoAdded` rows show ∞ before the artist and the header counts them ("3 suggested"); an empty queue in infinite mode says it is finding more songs.
+- **Mini player** (mobile): floating opaque capsule above the tab bar in the playing cover's colour: `color-mix(in oklab, var(--now-playing-tint, var(--primary)) 40%, var(--background))`, gliding over 700ms when it changes, no border, with a shadow. `<NowPlayingTint/>` (`features/library/components/immersive-theme.tsx`, mounted by the shell on phones, immersive mode on or off) sets `--now-playing-tint` on `<html>` to `nowPlayingTint(seeds)` of the playing track's cover (`useCoverSeeds`, the previous cover's while the next is sampled): the dominant colour's hue — the accent's for a mostly grey cover that has one — at OKLCH lightness 0.55, chroma ≤ 0.16, so the title (`--foreground`) and the artist line (`--foreground` at 75%) keep ≥ 4.5:1 on the mix over a light or a dark page; without a cover it is unset and the accent shows. Artwork 40px circle, title/artist (one line each, ellipsis), play/pause + next; the elapsed part of the track is a `--foreground` 10% fill growing from the left behind the content (none for radio); tap → Now Playing; swipe up (24px or a flick) also opens. A sideways swipe (`onPan`, direction-locked against the vertical drag) moves the artwork and title with the finger: past 56px or a 400px/s flick, left plays the next entry (`next()`) and right the previous one (`jumpTo(index - 1)`, never restarting the song), both wrapping with repeat-all, and left also goes on at the end of the queue in infinite mode (not for radio), as the next button does; the content slides out on that side and in from the other (no slide under reduced motion). With nothing that way it only stretches and springs back. The click that ends a swipe (pointer moved > 8px since the press) is dropped.
+- **Now Playing** (full-screen sheet, mobile; large centered modal/overlay on desktop): slides up with a spring, drag-down past 120px or with a 500px/s flick to dismiss (grabber at top). The sheet and the stage are modal: the page does not scroll, Escape closes them unless a menu or dialog is open on top, focus moves in and back out on close, and `<meta name="theme-color">` takes the backdrop's top colour; both close when the page changes or the queue is cleared. Background = static cover-colour gradients on phones (including landscape viewports up to 540px high); larger screens add one container-sized cover with 32px blur, drifting only during playback and without reduced motion. Cross-fade on cover changes only, once the new cover's palette (`useCoverPalette`: `nowPlayingPalette` of the cover's seeds, the ones immersive mode and the mini player use; it keeps the previous palette while the next one is extracted) and blurred image are ready; the old layer stays opaque underneath until the new one has faded in. Palette extraction otherwise updates the existing layer. Light text. Popups opened inside Now Playing and the floating window take its colours, in either theme and with immersive mode on or off: `NowPlayingPopups` (`now-playing-background.tsx`, around the sheet and stage in `NowPlayingSheet` and the window in `PlayerDock`) provides `useCoverPalette`'s palette as `PopupSurfaceContext` (`hooks/use-popup-surface.ts`, which crosses portals); `usePopupSurface` gives `DropdownMenuContent`/`SubContent`, `ContextMenuContent`/`SubContent`, `PopoverContent`, `SelectContent`, `HoverCardContent` and `DrawerContent` `data-surface="player"`, `.dark` and `--surface-top`/`--surface-bottom`, and `[data-surface="player"]` in `index.css` makes them glass (70% of the gradient's bottom mixed with its top, at 80% opacity, 24px backdrop blur) with white text, translucent white fills and borders, and a white `--primary`. Dialogs (`DialogContent`, `AlertDialogContent`, `SheetContent`, and on phones both `ResponsiveDialog`s, the shared one and the library feature's) reset the context and keep the page theme. Artwork large and rounded, **scales down with a spring when paused** and back up when playing (Apple Music behaviour). The album page shows disc art with `<DiscFace/>` (`components/disc-face.tsx`: `animate-disc-spin`, 8 s a turn, paused in place when it stops, still under reduced motion): the hero's disc (and a circular cover that is the disc) shows the disc in the player, stays out and turns while it plays, and the section heading of that disc turns with it. Title (semibold) + "artist · album" (each linked to its page, like the desktop bar's byline; scrolls as a marquee when too long) with a star button and "…" menu. Scrubber: thin track that thickens while dragging, elapsed / −remaining underneath in tabular nums; keys (`seekByKey`): arrows ±5 s, Page Up / Down ±30 s, Home / End. On it, as on the volume slider, the mouse and pen jump to the pointer, while a finger moves it relative to where it went down and a tap does nothing (`useSliderDrag`). Transport: prev / play-pause / next, large filled glyphs, press-scale feedback. Volume slider (hidden on iOS where `audio.volume` is read-only). Opens on the lyrics panel when the surface remembers it (`lib/now-playing-lyrics.ts`: the phone sheet — `MOBILE_QUERY` or `LANDSCAPE_PHONE_QUERY` — defaults to the artwork, the stage to the lyrics; toggling the lyrics inside Now Playing updates that surface's choice). Bottom row (phone sheet): lyrics toggle, then the translation toggle while the lyrics show or the turntable toggle while the artwork shows (not for radio), AirPlay button while Safari reports a device to play on (`webkitplaybacktargetavailabilitychanged`; opens `audio.webkitShowPlaybackTargetPicker()`), auto-stop timer, queue toggle; on phones lyrics and queue share one `panel` and replace the artwork. Stage (≥ 768px, header toggles): lyrics and queue are independent — lyrics (`panel === 'lyrics'`) fill a right column; the queue (stage-local state, open on entry only when `panel === 'queue'`) slides the artwork into an 80px thumbnail beside the title, moves the scrubber, transport and volume up (shared `layoutId` / `layout` springs) and rises below them as a rounded floating card (translucent black, backdrop blur, ring) in the left column. The turntable toggle (`Disc3`, "Turntable"; not for radio) flips `stageTurntable`: while it is on and the queue is closed, the large cover becomes the record on a turntable. Both are one element, `<StageArtwork/>` (`components/stage-artwork.tsx`; the platter and tonearm in `components/turntable.tsx`, geometry and timing in `lib/turntable.ts`), sized from its column's width and the viewport's height: the cover `min(column, viewport − 380px)` (at least 160px); the turntable, 112 × 100 units around a 92-unit record, as wide as the column at most and as tall as the cover less the lyric line's 68px (the full cover height with the lyrics column), so the controls do not move. Switching on, over 500 ms on the stage's curve, the cover shrinks, rounds into the record and slides onto the platter (its corner radius going to half its size), its picture fading to the song's disc art (`hooks/use-disc-art.ts` `useDiscArt`: `album.discArt` for `discNumber || 1`, read through the album page's `queryKeys.album` query; the cover stays on the record when there is none); the platter grows in under it from 120 ms, the grooves, sheen, spindle and arm base fade in from 220 ms, and the arm swings in from off the turntable to its rest from 300 ms and then, while the song plays, drops. Switching off, the arm swings away and the platter fades first, and from 80 ms the record turns back upright the shorter way while it becomes the cover again. Without the lyrics column `<CurrentLyricLineSlot/>` opens under the title as the record shrinks and the line fades in: the synced line being sung (by `barLyricIndex`) with its translation while translations show, at a fixed height, opening the lyrics on click. The artwork flight lands on the picture's box (`data-player-artwork-face`, round on the turntable), which does not turn: the record turns inside it (`data-player-artwork-spin`) and reports its angle to the flight (`registerArtworkAngle`). When playback starts the arm drops onto the record (700 ms) and the record speeds up after 550 ms to a turn every 3.6 s; on pause the record slows to a stop where it is and the arm lifts after 350 ms; the record turns by frames (eased speed, `hooks/use-record-spin.ts`), not a CSS animation. While down, the arm follows the song from the outer groove towards the centre (`tonearmAngle(currentTime / duration)`, the groove radius shrinking evenly), so a seek swings it there. The cover springs smaller while paused; the record does not. Under reduced motion the switch is a cross-fade, the record stands still and the arm moves without animation. The turntable is decorative (`aria-hidden`). The phone sheet's turntable toggle flips the same `stageTurntable`: `<SheetArtwork/>` (`stage-artwork.tsx`, the same element and transitions as the stage's, without the artwork flight or the double-click to the play source) centres the record in the artwork area rather than the whole turntable, so the tonearm sits to its right. `sheetRecordSize` (`lib/turntable.ts`) sizes the record: at most the area's content width, with the tonearm's base (`TURNTABLE_REACH`, 63/92 of the record right of its centre) 12px inside the area's padding box and the turntable inside the area's height; the cover is `min(width, height)` of the area's content box. In portrait, `<CurrentLyricLineSlot/>` opens under the title while the record still measures at least 200px beside it, its 68px taken from the artwork area (`hooks/use-sheet-area.ts` measures the area and the slot together, so the record's size does not follow the opening slot); landscape and shorter portrait sheets show the record alone. The lyrics and queue panels keep the cover thumbnail. Lyrics view: synced lines, active line bold/bright with others dimmed, auto-scroll with smooth centring (held for 3.5 s after the user scrolls), tap a line to seek there and play; plain lyrics scroll normally. In the line being sung, timed words (`DisplayLine.words`) light up one by one, each over its own length (400ms when its end is unknown), and those to come are at 45%; under reduced motion they switch at once (`SungText` in `components/sung-words.tsx`, also in the turntable's line and the document picture-in-picture window; the bottom bar and the Safari canvas show whole lines). `useActiveIndex` finds the line and the word: a timer counts on from the last published position, so they change on time. Bilingual lyrics (`groupBilingual`: consecutive synced lines with the same `start` → original + translations; otherwise space-separated `original 中文` or bracketed `original「中文」` lines when at least 2 and 60% of the lines with non-Chinese text split, credit lines such as `词：…` left out; a line splits only where kana, Hangul or text without any Chinese character is followed by purely Chinese text, so Chinese mixed with English stays whole; the brackets are dropped) render the translation beneath each line (~0.68em, dimmer), without timed words of its own; lines carry `lang` from `guessLang` (`ja`/`ko`/`zh`, with matching CJK font stacks in `index.css`). `TranslationToggle` (bottom action row on phones, stage header, side panel header; only while lyrics are open and have translations) flips the persisted playback pref `lyricsTranslation` (default on, also in Settings → Playback). Queue view: "Playing Next" list with drag handles (dnd-kit), shuffle / repeat / infinite (∞, `InfiniteButton`; also in the side panel header and Settings → Playback) toggles, clear; on touch devices a row swiped left past 96px or with an 800px/s flick is removed; `autoAdded` rows show ∞ before the artist and the header counts them ("3 suggested"); an empty queue in infinite mode says it is finding more songs.
 - **Desktop player bar** (Apple Music web layout): a floating, fully rounded glass pill (`--playerbar-h` = 56px, at most 880px wide, border and shadow) centred over the content — its slot spans from the sidebar's edge (the measured width of `[data-slot="sidebar-gap"]`) to the side panel's (`--player-panel-w`) and pads it by `--playerbar-gap` (1.25rem) plus the safe areas, so the sidebar and side panel reach the bottom of the window and the page scrolls under the pill. Inside: transport (shuffle and repeat where the pill has 36rem of room, a container query, so a side panel can hide them; prev, play/pause, next) | the song | lyrics, queue, volume, options (`BarOptions`). Controls used now and then sit in the options menu so the title keeps the width. Volume: the mute toggle and, right of it, a 96px slider that never folds, so nothing in the bar moves under the pointer; a pill with less than 42rem of room hides it. The slider is a row of 14 bars (`VolumeBeats`) lit up to the level, which jump on a fixed pattern while playing (not measured from the audio), as high as the volume is loud (`--beat`), and lie down to dots when paused or muted; with reduced motion they stand still at that height. Options: a `Settings2` button ("Player options") whose menu holds the layout options (`DockModeItems`, as in *Player layouts*), then "Lyrics in the bar" (a checkbox item, see *Lyrics in the bar*; absent on devices without hover), picture-in-picture lyrics (a checkbox item; absent when `pipLyricsSupport()` is `null`) and "Auto-stop timer", which opens the timer panel above the options group once the menu has closed and returns focus to the options button. While picture-in-picture lyrics are open or a timer is on, a tinted button for each sits before the options button: picture-in-picture closes the window, the timer one (a moon and the minutes left while a sleep timer runs, see *Auto-stop timer*) toggles its panel. The song: a row of 34px artwork (click → full-screen Now Playing, expand icon on hover), the left-aligned title over "artist · album" (13px / 12px, marquee when too long; the live badge for radio; a click on the title or between the links → floating window layout; each artist and the album link to their pages, except the artist of a segment entry that differs from the file's; a hovered link pauses its marquee and a link with keyboard focus rewinds it), a star only while the song is starred and the pill has 36rem of room, and the track "…" menu (which also has Favorite). Elapsed / −remaining and, unless the starred star is showing, the star (24px) sit over the end of the title line rather than beside it: they fade in while the song area is hovered or something in it has keyboard focus, the title fades out under them (a mask as wide as they are, plus 1.25rem), and they take pointer input only while hovered, so touch never hits the hidden star; underneath, across the whole song area, the progress (not for radio): a 4px line that thickens to 6px on hover; the mouse seeks to the position under the pointer on press and while dragging (`pointerRatio`), hovering shows a lighter fill up to the pointer and a time bubble above it, touch drags stay relative; slider keys as on the scrubber (`seekByKey`). Idle: a music placeholder, the idle title / hint and an empty line. Side panel (right, 360px) for queue / lyrics (bar layout only): its header has the Queue / Lyrics switch at a fixed width on the left and the open view's buttons (translation, picture-in-picture) and Close on the right, so the switch keeps its size and place.
 - **Auto-stop timer** (`useStopTimer` in `features/player/stop-timer.ts`, pure helpers in `lib/stop-timer.ts`, unit-tested;
   run by `StopTimerEngine`, `engine/stop-timer.ts`, started by `<AudioEngine/>`): `{sleep, idle, fade}`, two independent
@@ -3006,8 +3345,9 @@ features only through the player store, types and dock and the shell slots liste
   iOS): a 640×320 canvas (×2) with the cover-colour gradient, cover, title, artist, the current line (`wrapText`, ≤ 2 lines),
   translation and next line streams (`captureStream`) into a muted, nearly invisible inline `<video>` that enters
   picture-in-picture (`requestPictureInPicture`, else `webkitSetPresentationMode`); redraws on line / track / translation /
-  palette changes and every second; the video's play / pause drive the player and follow it; leaving picture-in-picture
-  stops it. Failures toast `player:pip.failed`.
+  palette changes and every second, as the stream needs frames; the video's play / pause drive the player and follow it; leaving picture-in-picture
+  stops it. Signing out closes either. Failures toast `player:pip.failed`, with `player:pip.tryAgain` after the switch to
+  video, as the failed window may have used up the click.
 - **Lyrics in the bar** (`usePlayerDock().barLyrics`, off by default; `useBarLyric` in `features/player/hooks/use-bar-lyric.ts`, `barLyricIndex`
   in `lib/bar-lyrics.ts`, unit-tested): while on, the bottom bar shows the line of synced lyrics being sung in place of the title
   and "artist · album": 13px over its first translation (12px, while `lyricsTranslation` is on), or alone at 14px, each cut
@@ -3016,9 +3356,9 @@ features only through the player store, types and dock and the shell slots liste
   in full-screen Now Playing, while picture-in-picture lyrics are open, and on devices without hover. The song also returns at
   once while the song area is hovered or has its "…" menu open, or something in the hidden text has keyboard focus, and goes 400 ms after. Lines slide and
   fade; the swap with the song only fades. The line is hidden from screen readers; the song always stays in the document.
-- **Player layouts** (≥ 768px, layout menu = the `PictureInPicture2` button in the window and the top of the bar's options menu, with three radio options top to bottom: full screen — opens Now Playing over the current layout, disabled while idle —, floating window, bottom bar; the last two are persisted in `usePlayerDock`): *bottom bar* (default; see *Desktop player bar*; a centred handle tab above it holds a chevron and a pin, shown on hover / focus while pinned and always while unpinned or on devices without hover; *unpinned* = auto-hide, NetEase style: the bar slides below the viewport leaving the handle; hovering the handle / bottom edge or keyboard focus peeks it until the pointer or focus leaves, and a press outside hides it; the chevron hides the bar right away — unpinning a pinned bar — or shows a hidden one; the pin switches between pinned and auto-hide, and a bar that was just unpinned stays up until the pointer or focus leaves); *floating window* (bottom-right 400×min(640px, viewport − 3rem), artwork backdrop like Now Playing: play source and queue position, grabber → bottom bar, layout menu, full screen; artwork that scales down while paused — double-click → the page the song was played from, see *Play source* —, title/star/…, scrubber, shuffle/prev/play/next/repeat, volume, lyrics/translation/AirPlay/auto-stop timer/queue — lyrics and queue replace the artwork inside the window; not modal). The floating window renders nothing while idle and hides under full-screen Now Playing, which is available from every layout and returns to it on close. Transitions: switching between bar and window plays both sides at once (one `AnimatePresence` in `<PlayerDock/>`) — the bar slot sinks below the viewport while the window grows out of its bottom-right corner (scale 0.9 → 1), and the window shrinks back into the corner while the bar rises a beat later. The full-screen stage grows out of the docked player and collapses back into it: a `clip-path` inset from the bar's pill or the window (`[data-player-surface]`, measured when each animation starts against the box of a `fixed inset-0` probe — the viewport less the reserved scrollbar gutter, which `clientWidth` stops subtracting once scrolling is locked —, `insetClipPath` capping the radius at half the shorter side) to the whole window, fading out at the end of the close, while the stage's content (not its backdrop) zooms uniformly from 0.92 around the docked player's centre (`rectCentreIn`) and back; a window mounted under a closing stage starts in place. Meanwhile the cover flies between the dock's artwork and the stage's (`hooks/artwork-flight.ts`, `flyArtwork`, started in a layout effect on open and when the stage starts leaving): a copy of the larger loaded picture (the stage's `data-player-artwork-face`, else the `<CoverArt/>` with `data-slot="cover-art"`, inside `[data-player-artwork="bar" | "window" | "stage"]`) in a `z-60` layer above everything, following both ends' live rects each frame with the stage's duration and curve, its corner radius and shadow growing with its size, and a copy of the record turning from the record's angle to the other end's the shorter way, while both real covers are hidden; it lands where the zooming content puts the stage's cover, a new flight replaces one in progress, and it is skipped when either cover is off screen (a hidden auto-hide bar). A leaving stage or window keeps the layout it had (`useHeldWhileExiting`: the stage's lyrics column / queue card, the window's artwork), so the panel that opening or closing hands over does not re-lay it out. Without a docked surface (idle window) the stage slides 40px and fades; reduced motion only fades, with no zoom or flight. Phones keep the mini pill + sheet.
+- **Player layouts** (≥ 768px, layout menu = the `PictureInPicture2` button in the window and the top of the bar's options menu, with three radio options top to bottom: full screen — opens Now Playing over the current layout, disabled while idle —, floating window, bottom bar; the last two are persisted in `usePlayerDock`): *bottom bar* (default; see *Desktop player bar*; a centred handle tab above it holds a chevron and a pin, shown on hover / focus while pinned and always while unpinned or on devices without hover; *unpinned* = auto-hide, NetEase style: the bar slides below the viewport leaving the handle; hovering the handle / bottom edge or keyboard focus peeks it until 500 ms after the pointer and focus leave and its menus close, and a press outside hides it at once (a touch at the edge or a mouse click in the bar does not peek it); the chevron hides the bar right away — unpinning a pinned bar — or shows a hidden one; the pin switches between pinned and auto-hide, and a bar that was just unpinned stays up until the pointer or focus leaves); *floating window* (bottom-right 400×min(640px, viewport − 3rem), artwork backdrop like Now Playing: play source and queue position, grabber → bottom bar, layout menu, full screen; artwork that scales down while paused — double-click → the page the song was played from, see *Play source* —, title/star/…, scrubber, shuffle/prev/play/next/repeat, volume, lyrics/translation/AirPlay/auto-stop timer/queue — lyrics and queue replace the artwork inside the window; not modal). The floating window renders nothing while idle and hides under full-screen Now Playing, which is available from every layout and returns to it on close. Transitions: switching between bar and window plays both sides at once (one `AnimatePresence` in `<PlayerDock/>`) — the bar slot sinks below the viewport while the window grows out of its bottom-right corner (scale 0.9 → 1), and the window shrinks back into the corner while the bar rises a beat later. The full-screen stage grows out of the docked player and collapses back into it: a `clip-path` inset from the bar's pill or the window (`[data-player-surface]`, measured when each animation starts against the box of a `fixed inset-0` probe — the viewport less the reserved scrollbar gutter, which `clientWidth` stops subtracting once scrolling is locked —, `insetClipPath` capping the radius at half the shorter side) to the whole window, fading out at the end of the close, while the stage's content (not its backdrop) zooms uniformly from 0.92 around the docked player's centre (`rectCentreIn`) and back; a window mounted under a closing stage starts in place. Meanwhile the cover flies between the dock's artwork and the stage's (`hooks/artwork-flight.ts`, `flyArtwork`, started in a layout effect on open and when the stage starts leaving): a copy of the larger loaded picture (the stage's `data-player-artwork-face`, else the `<CoverArt/>` with `data-slot="cover-art"`, inside `[data-player-artwork="bar" | "window" | "stage"]`) in a `z-60` layer above everything, following both ends' live rects each frame with the stage's duration and curve, its corner radius and shadow growing with its size, and a copy of the record turning from the record's angle to the other end's the shorter way, while both real covers are hidden; it lands where the zooming content puts the stage's cover, a new flight replaces one in progress, and it is skipped when either cover is off screen (a hidden auto-hide bar). A leaving stage or window keeps the layout it had (`useHeldWhileExiting`: the stage's lyrics column / queue card, the window's artwork), so the panel that opening or closing hands over does not re-lay it out. Without a docked surface (idle window) the stage slides 40px and fades; reduced motion only fades, with no zoom or flight. Phones keep the mini pill + sheet.
 - **Play source** (`lib/play-source.ts` `playSource`, unit-tested; `hooks/use-play-source.ts` `usePlaySource`): the page the current entry was played from — its `from` when it is an in-app path, named by `fromName` (Home is named `nav.home` and `/search?q=` `player:source.search` with the query, in the current language), else its album's page (`albumPath`) named by the album; nothing for radio without `from` or a song without an album. `from` is not checked when shown: a deleted or no longer visible album, artist or playlist (the server answers 404 for both) shows its page's not-found state, and once that page's query (`queryKeys.album` / `artist` / `playlist`, `pageItem`) holds a 404 the source falls back to the song's album, or to nothing when that is gone too. Going there closes full-screen Now Playing and navigates unless that page is open. `PlaySourceLink` (`components/play-source-link.tsx`, labelled `player:source.label`; absent while the source has no name): in the floating window header the name alone before the queue position (11px, truncated; the header grid is `minmax(0,1fr) auto minmax(0,1fr)` so the grabber stays centred); on the phone sheet under the grabber (landscape: above the title) and centred in the stage header, "Playing from" (`player:source.playingFrom`, 10px caps) over the name (13px semibold), at least 44px tall. Double-clicking the artwork in the floating window or on the stage (large or beside the title; `NowPlayingArtwork opensSource`) does the same; a second click's mouse-down is cancelled so the title is not selected. The bar's artwork (a click opens full screen) and the phone sheet (drag to close) have no double-click.
-- Audio engine: single `HTMLAudioElement`, `preload="auto"`, next track preloaded ~20 s before the end with a second element; the next entry's cover (`CoverPrefetch`, `engine/cover-prefetch.ts`, `nextCoverArt` in `lib/cover-prefetch.ts`, unit-tested, started by `<AudioEngine/>`) is fetched and decoded 1 s after each track change unless it is the cover on screen: the player bar size and the Now Playing palette always, the 512px artwork and the 128px backdrop while full-screen Now Playing or the desktop window is shown, independent of the preload setting; Media Session (metadata with artwork 96–512, play/pause/prev/next/seekto/seekbackward/seekforward, `setPositionState`); scrobble "now playing" on start and submission, with the entry's `playOrigin`, after 50 % or 4 min (not for segment entries, §9.2), and `/api/skip` for a song skipped early (§9.2), all best effort: a failed report is dropped, and a demo server is sent none; queue persisted to localStorage immediately and to `/api/queue` debounced (10 s) so the Subsonic clients can resume it; restore on load (paused). Streaming quality setting (original / 320 / 192 / 128 kbps + format) → stream URL params. ReplayGain option (track/album/off) applied via volume scaling (not on iOS), from the tags or, for a track without a gain tag, the measured loudness (`GET /api/loudness/{id}`): while playing, `LoudnessLookup` (`lib/loudness.ts`, unit-tested) asks for the current track and then the next, one at a time (with ReplayGain on for those without a gain tag, with the smart crossfade on for all but program and segment entries; never on iOS, in demo mode, or for radio; while paused it starts nothing and stops a request for a track that is neither); with the smart crossfade on, it then asks with `sound=true`, once per track, for the sound spans missing from the answers; a `503` with `Retry-After` (another file is being measured) waits that long (1–60 s) and asks again for the track leading by then, while another failure is not repeated until a different track leads; a factor that changes mid-track moves over 400 ms. Keyboard (`engine/keyboard.ts`, decisions in `lib/shortcut-keys.ts`, unit-tested): space, ←/→ seek 5s, shift+←/→ prev/next, m mute, Esc blurs the focused element unless a dialog, menu or select's options are open (Ctrl/⌘+K, Spotlight search & quick actions, belongs to the app shell; Settings › Playback lists them all). None act while typing in a text field or with Ctrl/Alt/⌘ held; space and ←/→ also yield to an open modal dialog, menu or select's options (`MODAL_SELECTOR`; a click on a select leaves its option with pointer focus). Each focused element records its focus origin: a pointer press, or a navigation key (Tab, arrows, Home/End, Page Up/Down); focus restored by Escape or Enter closing a surface keeps the origin of the press that opened it, and focus that returns with the window keeps its origin. A control with keyboard focus keeps its keys: buttons, links and checkboxes/switches keep space, sliders, tabs, radios, options, selects and menu items keep space and ←/→ (a plain button never keeps the arrows); a component that handles a key and calls `preventDefault` keeps it too. A control with pointer focus gives space and ←/→ to the player in the capture phase, before it sees them, and loses focus. Segment entries play only their part of the file (§9.2). A failed preload is not repeated: that entry loads when its turn comes.
+- Audio engine: one `HTMLAudioElement` plays while a second one buffers the next track from ~20 s before the end (`preload="auto"`); on iOS one element does both, as WebKit requires a user gesture per element. An original file seeks by byte range; a converted stream seeks within what is buffered, else it is requested again with a new `offset` (while paused, on the next play). Pausing radio drops its stream, and playing again joins at the live edge. A pause from outside (headphones unplugged, a system interruption, AirPlay) pauses the player; the next entry's cover (`CoverPrefetch`, `engine/cover-prefetch.ts`, `nextCoverArt` in `lib/cover-prefetch.ts`, unit-tested, started by `<AudioEngine/>`) is fetched and decoded 1 s after each track change, which leaves the network to the current cover first, unless it is the cover on screen: the player bar size and the Now Playing palette always, the 512px artwork and the 128px backdrop while full-screen Now Playing or the desktop window is shown, independent of the preload setting; Media Session (metadata with artwork 128, 256 and 512, or the placeholder (§9.3); play/pause/prev/next, stop, which pauses and rewinds, and, except for radio, `seekto`; never `seekbackward` / `seekforward`, which iOS shows on the lock screen in place of previous / next; `setPositionState`); scrobble "now playing" on start and submission, with the entry's `playOrigin`, after 50 % or 4 min (not for segment entries, §9.2), and `/api/skip` for a song skipped early (§9.2), all best effort: a failed report is dropped, and a demo server is sent none; queue persisted to localStorage immediately and to `/api/queue` debounced (10 s) so the Subsonic clients can resume it; restore on load (paused). Streaming quality setting (original / 320 / 192 / 128 kbps + format) → stream URL params (`planStream` in `lib/stream.ts`): the original (`format=raw`), unless the browser cannot play it (`canPlayType`; converted at the limit, at 320 kbps without one) or there is a limit and the file is lossless (the lists of `transcode.IsLossless`, §5.10), above the limit, or of unknown bit rate. In place of a format the browser cannot play comes AAC on iOS, else MP3. A changed setting applies from the next stream loaded. The element's volume is the slider's position squared (a perceptual curve) × normalization × the auto-stop fade. ReplayGain option (track/album/off) applied via volume scaling (not on iOS), from the tags (a missing track or album gain is taken from the other; peaks limit the gain, which never amplifies) or, for a track without a gain tag, the measured loudness (`GET /api/loudness/{id}`): while playing, `LoudnessLookup` (`lib/loudness.ts`, unit-tested) asks for the current track and then the next, one at a time (with ReplayGain on for those without a gain tag, with the smart crossfade on for all but program and segment entries; never on iOS, in demo mode, or for radio; while paused it starts nothing and stops a request for a track that is neither); with the smart crossfade on, it then asks with `sound=true`, once per track, for the sound spans missing from the answers; a `503` with `Retry-After` (another file is being measured) waits that long (1–60 s) and asks again for the track leading by then, while another failure is not repeated until a different track leads; a factor that changes mid-track moves over 400 ms. Keyboard (`engine/keyboard.ts`, decisions in `lib/shortcut-keys.ts`, unit-tested): space, ←/→ seek 5s, shift+←/→ prev/next, m mute, Esc blurs the focused element unless a dialog, menu or select's options are open (Ctrl/⌘+K, Spotlight search & quick actions, belongs to the app shell; Settings › Playback lists these, but not the sidebar's Ctrl/⌘+B, §9.3). None but Esc act while typing in a text field, and none with Ctrl/Alt/⌘ held; space, ←/→ and m also yield to an open modal dialog, menu or select's options (`MODAL_SELECTOR`; a click on a select leaves its option with pointer focus). Each focused element records its focus origin: a pointer press, or a navigation key (Tab, arrows, Home/End, Page Up/Down); focus restored by Escape or Enter closing a surface keeps the origin of the press that opened it, and focus that returns with the window keeps its origin. A control with keyboard focus keeps its keys: buttons, links and checkboxes/switches keep space, sliders, tabs, radios, options, selects and menu items keep space and ←/→ (a plain button never keeps the arrows); a component that handles a key and calls `preventDefault` keeps it too. A control with pointer focus gives space and ←/→ to the player in the capture phase, before it sees them, and loses focus. Segment entries play only their part of the file (§9.2). A failed preload is not repeated: that entry loads when its turn comes.
 - **Gapless playback** (`preloadNext` preference, on by default; `engine/gapless.ts`, unit-tested with the engine): an
   element is heard some time after its `play()`, depending on the browser and the audio device, so the next entry starts
   that much before the current file ends. The old element plays to its end at its own volume, at most 0.5 s longer than
@@ -3043,7 +3383,7 @@ features only through the player store, types and dock and the shell slots liste
   when the file ends. Pausing, seeking, or changing the entry ends the old song at once. There is no crossfade between
   consecutive songs of an album (the next track number, or track 1 of the next disc; unnumbered songs count as
   consecutive), for radio, program and segment entries, with repeat one, while "At the end of this song" is set, on
-  AirPlay (`webkitCurrentPlaybackTargetIsWireless`), and while neither song is measured. Safari lets an element start
+  AirPlay (`webkitCurrentPlaybackTargetIsWireless`), which plays one element at a time, and while neither song is measured. Safari lets an element start
   without a click only once it was loaded during one, so every `play()` also calls `load()` on an empty spare element.
 - **Playback failures** (`PlaybackRecovery`, `engine/recovery.ts`; decisions in `lib/connection-loss.ts`, unit-tested): a media
   error does not tell a bad file from a lost connection, so when the current entry fails while playing, the engine unloads
@@ -3055,7 +3395,7 @@ features only through the player store, types and dock and the shell slots liste
   auto-stop timer, another entry, and `dispose()` cancel the recovery and its late answers. Refused autoplay leaves the
   entry paused. A 401 goes the usual way to the sign-in page. When the server answers at once, the entry is loaded again
   where it stopped, for a connection that was only interrupted; it is skipped with a toast when it fails again within 10 s
-  of that position, and right away for `MEDIA_ERR_DECODE` and for radio. Three skips without playback in between pause.
+  of that position, and right away for `MEDIA_ERR_DECODE` and for radio. The third failed entry without playback in between pauses instead of being skipped.
   An entry that fails while paused is unloaded and loads again on the next play.
 - **Program resume** (`engine/program-resume.ts`, pure helpers in `lib/program-resume.ts`, unit-tested): for an entry
   with `program` the engine starts the stream inside the user's gesture, like a song (iOS needs `play()` there): at the
@@ -3069,14 +3409,14 @@ features only through the player store, types and dock and the shell slots liste
   (keepalive); within the first 5 s or the last 30 s, and at the end, the bookmark is deleted instead. Unchanged saves
   are skipped, and a successful one refreshes the `bookmarks` and `programs` queries (and, when it deleted the bookmark,
   the album). Seeking, play counting and queue sync are the same as for songs; scrobbles of episodes stay local (§5.16).
-- **PWA**: `vite-plugin-pwa` (generateSW, `registerType: 'prompt'` with an "update available" toast), manifest (name "Rainy", short_name "Rainy", `display: standalone`, theme/background colours for light+dark, icons 64/192/512/maskable + apple-touch-icon 180 and `favicon.ico`, generated by `pnpm generate-pwa-assets` from `public/icon-source.png` (rounded tile) and `public/icon-source-maskable.png` (full bleed), which the precache ignores; `webp` is precached so the mascot art works offline), iOS meta tags (`apple-mobile-web-app-capable`, `apple-mobile-web-app-status-bar-style=black-translucent`, `viewport-fit=cover`), navigateFallback `index.html` with denylist `/api`, `/rest`. Runtime caching: `/api/cover/*` CacheFirst (500 entries, 30 days); never cache `/api/stream`, `/api/download`, `/api/events`.
+- **PWA**: `vite-plugin-pwa` (generateSW, `registerType: 'prompt'` with an "update available" toast; an open, online app checks for an update every hour, and a toast says once, after the first install, that the app works offline), manifest (name "Rainy", short_name "Rainy", `display: standalone`, launching it again focuses the open window, shortcuts to Search and Favorites, theme/background colours for light+dark, icons 64/192/512/maskable + apple-touch-icon 180 and `favicon.ico`, generated by `pnpm generate-pwa-assets` from `public/icon-source.png` (rounded tile) and `public/icon-source-maskable.png` (full bleed), which the precache ignores; `webp` is precached so the mascot art works offline), iOS meta tags (`apple-mobile-web-app-capable`, `apple-mobile-web-app-status-bar-style=black-translucent`, `viewport-fit=cover`), navigateFallback `index.html` with denylist `/api`, `/rest`. Runtime caching: `/api/cover/*` CacheFirst (500 entries, 30 days); never cache `/api/stream`, `/api/download`, `/api/events`.
 
 ### 9.5 Management UI
 - **Add** (sidebar entry; page title "Add") has four route tabs (`AddTabs`): Upload, Links, Online, and Review. Review
   carries the number of staged downloads (`stagingCountQuery`, `/manage/staging/count`) as a badge while there are some
   (`SectionTabs` `badges`). Upload, Links and Online each start with `AddBar`, the destination chips:
-  library (only with several; with none, a notice under the bar and nothing is added), folder (a popover with the path
-  input and a Browse button opening `FolderPicker`; an invalid path turns the chip red with the error under the bar), organizing (a chip reading "By tags" / "As is" whose
+  library (only with several, the first until another is chosen; with none, a notice under the bar and nothing is added), folder (a popover with the path
+  input and a Browse button opening `FolderPicker`; a backslash counts as a slash; a path with a `.` or `..` part is invalid and turns the chip red with the error under the bar), organizing (a chip reading "By tags" / "As is" whose
   popover shows the pattern from `GET /manage/placement` and, for administrators, a link to `/admin/settings#organize`), and on
   Links and Online a "Review first" toggle. The destination (`useDestination`) is kept while switching pages; the
   server job list (`DownloadJobs`, links on Links, online music on Online; `useJobNotifications` toasts finished jobs
@@ -3088,16 +3428,16 @@ features only through the player store, types and dock and the shell slots liste
   or album tag (`untagged`) are prompted for the same way everywhere (`promptUntagged`): a warning toast with a "Fill in
   tags" action when the batch or job finishes, and a "Fill in tags" button on the upload row / job row; both open the tag
   editor on those tracks.
-- **Tracks** list `/manage`: virtualized track table (checkbox column, cover, title, artist, album, album artist, #, disc, year, genre, format, bitrate, path; sortable; column visibility), search + filters (album/artist/genre/folder/missing), multi-select (click, shift-range, ctrl/cmd toggle, select all matching). Desktop: one 48 px row holds the search bar (search, filters, then a columns menu and a rescan button for the filtered library, else the first library, narrowed to the folder filter when set) or, while something is selected, the selection bar (`SelectionBar`: clear, count, select all matching; Edit tags, Rename/Organize, Delete, and a More menu with Cover, Fix encoding, Rebuild tags, Rescan), so the rows never move; filter chips sit below it. Mobile: list with selection mode; its bottom action bar covers the tab bar and hides the mini player until selection mode ends.
-- **Music-file confirmations**: tag, cover, and lyric saves (including Ctrl/Cmd+S),
-  rename, encoding repair, tag rebuild, delete-to-trash, and permanent trash purge
-  require two stages in the web app: review, then an explicit acknowledgement and
-  final action. Canceling either stage sends no mutation request. Reopening starts
-  at stage one; failed requests restart confirmation. API manager authorization and
+- **Tracks** list `/manage`: virtualized track table (checkbox column, cover, title, artist, album, album artist, #, disc, year, genre, format, bitrate, length, size, path, changed; sortable but for cover, disc and genre; column visibility, remembered in the browser), of which only the pages of 100 rows around the visible ones are loaded (`lib/paged-tracks.ts`), search + filters (library/album/artist/genre/folder/missing) kept in the URL, so other pages can link to a filtered table (`/manage?albumId=…`), multi-select (click, shift-range, ctrl/cmd toggle, select all matching, also with Ctrl/Cmd+A, whose ids are asked for only when an action needs them; Esc clears; the tag editor takes at most 2,000 tracks, and Rescan of tracks in more than 20 folders scans their top-level folders). Desktop: one 48 px row holds the search bar (search, filters, then a columns menu and a rescan button for the filtered library, else the first library, narrowed to the folder filter when set) or, while something is selected, the selection bar (`SelectionBar`: clear, count, select all matching; Edit tags, Rename/Organize, Delete, and a More menu with Cover, Fix encoding, Rebuild tags, Rescan), so the rows never move; filter chips sit below it. Mobile: list with selection mode; its bottom action bar covers the tab bar and hides the mini player until selection mode ends.
+- **Music-file confirmations**: the Cover action, rename, encoding repair, tag
+  rebuild, delete-to-trash, and permanent trash purge (but not a save in the tag
+  editor, whose footer reviews the changes) require two stages in the web app:
+  review, then an explicit acknowledgement and final action. Canceling either
+  stage sends no mutation request. Reopening starts at stage one; failed requests restart confirmation. API manager authorization and
   filesystem checks remain authoritative; API shapes are unchanged.
-- **Tag editor** (`TagEditorHost`, opened via `useUI.openTagEditor(ids)`): right-side Sheet (desktop, ~560px) / full-screen Drawer (mobile). Header (`EditorHeader`): the 88px cover is the cover control (`CoverControl`, a popover: choose image (also drop on the cover or paste into the menu), find cover online → `OnlineDialog`, remove (optionally moving the folder image to the trash), apply to the selected tracks / whole album, embed and/or save as folder image; a pending change shows a badge and can be undone), the draft's title and artist · album (wrapping, live), and one line of format · bitrate · sample rate · duration (several tracks: their formats, rates and total length). Tab row: *Tags*, *Lyrics*, *Songs*, *Raw tags* (several tracks: *Tags* and *Raw tags* only), with *Search online* and *Tools* as icon buttons. *Tags* (`TagsTab`; title, artist, then an Album group: album, album artist, track `n / total` and disc `n / total`, date | genre; the optional fields composer, disc subtitle, BPM, compilation, comment show only when they hold a value or are mixed/dirty, otherwise as "+ Field" chips; each field has an unsaved dot and a revert button; with several tracks the form holds only shared fields — no title or track number, a track total instead — differing values show a "Multiple values" placeholder and are only written if edited, and with at most five distinct values an "N values" menu (`fieldChoices`) lists each with its track count and writes the picked one to all; below, *Tracks* (`TrackList`) edits each track's number, title and disc in place, where tool results land; a collapsible *File info* closes the tab with read-only file info, including the embedded pictures; artist, album artist, composer and genre are `MultiValueInput` chips (`@/components/multi-value-input`) — `;` or Enter adds one (genres also `,` `，` `、`), a pasted list splits, clicking a chip takes it back into the text field and committing puts it back at its position (`lib/multi-value.ts`), Backspace on an empty field removes the last one), *Lyrics* (textarea with LRC highlighting, "insert timestamp at current playback time" button that also restamps following lines sharing the old timestamps, target embedded / .lrc; `analyzeBilingual` runs on every edit and, when most non-Chinese lines (credit lines such as `词：…` excepted) are `original 中文` or `original「中文」`, shows a banner with a preview and "Split lines" → `toPairedLrc` rewrites timed lines as same-timestamp pairs, original first; nothing is applied without the user; a "Bilingual" badge marks already paired text), *Songs* (one track: the segments of its `.cue` sheet — paste a timeline (`lib/segments.ts` `parseTimeline`: one song per line, `03:21 Song / Original artist`, `1:02:03 - Song`, `03:21~07:45 Song`, list markers ignored; a song without an end runs to the next), then edit each song's title, original artist, start and end (`h:mm:ss`, `m:ss`, `.fff`), take a time from playback of the whole file ("Now") or play from 3 s before it; rows are checked like the server does and block saving while invalid; saved with `PUT /manage/tracks/{id}/segments`), *Raw tags* (compact key/value table incl. custom keys; keys a Tags field edits (`FIELD_OF_KEY`) are read-only with an "Edit in Tags" link, the others are edited in place, removed (undoable before saving; shown on hover/focus) or added in the last row). *Search online* (`OnlineDialog`, `lib/online.ts`): pick a catalogue, search (prefilled with title + artist, or album + album artist for several tracks), open a result to see current → new values with checkboxes (fields that would change are pre-selected; with several tracks only album-level fields are offered), plus the cover (proxied through `/manage/metadata/cover`) and, for one track, lyrics with an optional translation paired as same-timestamp lines; "Fill in editor" only changes the draft — the user saves as usual. When `onlineMetadata` is off the dialog explains how to enable it. Tools menu with preview-before-apply: auto-number tracks (by current order), tags from filename pattern, find & replace in a field (regex optional), case transforms, copy field to field, clear field. Footer (`SaveBar`): "N changes" expands a review (`reviewTagChanges`: field old → new, or "changed on N tracks"; raw keys; cover; lyrics; songs) with the number of files written; Save ("Save to N tracks" for several; also Ctrl/Cmd+S) writes directly, without a confirmation dialog → `POST /api/manage/tags` with per-track diffs only; show per-track errors and keep the failed tracks' edits.
+- **Tag editor** (`TagEditorHost`, opened via `useUI.openTagEditor(ids)`): right-side Sheet (desktop, ~560px) / full-screen Drawer (mobile); closing it with unsaved changes asks first, and it edits the tags as they were when it opened, whatever a scan changes meanwhile. Header (`EditorHeader`): the 88px cover is the cover control (`CoverControl`, a popover: choose image (also drop on the cover or paste into the menu), find cover online → `OnlineDialog`, remove (optionally moving the folder image to the trash), apply to the selected tracks / whole album, embed and/or save as folder image; a pending change shows a badge and can be undone), the draft's title and artist · album (wrapping, live), and one line of format · bitrate · sample rate · duration (several tracks: their formats, rates and total length). Tab row: *Tags*, *Lyrics*, *Songs*, *Raw tags* (several tracks: *Tags* and *Raw tags* only), with *Search online* and *Tools* as icon buttons. *Tags* (`TagsTab`; title, artist, then an Album group: album, album artist, track `n / total` and disc `n / total`, date | genre; the optional fields composer, disc subtitle, BPM, compilation, comment show only when they hold a value or are mixed/dirty, otherwise as "+ Field" chips; each field has an unsaved dot and a revert button; a total goes where the file keeps it, `n/total` in the number tag or a `TRACKTOTAL` / `DISCTOTAL` of its own (FLAC, Ogg and Opus files with neither get the latter), and any other total tag is removed; a changed date also changes the year of a `YEAR` tag the file has; with several tracks the form holds only shared fields — no title or track number, a track total instead — differing values show a "Multiple values" placeholder and are only written if edited (emptying the field again leaves the tracks alone; the Clear field tool and *Raw tags* remove a tag from all), and with at most five distinct values an "N values" menu (`fieldChoices`) lists each, the most common first, with its track count and writes the picked one to all; below, *Tracks* (`TrackList`) edits each track's number, title and disc in place, where tool results land; a collapsible *File info* closes the tab with read-only file info, including the embedded pictures; artist, album artist, composer and genre are `MultiValueInput` chips (`@/components/multi-value-input`) — `;` or Enter adds one (genres also `,` `，` `、`), a pasted list splits, clicking a chip takes it back into the text field and committing puts it back at its position, commas and all (`Artist, With Comma` stays one value), a value already there in any case is not added twice (`lib/multi-value.ts`), Backspace on an empty field removes the last one), *Lyrics* (textarea with LRC highlighting, "insert timestamp at current playback time" button that also restamps following lines sharing the old timestamps, target embedded / .lrc, opening on the one that plays; a save writes text to one before it empties the other, so a failure loses neither; `analyzeBilingual` runs on every edit and, when most non-Chinese lines (credit lines such as `词：…` excepted) are `original 中文` or `original「中文」`, shows a banner with a preview and "Split lines" → `toPairedLrc` rewrites timed lines as same-timestamp pairs, original first; nothing is applied without the user; a "Bilingual" badge marks already paired text), *Songs* (one track: the segments of its `.cue` sheet — paste a timeline (`lib/segments.ts` `parseTimeline`: one song per line, `03:21 Song / Original artist`, `1:02:03 - Song`, `03:21~07:45 Song`, list markers and lines without a time ignored; a song without an end runs to the next; at most 99 songs), then edit each song's title, original artist, start and end (`h:mm:ss`, `m:ss` or seconds, with `.fff`; shown in tenths, a time left as it is keeps its milliseconds), take a time from playback of the whole file ("Now") or play from 3 s before it; rows are checked like the server does and block saving while invalid; saved with `PUT /manage/tracks/{id}/segments`), *Raw tags* (compact key/value table incl. custom keys, without the lyrics tags; keys a Tags field edits (`FIELD_OF_KEY`) are read-only with an "Edit in Tags" link, the others are edited in place, removed (undoable before saving; shown on hover/focus) or added in the last row (letters, digits, spaces and `_:.-/`, at most 64 characters); emptying one the tracks disagree on leaves them alone). *Search online* (`OnlineDialog`, `lib/online.ts`): pick a catalogue, search (prefilled with title + artist, or album + album artist for several tracks, and run at once), a badge on each result says whether its length is within 3 s of the track's, within 10 s or further off, open a result to see current → new values with checkboxes (fields that would change are pre-selected; with several tracks only album-level fields are offered), plus the cover (proxied through `/manage/metadata/cover`) and, for one track, lyrics with an optional translation paired as same-timestamp lines (without empty and `//` lines and those that repeat the original); "Fill in editor" only changes the draft — the user saves as usual. When `onlineMetadata` is off the dialog explains how to enable it. Tools menu with preview-before-apply: auto-number tracks (by current order, file name or path, starting again for each album and, optionally, disc; optionally with the total), tags from filename pattern (the rename tokens and `{ignore}` for text to skip; folders with `/`; remembered), find & replace in a field (regex optional), case transforms (title case keeps acronyms, inner capitals and small words such as `of`), copy field to field (optionally only where it is empty), clear field. Footer (`SaveBar`): "N changes" expands a review (`reviewTagChanges`: field old → new, or "changed on N tracks"; raw keys; cover; lyrics; songs) with the number of files written, unknown for the cover of a whole album; Save ("Save to N tracks" for several; also Ctrl/Cmd+S) writes directly, without a confirmation dialog → `POST /api/manage/tags` with per-track diffs only; show per-track errors and keep the failed tracks' edits.
 - **Rename / organize** dialog: pattern input with token chips + saved default from settings, live preview table (from → to, status badges), apply.
-- **Upload** `/manage/upload`: drag & drop zone (files + folders), per-file progress (XHR upload progress), target library + folder picker; files picked or dropped (folders included) are placed like every other import.
+- **Upload** `/manage/upload` (`?libraryId=`, `?dir=` set the destination): drag & drop zone (files + folders; only audio files are taken, hidden ones left out), per-file progress (XHR upload progress), one request per file and two at a time, which go on while other pages are open (closing the tab asks first), target library + folder picker; files picked or dropped (folders included) are placed like every other import.
 - **Links** `/manage/links` (`LinkDownload` below `AddBar`): YouTube / bilibili / SoundCloud link (share text accepted; `detectSite` shows a site chip), audio format
   (original / M4A / MP3 / Opus, remembered), "whole playlist", same destination; the job list polls
   `/manage/downloads` every second while a job is active (progress, entry n/m, speed, ETA, cancel / retry / remove, Edit tags
@@ -3112,7 +3452,7 @@ features only through the player store, types and dock and the shell slots liste
   FLAC / 320K / 128K, "a lower one is used when missing", embed lyrics, embed cover; quality, toggles and platform are
   remembered), a search form (platform select + query), and results as rows (checkbox, proxied cover, title, artists ·
   album, duration, the quality badge a download would ask for with all sizes in its title, catalogue page link, a
-  download button); "Load more" pages through results (`useInfiniteQuery`, key `['online-search', platform, q]`, not a
+  download button); "Load more" pages through results, leaving out songs already listed (`useInfiniteQuery`, key `['online-search', platform, q]`, not a
   library root). A floating bar downloads the selection (sent in batches of 50).
 - **Review** `/manage/review` (`stagingQuery`, key `['manage', 'staging']`): staged downloads as rows (checkbox, embedded
   cover from `/manage/staging/{id}/picture`, title — artists · album, the target path or the error, format · size ·
@@ -3124,9 +3464,9 @@ features only through the player store, types and dock and the shell slots liste
   the DATE and YEAR keys the file has, YEAR keeping only the year, or to DATE when it has neither);
   Save sends `PATCH` and shows the new target, "Save and import" saves first. Imports toast imported / skipped / failed
   counts and prompt for untagged tracks (`promptUntagged`).
-- **Folders** view of Tracks `/manage/folders` (`lib/folder-explorer.ts`, unit-tested): top path breadcrumb bar (with optional multi-library selector; Upload here and an Actions menu with rescan, open in manager, mark / unmark as program folder (`lib/program-folders.ts`; not at the root, not inside a marked folder or a program library), and selection actions; a "Program folder" badge on a marked folder and an "In a program folder" one below it, on the bar and on subfolder tiles, and a "Program library" badge on the bar anywhere in a program library; icon only on phones), progressive folder tree sidebar (collapsible rail on wide panels, drawer / popover picker on compact viewports), subfolder and per-track playback / actions, multi-select tag editing / cover / rename / delete, content grouped into folders, audio, images, lyrics & text, and other files (group headings appear only when a folder holds more than one kind), image thumbnail gallery and text / timed-LRC lightbox (`FolderPreviewDialog`; text keyed by path and mtime; timed LRC rows in time order, one per timestamp of a stacked line, `[key:value]` header lines hidden).
-- **Maintenance** (`MAINTENANCE_SECTION`): **Groups** `/manage/groups` (every group with members from `GET /manage/artist-groups`, filtered by group or member name; the group and each member link to their pages unless they have no readable songs, and a group without songs carries a "No songs" badge; **Add group** picks an artist from a search list inside the dialog and opens `ArtistMembersDialog`, which also edits a listed group; remove asks first and calls `DELETE /manage/artists/{id}/members`, the only way to clear a group without songs; administrators also get **Splitting rules** (`SplittingRules`): `artistSeparators` and `artistSplitExceptions` in one block with its own Discard / Save, which sends only the fields changed there, a live preview splitting a synthetic tag joined by the separators being edited (`splitSample` / `splitArtists` in `features/manage/lib/artist-split.ts`, following `util.SplitArtists`), and, after a save, a **Full scan** button (`FullScanButton`); managers see neither, since the settings endpoint is admin-only), **Names** `/manage/names` (every artist with other names from `GET /manage/merged-artists`, filtered by any of its names; the artist links to its page unless it has no readable songs, with its other names below; **Merge names** picks an artist from the same search list (`ArtistPicker`) and opens `ArtistNamesDialog` (`@/components/artist-names-dialog`, also on the artist page's "…" menu as **Other names** for managers): a `MultiValueInput` of the other names in order and a **Shown as** select over the artist's own name and them, saved with `PUT /manage/artists/{id}/aliases`, then every library query is refreshed; split asks first and calls `DELETE /manage/artists/{id}/aliases`), **Doctor** (shows the last check, 'Last checked …' in the subtitle; only **Refresh** or, before the first check, **Check library** runs one (`POST /issues/check`), and the summary is read again on every visit, marked `running` in the cache as soon as a check starts, and polled while `running`, so a check started before leaving the page shows on return; checks with issues as count cards, healthy checks as a row of chips; the first check with issues opens by default, `?type=` picks another; each issue card has one labelled fix (Edit tags, Cover, Fix encoding, or Relink) and its other actions (Edit tags, Remove) under a More menu, on phones on a line of their own under the text, and each listed page writes its `total` back into the cached summary counts), **Trash** (restore / purge), **History** (edit log with readable diffs).
-- **Admin**: users (table + dialog; roles: admin, manager, download; library access: an All / Selected segmented control; for a listener on Selected, one lazily loaded tree with each library as a tri-state root (checked = whole library, which replaces its folder grants; dash = some folders), the selections listed as removable chips, the tree in a second pane of a widened dialog on tablets and desktops and on a page of its own in the phone sheet (pure grant transitions in `features/admin/lib/library-grants.ts`, unit-tested); Cancel and Save sit in the sticky footer; the table shows library and folder count badges and a two-factor badge; the row menu and the dialog offer "Turn off two-factor sign-in" with confirmation for another user who has it on, never for your own account), libraries (a scan panel with quick/full scan for all libraries, live progress via `/api/events`, and after a scan the file count with only the non-zero change counters, or "No changes"; a collapsed **Error details** list of `failures` (library-relative path, library name when there are several libraries, translated `admin:scan.failures.reason.*`, and how many more errors only the log has); below them **Automatic scan** (`scanInterval`) and **Scan when the server starts** (`scanOnStart`), each saved as soon as it changes (`ScanSettings`); cards with path, counts, writable badge, a "Programs" badge for a program library, and per-library quick/full scan only when there is more than one library; the add / edit dialog has a "Program library" switch), server settings (one page: the form with Metadata — `fixEncodingOnScan` included, since uploads and the Doctor read tags with it too — Streaming & downloads and Organizing files, sending only changed fields through a sticky Unsaved / Discard / Save bar; then Scrobbling. The controls carry the rules: `coverArtFiles` is a row of chips in priority order (`CoverFilesInput`: drag, or Space and the arrow keys, to reorder; × removes; Enter or a comma adds), `lyricsPriority` a `.lrc file | Embedded` segmented control, transcoding format and bitrate share one row, and the rename pattern shows the path it gives a synthetic track (`renderRenamePattern` in `features/admin/lib/rename-preview.ts`, following `internal/manage/pattern.go`). After a save that changed a field read while scanning (`genreSeparators`, `ignoredArticles`, `fixEncodingOnScan`), the Metadata heading offers a **Full scan** button), and Status `/admin/status` (`SystemInfo`: versions, ffmpeg, sizes, clear cache; commit and build date only when the build has them). Page subtitles carry only counts (libraries, users).
+- **Folders** view of Tracks `/manage/folders` (`lib/folder-explorer.ts`, unit-tested): top path breadcrumb bar (with optional multi-library selector; Upload here and an Actions menu with rescan, open in manager, mark / unmark as program folder (`lib/program-folders.ts`; not at the root, not inside a marked folder or a program library), and track actions for the checked tracks or, but for delete, for all of the folder's when none is checked; a "Program folder" badge on a marked folder and an "In a program folder" one below it, on the bar and on subfolder tiles, and a "Program library" badge on the bar anywhere in a program library; icon only on phones), progressive folder tree sidebar (collapsible rail on wide panels, drawer / popover picker on compact viewports), subfolder and per-track playback / actions, multi-select (click, shift-range; dropped when another folder opens) tag editing / cover / rename / delete, content grouped into folders, audio, images, lyrics & text, and other files (group headings appear only when a folder holds more than one kind; a `.lrc` named like an audio file, also with a language such as `.zh` before the extension, opens from a button on that file's row and is listed only on request), image thumbnail gallery and text / timed-LRC lightbox (`FolderPreviewDialog`; text keyed by path and mtime; timed LRC rows in time order, one per timestamp of a stacked line, an untimed line after the one before it, `[key:value]` header lines hidden; a text with fewer than two timed lines shows as it is).
+- **Maintenance** (`MAINTENANCE_SECTION`): **Groups** `/manage/groups` (every group with members from `GET /manage/artist-groups`, filtered by group or member name; the group and each member link to their pages unless they have no readable songs, and a group without songs carries a "No songs" badge; **Add group** picks an artist from a search list inside the dialog and opens `ArtistMembersDialog`, which also edits a listed group; remove asks first and calls `DELETE /manage/artists/{id}/members`, the only way to clear a group without songs; administrators also get **Splitting rules** (`SplittingRules`): `artistSeparators` and `artistSplitExceptions` in one block with its own Discard / Save, which sends only the fields changed there, a live preview splitting a synthetic tag joined by the first three separators being edited, with the first name kept whole at its end (`splitSample` / `splitArtists` in `features/manage/lib/artist-split.ts`, following `util.SplitArtists`), and, after a save, a **Full scan** button (`FullScanButton`); managers see neither, since the settings endpoint is admin-only), **Names** `/manage/names` (every artist with other names from `GET /manage/merged-artists`, filtered by any of its names; the artist links to its page unless it has no readable songs, with its other names below; **Merge names** picks an artist from the same search list (`ArtistPicker`) and opens `ArtistNamesDialog` (`@/components/artist-names-dialog`, also on the artist page's "…" menu as **Other names** for managers): a `MultiValueInput` of the other names in order and a **Shown as** select over the artist's own name and them, saved with `PUT /manage/artists/{id}/aliases`, then every library query is refreshed; split asks first and calls `DELETE /manage/artists/{id}/aliases`), **Doctor** (shows the last check, 'Last checked …' in the subtitle; only **Refresh** or, before the first check, **Check library** runs one (`POST /issues/check`), and the summary is read again on every visit, marked `running` in the cache as soon as a check starts, and polled while `running`, so a check started before leaving the page shows on return, and a newer check, whoever ran it, reloads the lists; checks with issues as count cards, healthy checks as a row of chips; the first check with issues opens by default, `?type=` picks another; each issue card has one labelled fix (Edit tags, Cover, Fix encoding, or Relink) and its other actions (Edit tags, Remove) under a More menu, on phones on a line of their own under the text, and each listed page writes its `total` back into the cached summary counts), **Trash** (restore / purge), **History** (edit log with readable diffs; other details as name and value, without the trash entry's id and path).
+- **Admin**: users (table + dialog; roles: admin, manager, download; library access: an All / Selected segmented control; for a listener on Selected, one lazily loaded tree with each library as a tri-state root (checked = whole library, which replaces its folder grants; dash = some folders; a checked folder covers those below it, and the tree opens down to the granted ones), the selections listed as removable chips, the tree in a second pane of a widened dialog on tablets and desktops and on a page of its own in the phone sheet, which goes back to the account page when a field there is invalid (pure grant transitions in `features/admin/lib/library-grants.ts`, unit-tested); Cancel and Save sit in the sticky footer; the table shows library and folder count badges and a two-factor badge; the row menu and the dialog offer a password reset (saving the dialog never changes the password) and, for a user who has it on, "Turn off two-factor sign-in" with confirmation, never for your own account, whose password and two-factor sign-in are in Settings → Account), libraries (a scan panel with quick/full scan for all libraries, live progress via `/api/events`, with a poll every 2 s while a scan runs in case the stream is down, and after a scan the file count with only the non-zero change counters, or "No changes"; a collapsed **Error details** list of `failures` (library-relative path, library name when there are several libraries, translated `admin:scan.failures.reason.*`, and how many more errors only the log has); below them **Automatic scan** (`scanInterval`) and **Scan when the server starts** (`scanOnStart`), each saved as soon as it changes (`ScanSettings`); cards with path, counts, writable badge, a "Programs" badge for a program library, and per-library quick/full scan only when there is more than one library; the add / edit dialog has a "Program library" switch), server settings (one page: the form with Metadata — `fixEncodingOnScan` included, since uploads and the Doctor read tags with it too — Streaming & downloads and Organizing files, sending only changed fields through a sticky Unsaved / Discard / Save bar, with edits kept when the settings are refetched; then Scrobbling. The controls carry the rules: `coverArtFiles` is a row of chips in priority order (`CoverFilesInput`: drag, or Space and the arrow keys, to reorder; × removes; Enter or a comma adds), `lyricsPriority` a `.lrc file | Embedded` segmented control, transcoding format and bitrate share one row, and the rename pattern shows the path it gives a synthetic track (`renderRenamePattern` in `features/admin/lib/rename-preview.ts`, following `internal/manage/pattern.go` but for its byte limits and reserved device names). After a save that changed a field read while scanning (`genreSeparators`, `ignoredArticles`, `fixEncodingOnScan`), the Metadata heading offers a **Full scan** button), and Status `/admin/status` (`SystemInfo`: versions, ffmpeg, sizes, clear cache; commit and build date only when the build has them). Page subtitles carry only counts (libraries, users).
   Feature settings sit beside their feature and save on their own, each sending only its own fields (`PUT /api/admin/settings` is a partial update), so no part overwrites one edited elsewhere. The Links and Online settings open in `SettingsSheet` (`components/settings-sheet.tsx`: a right-side sheet, a full-height drawer on phones; dialogs inside it pass `dialogOnly`) from `SettingsSheetButton`, the gear in `PageHeader`'s `navActions`; its open state is `?settings=1` (`useSettingsSheet` in `features/manage/lib/settings-sheet.ts`), and managers get neither the gear, the sheet nor its admin queries. Every switch that lets the server contact other services (online metadata lookup, link downloads, online music, Last.fm and ListenBrainz scrobbling, the bilibili sign-in renewal) is followed by `OutboundNotice` (`components/outbound-notice.tsx`): one line saying when the server makes contact and the services as chips, names in `common:outbound.services`. *Scrobbling* (`ScrobblingSettings`, the last group of Admin › Settings): the `lastfmEnabled` and
   `listenBrainzEnabled` switches (saved immediately), the Last.fm API key and write-only shared secret with a link to create an
   API account with its configured / missing status, the number of linked users under each switch, and one "Your account" card
@@ -3139,7 +3479,7 @@ features only through the player store, types and dock and the shell slots liste
   restart, update from link, show / hide update notices, homepage, remove with confirmation). `SourceImportDialog`
   warns that scripts are third-party code running on the server, then imports a `.js` file (read in the browser) or a
   link (needs the setting on). *yt-dlp* (`YtdlpSettings`): the `ytdlpEnabled` switch (saved immediately), installed
-  version, latest release, Check for updates / Install / Update to X (polls while installing), ffmpeg and JavaScript runtime
+  version, latest release, Check for updates / Install / Update to X (polls while installing and toasts the outcome), ffmpeg and JavaScript runtime
   status, and per-site sign-in cookies (count, signed in, expiry, updated, a "QR sign-in" badge and the last renewal or
   its failure; Add / Replace / Remove; for bilibili also "Sign in with QR code", which needs the setting on) and the
   `ytdlpBilibiliRefresh` switch. `BilibiliQrDialog` starts a sign-in when it opens, polls `GET …/bilibili/qr` every
@@ -3150,6 +3490,28 @@ features only through the player store, types and dock and the shell slots liste
   "Get cookies.txt LOCALLY" extension and a paste / file field (no spell check or autofill); the text is cleared on close.
 
 ### 9.5a Listening UI
+- **Lists** (Albums, Artists, Songs; `components/list-toolbar.tsx`, `lib/queries.ts`): sort, order, filters and filter text live in
+  the URL. Unless an order is given, a sort by year, time or count starts with the newest or most, any other is ascending.
+  Filter text applies 250 ms after the last committed change and at once on Enter; Escape clears it. While the results of a
+  new text load, the previous ones stay on screen, dimmed. A page holds 120 albums (full rows at 2 to 6 columns), 200 songs
+  or 200 artists, and an item that shifts into a later page while paging shows once. From 768px the artists split into
+  letter sections only from 24 artists on, as one-card rows under every letter look broken; the A–Z rail needs more than 20.
+- **Playing a list** (`components/track-list.tsx`, `lib/play.ts`): from 768px a click selects a song's row and a double-click or
+  Enter plays it; on phones a tap plays. A row plays the list it is in, as far as it is loaded, from that song; the top songs
+  of an artist and the songs of a search count as a whole, also while only the first are shown. An album or a
+  playlist is queued whole, an artist, the favorites and the Songs page with at most 1000 songs (`MAX_QUEUE`, the largest
+  page of the API); shuffling the library or a genre plays 300 songs the server picks at random (`SHUFFLE_SIZE`). Songs
+  filtered by text, or by favorites and genre together, are shuffled among themselves. An artist's songs play album by album.
+- **Album page** (`pages/album-page.tsx`): the track list shows the track number in place of the artwork and leaves out an artist
+  that equals the album's. The footer has the release date (else the year), the count and length, the quality of the album's
+  most common format (bit depth and sample rate when lossless, else the average bitrate; M4A files are named by their codec,
+  AAC or ALAC) and a ℗ line. The "More by" shelf shows albums of the first album artist and names only that artist. Album
+  cards load an album's or artist's data ahead: 150 ms after the mouse enters the link, at once on a press.
+- **Playlists**: Add to playlist lists the user's own playlists, the last changed first, with a filter field from 8 playlists
+  on, and can create one with the songs. The edit mode of a playlist reorders songs by dragging (pointer, touch or keyboard)
+  and removes them; nothing is sent before Done, which replaces the visible order in one request (§5.4, `SetPlaylistTracks`).
+- **Search** (`/search?q=`): shows the first 8 of up to 50 songs until Show all. A term is remembered as a recent search
+  (`@/lib/recent-searches`, this browser only) once it is submitted or a result is clicked.
 - **Albums in random order** (`/albums?sort=random`): the order comes from a seed in the URL (`lib/shuffle-seed.ts`,
   unit-tested) that every page request carries, so scrolling reaches each album once, and a refetch, filter text, Back or
   a reload keeps the order. The page puts a new seed in a URL without a valid one (the Discover shelf's link), and
@@ -3162,12 +3524,12 @@ features only through the player store, types and dock and the shell slots liste
   stepper with **Whole year** and a 4 × 3 month grid; months and years run from the first play's month to now
   (`calendarSpan`; others disabled, a selected month linked from elsewhere stays reachable). While a calendar month or
   year is shown, previous / next buttons flank the control (`stepRange`, disabled at either end). Rolling periods start at a
-  local midnight and all time at the first play; their days (`rangeDays`) form the page subtitle ("Nov 23 – 29", the year
+  local midnight, so the first bar is a whole day (7 days = today and the six before it), and all time at the first play; their days (`rangeDays`) form the page subtitle ("Nov 23 – 29", the year
   only when it is not the current one); calendar periods have none. Tabs Overview / History, and the browser's time zone sent as `tz`. Overview: stat tiles
   (plays and listening time with the change against the previous period, artists and songs with the new ones, albums, days
   with music + longest streak, plays per day, first play), a one-hue bar timeline (plays or hours; 2px gaps; hover / touch /
   arrow-key tooltip; a hidden data table), top artists and albums shelves, top songs (tapping plays them as a queue; purged
-  items are dimmed, without links), a weekday × hour heatmap (one hue, five steps on a square-root scale, legend), top genres
+  items are dimmed, without links), a weekday × hour heatmap (one hue, five steps on a square-root scale, legend; weeks start on the locale's first day), top genres
   and players as bar lists, and a link to the scrobbling settings. History: plays grouped by local day (Today, Yesterday,
   dates), 100 per page with "Load more"; each row plays its track and has the track menu. Query keys start with `listening`
   (a `LIBRARY_QUERY_ROOTS` root). Calendar months and years open the overview with `ListeningRecap`
@@ -3210,10 +3572,12 @@ features only through the player store, types and dock and the shell slots liste
   progress", "All played"); an empty state tells managers where to mark folders. A show opens its album page at
   `/radio/programs/:id` (`albumPath` in `lib/paths.ts` picks the route from `program`; a link that only has a track's
   `program` as a hint lands on the right route through the album page's redirect), which for `program` albums says "Program", replaces Play / Shuffle with
-  `ProgramPlayButton` ("Continue" from the first episode not played once the listener started the show, else "Play";
+  `ProgramPlayButton` ("Continue" from the first episode not played once the listener started the show — from the first one
+  when all are played —, else "Play";
   disabled while the positions are first read; the player resumes the episode at its bookmark, §9.4), counts episodes in the footer, and shows each episode's progress under
   its title (`TrackList` `progressOf`, `EpisodeProgressMark`; pure helpers in `lib/program-progress.ts`, unit-tested): a
-  "Played" mark, or for a bookmarked episode a thin bar with the time left. Bookmarks come from `bookmarksQuery` (key
+  "Played" mark for an episode with plays and no bookmark (the player removes it at the end), or for a bookmarked episode a
+  thin bar with the time left. Bookmarks come from `bookmarksQuery` (key
   `['bookmarks', trackIds]`; `api.bookmarks.list` asks in batches of 100 ids; `programs` and `bookmarks` are `LIBRARY_QUERY_ROOTS` roots).
 - **Album timeline** (album page; pure helpers in `lib/timeline.ts`, unit-tested): songs by date instead of by number.
   `parseTrackDate` reads a track's raw `date` in the forms `util.NormalizeDate` accepts, else its `year`. A program
@@ -3239,7 +3603,12 @@ features only through the player store, types and dock and the shell slots liste
 ### 9.6 i18n
 - i18next with namespaces = files in `locales/<lng>/<ns>.json`; languages `zh` (简体中文), `en`, and `ja` (日本語); detection: saved choice → `navigator.language` (`zh*` → zh, `ja*` → ja) → en.
 - `en` is the base locale and `fallbackLng`: a new string is written in `en` first and added to `zh` and `ja` in the same change. The backend stores and returns codes or English text, never localized display strings; the web app translates them.
-- Namespaces: `common` (navigation, shared actions, errors, mascot lines), `auth`, `library`, `player`, `settings`, `manage`, `admin`, `demo`; a feature keeps its strings in its own namespace and shares only through `common`. `defaultNS` and `fallbackNS` are `common`; the saved choice is `localStorage` `rainy.lang`, and `setLanguage()` switches and persists it.
+- Errors: `errorMessage()` (`@/lib/errors`) words every failure. `bad_request` and `conflict` show the server's message, which says
+  what to do; the other codes, `network` included, are translated (`common:errors.*`), and a code without a translation shows the
+  server's message. A request that got no answer, a `502` and a `504` count as an unreachable server (`isNetworkError`).
+  `reportBatch()` (`@/lib/batch`) toasts a batch: the count when all succeeded, else how many failed with the first three
+  reasons, or that the music folder is read-only.
+- Namespaces: `common` (navigation, shared actions, errors, mascot lines), `auth`, `library`, `player`, `settings`, `manage`, `admin`, `demo`; a feature keeps its strings in its own namespace and shares only through `common`. `defaultNS` and `fallbackNS` are `common`; the saved choice is `localStorage` `rainy.lang`, and `setLanguage()` switches and persists it. Only that choice is saved, so until then the app follows the browser's language. `<html lang>` and the `Intl` formatters use `zh-CN`, `en` and `ja`.
 - Loading: `en` is in the main bundle; `zh` and `ja` are one chunk each (`locales/<lng>.ts`), loaded only when used. `main.tsx` renders after `i18nReady` (`@/lib/i18n`), so the first paint and every `i18n.t` call outside React have the detected language; when its chunk cannot be loaded the app starts in English and keeps the saved choice. `setLanguage()` loads the strings before it switches and saves (the latest pick wins); when they cannot be loaded the current language stays and a toast offers to reload.
 
 ## 10. Build, run, test

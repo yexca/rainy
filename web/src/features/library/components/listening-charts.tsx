@@ -30,10 +30,6 @@ function hoursLabel(seconds: number): string {
   return h >= 10 || h === 0 ? formatNumber(Math.round(h)) : new Intl.NumberFormat(currentLocale(), { maximumFractionDigits: 1 }).format(h)
 }
 
-/**
- * Plays (or listening hours) over time as thin bars on one axis. Hovering, touching or the
- * arrow keys show a tooltip for a bar; a visually hidden table carries the same data.
- */
 export function TimelineChart({
   buckets,
   bucket,
@@ -79,7 +75,6 @@ export function TimelineChart({
   return (
     <figure className="grid grid-cols-[minmax(0,1fr)] gap-2">
       <div className="grid grid-cols-[auto_minmax(0,1fr)] gap-x-2">
-        {/* y axis */}
         <div className="relative h-40 w-7 text-right text-[11px] text-muted-foreground tabular-nums md:h-48" aria-hidden>
           {ticks.map((v, i) => (
             <span key={i} className="absolute right-0 -translate-y-1/2" style={{ top: `${(i / (ticks.length - 1)) * 100}%` }}>
@@ -99,7 +94,6 @@ export function TimelineChart({
           onBlur={() => setActive(null)}
           className="relative h-40 touch-pan-y rounded-sm outline-none focus-visible:ring-2 focus-visible:ring-ring/50 md:h-48"
         >
-          {/* gridlines */}
           {ticks.map((_, i) => (
             <div
               key={i}
@@ -135,7 +129,6 @@ export function TimelineChart({
             </div>
           ) : null}
         </div>
-        {/* x axis */}
         <div />
         <div className="relative mt-1 h-4 text-[11px] text-muted-foreground" aria-hidden>
           {buckets.map((b, i) =>
@@ -179,7 +172,6 @@ export function TimelineChart({
 
 const HEAT = ['bg-muted', 'bg-primary/25', 'bg-primary/50', 'bg-primary/75', 'bg-primary'] as const
 
-/** First weekday of the UI locale (0 = Sunday … 6 = Saturday); Monday when unknown. */
 function firstWeekday(): number {
   try {
     const loc = new Intl.Locale(currentLocale()) as Intl.Locale & { weekInfo?: { firstDay: number }; getWeekInfo?: () => { firstDay: number } }
@@ -205,14 +197,13 @@ function busiestHour(clock: readonly (readonly number[])[]): { day: number; hour
   return best
 }
 
-/** Plays by weekday and hour: one hue, lighter to darker, with a legend and a tooltip line. */
 export function ClockHeatmap({ clock }: { clock: readonly (readonly number[])[] }) {
   const { t } = useTranslation('library')
   const [active, setActive] = useState<{ day: number; hour: number } | null>(null)
   const max = Math.max(0, ...clock.flat())
   const order = useMemo(() => weekdayOrder(firstWeekday()), [])
   const locale = currentLocale()
-  // 2024-01-01 is a Monday: ISO weekday i → Jan (1 + i).
+  // 1 January 2024 is a Monday.
   const dayName = (iso: number, style: 'short' | 'long') =>
     new Intl.DateTimeFormat(locale, { weekday: style }).format(new Date(2024, 0, 1 + iso))
   const hourName = (h: number) => new Intl.DateTimeFormat(locale, { hour: 'numeric' }).format(new Date(2024, 0, 1, h))
@@ -275,7 +266,6 @@ export function ClockHeatmap({ clock }: { clock: readonly (readonly number[])[] 
   )
 }
 
-/** Ranked horizontal bars with the value beside each (genres, players). */
 export function BarList({ items }: { items: readonly { key: string; label: string; value: number; detail?: string }[] }) {
   const max = Math.max(1, ...items.map((i) => i.value))
   return (

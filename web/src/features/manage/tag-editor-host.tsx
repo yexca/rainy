@@ -14,12 +14,6 @@ import { useUI } from '@/stores/ui'
 import { HeaderFrame } from './tag-editor/header-frame'
 import type { TagEditorProps } from './tag-editor/tag-editor'
 
-/**
- * Mounted once by the app shell; opened from anywhere with
- * `useUI.getState().openTagEditor(trackIds)`. Right-side sheet (560px) on tablets/desktop,
- * full-screen drawer on phones. Closing with unsaved changes asks for confirmation. The editor
- * itself is its own chunk, loaded when the sheet first opens.
- */
 export function TagEditorHost() {
   const { t } = useTranslation('manage')
   const { open, trackIds } = useUI((s) => s.tagEditor)
@@ -31,7 +25,6 @@ export function TagEditorHost() {
   const [editor, setEditor] = useState<{ Component: ComponentType<TagEditorProps> } | null>(null)
   const [loadFailed, setLoadFailed] = useState(false)
 
-  // A fresh editor (state reset) every time the editor opens, even for the same tracks.
   const [session, setSession] = useState(0)
   const [wasOpen, setWasOpen] = useState(open)
   if (open !== wasOpen) {
@@ -58,8 +51,7 @@ export function TagEditorHost() {
     }
   }, [open, editor, loadFailed])
 
-  // The loading placeholder takes the sheet's initial focus on its close button; hand it to the
-  // editor's own one when the editor replaces it.
+  // The placeholder got the sheet's initial focus: hand it to the editor that replaces it.
   const contentRef = useRef<HTMLDivElement>(null)
   const heldFocus = useRef(false)
   useLayoutEffect(() => {
@@ -138,11 +130,9 @@ interface EditorPlaceholderProps {
   failed: boolean
   onRetry: () => void
   onClose: () => void
-  /** Set when this unmounts: whether the focus was in the sheet. */
   heldFocus: RefObject<boolean>
 }
 
-/** The sheet's content while the editor's chunk loads, or after it failed to (offline, or replaced by an update). */
 function EditorPlaceholder({ failed, onRetry, onClose, heldFocus }: EditorPlaceholderProps) {
   const { t } = useTranslation()
   const ref = useRef<HTMLDivElement>(null)

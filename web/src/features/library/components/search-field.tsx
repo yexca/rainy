@@ -11,7 +11,6 @@ export interface SearchFieldProps {
   value: string
   onChange: (value: string) => void
   onSubmit?: (value: string) => void
-  /** Phones: "Cancel" clears + blurs (iOS). */
   onCancel?: () => void
   placeholder: string
   autoFocus?: boolean
@@ -19,11 +18,6 @@ export interface SearchFieldProps {
   className?: string
 }
 
-/**
- * iOS-style search field: rounded grey capsule with a magnifier and a clear button; on phones a
- * "Cancel" button slides in while focused. `onChange` receives committed text only: an IME
- * reading (pinyin, kana) stays in the field until the input method commits it.
- */
 export function SearchField({
   value,
   onChange,
@@ -47,7 +41,6 @@ export function SearchField({
         event.preventDefault()
         if (ime.isComposing()) return
         onSubmit?.(value)
-        // Hide the on-screen keyboard after "Search" on phones.
         const input = event.currentTarget.querySelector('input')
         if (window.matchMedia('(pointer: coarse)').matches) input?.blur()
       }}
@@ -75,7 +68,6 @@ export function SearchField({
           onFocus={() => setFocused(true)}
           onBlur={() => setFocused(false)}
           onKeyDown={(event) => {
-            // Escape inside an input method cancels the reading, not the search.
             if (event.key === 'Escape' && value && !isImeKeyEvent(event.nativeEvent)) {
               event.preventDefault()
               onChange('')

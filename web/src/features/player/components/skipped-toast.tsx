@@ -6,7 +6,6 @@ import i18n from '@/lib/i18n'
 
 const TOAST_ID = 'queue-skipped'
 
-/** Says how many songs a queue action left out, with an undo button that puts them back. */
 export function toastSkipped(message: string, undo: () => void): void {
   const label = i18n.t('player:skipped.undo')
   toast(message, {

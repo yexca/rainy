@@ -23,7 +23,7 @@ export interface LyricsTabProps {
   disabled?: boolean
 }
 
-/** Shared box metrics of the textarea and its highlight layer (must match exactly). */
+// Shared by the textarea and its highlight layer, which must line up.
 const BOX = 'px-3 py-2.5 font-mono text-[13px] leading-6 whitespace-pre-wrap break-words [overflow-wrap:anywhere] [tab-size:4]'
 
 export function LyricsTab({ item, draft, onDraftChange, disabled }: LyricsTabProps) {
@@ -36,7 +36,6 @@ export function LyricsTab({ item, draft, onDraftChange, disabled }: LyricsTabPro
   const res = useMemo(() => lyricsResolution(item, draft), [item, draft])
 
   const synced = isSyncedLrc(activeText)
-  // Analyse the text as the user types or pastes it; suggest a split, never apply one silently.
   const deferredText = useDeferredValue(activeText)
   const bilingual = useMemo(() => analyzeBilingual(deferredText), [deferredText])
   const [dismissedFor, setDismissedFor] = useState<Record<LyricsTarget, boolean>>({ embedded: false, lrc: false })
@@ -68,7 +67,6 @@ export function LyricsTab({ item, draft, onDraftChange, disabled }: LyricsTabPro
       if (!el) return
       el.focus()
       el.setSelectionRange(result.caret, result.caret)
-      // keep the caret line visible
       const line = result.text.slice(0, result.caret).split('\n').length
       const lineHeight = 24
       if (line * lineHeight > el.scrollTop + el.clientHeight - lineHeight) el.scrollTop = line * lineHeight - el.clientHeight / 2
@@ -296,10 +294,9 @@ interface PlaybackStripProps {
   disabled?: boolean
 }
 
-/** Mini transport for syncing: play this track, see the position, stamp the current line. */
 function PlaybackStrip({ item, onStamp, disabled }: PlaybackStripProps) {
   const { t } = useTranslation('manage')
-  // A song of the file (segment entry) times from its own start: only the whole track stamps.
+  // A song of the file times from its own start: only the whole track stamps.
   const isCurrent = usePlayer((s) => s.index >= 0 && s.queue[s.index]?.id === item.track.id && !s.queue[s.index]?.segment)
   const isPlaying = usePlayer((s) => s.isPlaying)
   const togglePlay = usePlayer((s) => s.togglePlay)

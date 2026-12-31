@@ -7,12 +7,8 @@ import (
 	"strings"
 )
 
-// sniffLen is how many bytes SniffFormat reads at the start of the audio data.
 const sniffLen = 64
 
-// SniffFormat returns the audio file extension (lower-case, without a dot) that the content
-// of path belongs to, judged by its first bytes and skipping an ID3v2 tag in front of it,
-// or "" when the content is not recognised (or cannot be read).
 func SniffFormat(path string) string {
 	f, err := os.Open(path)
 	if err != nil {
@@ -34,7 +30,6 @@ func SniffFormat(path string) string {
 	return sniffHead(head)
 }
 
-// sniffHead recognises the audio formats Rainy scans by their signature.
 func sniffHead(h []byte) string {
 	at := func(off int, sig string) bool { return len(h) >= off+len(sig) && string(h[off:off+len(sig)]) == sig }
 	switch {
@@ -69,15 +64,13 @@ func sniffHead(h []byte) string {
 	case at(0, "\x30\x26\xb2\x75\x8e\x66\xcf\x11"): // ASF header object
 		return "wma"
 	case len(h) >= 2 && h[0] == 0xff && h[1]&0xf6 == 0xf0:
-		return "aac" // ADTS: a 12-bit sync word and layer bits 00
+		return "aac" // ADTS: 12-bit sync word, layer bits 00
 	case len(h) >= 2 && h[0] == 0xff && h[1]&0xe0 == 0xe0 && h[1]&0x06 != 0:
 		return "mp3" // MPEG audio frame
 	}
 	return ""
 }
 
-// ExtensionFits reports whether a file named with extension ext may hold content that
-// SniffFormat reported as format (extensions of one container count as the same).
 func ExtensionFits(ext, format string) bool {
 	family := func(e string) string {
 		switch e = strings.ToLower(strings.TrimPrefix(e, ".")); e {

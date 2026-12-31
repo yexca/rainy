@@ -20,10 +20,6 @@ interface LibraryAccessTreeProps {
   invalid?: boolean
 }
 
-/**
- * Every library as the root of its folder tree, loaded as it is expanded. Checking a library grants it whole;
- * checking a folder grants it and everything below, and leaves its library half checked.
- */
 export function LibraryAccessTree({ libraries, value, onChange, invalid }: LibraryAccessTreeProps) {
   const { t } = useTranslation('admin')
   return (

@@ -1,8 +1,4 @@
-// Package config loads Rainy's process configuration from RAINY_* environment variables.
-//
-// Runtime-editable settings (scan interval, transcoding defaults, …) live in the database
-// (see model.Settings); this package only covers what must be known before the database is
-// opened, plus defaults for those settings.
+// Package config reads the RAINY_* environment variables: docs/architecture/contract.md §4.
 package config
 
 import (
@@ -19,54 +15,40 @@ import (
 	"time"
 )
 
-// Config is the process configuration. All paths are absolute after Load.
 type Config struct {
-	Address      string        // listen address (RAINY_ADDRESS)
-	Port         int           // listen port (RAINY_PORT)
-	DataDir      string        // DB, secret key, caches, trash (RAINY_DATA_DIR)
-	MusicDir     string        // demo-mode library root (RAINY_MUSIC_DIR)
-	ScanInterval time.Duration // default for settings.scanInterval; 0 disables (RAINY_SCAN_INTERVAL)
-	ScanOnStart  bool          // default for settings.scanOnStart (RAINY_SCAN_ON_START)
-	FFmpegPath   string        // ffmpeg binary (RAINY_FFMPEG_PATH)
-	YtdlpPath    string        // operator-managed yt-dlp binary; "" = Rainy installs it in YtdlpDir (RAINY_YTDLP_PATH)
-	LogLevel     string        // debug|info|warn|error (RAINY_LOG_LEVEL)
-	LogFormat    string        // text|json (RAINY_LOG_FORMAT)
-	SessionTTL   time.Duration // sliding web session lifetime (RAINY_SESSION_TTL)
-	TrustProxy   bool          // honour X-Forwarded-For / X-Real-IP (RAINY_TRUST_PROXY)
-	DevCORS      string        // extra allowed origin for /api in development (RAINY_DEV_CORS)
-	Mode         string        // ModeProduction, ModeDevelopment or ModeDemo (RAINY_MODE)
-	DevUser      string        // account development mode signs requests in as (RAINY_DEV_USER)
-	DevHosts     []string      // host names development mode serves besides localhost and IP addresses; lower case, no port (RAINY_DEV_HOSTS)
-	DemoContact  string        // email address or http(s) link demo mode shows for copyright requests (RAINY_DEMO_CONTACT)
+	Address      string
+	Port         int
+	DataDir      string
+	MusicDir     string
+	ScanInterval time.Duration
+	ScanOnStart  bool
+	FFmpegPath   string
+	YtdlpPath    string
+	LogLevel     string
+	LogFormat    string
+	SessionTTL   time.Duration
+	TrustProxy   bool
+	DevCORS      string
+	Mode         string
+	DevUser      string
+	DevHosts     []string
+	DemoContact  string
 
-	// BackupInterval is the age after which the server snapshots the database again; 0
-	// disables scheduled snapshots (RAINY_BACKUP_INTERVAL).
 	BackupInterval  time.Duration
-	BackupKeep      int  // scheduled snapshots kept (RAINY_BACKUP_KEEP)
-	BackupOnUpgrade bool // snapshot before pending migrations run (RAINY_BACKUP_ON_UPGRADE)
+	BackupKeep      int
+	BackupOnUpgrade bool
 }
 
-// Runtime modes (RAINY_MODE).
 const (
-	// ModeProduction requires a session or API key for the native API.
-	ModeProduction = "production"
-	// ModeDevelopment signs native API requests without a valid session in as DevUser. It is
-	// meant for a local preview only and must never run on a reachable server. It serves only
-	// requests for localhost, an IP address or one of DevHosts (DNS rebinding).
+	ModeProduction  = "production"
 	ModeDevelopment = "development"
-	// ModeDemo is a public read-only showcase: every request is the built-in demo account,
-	// no one can sign in, and writes and outbound requests are refused.
-	ModeDemo = "demo"
+	ModeDemo        = "demo"
 )
 
-// Development reports whether the server runs in development mode.
 func (c *Config) Development() bool { return c.Mode == ModeDevelopment }
 
-// Demo reports whether the server runs in demo mode.
 func (c *Config) Demo() bool { return c.Mode == ModeDemo }
 
-// Default returns the configuration used when no environment variable is set
-// (paths are still relative; Load makes them absolute).
 func Default() *Config {
 	return &Config{
 		Address:      "0.0.0.0",
@@ -88,10 +70,8 @@ func Default() *Config {
 	}
 }
 
-// Load reads the configuration from the process environment.
 func Load() (*Config, error) { return LoadFrom(os.LookupEnv) }
 
-// LoadFrom reads the configuration using lookup (os.LookupEnv-compatible); useful for tests.
 func LoadFrom(lookup func(string) (string, bool)) (*Config, error) {
 	c := Default()
 	var errs []error
@@ -237,14 +217,11 @@ func LoadFrom(lookup func(string) (string, bool)) (*Config, error) {
 		if validContact(v) {
 			c.DemoContact = v
 		} else {
-			// The rejected value is not repeated: it may be a link with credentials.
+			// The value is not repeated: it may be a link with credentials.
 			errs = append(errs, errors.New("RAINY_DEMO_CONTACT: want an email address or an http(s) link without a user name or password"))
 		}
 	}
 
-	// Development mode removes authentication on /api, so it listens on loopback unless
-	// RAINY_ADDRESS says otherwise (the development container binds every interface and
-	// publishes the port on the host's loopback only).
 	if c.Development() && !addressSet {
 		c.Address = "127.0.0.1"
 	}
@@ -262,8 +239,6 @@ func LoadFrom(lookup func(string) (string, bool)) (*Config, error) {
 	return c, nil
 }
 
-// validContact reports whether v is a bare email address or an http(s) link without
-// credentials: the web app renders it as a mailto: or web link.
 func validContact(v string) bool {
 	if len(v) > 2048 {
 		return false
@@ -276,8 +251,6 @@ func validContact(v string) bool {
 	return err == nil && a.Name == "" && a.Address == v && len(v) <= 254
 }
 
-// validHostName reports whether h (lower case, no trailing dot) is a DNS host name: dot-separated
-// labels of letters, digits, '-' and '_', each 1 to 63 bytes, at most 253 bytes in all.
 func validHostName(h string) bool {
 	if len(h) > 253 {
 		return false
@@ -295,10 +268,8 @@ func validHostName(h string) bool {
 	return true
 }
 
-// LoopbackAddress reports whether the listen address is the local loopback interface.
 func (c *Config) LoopbackAddress() bool { return isLoopbackAddress(c.Address) }
 
-// isLoopbackAddress reports whether host names the local loopback interface.
 func isLoopbackAddress(host string) bool {
 	if strings.EqualFold(host, "localhost") {
 		return true
@@ -307,8 +278,6 @@ func isLoopbackAddress(host string) bool {
 	return err == nil && a.Unmap().IsLoopback()
 }
 
-// ParseDuration parses a Go duration, additionally accepting "0" and a "d" (day) unit
-// such as "7d" or "1d12h".
 func ParseDuration(s string) (time.Duration, error) {
 	s = strings.TrimSpace(s)
 	if s == "0" {
@@ -336,7 +305,6 @@ func ParseDuration(s string) (time.Duration, error) {
 	return time.ParseDuration(s)
 }
 
-// ParseBool accepts 1/0, true/false, yes/no, on/off (case-insensitive).
 func ParseBool(s string) (bool, error) {
 	switch strings.ToLower(strings.TrimSpace(s)) {
 	case "1", "true", "yes", "on", "y", "t":
@@ -347,44 +315,32 @@ func ParseBool(s string) (bool, error) {
 	return false, fmt.Errorf("invalid boolean %q", s)
 }
 
-// ListenAddr returns "address:port" suitable for http.Server.Addr.
 func (c *Config) ListenAddr() string {
 	addr := c.Address
 	if strings.Contains(addr, ":") && !strings.HasPrefix(addr, "[") {
-		addr = "[" + addr + "]" // IPv6 literal
+		addr = "[" + addr + "]"
 	}
 	return addr + ":" + strconv.Itoa(c.Port)
 }
 
-// DBPath is the SQLite database file.
 func (c *Config) DBPath() string { return filepath.Join(c.DataDir, "rainy.db") }
 
-// CacheDir is the root of all caches.
 func (c *Config) CacheDir() string { return filepath.Join(c.DataDir, "cache") }
 
-// ArtworkCacheDir holds resized cover images.
 func (c *Config) ArtworkCacheDir() string { return filepath.Join(c.CacheDir(), "artwork") }
 
-// TrashDir holds deleted files as <TrashDir>/<libraryId>/<original relative path>.
 func (c *Config) TrashDir() string { return filepath.Join(c.DataDir, "trash") }
 
-// TmpDir is the upload staging directory.
 func (c *Config) TmpDir() string { return filepath.Join(c.DataDir, "tmp") }
 
-// StagingDir holds downloads waiting for review before they are imported, one directory
-// per item (<StagingDir>/<id>/).
 func (c *Config) StagingDir() string { return filepath.Join(c.DataDir, "staging") }
 
-// YtdlpDir holds the yt-dlp binary Rainy installs, its cache and the encrypted cookies.
 func (c *Config) YtdlpDir() string { return filepath.Join(c.DataDir, "ytdlp") }
 
-// SecretKeyPath is the 32-byte secret key file (AES key for stored passwords).
 func (c *Config) SecretKeyPath() string { return filepath.Join(c.DataDir, "secret.key") }
 
-// SetupCodePath holds the first-run setup code while no user exists.
 func (c *Config) SetupCodePath() string { return filepath.Join(c.DataDir, "setup-code.txt") }
 
-// EnsureDirs creates the data directory layout.
 func (c *Config) EnsureDirs() error {
 	for _, d := range []string{c.DataDir, c.CacheDir(), c.ArtworkCacheDir(), c.TrashDir(), c.TmpDir(), c.StagingDir()} {
 		if err := os.MkdirAll(d, 0o755); err != nil {

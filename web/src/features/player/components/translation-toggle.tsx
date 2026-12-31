@@ -8,11 +8,6 @@ import { usePlaybackPrefs } from '../prefs'
 import type { PlayableTrack } from '../types'
 import { ModeToggle } from './transport'
 
-/**
- * Shows or hides the translations of bilingual lyrics (a persisted playback preference). Renders
- * nothing when the track's lyrics have no translations. `sheet`: phone Now Playing action row,
- * `stage`: desktop full-screen header, `panel`: side panel header.
- */
 export function TranslationToggle({ track, tone }: { track: PlayableTrack | undefined; tone: 'sheet' | 'stage' | 'panel' }) {
   const { t } = useTranslation('player')
   const hasTranslations = useHasLyricTranslations(track)

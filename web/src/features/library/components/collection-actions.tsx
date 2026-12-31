@@ -16,11 +16,9 @@ interface MenuProps {
   align?: 'start' | 'center' | 'end'
   trigger?: ReactElement
   onOpenChange?: (open: boolean) => void
-  /** Sheet on phones (default) or always a dropdown. */
   responsive?: boolean
 }
 
-/** "…" menu for an album (cards, album header). */
 export function AlbumActionsMenu({ album, ...props }: MenuProps & { album: Album }) {
   const { t } = useTranslation()
   return (
@@ -52,7 +50,6 @@ function ArtistActionItems({
   return <ActionList groups={useArtistActionGroups(artist, onEditMembers, onEditNames)} />
 }
 
-/** "…" menu for an artist; `onEditMembers` and `onEditNames` add "Edit members" and "Other names" for managers. */
 export function ArtistActionsMenu({
   artist,
   onEditMembers,
