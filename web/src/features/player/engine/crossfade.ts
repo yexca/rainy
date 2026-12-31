@@ -89,6 +89,7 @@ export class Crossfade {
       level,
       timer: setInterval(() => this.update(), STEP_MS),
     }
+    usePlayback.getState().update({ overlap: true })
     this.update()
   }
 
@@ -112,6 +113,7 @@ export class Crossfade {
     if (!tail) return undefined
     clearInterval(tail.timer)
     this.tail = null
+    usePlayback.getState().update({ overlap: false })
     return tail.el
   }
 }

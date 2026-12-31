@@ -335,6 +335,26 @@ test('pausing, seeking and skipping during the crossfade leave only the current 
   }
 })
 
+test('moving on while the songs play together skips neither, and later the current one', async (t) => {
+  const moves = { next: () => usePlayer.getState().next(), jump: () => usePlayer.getState().jumpTo(2) }
+  for (const [name, move] of Object.entries(moves)) {
+    for (const [when, seconds, skipped] of [['during', 2, []], ['after', 5, ['late']]] as const) {
+      await t.test(`${name} ${when} the crossfade`, async (t) => {
+        elements = []
+        const { first, second, wait } = await play(t, [track('fades'), track('late'), track('x')])
+        first.progress(160)
+        second.buffer()
+        first.progress(170)
+        second.emit('playing')
+        wait(seconds)
+        move()
+        assert.equal(index(), 2)
+        assert.deepEqual(api.skip.mock.calls.map((c: { arguments: [{ trackId: string }] }) => c.arguments[0].trackId), skipped)
+      })
+    }
+  }
+})
+
 test('a next song that is late starts once it is buffered, or when the file ends', async (t) => {
   const { first, second } = await play(t, [track('fades'), track('late')])
   first.progress(160)

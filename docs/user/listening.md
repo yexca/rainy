@@ -18,10 +18,11 @@ cannot see them in the app.
 ### Skipped Songs
 
 When you move on from a song in the web app within 30 seconds (or before half
-of a song under a minute), Rainy remembers the skip. A skip is not a play: it
-changes nothing in your report, history, or play counts, and it is never sent
-to Last.fm or ListenBrainz. Radio, program episodes, and songs inside a longer
-file don't count.
+of a song under a minute), Rainy remembers the skip, except while the song
+before is still [fading out](playback.md#smart-crossfade). A skip is not a
+play: it changes nothing in your report, history, or play counts, and it is
+never sent to Last.fm or ListenBrainz. Radio, program episodes, and songs
+inside a longer file don't count.
 
 Skipped songs come up a little less in infinite mode, the mixes, and the song
 picks on the home page. One skip matters less than a low rating, several

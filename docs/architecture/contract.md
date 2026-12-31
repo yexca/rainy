@@ -2856,7 +2856,8 @@ features only through the player store, types and dock and the shell slots liste
   seeds and the server goes by the user's top artists (§5.18). The player keeps an outcome per queue entry in memory
   (`lib/play-outcome.ts`, unit-tested): *listened* after 30 s of real listening (seeks left out; half the length for songs
   under a minute) or when the entry played to its end, and it stays so; *skipped* when the user moves forward before that
-  (`next()`, `jumpTo` a later entry). Going back, a playback failure (`onTrackFailed`), the auto-stop timer and a new queue
+  (`next()`, `jumpTo` a later entry), unless `overlap` is on (`usePlayback`): the song before counts as listened to by
+  then, and the current one has hardly been heard. Going back, a playback failure (`onTrackFailed`), the auto-stop timer and a new queue
   skip nothing, and entries passed over have no outcome. `onSkipped` tells the engine of each new skip, and the `Scrobbler`
   posts `/api/skip` when the entry had started to play and is no radio station, segment entry or program episode. After a restore, the entries before the current one that the
   user queued count as listened to, as does the current one when its saved position is past that time.
@@ -2893,7 +2894,7 @@ features only through the player store, types and dock and the shell slots liste
   drops that entry; segments that cannot be loaded (offline, a server error) fail the restore, so the saved queue is
   kept for the next start.
   Playback position lives in a separate high-frequency store `usePlayback` (`currentTime, duration, buffered,
-  buffering, seek(t)`; the engine publishes with `update` and registers its seek handler) so lists don't re-render.
+  buffering, overlap, seek(t)`, `overlap` while the song before still plays on under the current one, §9.4; the engine publishes with `update` and registers its seek handler) so lists don't re-render.
   The seek handler schedules a debounced server save even while paused. Queue saves run one at a time. A flush
   requested during a save uses the latest queue and position once the active request finishes. A waiting page-hide
   flush retains its keepalive flag. With a compact local queue, the saved queue tracks the current occurrence's index

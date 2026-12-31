@@ -31,7 +31,7 @@ func TestMatchReadings(t *testing.T) {
 	}{
 		// Every reading of a character, and names that are not typed to the end.
 		{text: "音乐", yes: "yinyue yinle yue yiny y", no: "inyue yinyuea yueyin"},
-		{text: "重庆森林", yes: "chongqing zhongqingsenlin qingsen chongq", no: "hongqing chongsen"},
+		{text: "重庆测试", yes: "chongqing zhongqingceshi qingce chongq", no: "hongqing chongce"},
 		{text: "银行长行", yes: "yinhang hangzhang changxing"},
 		{text: "女儿 绿色", yes: "nver nuer lvse luse nverlv"},
 		{text: "佐々木", yes: "zuozuomu"},
@@ -46,7 +46,7 @@ func TestMatchReadings(t *testing.T) {
 		{text: "こんにちは", yes: "konnichiwa konnichiha konniti"},
 		{text: "みすゞ ねぇ", yes: "misuzu nee ne"},
 		// A word spans spaces and punctuation, but not other letters.
-		{text: "恋するフォーチュン・クッキー", yes: "suru fochunkukki", no: "koisuru"},
+		{text: "合成するフォーマット・チェッカー", yes: "suru fomattochekka", no: "gouseisuru"},
 		{text: "天a地", yes: "tian di", no: "tiandi"},
 	}
 	for _, c := range cases {

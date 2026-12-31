@@ -99,16 +99,20 @@ func (s *Store) RefreshSearch(ctx context.Context) error {
 		return err
 	}
 	const batch = 1000
-	for last, done := "", false; !done; {
+	for last, done := int64(0), false; !done; {
 		err := s.db.Tx(ctx, func(tx *sqlx.Tx) error {
-			var tracks []model.Track
-			if err := tx.SelectContext(ctx, &tracks, `SELECT id, search_text, search_readings, `+trackSearchCols+`
-				FROM tracks WHERE id > ? ORDER BY id LIMIT ?`, last, batch); err != nil {
+			var tracks []struct {
+				model.Track
+				RowID int64 `db:"rowid"`
+			}
+			// In storage order: a batch in the order of the random ids writes pages all over the table.
+			if err := tx.SelectContext(ctx, &tracks, `SELECT rowid, id, search_text, search_readings, `+trackSearchCols+`
+				FROM tracks WHERE rowid > ? ORDER BY rowid LIMIT ?`, last, batch); err != nil {
 				return err
 			}
 			for i := range tracks {
-				t := &tracks[i]
-				last = t.ID
+				t := &tracks[i].Track
+				last = tracks[i].RowID
 				text, readings := trackSearch(t)
 				if text == t.SearchText && readings == t.SearchReadings {
 					continue

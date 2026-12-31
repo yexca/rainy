@@ -248,6 +248,10 @@ function restoreSkipped(all: readonly PlayableTrack[], skipped: ReadonlySet<Play
   })
 }
 
+function markLeft(entry: PlayableTrack | undefined): void {
+  if (!usePlayback.getState().overlap) markSkipped(entry)
+}
+
 /** Move to the next entry and play it (`play`), or load it paused (the auto-stop timer ended). */
 function advance(play: boolean): void {
   const state = usePlayer.getState()
@@ -418,7 +422,7 @@ export const usePlayer: UseBoundStore<StoreApi<PlayerState>> = create<PlayerStat
 
       next: () => {
         const { queue, index } = get()
-        markSkipped(queue[index])
+        markLeft(queue[index])
         advance(true)
       },
 
@@ -439,7 +443,7 @@ export const usePlayer: UseBoundStore<StoreApi<PlayerState>> = create<PlayerStat
         const { queue, index } = get()
         if (target < 0 || target >= queue.length) return
         // Going back leaves the song ahead in the queue, where it plays again.
-        if (target > index) markSkipped(queue[index])
+        if (target > index) markLeft(queue[index])
         set({ index: target, isPlaying: true, awaitingMore: false })
       },
 
@@ -678,10 +682,11 @@ export interface PlaybackState {
   buffered: number
   /** Waiting for data while playback was requested. */
   buffering: boolean
+  overlap: boolean
   /** Seek the audio engine (no-op until an engine registered its handler). */
   seek(time: number): void
   /** Used by the audio engine to publish progress. */
-  update(patch: Partial<Pick<PlaybackState, 'currentTime' | 'duration' | 'buffered' | 'buffering'>>): void
+  update(patch: Partial<Pick<PlaybackState, 'currentTime' | 'duration' | 'buffered' | 'buffering' | 'overlap'>>): void
   /** The audio engine registers how to seek; returns an unregister function. */
   registerSeekHandler(handler: SeekHandler): () => void
 }
@@ -693,6 +698,7 @@ export const usePlayback: UseBoundStore<StoreApi<PlaybackState>> = create<Playba
   duration: 0,
   buffered: 0,
   buffering: false,
+  overlap: false,
   seek: (time) => {
     if (!Number.isFinite(time)) return
     const { duration } = get()
