@@ -273,8 +273,7 @@ day headings) scroll with the page: no background, just a hairline below
 them. Multi-section
 forms and settings stack with 32 px (`gap-8`) between sections. Do not add
 page-level `max-w-*` or `mx-auto` wrappers; pick one of the two `<Page>` widths.
-Full-page empty, error, and status states stay centered, and About keeps its
-two-column reading layout inside the centered column.
+Full-page empty, error, and status states stay centered.
 
 ## Typography and Density
 

@@ -1,5 +1,5 @@
-import { ArrowUpRight, CodeXml, Scale, ScrollText, type LucideIcon } from 'lucide-react'
-import type { ReactNode } from 'react'
+import { ArrowUpRight, Bug, CodeXml, Play, ScrollText, type LucideIcon } from 'lucide-react'
+import { Fragment, useState } from 'react'
 import { Trans, useTranslation } from 'react-i18next'
 
 import { Logo } from '@/components/logo'
@@ -10,9 +10,10 @@ import { cn } from '@/lib/utils'
 
 const REPOSITORY_URL = 'https://github.com/yexca/rainy'
 const LICENSE_URL = `${REPOSITORY_URL}/blob/main/LICENSE`
-const LICENSE_SPDX_ID = 'AGPL-3.0'
+const ISSUES_URL = `${REPOSITORY_URL}/issues`
 const AUTHOR = 'yexca'
-const SUBSONIC_COMPATIBILITY = 'Subsonic 1.16.1 · OpenSubsonic'
+const COPYRIGHT_YEAR = '2026'
+const SUBSONIC_COMPATIBILITY = ['Subsonic 1.16.1', 'OpenSubsonic'] as const
 
 function releaseURL(version: string): string {
   if (!/^v?\d+\.\d+\.\d+$/.test(version)) return `${REPOSITORY_URL}/releases`
@@ -20,15 +21,13 @@ function releaseURL(version: string): string {
 }
 
 const REFERENCE_PROJECTS = [
-  { owner: 'navidrome', name: 'navidrome', url: 'https://github.com/navidrome/navidrome', description: 'aboutPage.navidromeReference' },
+  { name: 'navidrome', url: 'https://github.com/navidrome/navidrome', description: 'aboutPage.navidromeReference' },
   {
-    owner: 'lyswhut',
     name: 'lx-music-desktop',
     url: 'https://github.com/lyswhut/lx-music-desktop',
     description: 'aboutPage.lxMusicReference',
   },
   {
-    owner: 'vinlxc',
     name: 'Music Tag',
     url: 'https://www.cnblogs.com/vinlxc/p/11347744.html',
     description: 'aboutPage.musicTagReference',
@@ -39,8 +38,11 @@ const REFERENCE_PROJECTS = [
 // Oldest first; `null` is an open bound.
 const AI_MODEL_HISTORY: readonly { from: string | null; to: string | null; models: readonly string[] }[] = [
   { from: null, to: 'v0.1.3', models: ['Claude Opus 5.5', 'GPT-6.1-Sol'] },
-  { from: 'v0.2.0', to: null, models: ['Claude Opus 5.5', 'Gemini 4 Neon', 'GPT-6.2-Sol', 'Gemini 4 Carbon', 'Gemini 4 Hydrogen'] },
+  { from: 'v0.2.0', to: 'v0.4.4', models: ['Claude Opus 5.5', 'Gemini 4 Neon', 'GPT-6.2-Sol', 'Gemini 4 Carbon', 'Gemini 4 Hydrogen'] },
+  { from: 'v0.4.5', to: null, models: ['Claude Opus 5.6', 'Gemini 4 Neon', 'GPT-6.3-Astra'] },
 ]
+
+const MAIN_TECHNOLOGIES = ['Go', 'SQLite', 'TagLib', 'FFmpeg', 'React', 'Vite', 'Tailwind CSS'] as const
 
 const TECHNOLOGY_GROUPS = [
   {
@@ -51,92 +53,75 @@ const TECHNOLOGY_GROUPS = [
     key: 'backend',
     items: ['Go', 'chi', 'SQLite (modernc.org/sqlite)', 'sqlx', 'TagLib (go-taglib, WebAssembly)', 'goja', 'go-pinyin', 'golang.org/x/text'],
   },
-  { key: 'standards', items: ['Subsonic API 1.16.1', 'OpenSubsonic', 'PWA', 'Media Session API'] },
+  { key: 'standards', items: ['PWA', 'Media Session API'] },
   { key: 'runtime', items: ['FFmpeg', 'yt-dlp', 'Docker', 'GitHub Actions'] },
 ] as const
 
 const focusRing = 'outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50'
+const sectionTitle = 'mb-3 text-[22px] leading-7 font-bold tracking-tight md:text-xl md:font-semibold'
+const creditRow = 'grid px-2 py-2 sm:grid-cols-[12rem_minmax(0,1fr)] sm:gap-x-2'
 
 export default function AboutPage() {
   const { t } = useTranslation('settings')
   return (
     <Page centered>
       <PageHeader title={t('aboutPage.title')} back />
-      <div className="grid gap-x-12 gap-y-8 pb-4 lg:grid-cols-[15rem_minmax(0,1fr)] xl:grid-cols-[17rem_minmax(0,1fr)]">
-        <Sleeve />
-        <div className="min-w-0">
-          <p className="max-w-2xl text-lg leading-8 font-medium tracking-tight sm:text-xl sm:leading-9">{t('aboutPage.intro')}</p>
-          <div className="mt-8 grid gap-9">
-            <Track number={1} title={t('aboutPage.overview')}>
-              <div className="grid max-w-2xl gap-3 text-[15px] leading-relaxed text-muted-foreground md:text-sm">
-                <p>{t('aboutPage.overviewOne')}</p>
-                <p>{t('aboutPage.overviewTwo')}</p>
-              </div>
-            </Track>
-            <Track number={2} title={t('aboutPage.builtWithAi')}>
-              <p className="max-w-2xl text-[15px] leading-relaxed text-muted-foreground md:text-sm">{t('aboutPage.aiCredit')}</p>
-              <ModelTimeline />
-            </Track>
-            <Track number={3} title={t('aboutPage.referenceProjects')}>
-              <ReferenceList />
-            </Track>
-            <Track number={4} title={t('aboutPage.technologies')}>
-              <TechnologyCredits />
-            </Track>
-          </div>
-          <FinePrint />
-        </div>
+      <div className="grid gap-10 pb-4">
+        <Hero />
+        <section>
+          <h2 className={sectionTitle}>{t('aboutPage.builtWithAi')}</h2>
+          <VersionTracks />
+        </section>
+        <section>
+          <h2 className={sectionTitle}>{t('aboutPage.credits')}</h2>
+          <Credits />
+        </section>
+        <FinePrint />
       </div>
     </Page>
   )
 }
 
-function Sleeve() {
+function Hero() {
   const { t } = useTranslation('settings')
   const { version } = useAuth()
   return (
-    <section
-      aria-label={t('aboutPage.label')}
-      className="grid grid-cols-[7rem_minmax(0,1fr)] items-center gap-5 sm:grid-cols-[9rem_minmax(0,1fr)] lg:sticky lg:top-[calc(var(--app-header-h)+4.5rem)] lg:grid-cols-1 lg:items-start lg:self-start"
-    >
+    <div className="grid grid-cols-[7.5rem_minmax(0,1fr)] gap-x-5 gap-y-5 sm:grid-cols-[13rem_minmax(0,1fr)] sm:gap-x-6 sm:gap-y-4">
       <Artwork />
-      <div className="min-w-0">
-        <p className="text-xs font-medium tracking-[0.18em] text-muted-foreground uppercase">{AUTHOR}</p>
-        <h2 className="mt-1 text-3xl leading-tight font-semibold tracking-tight sm:text-4xl">Rainy</h2>
-        <p className="mt-1 text-sm text-muted-foreground">{t('aboutPage.tagline')}</p>
-        <dl className="mt-3 grid grid-cols-[auto_minmax(0,1fr)] items-center gap-x-3 gap-y-1.5 text-xs">
-          <dt className="text-muted-foreground">{t('aboutPage.version')}</dt>
-          <dd>
-            <span className="tnum inline-flex rounded-md border bg-card px-2 py-0.5 font-mono text-muted-foreground select-all">
-              {version || '—'}
-            </span>
-          </dd>
-          <dt className="text-muted-foreground">{t('aboutPage.compatibility')}</dt>
-          <dd>{SUBSONIC_COMPATIBILITY}</dd>
-        </dl>
+      <div className="min-w-0 self-center sm:self-end">
+        <h2 className="text-3xl leading-tight font-bold tracking-tight sm:text-4xl">Rainy</h2>
+        <p className="tnum mt-1 text-[15px] text-muted-foreground md:text-sm">
+          {AUTHOR} · {COPYRIGHT_YEAR}
+          {version ? (
+            <>
+              {' · '}
+              <span className="select-all">{version}</span>
+            </>
+          ) : null}
+        </p>
       </div>
-      <ul className="col-span-2 grid grid-cols-3 gap-2 lg:col-span-1 lg:grid-cols-1 lg:gap-0 lg:divide-y lg:border-y">
-        <SleeveLink href={REPOSITORY_URL} icon={CodeXml} label={t('aboutPage.sourceCode')} />
-        <SleeveLink href={releaseURL(version)} icon={ScrollText} label={t('aboutPage.releaseNotes')} />
-        <SleeveLink href={LICENSE_URL} icon={Scale} label={t('aboutPage.license')} meta={LICENSE_SPDX_ID} />
+      <ul className="col-span-2 grid grid-cols-3 gap-2 sm:col-span-1 sm:col-start-2 sm:flex sm:flex-wrap sm:self-start">
+        <HeroLink href={releaseURL(version)} icon={ScrollText} label={t('aboutPage.releaseNotes')} />
+        <HeroLink href={REPOSITORY_URL} icon={CodeXml} label={t('aboutPage.sourceCode')} />
+        <HeroLink href={ISSUES_URL} icon={Bug} label={t('aboutPage.reportProblem')} />
       </ul>
-    </section>
+    </div>
   )
 }
 
 function Artwork() {
   return (
-    <div className="group relative mr-[22%] lg:mr-[30%]">
+    <div className="group relative mr-[24%] self-center sm:row-span-2">
       <div
         aria-hidden
-        className="about-record absolute inset-y-[4%] left-[22%] aspect-square rounded-full transition-transform duration-500 ease-out group-hover:translate-x-[10%] motion-reduce:transition-none lg:left-[30%]"
+        className="about-record absolute inset-y-[4%] left-[32%] aspect-square rounded-full transition-transform duration-500 ease-out group-hover:translate-x-[8%] motion-reduce:transition-none"
       />
       <Logo size={240} className="relative aspect-square h-auto w-full rounded-[22%] shadow-md" />
     </div>
   )
 }
 
-function SleeveLink({ href, icon: Icon, label, meta }: { href: string; icon: LucideIcon; label: string; meta?: string }) {
+function HeroLink({ href, icon: Icon, label }: { href: string; icon: LucideIcon; label: string }) {
   return (
     <li>
       <a
@@ -144,130 +129,143 @@ function SleeveLink({ href, icon: Icon, label, meta }: { href: string; icon: Luc
         target="_blank"
         rel="noreferrer"
         className={cn(
-          'group flex min-h-11 flex-col items-center justify-center gap-1 rounded-xl border bg-card px-2 py-1.5 text-center text-xs font-medium transition-colors hover:bg-accent active:bg-accent',
-          'lg:min-h-0 lg:flex-row lg:justify-start lg:gap-3 lg:rounded-none lg:border-0 lg:bg-transparent lg:px-1 lg:py-2.5 lg:text-left lg:text-sm lg:hover:bg-transparent',
+          'flex h-full min-h-14 flex-col items-center justify-center gap-1 rounded-xl border bg-card px-2 py-2 text-center text-xs font-medium transition-colors hover:bg-accent active:bg-accent',
+          'sm:min-h-11 sm:flex-row sm:gap-2 sm:rounded-full sm:px-4 sm:text-sm md:min-h-9 md:py-1.5',
           focusRing,
         )}
       >
-        <Icon className="size-4 shrink-0 text-muted-foreground transition-colors group-hover:text-foreground" aria-hidden />
-        <span className="lg:flex-1">{label}</span>
-        {meta ? <span className="tnum hidden text-xs font-normal text-muted-foreground lg:inline">{meta}</span> : null}
-        <ArrowUpRight
-          aria-hidden
-          className="hidden size-3.5 text-muted-foreground transition-transform group-hover:translate-x-px group-hover:-translate-y-px group-hover:text-foreground lg:block"
-        />
+        <Icon className="size-4 shrink-0 text-muted-foreground" aria-hidden />
+        {label}
       </a>
     </li>
   )
 }
 
-function Track({ number, title, children }: { number: number; title: string; children: ReactNode }) {
-  return (
-    <section aria-label={title}>
-      <h3 className="flex items-baseline gap-3 border-b pb-2.5">
-        <span aria-hidden className="tnum w-6 shrink-0 text-xs font-medium text-muted-foreground">
-          {String(number).padStart(2, '0')}
-        </span>
-        <span className="text-base font-semibold">{title}</span>
-      </h3>
-      <div className="pt-4 sm:pl-9">{children}</div>
-    </section>
-  )
-}
-
-function ModelTimeline() {
+function VersionTracks() {
   const { t } = useTranslation('settings')
-  const entries = [...AI_MODEL_HISTORY].reverse()
+  const tracks = AI_MODEL_HISTORY.map((entry, index) => ({ ...entry, number: index + 1 })).reverse()
   return (
-    <div className="mt-5">
-      <h4 className="text-xs font-medium text-muted-foreground">{t('aboutPage.modelHistoryTitle')}</h4>
-      <ol className="mt-2 divide-y divide-dashed" aria-label={t('aboutPage.modelHistoryDescription')}>
-        {entries.map((entry, index) => {
-          const current = index === 0
-          const range =
-            entry.from && entry.from === entry.to
-              ? entry.from
-              : `${entry.from ?? t('aboutPage.firstRelease')} – ${entry.to ?? t('aboutPage.present')}`
-          return (
-            <li
-              key={entry.from ?? 'start'}
-              className="grid grid-cols-[1rem_minmax(0,1fr)] items-start gap-x-3 py-2 sm:grid-cols-[1rem_8.5rem_minmax(0,1fr)]"
-            >
-              <span className="flex h-5 items-center">
-                {current ? <span className="size-1.5 rounded-full bg-primary" aria-hidden /> : null}
-              </span>
-              <p className={cn('tnum text-xs leading-5', current ? 'font-semibold' : 'text-muted-foreground')}>{range}</p>
-              <p className={cn('col-start-2 text-sm leading-5 sm:col-start-3', !current && 'text-muted-foreground')}>
-                {entry.models.join(' · ')}
-              </p>
-            </li>
-          )
-        })}
-      </ol>
-    </div>
-  )
-}
-
-function ReferenceList() {
-  const { t } = useTranslation('settings')
-  return (
-    <ul className="-mx-2 grid gap-1">
-      {REFERENCE_PROJECTS.map((project) => (
-        <li key={project.url} className="group relative rounded-xl px-2 py-2 transition-colors hover:bg-accent/60">
-          <a
-            href={project.url}
-            target="_blank"
-            rel="noreferrer"
-            className="text-[15px] font-medium outline-none after:absolute after:inset-0 after:rounded-xl focus-visible:after:ring-[3px] focus-visible:after:ring-ring/50 md:text-sm"
+    <ol reversed className="divide-y border-y">
+      {tracks.map((track) => {
+        const current = track.to === null
+        return (
+          <li
+            key={track.number}
+            className="grid grid-cols-[1.5rem_minmax(0,1fr)] gap-x-2 px-2 py-3.5 text-[15px] leading-6 sm:grid-cols-[1.5rem_10rem_minmax(0,1fr)] md:text-sm md:leading-6"
           >
-            <span className="font-normal text-muted-foreground">{project.owner}/</span>
-            {project.name}
-            <ArrowUpRight
-              aria-hidden
-              className="ml-1 inline size-3.5 align-[-0.125em] text-muted-foreground transition-colors group-hover:text-foreground"
-            />
-          </a>
-          {'closedSource' in project ? (
-            <span className="ml-2 inline-flex rounded-md border px-1.5 py-px align-[0.0625em] text-[11px] leading-4 text-muted-foreground">
-              {t('aboutPage.closedSource')}
+            <span aria-hidden className="tnum flex h-6 items-center text-muted-foreground">
+              {current ? <Play className="size-3.5 fill-current text-primary" /> : track.number}
             </span>
-          ) : null}
-          <p className="mt-0.5 max-w-2xl text-[13px] leading-5 text-muted-foreground">{t(project.description)}</p>
-        </li>
-      ))}
-    </ul>
+            <p className={cn('tnum', current && 'font-semibold')}>
+              {track.from ?? t('aboutPage.firstRelease')} – {track.to ?? t('aboutPage.present')}
+            </p>
+            <p className={cn('col-start-2 sm:col-start-3', !current && 'text-muted-foreground')}>
+              <span className="text-muted-foreground">{t('aboutPage.featuring')}</span> <Names names={track.models} />
+            </p>
+          </li>
+        )
+      })}
+    </ol>
   )
 }
 
-function TechnologyCredits() {
+function Credits() {
   const { t } = useTranslation('settings')
   return (
-    <dl className="grid gap-y-4 sm:grid-cols-[7.5rem_minmax(0,1fr)] sm:gap-x-4 sm:gap-y-3">
-      {TECHNOLOGY_GROUPS.map((group) => (
-        <div key={group.key} className="min-w-0 sm:contents">
-          <dt className="text-xs leading-6 font-medium tracking-[0.08em] text-muted-foreground uppercase">
-            {t(`aboutPage.groups.${group.key}`)}
+    <dl className="-mx-2 grid text-[15px] leading-6 sm:mx-0 md:text-sm md:leading-6">
+      {REFERENCE_PROJECTS.map((project) => (
+        <div key={project.url} className={cn(creditRow, 'group relative rounded-lg transition-colors hover:bg-accent/60')}>
+          <dt>
+            <a
+              href={project.url}
+              target="_blank"
+              rel="noreferrer"
+              className="font-medium outline-none after:absolute after:inset-0 after:rounded-lg focus-visible:after:ring-[3px] focus-visible:after:ring-ring/50"
+            >
+              {project.name}
+              <ArrowUpRight
+                aria-hidden
+                className="ml-1 inline size-3.5 align-[-0.125em] text-muted-foreground transition-colors group-hover:text-foreground"
+              />
+            </a>
+            {'closedSource' in project ? (
+              <span className="ml-2 inline-flex rounded-md border px-1.5 py-px align-[0.0625em] text-[11px] leading-4 text-muted-foreground">
+                {t('aboutPage.closedSource')}
+              </span>
+            ) : null}
           </dt>
-          <dd>
-            <ul className="flex flex-wrap gap-x-1.5 text-sm leading-6 [&>li:not(:last-child)]:after:ml-1.5 [&>li:not(:last-child)]:after:text-muted-foreground [&>li:not(:last-child)]:after:content-['·']">
-              {group.items.map((item) => (
-                <li key={item}>{item}</li>
-              ))}
-            </ul>
-          </dd>
+          <dd className="text-muted-foreground">{t(project.description)}</dd>
         </div>
       ))}
+      <div className={creditRow}>
+        <dt className="font-medium">{t('aboutPage.technologies')}</dt>
+        <dd className="text-muted-foreground">
+          <Technologies />
+        </dd>
+      </div>
+      <div className={creditRow}>
+        <dt className="font-medium">{t('aboutPage.compatibility')}</dt>
+        <dd className="text-muted-foreground">
+          <Names names={SUBSONIC_COMPATIBILITY} />
+        </dd>
+      </div>
     </dl>
+  )
+}
+
+function Names({ names }: { names: readonly string[] }) {
+  const { t } = useTranslation('settings')
+  return names.map((name, index) => (
+    <Fragment key={name}>
+      {index > 0 ? t('aboutPage.nameSeparator') : null}
+      <span className="whitespace-nowrap">{name}</span>
+    </Fragment>
+  ))
+}
+
+function Technologies() {
+  const { t } = useTranslation('settings')
+  const [expanded, setExpanded] = useState(false)
+  return (
+    <>
+      {expanded ? (
+        <dl className="mb-1 grid gap-y-2 max-sm:mt-1 sm:grid-cols-[8rem_minmax(0,1fr)]">
+          {TECHNOLOGY_GROUPS.map((group) => (
+            <div key={group.key} className="sm:contents">
+              <dt className="max-sm:text-[13px] max-sm:leading-5">{t(`aboutPage.groups.${group.key}`)}</dt>
+              <dd className="text-foreground">
+                <Names names={group.items} />
+              </dd>
+            </div>
+          ))}
+        </dl>
+      ) : (
+        <span className="mr-2">
+          <Names names={MAIN_TECHNOLOGIES} />
+        </span>
+      )}
+      <button
+        type="button"
+        aria-expanded={expanded}
+        onClick={() => setExpanded((v) => !v)}
+        className={cn(
+          'relative rounded-sm font-medium text-primary after:absolute after:-inset-x-2 after:-inset-y-2.5 hover:underline',
+          focusRing,
+        )}
+      >
+        {expanded ? t('aboutPage.showLess') : t('aboutPage.showAll')}
+      </button>
+    </>
   )
 }
 
 function FinePrint() {
   const { t } = useTranslation('settings')
   return (
-    <footer className="mt-12 grid gap-2 border-t pt-4 text-xs leading-5 text-muted-foreground sm:pl-9">
-      <p className="max-w-2xl font-medium text-foreground">{t('aboutPage.usageNotice')}</p>
-      <p className="max-w-2xl">
-        <span className="font-medium text-foreground">{t('aboutPage.copyright')}</span>{' '}
+    <footer className="grid gap-1 text-xs leading-5 text-muted-foreground sm:px-2">
+      <p>{t('aboutPage.usageNotice')}</p>
+      <p>
+        © {COPYRIGHT_YEAR} {AUTHOR}.{' '}
         <Trans
           t={t}
           i18nKey="aboutPage.licenseText"

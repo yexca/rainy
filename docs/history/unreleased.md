@@ -62,6 +62,9 @@ Changes through v0.4.5 are summarized in [v0.4.5](v0.4.5.md).
   the playlists you can see.
 - Recommendations follow the songs you choose more than the ones Rainy
   suggested to you.
+- The **About** page is laid out like an album: the version and links on top,
+  the versions and the AI models that helped build them as the track list, and
+  short credits. **Report a problem** opens the issue tracker on GitHub.
 
 </details>
 

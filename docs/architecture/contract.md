@@ -3073,7 +3073,7 @@ web/src/
 | `/weekly` | Weekly mix (this week's songs, play / shuffle) | library |
 | `/settings`, `/settings/:tab` | User settings as route tabs: Account (`/settings`: profile, password, two-factor sign-in, log out), `appearance` (+ mascot), `playback` (+ keyboard shortcuts, except on touch-only devices), `apps` (Subsonic apps; install app: the browser's prompt or the iOS steps, absent where neither applies or once installed), `scrobbling`. A demo server leaves out the profile form, password, two-factor sign-in, log out and API keys. `/settings/:tab#<section>` scrolls to the section, `/settings#<section>` redirects to the section's tab, `#about` to `/about`, an unknown tab to `/settings` | settings |
 | `/settings/lastfm` | Last.fm sign-in callback (links the account, then back to `/settings/scrobbling`) | settings |
-| `/about` | About Rainy: tagline, version, Subsonic compatibility, overview, AI models used, reference projects, technologies, license (linked from the sidebar footer and the account menu) | settings |
+| `/about` | About Rainy as an album page: version, links to the release notes, source code, and issue tracker; the version ranges as a track list, newest first, with the AI models used in each as featured artists; credits (reference projects, technologies with **Show all**, Subsonic compatibility); usage notice and license (linked from the sidebar footer and the account menu) | settings |
 | `/manage/sections` | Manage list (`MANAGE_HOME`): the manager sections the role can see, opened by the phone Manage tab | manage |
 | `/manage` | Tracks, list view (track table + tag editor) | manage |
 | `/manage/folders` | Tracks, folders view (folder browser) | manage |
