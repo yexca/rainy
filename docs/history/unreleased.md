@@ -76,3 +76,12 @@ Changes through v0.4.5 are summarized in [v0.4.5](v0.4.5.md).
   spell Japanese names in Latin letters.
 
 </details>
+
+<details>
+<summary><strong>Library Management</strong></summary>
+
+- **Preview & fix all** in **Maintenance → Doctor → Encoding** fixes every
+  track with garbled tags. It used to say that there was nothing to fix. See
+  [Fixing Garbled Tags](../user/library.md#fixing-garbled-tags).
+
+</details>

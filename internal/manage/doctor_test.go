@@ -3,6 +3,7 @@ package manage
 import (
 	"bytes"
 	"errors"
+	"fmt"
 	"image"
 	"image/png"
 	"os"
@@ -16,6 +17,7 @@ import (
 	"rainy/internal/model"
 	"rainy/internal/store"
 	"rainy/internal/tags"
+	"rainy/internal/util"
 )
 
 // gbkMojibake returns s encoded as GBK and wrongly decoded as Latin-1.
@@ -336,6 +338,38 @@ func TestEncodingFixRawTags(t *testing.T) {
 	}
 	if sum, _ := e.issueCounts(e.ctx); sum[IssueEncoding] != 0 {
 		t.Fatalf("still reported: %v", sum)
+	}
+}
+
+// "Fix all" names no tracks, so the limit on named ones must not refuse a library with more garbled tracks.
+func TestEncodingOfEveryFlaggedTrackHasNoLimit(t *testing.T) {
+	e := newEnv(t)
+	rel := "示例歌手1/测试专辑1 (2021)/02 测试歌曲1.mp3"
+	requireTags(t, e.abs(rel))
+	bad := gbkMojibake(t, "测试歌曲1")
+	if err := tags.Write(e.abs(rel), map[string][]string{"TITLE": {bad}}); err != nil {
+		t.Fatal(err)
+	}
+	if raw, _ := tags.ReadRaw(e.abs(rel)); !slices.Equal(raw["TITLE"], []string{bad}) {
+		t.Skipf("tag round trip changed the mojibake: %q", raw["TITLE"])
+	}
+	// Paths outside the library, which are refused without a look at the disk, keep the test fast.
+	flagged := make([]model.Track, maxBatch)
+	ids := make([]string, 0, maxBatch+1)
+	for i := range flagged {
+		flagged[i] = model.Track{ID: util.NewID(), LibraryID: e.lib.ID, Path: fmt.Sprintf("../%d.mp3", i), Dir: "..",
+			Title: bad, Artist: "A", Album: "B", AlbumArtist: "A", Suffix: "mp3"}
+		ids = append(ids, flagged[i].ID)
+	}
+	if err := e.st.UpsertTracks(e.ctx, flagged); err != nil {
+		t.Fatal(err)
+	}
+	res, err := e.svc.Encoding(e.ctx, e.user, nil, false)
+	if err != nil || len(res.Items) != 1 || res.Items[0].Path != rel {
+		t.Fatalf("every flagged track: %+v %v", res, err)
+	}
+	if _, err := e.svc.Encoding(e.ctx, e.user, append(ids, e.track(rel).ID), false); !errors.Is(err, store.ErrInvalid) {
+		t.Fatalf("%d named tracks: %v", maxBatch+1, err)
 	}
 }
 

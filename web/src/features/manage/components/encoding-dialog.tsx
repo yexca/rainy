@@ -15,6 +15,7 @@ import { api } from '@/lib/api/endpoints'
 import type { EncodingFix } from '@/lib/api/types'
 import { reportBatch, toastError } from '@/lib/batch'
 
+import { encodingPreview, repairEncoding } from '../lib/encoding'
 import { invalidateLibrary } from '../queries'
 
 export interface EncodingDialogProps {
@@ -47,22 +48,24 @@ function EncodingBody({ trackIds, onClose, onDone }: { trackIds: readonly string
   const [excluded, setExcluded] = useState<ReadonlySet<string>>(new Set())
 
   const preview = useQuery({
-    queryKey: ['manage', 'encoding-preview', session],
-    queryFn: () => api.manage.encoding({ trackIds: [...trackIds], apply: false }),
+    // Not a library query: each batch written would read every file of the preview again.
+    queryKey: ['encoding-preview', session],
+    queryFn: () => api.manage.encoding(encodingPreview(trackIds)),
     staleTime: Infinity,
   })
   const fixes = preview.data?.items ?? []
   const chosen = fixes.filter((f) => !excluded.has(f.trackId)).map((f) => f.trackId)
 
   const apply = useMutation({
-    mutationFn: () => api.manage.encoding({ trackIds: chosen, apply: true }),
-    onSuccess: (res) => {
-      if (res.result) reportBatch(res.result, 'manage:encoding.done')
-      void invalidateLibrary(queryClient)
+    mutationFn: () => repairEncoding(chosen, api.manage.encoding),
+    onSuccess: (result) => {
+      reportBatch(result, 'manage:encoding.done')
       onDone?.()
       onClose()
     },
     onError: toastError,
+    // Also after an error: batches before the failed one are written.
+    onSettled: () => void invalidateLibrary(queryClient),
   })
 
   const toggle = (id: string, include: boolean) =>

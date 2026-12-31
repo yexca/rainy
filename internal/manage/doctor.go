@@ -866,8 +866,7 @@ func (s *Service) Encoding(ctx context.Context, u *model.User, trackIDs []string
 			}
 			return out, nil
 		}
-	}
-	if err := checkBatch(len(trackIDs), "trackIds"); err != nil {
+	} else if err := checkBatch(len(trackIDs), "trackIds"); err != nil {
 		return nil, err
 	}
 	tracks, err := s.st.GetTracks(ctx, trackIDs, "")

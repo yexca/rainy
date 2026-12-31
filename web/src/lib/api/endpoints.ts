@@ -234,7 +234,7 @@ export interface UploadCallOptions {
 
 export interface FolderParams { libraryId: number; dir?: string }
 export interface IssuesParams extends PageParams { type: IssueType }
-export interface EncodingInput { trackIds: string[]; apply: boolean }
+export interface EncodingInput { trackIds?: string[]; apply: boolean }
 export interface EncodingResult { items: EncodingFix[]; result?: BatchResult }
 export interface EditLogParams extends PageParams { trackId?: string }
 export interface Purged { purged: number }

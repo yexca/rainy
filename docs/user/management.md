@@ -437,7 +437,9 @@ usual fix, and any other action is under **…**:
   The songs of a removed library are not listed: they wait for their folder
   under **Admin → Libraries**.
 - **Encoding**: garbled GBK, Big5, or Shift-JIS tags that can be rewritten as
-  UTF-8; see [Library](library.md#fixing-garbled-tags).
+  UTF-8. **Preview & fix all** covers every listed track, also those further
+  down that have not loaded yet; see
+  [Library](library.md#fixing-garbled-tags).
 
 ## Folders
 
