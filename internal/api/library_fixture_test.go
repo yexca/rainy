@@ -163,6 +163,7 @@ func newNativeEnv(t *testing.T) *nativeEnv {
 			s.albumArtist = s.artist
 		}
 		abs := filepath.Join(music, filepath.FromSlash(s.path))
+		mtime := util.NowMs()
 		if s.data != nil {
 			if err := os.MkdirAll(filepath.Dir(abs), 0o755); err != nil {
 				t.Fatal(err)
@@ -170,6 +171,11 @@ func newNativeEnv(t *testing.T) *nativeEnv {
 			if err := os.WriteFile(abs, s.data, 0o644); err != nil {
 				t.Fatal(err)
 			}
+			fi, err := os.Stat(abs)
+			if err != nil {
+				t.Fatal(err)
+			}
+			mtime = fi.ModTime().UnixMilli()
 		}
 		if s.lrc {
 			if err := os.WriteFile(strings.TrimSuffix(abs, ".wav")+".lrc", []byte(nativeToneLRC), 0o644); err != nil {
@@ -177,7 +183,7 @@ func newNativeEnv(t *testing.T) *nativeEnv {
 			}
 		}
 		tr := model.Track{
-			ID: "trk-" + s.key, LibraryID: e.lib.ID, Path: s.path, Size: int64(len(s.data)), Mtime: util.NowMs(),
+			ID: "trk-" + s.key, LibraryID: e.lib.ID, Path: s.path, Size: int64(len(s.data)), Mtime: mtime,
 			Title: s.title, Album: s.album, Artist: s.artist, AlbumArtist: s.albumArtist,
 			AlbumID: util.AlbumID(s.albumArtist, s.album), ArtistID: util.ArtistID(s.artist), AlbumArtistID: util.ArtistID(s.albumArtist),
 			TrackNumber: s.track, DiscNumber: s.disc, Year: s.year, Genre: s.genre, Lyrics: s.lyrics, HasLrc: s.lrc,
