@@ -1,4 +1,4 @@
-// Package lyrics parses lyrics and loads them from a sidecar or a tag: docs/architecture/contract.md §5.10.
+// Package lyrics parses lyrics, loads them from a sidecar or a tag, and pairs lines with translations: docs/architecture/contract.md §5.10.
 package lyrics
 
 import (
@@ -33,9 +33,9 @@ const (
 const maxSidecarSize = 1 << 20
 
 type Line struct {
-	Start int64  `json:"start"`
-	Text  string `json:"text"`
-	Words []Word `json:"words,omitempty"`
+	Start int64
+	Text  string
+	Words []Word
 }
 
 type Word struct {
@@ -45,12 +45,12 @@ type Word struct {
 }
 
 type Lyrics struct {
-	Synced bool   `json:"synced"`
-	Lines  []Line `json:"lines"`
-	Source string `json:"source"`
-	Raw    string `json:"raw"`
-	Offset int64  `json:"offset"`
-	Lang   string `json:"lang"`
+	Synced bool
+	Lines  []Line
+	Source string
+	Raw    string
+	Offset int64
+	Lang   string
 }
 
 var (

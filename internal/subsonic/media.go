@@ -3,6 +3,7 @@ package subsonic
 import (
 	"archive/zip"
 	"bytes"
+	"cmp"
 	"errors"
 	"fmt"
 	"io"
@@ -79,12 +80,10 @@ func (a *API) stream(q *request) (*Response, error) {
 	}
 	requested := strings.ToLower(q.str("format"))
 	set := q.appSettings()
-	format, bitRate, doTranscode := transcode.Decide(t, requested, maxBitRate, set.TranscodeFormat, set.TranscodeBitrate)
-	if !doTranscode && requested != transcode.FormatRaw && !transcode.IsFormat(requested) && maxBitRate <= 0 {
-		if f := q.defaultTranscode(t); f != "" {
-			format, bitRate, doTranscode = f, transcode.ClampBitRate(f, set.TranscodeBitrate), true
-		}
+	if requested != transcode.FormatRaw && !transcode.IsFormat(requested) {
+		requested = cmp.Or(q.defaultTranscode(t), requested)
 	}
+	format, bitRate, doTranscode := transcode.Decide(t, requested, maxBitRate, set.TranscodeFormat, set.TranscodeBitrate)
 	if !doTranscode && offset > 0 && requested != transcode.FormatRaw {
 		f := requested
 		if !transcode.IsFormat(f) {

@@ -19,7 +19,7 @@ import (
 func TestNativeLibraryRequiresAuth(t *testing.T) {
 	e := newNativeEnv(t)
 	for _, p := range []string{"/home", "/albums", "/albums/x", "/artists", "/artists/index", "/artists/x", "/artists/x/similar", "/tracks", "/tracks/x",
-		"/genres", "/search?q=a", "/starred", "/random", "/recent-tracks"} {
+		"/genres", "/years", "/search?q=a", "/starred", "/random", "/recent-tracks"} {
 		if code := nativeErrorCode(t, e.do("GET", p, "", nil), 401); code != CodeUnauthorized {
 			t.Errorf("%s: %s", p, code)
 		}
@@ -427,6 +427,11 @@ func TestNativeGenresSearchStarredRandomRecent(t *testing.T) {
 	}
 	if len(genres) != 3 || byName["Pop"].SongCount != 4 || byName["Rock"].SongCount != 2 || byName["Electronic"].AlbumCount != 1 {
 		t.Fatalf("genres %+v", genres)
+	}
+
+	years := nativeJSON[[]model.Year](t, e.do("GET", "/years", e.aliceTok, nil), 200)
+	if !slices.Equal(years, []model.Year{{Year: 2024, SongCount: 2, AlbumCount: 1}, {Year: 2020, SongCount: 3, AlbumCount: 1}, {Year: 2019, SongCount: 1, AlbumCount: 1}}) {
+		t.Fatalf("years %+v", years)
 	}
 
 	res := nativeJSON[store.SearchResult](t, e.do("GET", "/search?q=rainy", e.aliceTok, nil), 200)

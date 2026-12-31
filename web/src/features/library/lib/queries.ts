@@ -133,13 +133,6 @@ export const starredQuery = () =>
     queryFn: ({ signal }) => api.starred({ signal }),
   })
 
-export const bookmarksQuery = (trackIds: string[]) =>
-  queryOptions({
-    queryKey: [...queryKeys.bookmarks, trackIds],
-    queryFn: ({ signal }) => api.bookmarks.list(trackIds, { signal }),
-    enabled: trackIds.length > 0,
-  })
-
 export const searchQuery = (params: SearchParams) =>
   queryOptions({
     queryKey: [...queryKeys.search(params.q.trim()), params.artists ?? 0, params.albums ?? 0, params.tracks ?? 0],

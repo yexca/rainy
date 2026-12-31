@@ -32,13 +32,10 @@ import { QueryError } from '../components/query-error'
 import { StarButton } from '../components/star-button'
 import { TrackList, TrackListSkeleton, type TrackSection } from '../components/track-list'
 import { formatGenres, formatQuality, formatReleaseDate, totalDuration } from '../lib/format'
-import { useEpisodePositions } from '../lib/programs'
 import { albumListQuery, albumQuery } from '../lib/queries'
 import { useAlbumLayout, type AlbumLayout } from '../lib/album-layout'
-import { dateKey, dateSpan, hasEpisodeDates, offersTimeline, timelineOrder, trackDate, type TrackDate } from '../lib/timeline'
+import { dateSpan, offersTimeline, timelineOrder, type DateSpan } from '../lib/timeline'
 import { useCoverTheme } from '../lib/use-cover-theme'
-
-const NO_TRACKS: Track[] = []
 
 export default function AlbumPage() {
   const { t } = useTranslation('library')
@@ -92,7 +89,7 @@ function AlbumContent({
 }) {
   const { t, i18n } = useTranslation('library')
   const multiDisc = album.discs.length > 1 || album.discCount > 1
-  const { positions, loading: positionsLoading } = useEpisodePositions(album.program ? album.tracks : NO_TRACKS)
+  const positions = useMemo(() => new Map(album.bookmarks.map((b) => [b.trackId, b.positionMs])), [album.bookmarks])
   const progressOf = useCallback(
     (track: Track) => <EpisodeProgressMark track={track} positionMs={positions.get(track.id)} />,
     [positions],
@@ -100,13 +97,15 @@ function AlbumContent({
 
   const offered = useMemo(() => !album.program && offersTimeline(album.tracks), [album.program, album.tracks])
   const [layout, setLayout] = useAlbumLayout(album.id)
-  const timeline = album.program ? hasEpisodeDates(album.tracks) : offered && layout === 'timeline'
-  const tracks = useMemo(() => (timeline ? timelineOrder(album.tracks) : album.tracks), [timeline, album.tracks])
+  const chosen = offered && layout === 'timeline'
+  const timeline = chosen || album.episodesByDate
+  const tracks = useMemo(() => (chosen ? timelineOrder(album.tracks) : album.tracks), [chosen, album.tracks])
   const span = useMemo(() => (timeline ? dateSpan(tracks) : null), [timeline, tracks])
-  const multiYear = !!span && span.first.year !== span.last.year
+  const [firstYear, lastYear] = span ? [yearOf(span.first), yearOf(span.last)] : ['', '']
+  const multiYear = firstYear !== lastYear
   const yearSectionOf = useCallback((track: Track): TrackSection => {
-    const year = trackDate(track)?.year ?? 0
-    return { key: String(year), label: year > 0 ? String(year) : t('album.undated') }
+    const year = yearOf(track.releaseDate)
+    return { key: year, label: year || t('album.undated') }
   }, [t])
   const language = i18n.resolvedLanguage ?? i18n.language
   const monthFormat = useMemo(
@@ -114,8 +113,8 @@ function AlbumContent({
     [language],
   )
   const dateOf = useCallback((track: Track) => {
-    const date = trackDate(track)
-    return date && date.month > 0 ? <DateMark date={date} monthFormat={monthFormat} /> : '–'
+    const date = track.releaseDate
+    return date.length > 'YYYY'.length ? <DateMark date={date} monthFormat={monthFormat} /> : '–'
   }, [monthFormat])
 
   const discArt = useMemo(() => new Map(album.discArt.map((d) => [d.disc, d.coverArt])), [album.discArt])
@@ -144,7 +143,7 @@ function AlbumContent({
   const playingArt = playingDisc ? discArt.get(playingDisc.disc) : undefined
   const discState = playingArt ? playingDisc?.state : undefined
 
-  const years = multiYear ? `${span.first.year}–${span.last.year}` : album.year > 0 ? String(album.year) : ''
+  const years = multiYear ? `${firstYear}–${lastYear}` : album.year > 0 ? String(album.year) : ''
   const meta = [formatGenres(album.genre), years].filter(Boolean).join(' · ')
   const quality = useMemo(() => formatQuality(tracks), [tracks])
   const summary = t('songsAndDuration', {
@@ -168,7 +167,7 @@ function AlbumContent({
         meta={<span className="uppercase md:normal-case">{meta}</span>}
         playButtons={(layout) =>
           album.program ? (
-            <ProgramPlayButton tracks={tracks} positions={positions} loading={positionsLoading} layout={layout} />
+            <ProgramPlayButton tracks={tracks} positions={positions} layout={layout} />
           ) : (
           <PlayShuffleButtons
             layout={layout}
@@ -238,25 +237,27 @@ function LayoutMenu({ value, onChange }: { value: AlbumLayout; onChange: (layout
   )
 }
 
-function DateMark({ date, monthFormat }: { date: TrackDate; monthFormat: Intl.DateTimeFormat }) {
-  const key = dateKey(date)
+const yearOf = (releaseDate: string) => releaseDate.slice(0, 'YYYY'.length)
+
+function DateMark({ date, monthFormat }: { date: string; monthFormat: Intl.DateTimeFormat }) {
+  const start = new Date(date)
   return (
     <time
-      dateTime={key}
-      title={formatReleaseDate(key, currentLocale())}
+      dateTime={date}
+      title={formatReleaseDate(date, currentLocale())}
       className="flex flex-col items-center leading-none whitespace-nowrap"
     >
-      <span className="text-[10px] font-medium uppercase">{monthFormat.format(new Date(Date.UTC(date.year, date.month - 1, 1)))}</span>
-      {date.day > 0 ? <span className="mt-0.5 text-[15px] md:text-[13px]">{date.day}</span> : null}
+      <span className="text-[10px] font-medium uppercase">{monthFormat.format(start)}</span>
+      {date.length > 'YYYY-MM'.length ? <span className="mt-0.5 text-[15px] md:text-[13px]">{start.getUTCDate()}</span> : null}
     </time>
   )
 }
 
 // Not `Intl.DateTimeFormat#formatRange`: some browsers turn it numeric for Chinese and Japanese.
-function formatSpan({ first, last }: { first: TrackDate; last: TrackDate }): string {
+function formatSpan({ first, last }: DateSpan): string {
   const locale = currentLocale()
-  const a = formatReleaseDate(dateKey(first), locale)
-  const b = formatReleaseDate(dateKey(last), locale)
+  const a = formatReleaseDate(first, locale)
+  const b = formatReleaseDate(last, locale)
   return a === b ? a : `${a} – ${b}`
 }
 
@@ -269,7 +270,7 @@ function AlbumFooter({
   album: AlbumDetail
   summary: string
   quality: string
-  span: { first: TrackDate; last: TrackDate } | null
+  span: DateSpan | null
 }) {
   const released = span
     ? formatSpan(span)

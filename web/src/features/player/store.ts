@@ -7,7 +7,6 @@ import i18n from '@/lib/i18n'
 
 import { toastSkipped } from './components/skipped-toast'
 import { autoEntries, keepsGoing, manualInsertAt, type SimilarTo } from './lib/infinite'
-import { isInstrumental } from './lib/instrumentals'
 import { isLongTrack } from './lib/long-tracks'
 import {
   DEFAULT_NOW_PLAYING_LYRICS,
@@ -140,7 +139,7 @@ function skipRules(prefs: PlaybackPrefs): SkipRule<PlayableTrack>[] {
   const rules: SkipRule<PlayableTrack>[] = []
   const limit = longTrackLimit(prefs)
   if (limit > 0) rules.push({ kind: 'long', matches: (t) => isLongTrack(t, limit) })
-  if (prefs.skipInstrumentals) rules.push({ kind: 'instrumental', matches: isInstrumental })
+  if (prefs.skipInstrumentals) rules.push({ kind: 'instrumental', matches: (t) => t.instrumental })
   return rules
 }
 

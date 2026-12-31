@@ -4,8 +4,8 @@ import { describe, it } from 'node:test'
 
 import { pipLyricWindow, wrapText, type PipLine } from '../src/features/player/lib/pip-lyrics.ts'
 
-const line = (start: number, text: string, translations: string[] = []): PipLine => ({ start, text, translations })
-const lines = [line(0, 'first'), line(1000, ''), line(2000, 'second', ['第二']), line(3000, 'third')]
+const line = (start: number, text: string): PipLine => ({ start, text })
+const lines = [line(0, 'first'), line(1000, ''), line(2000, 'second'), line(3000, 'third')]
 
 describe('pipLyricWindow', () => {
   it('shows nothing current before the first line, and the first line next', () => {

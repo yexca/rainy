@@ -1,15 +1,15 @@
-import type { DisplayLine, TimedWord } from '@/lib/lyrics/bilingual'
+import type { LyricsLine, LyricsWord } from '@/lib/api/types'
 import { cn } from '@/lib/utils'
 
 import { useActiveIndex } from '../hooks/use-active-index'
 
 const UNKNOWN_END_MS = 400
 
-export function SungText({ line }: { line: DisplayLine }) {
+export function SungText({ line }: { line: LyricsLine }) {
   return line.words ? <SungWords words={line.words} /> : line.text
 }
 
-function SungWords({ words }: { words: readonly TimedWord[] }) {
+function SungWords({ words }: { words: readonly LyricsWord[] }) {
   const current = useActiveIndex(words)
   return words.map((word, i) => (
     <span

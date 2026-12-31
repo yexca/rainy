@@ -58,6 +58,21 @@ func TestNativeListening(t *testing.T) {
 	if page.Total != 1 {
 		t.Fatalf("history since 90 minutes %+v", page)
 	}
+
+	rep = nativeJSON[listening.Report](t, e.do("GET", "/listening/report?period=7d&tz=Asia%2FShanghai", e.aliceTok, nil), 200)
+	if rep.Period != "7d" || rep.Days != 7 || rep.Totals.Plays != 3 || rep.Busiest == nil || rep.Change.Plays != nil {
+		t.Fatalf("report of a named period %+v", rep)
+	}
+	for period, total := range map[string]int{"7d": 3, "all": 3, "2001": 0, "2001-02": 0} {
+		page = nativeJSON[playsPage](t, e.do("GET", "/listening/history?tz=Asia%2FShanghai&period="+period, e.aliceTok, nil), 200)
+		if page.Total != total {
+			t.Fatalf("history of %s: %d plays", period, page.Total)
+		}
+	}
+	for _, query := range []string{"period=1d", "period=2026-13", "period=7d&from=0", "period=7d&to=" + itoa(from), "from=10&to=5"} {
+		nativeErrorCode(t, e.do("GET", "/listening/report?"+query, e.aliceTok, nil), 400)
+		nativeErrorCode(t, e.do("GET", "/listening/history?"+query, e.aliceTok, nil), 400)
+	}
 }
 
 func TestNativeScrobbling(t *testing.T) {

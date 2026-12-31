@@ -79,7 +79,11 @@ private playlist answers `404`.
   folder, or the starred items includes them, as does `programs=include`.
   `/api/programs` lists the shows with the user's progress, and
   `/api/bookmarks` keeps the position in each episode, shared with Subsonic
-  bookmarks ([contract §7.2](contract.md#72-library)).
+  bookmarks. `/api/albums/{id}` gives a show's episodes in playing order with
+  these positions ([contract §7.2](contract.md#72-library)).
+- Tracks carry `releaseDate`, the date or year of their tags in one form, so
+  clients don't read the raw `date`. `/api/years` lists the years of the
+  library with their song and album counts.
 
 ## Media Endpoints
 
@@ -87,6 +91,10 @@ private playlist answers `404`.
   chunked transcode when a format or bitrate is requested.
 - `/api/cover/{coverArtId}` serves resized covers. Versioned IDs are cached as
   immutable, so a changed cover gets a new URL instead of a stale cache entry.
+- `/api/cover/{coverArtId}/colors` returns the cover's main and vivid colors and
+  a coarse grid of its colors, so that no client reads the pixels. Palettes are
+  the client's part, because they depend on its theme
+  ([contract §5.9](contract.md#59-artwork)).
 - `/api/events` is a server-sent event stream (`scan`, `library`,
   `nowPlaying`) with a keep-alive comment every 25 seconds and
   `X-Accel-Buffering: no` for nginx-based proxies.

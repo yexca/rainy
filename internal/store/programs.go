@@ -4,6 +4,8 @@ import (
 	"context"
 	"fmt"
 	"log/slog"
+	"slices"
+	"strings"
 	"sync"
 
 	"rainy/internal/model"
@@ -208,6 +210,24 @@ func (s *Store) ListProgramShows(ctx context.Context, userID string) ([]ProgramS
 		fillAlbum(&shows[i].Album)
 	}
 	return shows, nil
+}
+
+func OrderEpisodes(tracks []model.Track) (byDate bool) {
+	if !slices.ContainsFunc(tracks, func(t model.Track) bool { return len(t.ReleaseDate) > len("YYYY") }) {
+		return false
+	}
+	slices.SortStableFunc(tracks, func(a, b model.Track) int {
+		switch {
+		case a.ReleaseDate == b.ReleaseDate:
+			return 0
+		case a.ReleaseDate == "":
+			return 1
+		case b.ReleaseDate == "":
+			return -1
+		}
+		return strings.Compare(a.ReleaseDate, b.ReleaseDate) // a year or month alone is a prefix of the days in it
+	})
+	return true
 }
 
 func (s *Store) TrackBookmarks(ctx context.Context, userID string, trackIDs []string) ([]model.Bookmark, error) {

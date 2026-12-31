@@ -168,6 +168,7 @@ type Track struct {
 	DiscSubtitle  string   `db:"disc_subtitle" json:"discSubtitle"`
 	Year          int      `db:"year" json:"year"`
 	Date          string   `db:"date" json:"date"`
+	ReleaseDate   string   `db:"-" json:"releaseDate"`
 	OriginalYear  int      `db:"original_year" json:"originalYear"`
 	Genre         string   `db:"genre" json:"genre"`
 	Genres        []string `db:"-" json:"genres"`
@@ -183,6 +184,8 @@ type Track struct {
 	BitDepth      int      `db:"bit_depth" json:"bitDepth"`
 	Channels      int      `db:"channels" json:"channels"`
 	Codec         string   `db:"codec" json:"codec"`
+	Lossless      bool     `db:"-" json:"lossless"`
+	Instrumental  bool     `db:"-" json:"instrumental"`
 	HasCover      bool     `db:"has_cover" json:"hasCover"`
 	CoverHash     string   `db:"cover_hash" json:"-"`
 
@@ -399,6 +402,12 @@ type Genre struct {
 	AlbumCount int    `db:"album_count" json:"albumCount"`
 }
 
+type Year struct {
+	Year       int `db:"year" json:"year"`
+	SongCount  int `db:"song_count" json:"songCount"`
+	AlbumCount int `db:"album_count" json:"albumCount"`
+}
+
 type Playlist struct {
 	ID              string  `db:"id" json:"id"`
 	Name            string  `db:"name" json:"name"`
@@ -438,11 +447,12 @@ type SoundSpan struct {
 }
 
 type Segment struct {
-	Position int    `db:"position" json:"position"`
-	StartMs  int64  `db:"start_ms" json:"startMs"`
-	EndMs    int64  `db:"end_ms" json:"endMs"`
-	Title    string `db:"title" json:"title"`
-	Artist   string `db:"artist" json:"artist"`
+	Position     int    `db:"position" json:"position"`
+	StartMs      int64  `db:"start_ms" json:"startMs"`
+	EndMs        int64  `db:"end_ms" json:"endMs"`
+	Title        string `db:"title" json:"title"`
+	Artist       string `db:"artist" json:"artist"`
+	Instrumental bool   `db:"-" json:"instrumental"`
 }
 
 func (q *PlayQueue) CurrentPos() int {

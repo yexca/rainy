@@ -2,33 +2,8 @@ export type ListeningRange = '7d' | '30d' | '90d' | '12m' | 'all' | `y${number}`
 
 export const ROLLING_RANGES = ['7d', '30d', '90d', '12m', 'all'] as const
 
-export interface RangeBounds {
-  from: number
-  to: number
-}
-
 function startOfDay(now: Date, daysBack: number): Date {
   return new Date(now.getFullYear(), now.getMonth(), now.getDate() - daysBack)
-}
-
-export function rangeBounds(range: ListeningRange, now: Date = new Date()): RangeBounds {
-  switch (range) {
-    case '7d':
-      return { from: startOfDay(now, 6).getTime(), to: 0 }
-    case '30d':
-      return { from: startOfDay(now, 29).getTime(), to: 0 }
-    case '90d':
-      return { from: startOfDay(now, 89).getTime(), to: 0 }
-    case '12m':
-      return { from: new Date(now.getFullYear(), now.getMonth() - 11, 1).getTime(), to: 0 }
-    case 'all':
-      return { from: 0, to: 0 }
-  }
-  const month = monthOf(range)
-  if (month) return { from: new Date(month.year, month.month - 1, 1).getTime(), to: new Date(month.year, month.month, 1).getTime() }
-  const year = yearOf(range)
-  if (year === null) return { from: 0, to: 0 }
-  return { from: new Date(year, 0, 1).getTime(), to: new Date(year + 1, 0, 1).getTime() }
 }
 
 export function yearOf(range: string): number | null {
@@ -54,6 +29,10 @@ export function isCalendarRange(range: string): boolean {
 export function isListeningRange(value: string | null | undefined): value is ListeningRange {
   if (!value) return false
   return (ROLLING_RANGES as readonly string[]).includes(value) || yearOf(value) !== null || monthOf(value) !== null
+}
+
+export function rangePeriod(range: ListeningRange): string {
+  return isCalendarRange(range) ? range.slice(1) : range
 }
 
 export interface CalendarSpan {
@@ -90,46 +69,10 @@ export function stepRange(range: ListeningRange, delta: -1 | 1, span: CalendarSp
   return yearInSpan(year + delta, span) ? `y${year + delta}` : null
 }
 
-export function rangeDays(range: ListeningRange, firstPlayAt: number, now: Date = new Date()): { from: Date; to: Date } | null {
-  if (isCalendarRange(range)) return null
-  const to = startOfDay(now, 0)
-  if (range === 'all') {
-    if (!(firstPlayAt > 0)) return null
-    const first = new Date(firstPlayAt)
-    return { from: new Date(first.getFullYear(), first.getMonth(), first.getDate()), to }
-  }
-  return { from: new Date(rangeBounds(range, now).from), to }
-}
-
 export function recapMonth(now: Date = new Date(), days = 7): ListeningRange | null {
   if (now.getDate() > days) return null
   const last = new Date(now.getFullYear(), now.getMonth() - 1, 1)
   return monthRange(last.getFullYear(), last.getMonth() + 1)
-}
-
-export function busiestTimes(clock: readonly (readonly number[])[]): { weekday: number; hour: number } | null {
-  let total = 0
-  let weekday = 0
-  let best = -1
-  const hours = Array.from({ length: 24 }, () => 0)
-  clock.forEach((row, d) => {
-    const sum = row.reduce((a, b) => a + b, 0)
-    total += sum
-    if (sum > best) {
-      best = sum
-      weekday = d
-    }
-    row.forEach((v, h) => {
-      hours[h] += v
-    })
-  })
-  if (total === 0) return null
-  return { weekday, hour: hours.indexOf(Math.max(...hours)) }
-}
-
-export function percentChange(current: number, previous: number | null | undefined): number | null {
-  if (previous === null || previous === undefined || previous <= 0) return null
-  return Math.round(((current - previous) / previous) * 100)
 }
 
 export function niceMax(max: number): number {

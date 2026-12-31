@@ -16,7 +16,7 @@ import { Tabs, TabsContent } from '@/components/ui/tabs'
 import { usePlayer } from '@/features/player/store'
 import { useIsMobile } from '@/hooks/use-media-query'
 import { api } from '@/lib/api/endpoints'
-import type { ListeningReport, ListeningTopEntry, ListeningTopTrack, ListeningTotals, Play, Track } from '@/lib/api/types'
+import type { ListeningReport, ListeningTopEntry, ListeningTopTrack, Play, Track } from '@/lib/api/types'
 import { formatDurationLong, formatNumber } from '@/lib/format'
 import { currentLocale } from '@/lib/i18n'
 import { albumPath } from '@/lib/paths'
@@ -32,22 +32,24 @@ import { ListeningRangePicker } from '../components/listening-range-picker'
 import { ListeningRecap } from '../components/listening-recap'
 import {
   groupByDay,
+  isCalendarRange,
   isListeningRange,
   monthOf,
-  percentChange,
-  rangeBounds,
-  rangeDays,
+  rangePeriod,
   relativeDay,
   yearOf,
   type ListeningRange,
 } from '../lib/listening'
 import { useRangeLabel } from '../lib/range-label'
+import { useLocalDay } from '../lib/use-local-day'
 
 type Tab = 'overview' | 'history'
 const TABS: readonly Tab[] = ['overview', 'history']
 const HISTORY_PAGE = 100
 
-function formatDays({ from, to }: { from: Date; to: Date }): string {
+function formatDays(report: ListeningReport): string {
+  const from = new Date(report.from)
+  const to = new Date(report.to - 1)
   const thisYear = new Date().getFullYear()
   const format = new Intl.DateTimeFormat(currentLocale(), {
     year: from.getFullYear() !== thisYear || to.getFullYear() !== thisYear ? 'numeric' : undefined,
@@ -55,14 +57,6 @@ function formatDays({ from, to }: { from: Date; to: Date }): string {
     day: 'numeric',
   })
   return format.formatRange(from, to)
-}
-
-function timeZone(): string {
-  try {
-    return Intl.DateTimeFormat().resolvedOptions().timeZone || ''
-  } catch {
-    return ''
-  }
 }
 
 export default function ListeningPage() {
@@ -73,13 +67,11 @@ export default function ListeningPage() {
   const tab: Tab = tabParam && TABS.includes(tabParam) ? tabParam : 'overview'
   const rangeParam = params.get('range')
   const range: ListeningRange = isListeningRange(rangeParam) ? rangeParam : '30d'
-  // Per range only: the bounds hold the current time and are part of the query key.
-  const bounds = useMemo(() => rangeBounds(range), [range])
-  const tz = useMemo(() => timeZone(), [])
+  const { day, tz } = useLocalDay()
 
   const report = useQuery({
-    queryKey: [...queryKeys.listening, 'report', range, bounds, tz],
-    queryFn: ({ signal }) => api.listening.report({ ...bounds, tz }, { signal }),
+    queryKey: [...queryKeys.listening, 'report', range, day, tz],
+    queryFn: ({ signal }) => api.listening.report({ period: rangePeriod(range), tz }, { signal }),
     placeholderData: keepPreviousData,
   })
 
@@ -96,7 +88,8 @@ export default function ListeningPage() {
 
   const rangeLabel = useRangeLabel()
   const firstPlayAt = report.data?.firstPlayAt ?? 0
-  const days = rangeDays(range, firstPlayAt)
+  const dated =
+    report.data?.period === rangePeriod(range) && !isCalendarRange(range) && (range !== 'all' || firstPlayAt > 0) ? report.data : null
   const recapKind = monthOf(range) ? 'month' : yearOf(range) !== null ? 'year' : null
 
   return (
@@ -104,7 +97,7 @@ export default function ListeningPage() {
       <PageHeader
         title={t('listening.title')}
         back={isMobile}
-        subtitle={days ? formatDays(days) : undefined}
+        subtitle={dated ? formatDays(dated) : undefined}
         actions={<ListeningRangePicker range={range} firstPlayAt={firstPlayAt} onChange={(next) => update({ range: next })} />}
       />
       <Tabs value={tab} onValueChange={(v) => update({ tab: v as Tab })}>
@@ -127,7 +120,7 @@ export default function ListeningPage() {
           )}
         </TabsContent>
         <TabsContent value="history">
-          <HistoryList from={bounds.from} to={bounds.to} />
+          <HistoryList range={range} day={day} tz={tz} />
         </TabsContent>
       </Tabs>
     </Page>
@@ -274,9 +267,8 @@ function Overview({
   )
 }
 
-function Delta({ current, previous }: { current: number; previous: number | null | undefined }) {
+function Delta({ pct }: { pct: number | null }) {
   const { t } = useTranslation('library')
-  const pct = percentChange(current, previous)
   if (pct === null) return null
   const Icon = pct >= 0 ? ArrowUp : ArrowDown
   return (
@@ -300,9 +292,8 @@ function Tile({ label, value, extra }: { label: string; value: ReactNode; extra?
 
 function StatTiles({ report }: { report: ListeningReport }) {
   const { t } = useTranslation('library')
-  const { totals, previous } = report
-  const prev = (key: keyof ListeningTotals) => previous?.[key]
-  const vsPrevious = previous ? <span>{t('listening.stats.vsPrevious')}</span> : null
+  const { totals, change } = report
+  const vsPrevious = report.previous ? <span>{t('listening.stats.vsPrevious')}</span> : null
   return (
     <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
       <Tile
@@ -310,7 +301,7 @@ function StatTiles({ report }: { report: ListeningReport }) {
         value={formatNumber(totals.plays)}
         extra={
           <>
-            <Delta current={totals.plays} previous={prev('plays')} />
+            <Delta pct={change.plays} />
             {vsPrevious}
           </>
         }
@@ -320,7 +311,7 @@ function StatTiles({ report }: { report: ListeningReport }) {
         value={formatDurationLong(totals.duration)}
         extra={
           <>
-            <Delta current={totals.duration} previous={prev('duration')} />
+            <Delta pct={change.duration} />
             {vsPrevious}
           </>
         }
@@ -343,7 +334,7 @@ function StatTiles({ report }: { report: ListeningReport }) {
       />
       <Tile
         label={t('listening.stats.perDay')}
-        value={formatNumber(Math.round(totals.plays / Math.max(1, Math.ceil((report.to - report.from) / 86_400_000))))}
+        value={formatNumber(Math.round(totals.plays / report.days))}
       />
       <Tile label={t('listening.stats.since')} value={new Intl.DateTimeFormat(currentLocale(), { dateStyle: 'medium' }).format(new Date(report.firstPlayAt))} />
     </div>
@@ -448,11 +439,13 @@ function OverviewSkeleton() {
   )
 }
 
-function HistoryList({ from, to }: { from: number; to: number }) {
+function HistoryList({ range, day, tz }: { range: ListeningRange; day: string; tz: string }) {
   const { t } = useTranslation('library')
   const history = useInfiniteQuery({
-    queryKey: [...queryKeys.listening, 'history', from, to],
-    queryFn: ({ pageParam, signal }) => api.listening.history({ from, to, offset: pageParam, limit: HISTORY_PAGE }, { signal }),
+    // A new day moves only the rolling ranges; the others keep the pages they have loaded.
+    queryKey: [...queryKeys.listening, 'history', range, range === 'all' || isCalendarRange(range) ? '' : day, tz],
+    queryFn: ({ pageParam, signal }) =>
+      api.listening.history({ period: rangePeriod(range), tz, offset: pageParam, limit: HISTORY_PAGE }, { signal }),
     initialPageParam: 0,
     getNextPageParam: (last, pages) => {
       const loaded = pages.reduce((n, p) => n + p.items.length, 0)

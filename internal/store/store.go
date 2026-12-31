@@ -225,6 +225,9 @@ func fillTrack(t *model.Track) {
 	fillTrackArtists(t)
 	t.Fill()
 	t.ContentType = util.MimeType(t.Suffix)
+	t.Lossless = util.IsLossless(t.Suffix, t.Codec, t.BitDepth)
+	t.Instrumental = !t.Program && util.IsInstrumentalTitle(t.Title)
+	t.ReleaseDate = util.ReleaseDate(t.Date, t.Year)
 	switch {
 	case t.HasCover && t.CoverRef != "" && len(t.CoverHash) == coverHashLen:
 		t.CoverArt = util.CoverArtID(util.CoverKindTrack, t.CoverRef, coverHashVersion(t.CoverHash))

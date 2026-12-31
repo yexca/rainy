@@ -349,19 +349,50 @@ func TestNativeCover(t *testing.T) {
 	}
 }
 
+func TestNativeCoverColors(t *testing.T) {
+	e := newNativeEnv(t)
+	al := nativeJSON[albumDetail](t, e.do("GET", "/albums/"+e.blueSkies, e.aliceTok, nil), 200)
+	for _, id := range []string{al.CoverArt, "al-" + e.blueSkies} {
+		cover, rec := e.do("GET", "/cover/"+id, e.aliceTok, nil), e.do("GET", "/cover/"+id+"/colors", e.aliceTok, nil)
+		if c := nativeJSON[artwork.Colors](t, rec, 200); len(c.Glow) != 16 {
+			t.Fatalf("colors %s", rec.Body)
+		}
+		for _, h := range []string{"Cache-Control", "Last-Modified", "X-Content-Type-Options"} {
+			if got, want := rec.Header().Get(h), cover.Header().Get(h); got != want || got == "" {
+				t.Errorf("%s of %s: %q, the cover has %q", h, id, got, want)
+			}
+		}
+		req := nativeRequest(t, "GET", "/cover/"+id+"/colors", e.aliceTok, nil)
+		req.Header.Set("If-None-Match", rec.Header().Get("ETag"))
+		if rec := nativeServe(t, e.h, req); rec.Code != 304 {
+			t.Errorf("conditional request for %s: %d", id, rec.Code)
+		}
+	}
+	nativeErrorCode(t, e.do("GET", "/cover/"+al.CoverArt+"/colors", "", nil), 401)
+	for _, id := range []string{"al-nope_1", "al-" + e.tones} {
+		nativeErrorCode(t, e.do("GET", "/cover/"+id+"/colors", e.aliceTok, nil), 404)
+	}
+
+	pl := nativeJSON[model.Playlist](t, e.do("POST", "/playlists", e.aliceTok, map[string]any{"name": "Mine", "trackIds": []string{e.id("one")}}), 201)
+	for _, path := range []string{"/cover/" + pl.CoverArt, "/cover/" + pl.CoverArt + "/colors", "/cover/" + pl.ID + "/colors"} {
+		nativeExpect(t, e.do("GET", path, e.aliceTok, nil), 200)
+		nativeErrorCode(t, e.do("GET", path, e.bobTok, nil), 404)
+	}
+}
+
 func TestNativeLyrics(t *testing.T) {
 	e := newNativeEnv(t)
 	nativeErrorCode(t, e.do("GET", "/lyrics/"+e.id("tone"), "", nil), 401)
-	l := nativeJSON[lyrics.Lyrics](t, e.do("GET", "/lyrics/"+e.id("tone"), e.aliceTok, nil), 200)
+	l := nativeJSON[lyrics.Display](t, e.do("GET", "/lyrics/"+e.id("tone"), e.aliceTok, nil), 200)
 	if l.Source != "lrc" || !l.Synced || len(l.Lines) != 3 || l.Lines[0].Start != 500 || l.Lines[0].Text != "first line" || l.Raw != nativeToneLRC {
 		t.Fatalf("lrc lyrics %+v", l)
 	}
-	l = nativeJSON[lyrics.Lyrics](t, e.do("GET", "/lyrics/"+e.id("one"), e.aliceTok, nil), 200)
+	l = nativeJSON[lyrics.Display](t, e.do("GET", "/lyrics/"+e.id("one"), e.aliceTok, nil), 200)
 	if l.Source != "embedded" || l.Synced || len(l.Lines) != 2 || l.Lines[1].Start != -1 {
 		t.Fatalf("embedded lyrics %+v", l)
 	}
 	rec := e.do("GET", "/lyrics/"+e.id("umbrella"), e.aliceTok, nil)
-	if l = nativeJSON[lyrics.Lyrics](t, rec, 200); l.Source != "none" || !strings.Contains(rec.Body.String(), `"lines":[]`) {
+	if l = nativeJSON[lyrics.Display](t, rec, 200); l.Source != "none" || !strings.Contains(rec.Body.String(), `"lines":[]`) {
 		t.Fatalf("no lyrics %s", rec.Body.String())
 	}
 	// Embedded lyrics are still served when the file itself is gone.
@@ -372,7 +403,7 @@ func TestNativeLyrics(t *testing.T) {
 	if _, err := e.app.Store.DB().W.Exec(`UPDATE tracks SET lyrics = ? WHERE id = ?`, "[00:02.00]embedded wins", e.id("tone")); err != nil {
 		t.Fatal(err)
 	}
-	l = nativeJSON[lyrics.Lyrics](t, e.do("GET", "/lyrics/"+e.id("tone"), e.aliceTok, nil), 200)
+	l = nativeJSON[lyrics.Display](t, e.do("GET", "/lyrics/"+e.id("tone"), e.aliceTok, nil), 200)
 	if l.Source != "lrc" {
 		t.Fatalf("default priority should prefer lrc: %+v", l)
 	}
@@ -381,9 +412,59 @@ func TestNativeLyrics(t *testing.T) {
 	if err := e.app.Store.SaveSettings(t.Context(), s); err != nil {
 		t.Fatal(err)
 	}
-	l = nativeJSON[lyrics.Lyrics](t, e.do("GET", "/lyrics/"+e.id("tone"), e.aliceTok, nil), 200)
+	l = nativeJSON[lyrics.Display](t, e.do("GET", "/lyrics/"+e.id("tone"), e.aliceTok, nil), 200)
 	if l.Source != "embedded" || len(l.Lines) != 1 || l.Lines[0].Text != "embedded wins" {
 		t.Fatalf("embedded priority: %+v", l)
+	}
+}
+
+func TestNativeLyricsDisplay(t *testing.T) {
+	e := newNativeEnv(t)
+	id := e.id("one")
+	setLyrics := func(text string) {
+		t.Helper()
+		if _, err := e.app.Store.DB().W.Exec(`UPDATE tracks SET lyrics = ? WHERE id = ?`, text, id); err != nil {
+			t.Fatal(err)
+		}
+	}
+	body := func(query string) string {
+		t.Helper()
+		rec := e.do("GET", "/lyrics/"+id+query, e.aliceTok, nil)
+		nativeExpect(t, rec, 200)
+		return rec.Body.String()
+	}
+	setLyrics("[00:01.00]<00:01.00>君の<00:01.50>名前<00:02.00>\n[00:01.00]你的名字\n[01:02.00]Hello")
+	want := `{"synced":true,"lines":[` +
+		`{"start":1000,"text":"君の名前","lang":"ja","translations":[{"text":"你的名字","lang":"zh"}],` +
+		`"words":[{"start":1000,"end":1500,"text":"君の"},{"start":1500,"end":2000,"text":"名前"}]},` +
+		`{"start":62000,"text":"Hello","lang":"","translations":[]}],"source":"embedded",`
+	if got := body(""); !strings.HasPrefix(got, want) {
+		t.Fatalf("grouped lyrics\n got %s\nwant %s", got, want)
+	}
+
+	if err := e.app.Store.SetSegments(t.Context(), id, "1:1", []model.Segment{
+		{StartMs: 0, EndMs: 60_000}, {StartMs: 60_000, EndMs: 120_000}, {StartMs: 120_000, EndMs: 180_000},
+	}); err != nil {
+		t.Fatal(err)
+	}
+	const none = `{"synced":false,"lines":[],"source":"none","raw":"","offset":0,"lang":""}`
+	if got, want := body("?segment=2"), `{"synced":true,"lines":[{"start":2000,"text":"Hello","lang":"","translations":[]}],`+
+		`"source":"embedded","raw":"","offset":0,"lang":""}`; got != want {
+		t.Fatalf("segment lyrics\n got %s\nwant %s", got, want)
+	}
+	if got := body("?segment=3"); got != none {
+		t.Fatalf("segment without lines: %s", got)
+	}
+	setLyrics("plain line")
+	if got := body("?segment=1"); got != none {
+		t.Fatalf("unsynced lyrics of a segment: %s", got)
+	}
+	for _, position := range []string{"4", "2147483647"} {
+		nativeErrorCode(t, e.do("GET", "/lyrics/"+id+"?segment="+position, e.aliceTok, nil), 404)
+	}
+	nativeErrorCode(t, e.do("GET", "/lyrics/"+e.id("tone")+"?segment=1", e.aliceTok, nil), 404)
+	for _, position := range []string{"", "0", "-1", "1.5", "one", "99999999999999999999"} {
+		nativeErrorCode(t, e.do("GET", "/lyrics/"+id+"?segment="+position, e.aliceTok, nil), 400)
 	}
 }
 

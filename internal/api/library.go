@@ -37,6 +37,7 @@ func (a *API) routesLibrary(r chi.Router) {
 	r.Get("/tracks/{id}", a.libTrack)
 	r.Get("/tracks/{id}/segments", a.libTrackSegments)
 	r.Get("/genres", a.libGenres)
+	r.Get("/years", a.libYears)
 	r.Get("/search", a.libSearch)
 	r.Get("/starred", a.libStarred)
 	r.Get("/random", a.libRandom)
@@ -81,10 +82,12 @@ func (a *API) libAlbums(w http.ResponseWriter, r *http.Request) {
 
 type albumDetail struct {
 	model.Album
-	Tracks      []model.Track   `json:"tracks"`
-	Discs       []int           `json:"discs"`
-	DiscArt     []model.DiscArt `json:"discArt"`
-	CoverIsDisc bool            `json:"coverIsDisc"`
+	Tracks         []model.Track    `json:"tracks"`
+	Discs          []int            `json:"discs"`
+	DiscArt        []model.DiscArt  `json:"discArt"`
+	CoverIsDisc    bool             `json:"coverIsDisc"`
+	EpisodesByDate bool             `json:"episodesByDate"`
+	Bookmarks      []model.Bookmark `json:"bookmarks"`
 }
 
 func (a *API) libAlbum(w http.ResponseWriter, r *http.Request) {
@@ -120,9 +123,22 @@ func (a *API) libAlbum(w http.ResponseWriter, r *http.Request) {
 	for i := range art {
 		art[i].CoverArt = util.DiscCoverArtID(album.ID, art[i].Disc, album.UpdatedAt)
 	}
+	episodesByDate, bookmarks := false, []model.Bookmark{}
+	if album.Program {
+		episodesByDate = store.OrderEpisodes(tracks)
+		ids := make([]string, len(tracks))
+		for i := range tracks {
+			ids[i] = tracks[i].ID
+		}
+		if bookmarks, err = a.app.Store.TrackBookmarks(ctx, uid, ids); err != nil {
+			writeErr(w, r, err)
+			return
+		}
+	}
 	writeJSON(w, http.StatusOK, albumDetail{
 		Album: *album, Tracks: nonNil(tracks), Discs: discNumbers(tracks), DiscArt: art,
-		CoverIsDisc: len(art) > 0 && album.CoverPath == "" && album.CoverTrackID == "",
+		CoverIsDisc:    len(art) > 0 && album.CoverPath == "" && album.CoverTrackID == "",
+		EpisodesByDate: episodesByDate, Bookmarks: nonNil(bookmarks),
 	})
 }
 
@@ -412,6 +428,15 @@ func (a *API) libGenres(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	writeJSON(w, http.StatusOK, nonNil(genres))
+}
+
+func (a *API) libYears(w http.ResponseWriter, r *http.Request) {
+	years, err := a.app.Store.ListYears(r.Context())
+	if err != nil {
+		writeErr(w, r, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, nonNil(years))
 }
 
 func (a *API) libSearch(w http.ResponseWriter, r *http.Request) {

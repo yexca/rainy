@@ -44,6 +44,26 @@ func TestNormalizeDate(t *testing.T) {
 	}
 }
 
+func TestReleaseDate(t *testing.T) {
+	for _, c := range []struct {
+		date string
+		year int
+		want string
+	}{
+		{"2023.5.4", 2022, "2023-05-04"},
+		{"2023-05", 2023, "2023-05"},
+		{"unknown", 2019, "2019"},
+		{"2023-02-30", 2023, "2023"},
+		{"", 2019, "2019"},
+		{"", 0, ""},
+		{"unknown", 0, ""},
+	} {
+		if got := ReleaseDate(c.date, c.year); got != c.want {
+			t.Errorf("ReleaseDate(%q, %d) = %q, want %q", c.date, c.year, got, c.want)
+		}
+	}
+}
+
 func TestDateParts(t *testing.T) {
 	cases := map[string][3]int{
 		"2023":       {2023, 0, 0},

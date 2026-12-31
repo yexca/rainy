@@ -345,7 +345,8 @@ episode shows **Played**, or a thin bar with the time left when you stopped
 partway. **Continue** plays from the first episode you have not
 finished; **Play** starts a program you have not listened to yet.
 
-Episodes play in order and you can seek as usual. Rainy remembers where you
+Episodes play in the order of that page, also when you play the program from
+its card or menu, and you can seek as usual. Rainy remembers where you
 stopped in each episode, saving the position about every 15 seconds and when
 you pause, seek, switch to another song, or close the page. Playing the episode
 again starts from there, unless that is within its first 5 seconds or its last

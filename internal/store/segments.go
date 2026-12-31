@@ -16,6 +16,9 @@ func (s *Store) ListSegments(ctx context.Context, trackID string) ([]model.Segme
 		FROM track_segments WHERE track_id = ? ORDER BY position`, trackID); err != nil {
 		return nil, err
 	}
+	for i := range segs {
+		segs[i].Instrumental = util.IsInstrumentalTitle(segs[i].Title)
+	}
 	return segs, nil
 }
 

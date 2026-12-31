@@ -140,7 +140,13 @@ export function loadQueue(): LoadedQueue {
   }
 
   if (value.kind === 'full' && Array.isArray(value.queue)) {
-    const queue = value.queue.filter(isTrackLike).map((t) => ({ ...t, genres: Array.isArray(t.genres) ? t.genres : [] }))
+    const queue = value.queue.filter(isTrackLike).map((t) => ({
+      ...t,
+      genres: Array.isArray(t.genres) ? t.genres : [],
+      // Missing in a queue saved before the server sent them.
+      lossless: t.lossless === true,
+      instrumental: t.instrumental === true,
+    }))
     if (queue.length === 0 || queue.length !== value.queue.length) return { kind: 'empty' }
     const index = typeof value.index === 'number' ? Math.min(Math.max(0, value.index), queue.length - 1) : 0
     const shuffle = value.shuffle === true

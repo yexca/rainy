@@ -12,8 +12,6 @@ import { currentLocale } from '@/lib/i18n'
 import { albumPath } from '@/lib/paths'
 import { cn } from '@/lib/utils'
 
-import { busiestTimes, percentChange } from '../lib/listening'
-
 // 5 January 2026 is a Monday.
 function weekdayName(weekday: number): string {
   return new Intl.DateTimeFormat(currentLocale(), { weekday: 'long' }).format(new Date(2026, 0, 5 + weekday))
@@ -26,11 +24,10 @@ function hourLabel(hour: number): string {
 export function ListeningRecap({ report, period, kind }: { report: ListeningReport; period: string; kind: 'month' | 'year' }) {
   const { t } = useTranslation('library')
   const showArt = useMascotArt()
-  const { totals } = report
+  const { totals, busiest } = report
   const artist = report.topArtists[0]
   const song = report.topTracks[0]
-  const busiest = busiestTimes(report.clock)
-  const change = percentChange(totals.duration, report.previous?.duration)
+  const change = report.change.duration
 
   return (
     <section

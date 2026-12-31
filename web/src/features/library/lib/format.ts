@@ -2,8 +2,6 @@ import type { Track } from '@/lib/api/types'
 import { formatSampleRate } from '@/lib/format'
 import { currentLocale } from '@/lib/i18n'
 
-const LOSSLESS = new Set(['flac', 'alac', 'wav', 'aif', 'aiff', 'ape', 'wv', 'tta', 'dsf', 'dff'])
-
 function mostCommon<T>(values: readonly T[]): T | undefined {
   const counts = new Map<T, number>()
   let best: T | undefined
@@ -21,8 +19,9 @@ function mostCommon<T>(values: readonly T[]): T | undefined {
 
 export function formatLabel(suffix: string, codec: string): string {
   const lower = suffix.toLowerCase()
+  const c = codec.toLowerCase()
+  if (c.includes('flac')) return 'FLAC'
   if (['m4a', 'm4b', 'mp4'].includes(lower)) {
-    const c = codec.toLowerCase()
     if (c.includes('alac')) return 'ALAC'
     if (c.includes('aac') || !c) return 'AAC'
     return codec.toUpperCase()
@@ -31,12 +30,11 @@ export function formatLabel(suffix: string, codec: string): string {
 }
 
 export function formatQuality(tracks: readonly Track[]): string {
-  if (tracks.length === 0) return ''
-  const suffix = mostCommon(tracks.map((t) => t.suffix.toLowerCase()).filter(Boolean))
-  if (!suffix) return ''
-  const same = tracks.filter((t) => t.suffix.toLowerCase() === suffix)
-  const label = formatLabel(suffix, same[0]?.codec ?? '')
-  if (LOSSLESS.has(suffix) || label === 'ALAC') {
+  const known = tracks.filter((t) => t.suffix)
+  const label = mostCommon(known.map((t) => formatLabel(t.suffix, t.codec)))
+  if (!label) return ''
+  const same = known.filter((t) => formatLabel(t.suffix, t.codec) === label)
+  if (same.every((t) => t.lossless)) {
     const depth = mostCommon(same.map((t) => t.bitDepth).filter((n) => n > 0))
     const rate = mostCommon(same.map((t) => t.sampleRate).filter((n) => n > 0))
     const parts = [depth ? `${depth}-bit` : '', rate ? formatSampleRate(rate) : ''].filter(Boolean)
@@ -49,10 +47,9 @@ export function formatQuality(tracks: readonly Track[]): string {
 }
 
 export function trackQuality(track: Track): string {
-  const suffix = track.suffix.toLowerCase()
-  if (!suffix) return ''
-  const label = formatLabel(suffix, track.codec)
-  if (LOSSLESS.has(suffix) || label === 'ALAC') {
+  if (!track.suffix) return ''
+  const label = formatLabel(track.suffix, track.codec)
+  if (track.lossless) {
     const khz =
       track.sampleRate > 0
         ? new Intl.NumberFormat(currentLocale(), { maximumFractionDigits: 1 }).format(track.sampleRate / 1000)

@@ -1,6 +1,6 @@
 import type { TrackSegment } from '../../../lib/api/types.ts'
 
-type SegmentInput = Omit<TrackSegment, 'position'>
+type SegmentInput = Omit<TrackSegment, 'position' | 'instrumental'>
 
 export interface SegmentRow {
   key: string

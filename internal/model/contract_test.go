@@ -47,11 +47,12 @@ func TestJSONMatchesTSContract(t *testing.T) {
 			createdAt updatedAt lastLoginAt lastSeenAt`, ""},
 		{"Track", Track{}, `id libraryId path dir filename suffix size mtime title album artist albumArtist
 			albumId artistId albumArtistId trackNumber trackTotal discNumber discTotal discSubtitle
-			year date originalYear genre genres composer comment hasLrc hasLyrics bpm compilation
-			duration bitrate sampleRate bitDepth channels codec hasCover
+			year date releaseDate originalYear genre genres composer comment hasLrc hasLyrics bpm compilation
+			duration bitrate sampleRate bitDepth channels codec lossless instrumental hasCover
 			rgTrackGain rgTrackPeak rgAlbumGain rgAlbumPeak mbzTrackId mbzAlbumId mbzArtistId mbzAlbumArtistId
 			sortTitle sortAlbum sortArtist sortAlbumArtist missing createdAt updatedAt
 			starred starredAt rating playCount playedAt coverArt contentType program segmentCount artists albumArtists`, ""},
+		{"TrackSegment", Segment{}, `position startMs endMs title artist instrumental`, ""},
 		{"Album", Album{}, `id libraryId name sortName artist artistId year releaseDate genre compilation songCount discCount
 			duration size mbzAlbumId createdAt updatedAt starred starredAt rating playCount playedAt coverArt program artists`, ""},
 		{"Artist", Artist{}, `id name sortName indexKey albumCount songCount mbzArtistId createdAt updatedAt
@@ -59,6 +60,7 @@ func TestJSONMatchesTSContract(t *testing.T) {
 		{"ArtistMember", ArtistMember{}, `id name sortName indexKey albumCount songCount mbzArtistId createdAt updatedAt
 			starred starredAt rating playCount playedAt coverArt hasPage`, ""},
 		{"Genre", Genre{}, `id name songCount albumCount`, ""},
+		{"Year", Year{}, `year songCount albumCount`, ""},
 		{"Playlist", Playlist{}, `id name comment ownerId ownerName public songCount duration createdAt updatedAt coverArt`, ""},
 		{"PlayQueue", PlayQueue{}, `trackIds segments currentId positionMs updatedAt`, "changedBy"},
 		{"RadioStation", RadioStation{}, `id name streamUrl homepageUrl createdAt updatedAt`, ""},

@@ -23,19 +23,37 @@ func (a *API) routesListening(r chi.Router) {
 	r.Delete("/me/scrobbling/{service}", a.scrobblingUnlink)
 }
 
-func (a *API) listeningReport(w http.ResponseWriter, r *http.Request) {
+func listeningQuery(r *http.Request) (listening.Query, error) {
+	params := r.URL.Query()
 	q := listening.Query{
-		From:  queryInt64(r, "from", 0),
-		To:    queryInt64(r, "to", 0),
-		Loc:   listening.LoadLocation(strings.TrimSpace(r.URL.Query().Get("tz"))),
-		Limit: queryInt(r, "limit", listening.DefaultLimit),
+		Period: strings.TrimSpace(params.Get("period")),
+		From:   queryInt64(r, "from", 0),
+		To:     queryInt64(r, "to", 0),
+		Loc:    listening.LoadLocation(strings.TrimSpace(params.Get("tz"))),
+		Limit:  queryInt(r, "limit", listening.DefaultLimit),
 	}
-	rep, err := a.app.Listening.Report(r.Context(), userFrom(r).ID, q)
+	if q.Period != "" && (params.Get("from") != "" || params.Get("to") != "") {
+		return q, badRequest("period cannot be combined with from or to")
+	}
+	return q, nil
+}
+
+func listeningError(err error) error {
 	if errors.Is(err, listening.ErrInvalid) {
-		err = badRequest("%s", err.Error())
+		return badRequest("%s", err.Error())
 	}
+	return err
+}
+
+func (a *API) listeningReport(w http.ResponseWriter, r *http.Request) {
+	q, err := listeningQuery(r)
 	if err != nil {
 		writeErr(w, r, err)
+		return
+	}
+	rep, err := a.app.Listening.Report(r.Context(), userFrom(r).ID, q)
+	if err != nil {
+		writeErr(w, r, listeningError(err))
 		return
 	}
 	writeJSON(w, http.StatusOK, rep)
@@ -43,9 +61,14 @@ func (a *API) listeningReport(w http.ResponseWriter, r *http.Request) {
 
 func (a *API) listeningHistory(w http.ResponseWriter, r *http.Request) {
 	offset, limit, _, _ := pageParams(r, 50, 500)
-	from, to := queryInt64(r, "from", 0), queryInt64(r, "to", 0)
-	if from < 0 || to < 0 || (to > 0 && to <= from) {
-		writeErr(w, r, badRequest("from must be before to"))
+	q, err := listeningQuery(r)
+	if err != nil {
+		writeErr(w, r, err)
+		return
+	}
+	from, to, err := a.app.Listening.Bounds(q)
+	if err != nil {
+		writeErr(w, r, listeningError(err))
 		return
 	}
 	plays, total, err := a.app.Store.ListPlays(r.Context(), userFrom(r).ID, from, to, offset, limit)

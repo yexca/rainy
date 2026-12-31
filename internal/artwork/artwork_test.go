@@ -3,7 +3,9 @@ package artwork_test
 import (
 	"bytes"
 	"context"
+	"encoding/json"
 	"errors"
+	"fmt"
 	"image"
 	"image/color"
 	"image/jpeg"
@@ -12,6 +14,7 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
+	"slices"
 	"sync"
 	"testing"
 	"time"
@@ -752,5 +755,147 @@ func TestArtistFallbackSkipsCollaborations(t *testing.T) {
 	}
 	if _, err := art.Get(ctx, util.CoverArtID("ar", util.ArtistID("Guest Singer"), 1), 0); !errors.Is(err, artwork.ErrNotFound) {
 		t.Fatalf("Guest Singer: %v, want no picture", err)
+	}
+}
+
+func TestColors(t *testing.T) {
+	f := setup(t)
+	ctx := f.ctx
+	write := func(rel string, at func(x, y int) color.NRGBA) {
+		t.Helper()
+		img := image.NewNRGBA(image.Rect(0, 0, 60, 60))
+		for y := range 60 {
+			for x := range 60 {
+				img.SetNRGBA(x, y, at(x, y))
+			}
+		}
+		var buf bytes.Buffer
+		if err := png.Encode(&buf, img); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(filepath.Join(f.root, filepath.FromSlash(rel)), buf.Bytes(), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	plain := func(c color.NRGBA) func(int, int) color.NRGBA { return func(int, int) color.NRGBA { return c } }
+	colors := func(id string) *artwork.Colors {
+		t.Helper()
+		img, err := f.art.Colors(ctx, id)
+		if err != nil {
+			t.Fatalf("Colors(%q): %v", id, err)
+		}
+		var c *artwork.Colors
+		if err := json.Unmarshal(img.Data, &c); err != nil || img.ContentType != "application/json; charset=utf-8" {
+			t.Fatalf("Colors(%q) = %s %q: %v", id, img.ContentType, img.Data, err)
+		}
+		return c
+	}
+
+	const folder = "Synthetic Artist 3/Synthetic Album 3/folder.png"
+	blue := f.album(t, "Synthetic Album 3")
+	write(folder, plain(color.NRGBA{220, 30, 40, 255}))
+	first := colors(blue.CoverArt)
+	if first.Vivid == nil || first.Main != *first.Vivid || first.Main.H < 15 || first.Main.H > 35 || len(first.Glow) != 16 || first.Glow[0] != first.Main {
+		t.Fatalf("plain red cover: %+v", first)
+	}
+	cover, err := f.art.Get(ctx, blue.CoverArt, 64)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if img, err := f.art.Colors(ctx, blue.CoverArt); err != nil || !img.ModTime.Equal(cover.ModTime) {
+		t.Fatalf("colors are dated %v, the cover %v: %v", img.ModTime, cover.ModTime, err)
+	}
+
+	// They follow the picture, and are cleared with the cache.
+	write(folder, func(x, _ int) color.NRGBA { return color.NRGBA{20, 90, uint8(180 + x/30), 255} })
+	if second := colors(blue.CoverArt); second.Main.H < 220 || second.Main.H > 280 {
+		t.Fatalf("replaced by a blue cover: %+v", second)
+	}
+	if _, err := f.art.ClearCache(); err != nil {
+		t.Fatal(err)
+	}
+	if size, _ := f.art.CacheSize(); size != 0 {
+		t.Fatalf("cache not empty: %d", size)
+	}
+
+	// Nothing to see is an answer, not an error.
+	write(folder, plain(color.NRGBA{}))
+	if c := colors(blue.CoverArt); c != nil {
+		t.Fatalf("transparent cover: %+v", c)
+	}
+
+	// Not found where the cover is not found.
+	noise := f.track(t, "Synthetic Artist 4/Synthetic Album 4/01 Synthetic Track 13.ogg")
+	if err := os.WriteFile(filepath.Join(f.root, filepath.FromSlash(folder)), []byte("not an image"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	for _, id := range []string{"", "al-nope_1", "pl-nope", util.CoverArtID("al", noise.AlbumID, 1), blue.CoverArt} {
+		if img, err := f.art.Colors(ctx, id); !errors.Is(err, artwork.ErrNotFound) {
+			t.Errorf("Colors(%q) = %v, %v; want ErrNotFound", id, img, err)
+		}
+	}
+}
+
+func TestColorsOfPlaylistMosaic(t *testing.T) {
+	f := setup(t)
+	ctx := f.ctx
+	u := &model.User{Username: "u", PasswordEnc: "synthetic"}
+	if err := f.st.CreateUser(ctx, u); err != nil {
+		t.Fatal(err)
+	}
+	var ids []string
+	for i, name := range []string{"测试专辑1", "测试专辑2", "テストアルバム1", "Synthetic Album 3"} {
+		img := image.NewGray(image.Rect(0, 0, 8, 8))
+		for p := range img.Pix {
+			img.Pix[p] = uint8(50 + 60*i)
+		}
+		var buf bytes.Buffer
+		if err := png.Encode(&buf, img); err != nil {
+			t.Fatal(err)
+		}
+		cover := filepath.Join(f.root, fmt.Sprintf("tile%d.png", i))
+		if err := os.WriteFile(cover, buf.Bytes(), 0o644); err != nil {
+			t.Fatal(err)
+		}
+		al := f.album(t, name)
+		if err := f.st.SetAlbumCoverPath(ctx, al.ID, cover); err != nil {
+			t.Fatal(err)
+		}
+		tracks, _, err := f.st.ListTracks(ctx, store.TrackQuery{AlbumID: al.ID})
+		if err != nil || len(tracks) == 0 {
+			t.Fatalf("tracks of %s: %v", name, err)
+		}
+		ids = append(ids, tracks[0].ID)
+	}
+	pl := &model.Playlist{Name: "mix", OwnerID: u.ID}
+	if err := f.st.CreatePlaylist(ctx, pl, ids); err != nil {
+		t.Fatal(err)
+	}
+
+	results := make([][]byte, 8)
+	var wg sync.WaitGroup
+	for i := range results {
+		wg.Go(func() {
+			img, err := f.art.Colors(ctx, "pl-"+pl.ID)
+			if err != nil {
+				t.Error(err)
+				return
+			}
+			results[i] = img.Data
+		})
+	}
+	wg.Wait()
+	for _, r := range results[1:] {
+		if !bytes.Equal(r, results[0]) {
+			t.Fatal("concurrent results differ")
+		}
+	}
+	var c artwork.Colors
+	if err := json.Unmarshal(results[0], &c); err != nil || len(c.Glow) != 16 {
+		t.Fatalf("%s: %v", results[0], err)
+	}
+	// The corners of the glow are the four covers, each lighter than the one before.
+	if corners := []float64{c.Glow[0].L, c.Glow[3].L, c.Glow[12].L, c.Glow[15].L}; !slices.IsSorted(corners) || corners[3]-corners[0] < 0.4 {
+		t.Fatalf("corners %v", corners)
 	}
 }

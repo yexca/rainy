@@ -72,33 +72,6 @@ func TestDecide(t *testing.T) {
 	}
 }
 
-func TestIsLossless(t *testing.T) {
-	cases := map[*model.Track]bool{
-		{Suffix: "flac"}:                   true,
-		{Suffix: "WAV"}:                    true,
-		{Suffix: "m4a", Codec: "ALAC"}:     true,
-		{Suffix: "m4a", Codec: "AAC"}:      false,
-		{Suffix: "mp3"}:                    false,
-		{Suffix: "ogg", Codec: "Vorbis"}:   false,
-		{Suffix: "mka", BitDepth: 24}:      true,
-		{Suffix: "wv", Codec: "WavPack"}:   true,
-		{Suffix: "opus", Codec: "Opus"}:    false,
-		{Suffix: "dsf", Codec: "DSD"}:      true,
-		{Suffix: "mp4", Codec: "PCM s16"}:  true,
-		{Suffix: "wma", Codec: "WMA Pro"}:  false,
-		{Suffix: "ape", Codec: "Monkey's"}: true,
-		// TagLib reports a nominal 16-bit depth for AAC in MP4.
-		{Suffix: "m4a", Codec: "mp4/aac", BitDepth: 16}:  false,
-		{Suffix: "m4a", Codec: "mp4/alac", BitDepth: 16}: true,
-		{Suffix: "ogg", Codec: "ogg/vorbis"}:             false,
-	}
-	for tr, want := range cases {
-		if got := IsLossless(tr); got != want {
-			t.Errorf("IsLossless(%+v) = %v", *tr, got)
-		}
-	}
-}
-
 func TestContentTypeSuffix(t *testing.T) {
 	for f, ct := range map[string]string{"mp3": "audio/mpeg", "opus": "audio/ogg", "aac": "audio/aac", "x": "application/octet-stream"} {
 		if got := ContentType(f); got != ct {

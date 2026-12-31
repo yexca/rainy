@@ -1,8 +1,8 @@
 import { AnimatePresence, motion, useReducedMotion } from 'motion/react'
-import { useMemo, useState } from 'react'
+import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
 
-import { groupBilingual, guessLang, type DisplayLine } from '@/lib/lyrics/bilingual'
+import type { LyricsLine } from '@/lib/api/types'
 import { cn } from '@/lib/utils'
 
 import { useLyrics } from '../hooks/use-lyrics'
@@ -13,7 +13,7 @@ import { usePlayback, usePlayer } from '../store'
 import type { PlayableTrack } from '../types'
 import { SungText } from './sung-words'
 
-const NO_LINES: DisplayLine[] = []
+const NO_LINES: LyricsLine[] = []
 
 /** The line's `h-14` plus the 12px above it. */
 export const LYRIC_LINE_SLOT = 68
@@ -44,7 +44,7 @@ export function CurrentLyricLine({ track, className }: { track: PlayableTrack; c
   const { t } = useTranslation('player')
   const reduce = useReducedMotion() ?? false
   const { data } = useLyrics(track)
-  const lines = useMemo(() => (data?.synced ? groupBilingual(data.lines, true) : NO_LINES), [data])
+  const lines = data?.synced ? data.lines : NO_LINES
   const index = usePlayback((s) => barLyricIndex(lines, s.currentTime * 1000))
   const translate = usePlaybackPrefs((s) => s.lyricsTranslation)
   const setPanel = usePlayer((s) => s.setPanel)
@@ -66,12 +66,12 @@ export function CurrentLyricLine({ track, className }: { track: PlayableTrack; c
             exit={{ opacity: 0, y: reduce ? 0 : -6 }}
             transition={{ duration: 0.2 }}
           >
-            <span lang={guessLang(line.text)} className="block truncate text-lg leading-7 font-semibold text-white">
+            <span lang={line.lang || undefined} className="block truncate text-lg leading-7 font-semibold text-white">
               <SungText line={line} />
             </span>
             {translation ? (
-              <span lang={guessLang(translation)} className="block truncate text-sm leading-5 font-medium text-white/60">
-                {translation}
+              <span lang={translation.lang || undefined} className="block truncate text-sm leading-5 font-medium text-white/60">
+                {translation.text}
               </span>
             ) : null}
           </motion.button>

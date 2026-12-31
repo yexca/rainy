@@ -4,7 +4,6 @@ package listening
 import (
 	"context"
 	"errors"
-	"fmt"
 	"sort"
 	"time"
 
@@ -25,30 +24,45 @@ const (
 )
 
 type Query struct {
+	Period   string
 	From, To int64
 	Loc      *time.Location
 	Limit    int
 }
 
 type Report struct {
+	Period      string                 `json:"period"`
 	From        int64                  `json:"from"`
 	To          int64                  `json:"to"`
+	Days        int                    `json:"days"`
 	TZ          string                 `json:"tz"`
 	Bucket      string                 `json:"bucket"`
 	FirstPlayAt int64                  `json:"firstPlayAt"`
 	Totals      store.ListeningTotals  `json:"totals"`
 	Previous    *store.ListeningTotals `json:"previous"`
+	Change      Change                 `json:"change"`
 	NewTracks   int                    `json:"newTracks"`
 	NewArtists  int                    `json:"newArtists"`
 	ActiveDays  int                    `json:"activeDays"`
 	LongestRun  int                    `json:"longestStreak"`
 	Timeline    []Bucket               `json:"timeline"`
 	Clock       [7][24]int             `json:"clock"`
+	Busiest     *Busiest               `json:"busiest"`
 	TopArtists  []TopEntry             `json:"topArtists"`
 	TopAlbums   []TopEntry             `json:"topAlbums"`
 	TopTracks   []TopTrack             `json:"topTracks"`
 	TopGenres   []TopEntry             `json:"topGenres"`
 	Clients     []TopEntry             `json:"clients"`
+}
+
+type Change struct {
+	Plays    *int `json:"plays"`
+	Duration *int `json:"duration"`
+}
+
+type Busiest struct {
+	Weekday int `json:"weekday"`
+	Hour    int `json:"hour"`
 }
 
 type Bucket struct {
@@ -82,26 +96,23 @@ type Service struct {
 func New(st *store.Store) *Service { return &Service{st: st, now: time.Now} }
 
 func (s *Service) Report(ctx context.Context, userID string, q Query) (*Report, error) {
-	loc := q.Loc
-	if loc == nil {
-		loc = time.UTC
-	}
+	loc := q.loc()
 	limit := q.Limit
 	if limit <= 0 {
 		limit = DefaultLimit
 	}
 	limit = min(limit, MaxLimit)
-	now := s.now().UnixMilli()
-	if q.From < 0 || q.To < 0 || (q.To > 0 && q.To <= q.From) {
-		return nil, fmt.Errorf("%w: from must be before to", ErrInvalid)
+	now := s.now()
+	from, to, err := q.bounds(now)
+	if err != nil {
+		return nil, err
 	}
 	first, err := s.st.FirstPlayAt(ctx, userID)
 	if err != nil {
 		return nil, err
 	}
-	from, to := q.From, q.To
-	if to == 0 || to > now {
-		to = now + 1
+	if to == 0 || to > now.UnixMilli() {
+		to = now.UnixMilli() + 1
 	}
 	allTime := from == 0
 	if allTime {
@@ -114,7 +125,8 @@ func (s *Service) Report(ctx context.Context, userID string, q Query) (*Report, 
 		from = to - 1
 	}
 
-	r := &Report{From: from, To: to, TZ: loc.String(), FirstPlayAt: first,
+	r := &Report{Period: q.Period, From: from, To: to, TZ: loc.String(), FirstPlayAt: first,
+		Days:     int(dayNumber(to-1, loc)-dayNumber(from, loc)) + 1,
 		Timeline: []Bucket{}, TopArtists: []TopEntry{}, TopAlbums: []TopEntry{}, TopTracks: []TopTrack{},
 		TopGenres: []TopEntry{}, Clients: []TopEntry{}}
 	if r.Totals, err = s.st.ListeningTotals(ctx, userID, from, to); err != nil {
@@ -127,6 +139,8 @@ func (s *Service) Report(ctx context.Context, userID string, q Query) (*Report, 
 			return nil, err
 		}
 		r.Previous = &prev
+		r.Change = Change{Plays: percentChange(float64(r.Totals.Plays), float64(prev.Plays)),
+			Duration: percentChange(r.Totals.Duration, prev.Duration)}
 	}
 	if r.NewTracks, r.NewArtists, err = s.st.ListeningFirsts(ctx, userID, from, to); err != nil {
 		return nil, err
@@ -138,6 +152,7 @@ func (s *Service) Report(ctx context.Context, userID string, q Query) (*Report, 
 	r.Bucket = BucketFor(from, to)
 	r.Timeline = Timeline(times, from, to, r.Bucket, loc)
 	r.Clock = Clock(times, loc)
+	r.Busiest = busiest(r.Clock)
 	r.ActiveDays, r.LongestRun = ActiveDays(times, loc)
 
 	if err := s.fillTops(ctx, r, userID, from, to, limit); err != nil {
@@ -246,14 +261,14 @@ func bucketStart(t time.Time, bucket string) time.Time {
 	y, m, d := t.Date()
 	switch bucket {
 	case BucketHour:
-		return time.Date(y, m, d, t.Hour(), 0, 0, 0, t.Location())
+		return t.Add(-time.Duration(t.Minute())*time.Minute - time.Duration(t.Second())*time.Second - time.Duration(t.Nanosecond()))
 	case BucketWeek:
 		offset := (int(t.Weekday()) + 6) % 7
-		return time.Date(y, m, d-offset, 0, 0, 0, 0, t.Location())
+		return dayStart(y, m, d-offset, t.Location())
 	case BucketMonth:
-		return time.Date(y, m, 1, 0, 0, 0, 0, t.Location())
+		return dayStart(y, m, 1, t.Location())
 	default:
-		return time.Date(y, m, d, 0, 0, 0, 0, t.Location())
+		return dayStart(y, m, d, t.Location())
 	}
 }
 
@@ -263,13 +278,13 @@ func nextBucket(t time.Time, bucket string) time.Time {
 		return t.Add(time.Hour)
 	case BucketWeek:
 		y, m, d := t.Date()
-		return time.Date(y, m, d+7, 0, 0, 0, 0, t.Location())
+		return dayStart(y, m, d+7, t.Location())
 	case BucketMonth:
 		y, m, _ := t.Date()
-		return time.Date(y, m+1, 1, 0, 0, 0, 0, t.Location())
+		return dayStart(y, m+1, 1, t.Location())
 	default:
 		y, m, d := t.Date()
-		return time.Date(y, m, d+1, 0, 0, 0, 0, t.Location())
+		return dayStart(y, m, d+1, t.Location())
 	}
 }
 
@@ -308,8 +323,7 @@ func Clock(times []store.PlayTime, loc *time.Location) [7][24]int {
 func ActiveDays(times []store.PlayTime, loc *time.Location) (days, longest int) {
 	seen := map[int64]bool{}
 	for _, p := range times {
-		y, m, d := time.UnixMilli(p.At).In(loc).Date()
-		seen[time.Date(y, m, d, 0, 0, 0, 0, time.UTC).Unix()/86400] = true
+		seen[dayNumber(p.At, loc)] = true
 	}
 	keys := make([]int64, 0, len(seen))
 	for k := range seen {

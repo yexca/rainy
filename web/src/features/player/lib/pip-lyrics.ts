@@ -1,7 +1,6 @@
 export interface PipLine {
   start: number
   text: string
-  translations: string[]
 }
 
 export interface PipLyricWindow<T extends PipLine> {

@@ -9,7 +9,6 @@ import { CoverArt } from '@/components/cover-art'
 import { Button } from '@/components/ui/button'
 import { TrackActionsMenu } from '@/features/library/components/track-actions'
 import { formatDuration } from '@/lib/format'
-import { guessLang } from '@/lib/lyrics/bilingual'
 import { albumPath } from '@/lib/paths'
 import { cn } from '@/lib/utils'
 
@@ -266,12 +265,12 @@ function BarLyric({ lyric }: { lyric: ReturnType<typeof useBarLyric> }) {
                 exit={{ opacity: 0, y: -10 }}
                 transition={{ duration: 0.2, ease: 'easeOut' }}
               >
-                <span lang={guessLang(lyric.line.text)} className={cn('truncate font-medium', translation ? 'text-[13px]' : 'text-sm')}>
+                <span lang={lyric.line.lang || undefined} className={cn('truncate font-medium', translation ? 'text-[13px]' : 'text-sm')}>
                   {lyric.line.text}
                 </span>
                 {translation ? (
-                  <span lang={guessLang(translation)} className="truncate text-xs font-medium text-muted-foreground">
-                    {translation}
+                  <span lang={translation.lang || undefined} className="truncate text-xs font-medium text-muted-foreground">
+                    {translation.text}
                   </span>
                 ) : null}
               </motion.div>

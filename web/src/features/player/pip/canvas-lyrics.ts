@@ -1,6 +1,6 @@
+import type { LyricsLine } from '@/lib/api/types'
 import { coverUrlForPixels } from '@/lib/cover'
 import i18n from '@/lib/i18n'
-import { groupBilingual, type DisplayLine } from '@/lib/lyrics/bilingual'
 import { queryClient } from '@/lib/query-client'
 
 import { coverColorQuery, DEFAULT_PALETTE, type CoverPalette } from '../hooks/use-cover-color'
@@ -18,7 +18,7 @@ const PAD = 28
 type LyricsState =
   | { kind: 'loading' }
   | { kind: 'none' | 'radio' | 'plain' | 'error' }
-  | { kind: 'synced'; lines: DisplayLine[] }
+  | { kind: 'synced'; lines: LyricsLine[] }
 
 interface WebKitVideo extends HTMLVideoElement {
   webkitSetPresentationMode?: (mode: string) => void
@@ -168,7 +168,7 @@ export class CanvasLyricsVideo {
             data.lines.length === 0
               ? { kind: 'none' }
               : data.synced
-                ? { kind: 'synced', lines: groupBilingual(data.lines, true) }
+                ? { kind: 'synced', lines: data.lines }
                 : { kind: 'plain' }
           this.active = -2
           this.draw()
@@ -233,7 +233,7 @@ export class CanvasLyricsVideo {
     const main = current ? wrapText(current.text || '♪', maxWidth, (s) => ctx.measureText(s).width, 2) : ['♪']
     ctx.font = this.fontSpec(22, 600)
     const translation =
-      translate && current?.translations[0] ? wrapText(current.translations[0], maxWidth, (s) => ctx.measureText(s).width, 1) : []
+      translate && current?.translations[0] ? wrapText(current.translations[0].text, maxWidth, (s) => ctx.measureText(s).width, 1) : []
     const following = next ? wrapText(next.text, maxWidth, (s) => ctx.measureText(s).width, 1) : []
 
     const blockHeight = main.length * 44 + translation.length * 36

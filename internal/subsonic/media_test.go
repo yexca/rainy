@@ -379,6 +379,34 @@ func TestStreamTimeOffsetTranscodes(t *testing.T) {
 	}
 }
 
+// Few clients decode these, so a bit rate limit that the file is within does not get them the original.
+func TestStreamConvertsWhatClientsCannotDecode(t *testing.T) {
+	ffmpeg, err := exec.LookPath("ffmpeg")
+	if err != nil {
+		t.Skip("ffmpeg not available")
+	}
+	f := newFixture(t)
+	f.app.Transcoder = transcode.New(ffmpeg)
+	for _, tc := range []struct{ suffix, codec string }{{"wma", "asf/wma2"}, {"mpc", "musepack"}} {
+		rel := "The Rainy Days/Wet Streets/01 Rain Song." + tc.suffix
+		if err := os.WriteFile(filepath.Join(f.music, filepath.FromSlash(rel)), wavSilence(1), 0o644); err != nil {
+			t.Fatal(err)
+		}
+		f.exec(`UPDATE tracks SET path = ?, suffix = ?, codec = ?, bit_depth = 16, duration = 1, bitrate = 128 WHERE id = 'track1'`,
+			rel, tc.suffix, tc.codec)
+		for _, limit := range []string{"0", "64", "192"} {
+			rec := f.get("stream", merge(f.aliceParams(), "id", "track1", "maxBitRate", limit))
+			if rec.Code != http.StatusOK || rec.Header().Get("Content-Type") != "audio/mpeg" || rec.Header().Get("Accept-Ranges") != "none" {
+				t.Errorf("%s within %s kbps: %d %v", tc.suffix, limit, rec.Code, rec.Header())
+			}
+		}
+		rec := f.get("stream", merge(f.aliceParams(), "id", "track1", "maxBitRate", "192", "format", "raw"))
+		if rec.Code != http.StatusOK || rec.Header().Get("Accept-Ranges") != "bytes" {
+			t.Errorf("%s with format=raw: %d %v", tc.suffix, rec.Code, rec.Header())
+		}
+	}
+}
+
 // A mono source cannot be encoded to Opus above 256 kbps; the request must still succeed.
 func TestStreamTranscodeOpusHighBitRate(t *testing.T) {
 	ffmpeg, err := exec.LookPath("ffmpeg")

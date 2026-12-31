@@ -1,12 +1,11 @@
 import { MicVocal, Radio } from 'lucide-react'
 import { useReducedMotion } from 'motion/react'
-import { useEffect, useEffectEvent, useMemo, useRef, type ReactNode } from 'react'
+import { useEffect, useEffectEvent, useRef, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 
 import { Spinner } from '@/components/spinner'
 import type { LyricsLine } from '@/lib/api/types'
 import { errorMessage } from '@/lib/errors'
-import { groupBilingual, guessLang, type DisplayLine } from '@/lib/lyrics/bilingual'
 import { cn } from '@/lib/utils'
 
 import { useActiveIndex } from '../hooks/use-active-index'
@@ -92,25 +91,24 @@ const SCROLLER_CLASS =
   'scrollbar-none relative h-full touch-pan-y overflow-y-auto overscroll-contain [mask-image:linear-gradient(to_bottom,transparent,#000_6%,#000_88%,transparent)]'
 
 function Lyrics({ lines, synced, tone }: { lines: LyricsLine[]; synced: boolean; tone: LyricsTone }) {
-  const display = useMemo(() => groupBilingual(lines, synced), [lines, synced])
   const translate = usePlaybackPrefs((s) => s.lyricsTranslation)
   return synced ? (
-    <SyncedLyrics lines={display} tone={tone} translate={translate} />
+    <SyncedLyrics lines={lines} tone={tone} translate={translate} />
   ) : (
-    <PlainLyrics lines={display} tone={tone} translate={translate} />
+    <PlainLyrics lines={lines} tone={tone} translate={translate} />
   )
 }
 
-function LineText({ line, translationClass, sung = false }: { line: DisplayLine; translationClass: string | null; sung?: boolean }) {
+function LineText({ line, translationClass, sung = false }: { line: LyricsLine; translationClass: string | null; sung?: boolean }) {
   return (
     <>
-      <span lang={guessLang(line.text)} className="block">
+      <span lang={line.lang || undefined} className="block">
         {sung ? <SungText line={line} /> : line.text}
       </span>
       {translationClass !== null
-        ? line.translations.map((text, i) => (
-            <span key={i} lang={guessLang(text)} className={cn('block opacity-75', translationClass)}>
-              {text}
+        ? line.translations.map((translation, i) => (
+            <span key={i} lang={translation.lang || undefined} className={cn('block opacity-75', translationClass)}>
+              {translation.text}
             </span>
           ))
         : null}
@@ -118,7 +116,7 @@ function LineText({ line, translationClass, sung = false }: { line: DisplayLine;
   )
 }
 
-function SyncedLyrics({ lines, tone, translate }: { lines: DisplayLine[]; tone: LyricsTone; translate: boolean }) {
+function SyncedLyrics({ lines, tone, translate }: { lines: LyricsLine[]; tone: LyricsTone; translate: boolean }) {
   const { t } = useTranslation('player')
   const reduceMotion = useReducedMotion()
   const scrollerRef = useRef<HTMLDivElement>(null)
@@ -168,7 +166,7 @@ function SyncedLyrics({ lines, tone, translate }: { lines: DisplayLine[]; tone: 
     recentre()
   }, [translate])
 
-  const seekTo = (line: DisplayLine) => {
+  const seekTo = (line: LyricsLine) => {
     pausedUntil.current = 0
     usePlayback.getState().seek(line.start / 1000)
     usePlayer.getState().play()
@@ -212,7 +210,7 @@ function SyncedLyrics({ lines, tone, translate }: { lines: DisplayLine[]; tone: 
   )
 }
 
-function PlainLyrics({ lines, tone, translate }: { lines: DisplayLine[]; tone: LyricsTone; translate: boolean }) {
+function PlainLyrics({ lines, tone, translate }: { lines: LyricsLine[]; tone: LyricsTone; translate: boolean }) {
   const onArt = tone !== 'panel'
   return (
     <div className={SCROLLER_CLASS}>

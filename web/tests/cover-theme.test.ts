@@ -1,28 +1,27 @@
-// Run with `pnpm test` (node --test). Synthetic pixel buffers only.
+// Run with `pnpm test` (node --test).
 import assert from 'node:assert/strict'
 import { describe, it } from 'node:test'
 
+import type { Oklch } from '../src/lib/api/types.ts'
 import {
   TEXT_CONTRAST,
   contrast,
   coverTheme,
-  extractCoverSeeds,
   nowPlayingPalette,
   nowPlayingTint,
-  rgbToOklch,
   type CoverSeeds,
-  type Oklch,
 } from '../src/lib/cover-theme.ts'
 
-type Rgba = [number, number, number, number]
-
-/** `size`×`size` RGBA buffer; `paint(x, y)` returns each pixel. */
-function image(size: number, paint: (x: number, y: number) => Rgba): Uint8ClampedArray {
-  const data = new Uint8ClampedArray(size * size * 4)
-  for (let y = 0; y < size; y++) {
-    for (let x = 0; x < size; x++) data.set(paint(x, y), (y * size + x) * 4)
-  }
-  return data
+/** The inverse of `toHex` before its rounding. */
+function rgbToOklch(r: number, g: number, b: number): Oklch {
+  const [lr, lg, lb] = [r, g, b].map((v) => (v / 255 <= 0.04045 ? v / 255 / 12.92 : ((v / 255 + 0.055) / 1.055) ** 2.4))
+  const l = Math.cbrt(0.4122214708 * lr + 0.5363325363 * lg + 0.0514459929 * lb)
+  const m = Math.cbrt(0.2119034982 * lr + 0.6806995451 * lg + 0.1073969566 * lb)
+  const s = Math.cbrt(0.0883024619 * lr + 0.2817188376 * lg + 0.6299787005 * lb)
+  const a = 1.9779984951 * l - 2.428592205 * m + 0.4505937099 * s
+  const bb = 0.0259040371 * l + 0.7827717662 * m - 0.808675766 * s
+  const h = (Math.atan2(bb, a) * 180) / Math.PI
+  return { l: 0.2104542553 * l + 0.793617785 * m - 0.0040720468 * s, c: Math.hypot(a, bb), h: h < 0 ? h + 360 : h }
 }
 
 function hueDistance(a: number, b: number): number {
@@ -30,8 +29,6 @@ function hueDistance(a: number, b: number): number {
   return d > 180 ? 360 - d : d
 }
 
-const NAVY: Rgba = [20, 40, 110, 255]
-const RED: Rgba = [230, 40, 40, 255]
 const BLUE_HUE = rgbToOklch(20, 40, 110).h
 const RED_HUE = rgbToOklch(230, 40, 40).h
 
@@ -41,49 +38,8 @@ function fromHex(hex: string): Oklch {
   return rgbToOklch((n >> 16) & 255, (n >> 8) & 255, n & 255)
 }
 
-describe('extractCoverSeeds', () => {
-  it('takes the dominant colour as background and a vivid minority colour as accent', () => {
-    // Navy cover with a red square in the middle (~10%).
-    const seeds = extractCoverSeeds(
-      image(40, (x, y) => (x >= 14 && x < 26 && y >= 14 && y < 26 ? RED : NAVY)),
-      40,
-    )
-    assert.ok(seeds)
-    assert.ok(hueDistance(seeds.background.h, BLUE_HUE) < 10, `background hue ${seeds.background.h}`)
-    assert.ok(seeds.accent)
-    assert.ok(hueDistance(seeds.accent.h, RED_HUE) < 10, `accent hue ${seeds.accent.h}`)
-  })
-
-  it('ignores specks smaller than the accent threshold', () => {
-    const seeds = extractCoverSeeds(image(40, (x, y) => (x === 20 && y === 20 ? RED : NAVY)), 40)
-    assert.ok(seeds?.accent)
-    assert.ok(hueDistance(seeds.accent.h, BLUE_HUE) < 10)
-  })
-
-  it('has no accent for a greyscale cover', () => {
-    const seeds = extractCoverSeeds(image(32, (x) => (x < 16 ? [30, 30, 30, 255] : [200, 200, 200, 255])), 32)
-    assert.ok(seeds)
-    assert.equal(seeds.accent, null)
-    assert.ok(seeds.background.c < 0.01)
-  })
-
-  it('weighs the edges double, so the page continues the artwork border', () => {
-    // A 12-px frame of red around navy: navy has more pixels, the frame more weight.
-    const seeds = extractCoverSeeds(image(48, (x, y) => (x < 6 || y < 6 || x >= 42 || y >= 42 ? RED : NAVY)), 48)
-    assert.ok(seeds)
-    assert.ok(hueDistance(seeds.background.h, RED_HUE) < 10)
-  })
-
-  it('ignores transparent pixels and returns null for empty input', () => {
-    assert.equal(extractCoverSeeds(image(8, () => [255, 0, 0, 0]), 8), null)
-    assert.equal(extractCoverSeeds(new Uint8ClampedArray(0), 0), null)
-    const seeds = extractCoverSeeds(image(8, (x) => (x < 4 ? [255, 0, 0, 0] : NAVY)), 8)
-    assert.ok(seeds && hueDistance(seeds.background.h, BLUE_HUE) < 10)
-  })
-})
-
 describe('coverTheme', () => {
-  const seeds = (background: Oklch, accent: Oklch | null = null): CoverSeeds => ({ background, accent })
+  const seeds = (main: Oklch, vivid: Oklch | null = null): CoverSeeds => ({ main, vivid })
 
   it('follows the app theme, but a dark cover makes a deep page in the light theme', () => {
     const light = { l: 0.85, c: 0.08, h: 90 }
@@ -147,7 +103,7 @@ describe('coverTheme', () => {
 })
 
 describe('nowPlayingTint', () => {
-  const seeds = (background: Oklch, accent: Oklch | null = null): CoverSeeds => ({ background, accent })
+  const seeds = (main: Oklch, vivid: Oklch | null = null): CoverSeeds => ({ main, vivid })
 
   /** `a` mixed into `b` in OKLab, `share` of `a` (CSS `color-mix(in oklab, a share, b)`). */
   function mix(a: Oklch, b: Oklch, share: number): Oklch {
@@ -188,7 +144,7 @@ describe('nowPlayingTint', () => {
 })
 
 describe('nowPlayingPalette', () => {
-  const seeds = (background: Oklch, accent: Oklch | null = null): CoverSeeds => ({ background, accent })
+  const seeds = (main: Oklch, vivid: Oklch | null = null): CoverSeeds => ({ main, vivid })
   const WHITE: Oklch = { l: 1, c: 0, h: 0 }
   const covers = [
     seeds({ l: 0.3, c: 0.12, h: BLUE_HUE }),

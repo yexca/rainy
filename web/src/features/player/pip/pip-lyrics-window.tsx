@@ -1,11 +1,9 @@
 import { AnimatePresence, motion } from 'motion/react'
-import { useMemo } from 'react'
 import { createPortal } from 'react-dom'
 import { useTranslation } from 'react-i18next'
 
 import { CoverArt } from '@/components/cover-art'
 import type { LyricsLine } from '@/lib/api/types'
-import { groupBilingual, guessLang, type DisplayLine } from '@/lib/lyrics/bilingual'
 
 import { NowPlayingBackground } from '../components/now-playing-background'
 import { SungText } from '../components/sung-words'
@@ -63,11 +61,10 @@ function Message({ text }: { text: string }) {
 
 function SyncedLines({ lines }: { lines: LyricsLine[] }) {
   const { t } = useTranslation('player')
-  const display = useMemo(() => groupBilingual(lines, true), [lines])
   const translate = usePlaybackPrefs((s) => s.lyricsTranslation)
-  const active = useActiveIndex(display)
+  const active = useActiveIndex(lines)
 
-  const { current, next, index } = pipLyricWindow(display, active)
+  const { current, next, index } = pipLyricWindow(lines, active)
   return (
     <>
       <AnimatePresence mode="popLayout" initial={false}>
@@ -83,7 +80,7 @@ function SyncedLines({ lines }: { lines: LyricsLine[] }) {
         </motion.div>
       </AnimatePresence>
       {next ? (
-        <p lang={guessLang(next.text)} className="mt-2 line-clamp-1 text-[clamp(13px,4vw,20px)] font-semibold text-white/40">
+        <p lang={next.lang || undefined} className="mt-2 line-clamp-1 text-[clamp(13px,4vw,20px)] font-semibold text-white/40">
           {next.text}
         </p>
       ) : null}
@@ -91,7 +88,7 @@ function SyncedLines({ lines }: { lines: LyricsLine[] }) {
   )
 }
 
-function LineText({ line, translate, instrumental }: { line: DisplayLine | null; translate: boolean; instrumental: string }) {
+function LineText({ line, translate, instrumental }: { line: LyricsLine | null; translate: boolean; instrumental: string }) {
   if (!line || line.text === '') {
     return (
       <p className="text-[clamp(20px,8vw,40px)] font-bold" aria-label={instrumental}>
@@ -99,14 +96,15 @@ function LineText({ line, translate, instrumental }: { line: DisplayLine | null;
       </p>
     )
   }
+  const translation = translate ? line.translations[0] : undefined
   return (
     <>
-      <p lang={guessLang(line.text)} className="line-clamp-2 text-[clamp(18px,6.5vw,36px)] leading-tight font-bold tracking-tight text-balance">
+      <p lang={line.lang || undefined} className="line-clamp-2 text-[clamp(18px,6.5vw,36px)] leading-tight font-bold tracking-tight text-balance">
         <SungText line={line} />
       </p>
-      {translate && line.translations[0] ? (
-        <p lang={guessLang(line.translations[0])} className="mt-1 line-clamp-1 text-[clamp(13px,4.2vw,22px)] font-semibold text-white/75">
-          {line.translations[0]}
+      {translation ? (
+        <p lang={translation.lang || undefined} className="mt-1 line-clamp-1 text-[clamp(13px,4.2vw,22px)] font-semibold text-white/75">
+          {translation.text}
         </p>
       ) : null}
     </>

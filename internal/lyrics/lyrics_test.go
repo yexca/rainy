@@ -135,7 +135,7 @@ func TestParseEmpty(t *testing.T) {
 			t.Errorf("%q: %+v", s, l)
 		}
 	}
-	b, _ := json.Marshal(Parse(""))
+	b, _ := json.Marshal(Parse("").Display())
 	if string(b) != `{"synced":false,"lines":[],"source":"none","raw":"","offset":0,"lang":""}` {
 		t.Errorf("json %s", b)
 	}

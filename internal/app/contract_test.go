@@ -6,6 +6,7 @@ import (
 	"strings"
 	"testing"
 
+	"rainy/internal/artwork"
 	"rainy/internal/events"
 	"rainy/internal/listening"
 	"rainy/internal/lxmusic"
@@ -36,8 +37,11 @@ func TestServiceJSONMatchesTSContract(t *testing.T) {
 		{"ScanStatus", scanner.Status{}, `scanning full libraryId phase filesSeen added updated removed moved
 			errors startedAt finishedAt lastError failures`},
 		{"ScanFailure", scanner.Failure{}, `libraryId path reason format`},
-		{"Lyrics", lyrics.Lyrics{}, `synced lines source raw offset lang`},
-		{"LyricsLine", lyrics.Line{Words: []lyrics.Word{{}}}, `start text words`},
+		{"CoverColors", artwork.Colors{}, `main vivid glow`},
+		{"Oklch", artwork.Oklch{}, `l c h`},
+		{"Lyrics", lyrics.Display{}, `synced lines source raw offset lang`},
+		{"LyricsLine", lyrics.DisplayLine{Words: []lyrics.Word{{}}}, `start text lang translations words`},
+		{"LyricsTranslation", lyrics.Translation{}, `text lang`},
 		{"LyricsWord", lyrics.Word{}, `start end text`},
 		{"NowPlayingEntry", nowplaying.Entry{}, `userId username trackId player since`},
 		{"ServerEvent", events.Event{}, `type data`},
@@ -72,9 +76,11 @@ func TestServiceJSONMatchesTSContract(t *testing.T) {
 			refreshedAt refreshError dropped`},
 		{"BilibiliQR", ytdlp.QRState{}, `state error expiresAt qr`},
 		{"YtdlpInstallState", ytdlp.InstallState{}, `running error finishedAt`},
-		{"ListeningReport", listening.Report{}, `from to tz bucket firstPlayAt totals previous newTracks newArtists activeDays
-			longestStreak timeline clock topArtists topAlbums topTracks topGenres clients`},
+		{"ListeningReport", listening.Report{}, `period from to days tz bucket firstPlayAt totals previous change newTracks newArtists activeDays
+			longestStreak timeline clock busiest topArtists topAlbums topTracks topGenres clients`},
 		{"ListeningTotals", store.ListeningTotals{}, `plays duration tracks artists albums`},
+		{"ListeningReport change", listening.Change{}, `plays duration`},
+		{"ListeningReport busiest", listening.Busiest{}, `weekday hour`},
 		{"ListeningBucket", listening.Bucket{}, `start plays duration`},
 		{"ListeningTopEntry", listening.TopEntry{}, `id name artist plays duration coverArt available`},
 		{"ListeningTopTrack", listening.TopTrack{}, `id name artist plays duration coverArt available track`},

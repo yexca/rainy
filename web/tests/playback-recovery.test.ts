@@ -145,6 +145,7 @@ const { usePlayback, usePlayer } = await vite.ssrLoadModule('/src/features/playe
 const { usePlaybackPrefs } = await vite.ssrLoadModule('/src/features/player/prefs.ts')
 const { useStopTimer } = await vite.ssrLoadModule('/src/features/player/stop-timer.ts')
 const { PlayerEngine } = await vite.ssrLoadModule('/src/features/player/engine/engine.ts')
+const { queryClient } = await vite.ssrLoadModule('/src/lib/query-client.ts')
 const { StopTimerEngine } = await vite.ssrLoadModule('/src/features/player/engine/stop-timer.ts')
 const { outcomeOf } = await vite.ssrLoadModule('/src/features/player/lib/play-outcome.ts')
 
@@ -635,4 +636,37 @@ test('an episode reached while the server was away starts at its bookmark, not o
   assert.deepEqual(p.state(), { id: 'episode', isPlaying: true, time: 1200 })
   assert.equal(clears.mock.callCount(), 0)
   for (const call of saves.mock.calls) assert.equal((call.arguments as unknown[])[1], 1_200_000)
+})
+
+test('an episode starts at the bookmark its cached show has, and saving moves the one the page shows', async (t) => {
+  const key = ['albums', 'show']
+  const bookmark = (trackId: string, positionMs: number) => ({ trackId, positionMs })
+  const show = { id: 'show', program: true, tracks: [{ id: 'other' }, { id: 'episode' }], bookmarks: [bookmark('other', 9000), bookmark('episode', 600_000)] }
+  queryClient.setQueryData(key, show, { updatedAt: 1000 })
+  t.after(() => queryClient.clear())
+  t.mock.method(api.bookmarks, 'list', async () => [bookmark('episode', 600_000)])
+  t.mock.method(api.bookmarks, 'save', async (id: string, positionMs: number) => bookmark(id, positionMs))
+  t.mock.method(api.bookmarks, 'delete', async () => undefined)
+  const p = await player(t, [track('a'), track('episode', { program: true, duration: 3600, albumId: 'show' })])
+  const pauseAt = async (time: number) => {
+    usePlayer.getState().play()
+    p.el.progress(time)
+    usePlayer.getState().pause()
+    await setImmediate()
+  }
+  p.el.begin()
+  usePlayer.getState().next()
+  p.el.begin(3600)
+  assert.equal(p.el.currentTime, 600, 'before the server told the position')
+  await setImmediate()
+
+  await pauseAt(700)
+  assert.deepEqual(queryClient.getQueryData(key), { ...show, bookmarks: [bookmark('other', 9000), bookmark('episode', 700_000)] })
+  assert.equal(queryClient.getQueryState(key).dataUpdatedAt, 1000, 'the rest of the show is as old as before')
+
+  // The end removes the bookmark and may add a play, so the show is read again.
+  await pauseAt(3590)
+  assert.equal(queryClient.getQueryState(key).isInvalidated, true)
+  await pauseAt(800)
+  assert.equal(queryClient.getQueryState(key).isInvalidated, true, 'a save does not pass for that read')
 })

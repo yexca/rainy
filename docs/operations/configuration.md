@@ -242,7 +242,7 @@ and the web app builds the credits page from it:
 /config/rainy.db (+ -wal, -shm)   SQLite database
 /config/secret.key                encryption key for stored passwords (created on first start)
 /config/setup-code.txt            first-run setup code (owner-only), deleted once the administrator exists
-/config/cache/artwork/            resized cover cache (safe to delete)
+/config/cache/artwork/            resized covers and their colors (safe to delete)
 /config/trash/<libraryId>/...     deleted files, restorable from Maintenance → Trash
 /config/tmp/                      upload staging and running downloads (ytdlp-job-*, online-job-*)
 /config/staging/<id>/             downloads waiting in Add → Review (audio file and item.json)

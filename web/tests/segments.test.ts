@@ -61,8 +61,8 @@ describe('row checks', () => {
   it('keeps the exact times of indexed songs that were not changed', () => {
     // A sheet's frame times (1/75 s) show as tenths; editing one song must not move the others.
     const indexed = [
-      { position: 1, startMs: 201_493, endMs: 300_013, title: 'A', artist: '' },
-      { position: 2, startMs: 300_013, endMs: 400_000, title: 'B', artist: '' },
+      { position: 1, startMs: 201_493, endMs: 300_013, title: 'A', artist: '', instrumental: false },
+      { position: 2, startMs: 300_013, endMs: 400_000, title: 'B', artist: '', instrumental: false },
     ]
     const rows = rowsOf(indexed)
     assert.equal(rows[0].start, '3:21.5')

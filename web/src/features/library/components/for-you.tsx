@@ -1,6 +1,6 @@
 import { keepPreviousData, useQuery, type UseQueryResult } from '@tanstack/react-query'
 import { CalendarDays, ChartColumn, Play, Sparkles, type LucideIcon } from 'lucide-react'
-import { useMemo, useState, type ReactNode } from 'react'
+import { useMemo, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Link } from 'react-router'
 
@@ -16,9 +16,10 @@ import { currentLocale } from '@/lib/i18n'
 import { queryKeys } from '@/lib/query-keys'
 import { cn } from '@/lib/utils'
 
-import { monthOf, rangeBounds, recapMonth } from '../lib/listening'
+import { monthOf, rangePeriod, recapMonth } from '../lib/listening'
 import { weekDays } from '../lib/mix-period'
-import { browserTimeZone, dailyMixQuery, weeklyMixQuery } from '../lib/queries'
+import { dailyMixQuery, weeklyMixQuery } from '../lib/queries'
+import { useLocalDay } from '../lib/use-local-day'
 import { HorizontalShelf } from './horizontal-shelf'
 
 export function ForYou() {
@@ -223,13 +224,12 @@ function WeeklyMixCard({ mix }: { mix: WeeklyMix }) {
 function useLastMonthRecap(): ReactNode {
   const { t } = useTranslation('library')
   const showArt = useMascotArt()
-  const [range] = useState(() => recapMonth())
-  const bounds = useMemo(() => (range ? rangeBounds(range) : null), [range])
-  const tz = useMemo(() => browserTimeZone(), [])
+  const { day, tz } = useLocalDay()
+  const range = recapMonth()
   const report = useQuery({
-    queryKey: [...queryKeys.listening, 'report', range, bounds, tz, 'recap'],
-    queryFn: ({ signal }) => api.listening.report({ ...bounds, tz, limit: 1 }, { signal }),
-    enabled: !!range && !!bounds,
+    queryKey: [...queryKeys.listening, 'report', range, day, tz, 'recap'],
+    queryFn: ({ signal }) => api.listening.report({ period: range ? rangePeriod(range) : undefined, tz, limit: 1 }, { signal }),
+    enabled: !!range,
     placeholderData: keepPreviousData,
   })
   const month = range ? monthOf(range) : null

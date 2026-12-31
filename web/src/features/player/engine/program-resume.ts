@@ -1,6 +1,6 @@
 import { api } from '@/lib/api/endpoints'
 import { isDemo } from '@/lib/demo'
-import type { Bookmark } from '@/lib/api/types'
+import type { AlbumDetail, Bookmark } from '@/lib/api/types'
 import { queryClient } from '@/lib/query-client'
 import { queryKeys } from '@/lib/query-keys'
 
@@ -13,17 +13,23 @@ function isEpisode(entry: PlayableTrack | undefined): entry is PlayableTrack {
   return !!entry?.program && !entry.isRadio
 }
 
-function cachedBookmarkMs(trackId: string): number | undefined {
-  let found: number | undefined
-  let updatedAt = -1
-  for (const query of queryClient.getQueryCache().findAll({ queryKey: queryKeys.bookmarks })) {
-    const ids = query.queryKey[1]
-    const data = query.state.data as Bookmark[] | undefined
-    if (!data || !Array.isArray(ids) || !ids.includes(trackId) || query.state.dataUpdatedAt <= updatedAt) continue
-    updatedAt = query.state.dataUpdatedAt
-    found = data.find((b) => b.trackId === trackId)?.positionMs ?? 0
+function cachedBookmarkMs(entry: PlayableTrack): number | undefined {
+  const album = queryClient.getQueryData<AlbumDetail>(queryKeys.album(entry.albumId))
+  if (!album?.program || !album.tracks.some((t) => t.id === entry.id)) return undefined
+  return album.bookmarks.find((b) => b.trackId === entry.id)?.positionMs ?? 0
+}
+
+function showSaved(albumId: string, saved: Bookmark): void {
+  const queryKey = queryKeys.album(albumId)
+  const state = queryClient.getQueryState<AlbumDetail>(queryKey)
+  if (!state?.data?.program) return
+  // A patch would make a stale album count as fresh, and an answer on its way may be older than this save.
+  if (state.isInvalidated || state.fetchStatus !== 'idle') {
+    void queryClient.invalidateQueries({ queryKey })
+    return
   }
-  return found
+  const bookmarks = [...state.data.bookmarks.filter((b) => b.trackId !== saved.trackId), saved]
+  queryClient.setQueryData<AlbumDetail>(queryKey, { ...state.data, bookmarks }, { updatedAt: state.dataUpdatedAt })
 }
 
 export class ProgramResume {
@@ -41,7 +47,7 @@ export class ProgramResume {
 
   startHint(entry: PlayableTrack | undefined): number | undefined {
     if (!isEpisode(entry)) return undefined
-    const ms = this.known.get(entry.id) ?? cachedBookmarkMs(entry.id)
+    const ms = this.known.get(entry.id) ?? cachedBookmarkMs(entry)
     return ms === undefined ? undefined : resumeAt(ms, entry.duration)
   }
 
@@ -110,16 +116,16 @@ export class ProgramResume {
     if (sameAction(this.last, action)) return
     this.last = action
     this.known.set(entry.id, action.kind === 'save' ? action.positionMs : 0)
-    const request =
+    const request: Promise<Bookmark | void> =
       action.kind === 'save'
         ? api.bookmarks.save(entry.id, action.positionMs, { keepalive })
         : api.bookmarks.delete(entry.id, { keepalive })
     const write = request.then(
-      () => {
+      (saved) => {
         if (keepalive) return
-        void queryClient.invalidateQueries({ queryKey: queryKeys.bookmarks })
         void queryClient.invalidateQueries({ queryKey: queryKeys.programs })
-        if (action.kind === 'clear') void queryClient.invalidateQueries({ queryKey: queryKeys.album(entry.albumId) })
+        if (saved) showSaved(entry.albumId, saved)
+        else void queryClient.invalidateQueries({ queryKey: queryKeys.album(entry.albumId) })
       },
       () => {
         this.known.delete(entry.id)

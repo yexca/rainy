@@ -62,9 +62,18 @@ Changes through v0.4.5 are summarized in [v0.4.5](v0.4.5.md).
   the playlists you can see.
 - Recommendations follow the songs you choose more than the ones Rainy
   suggested to you.
+- The **Listening** report moves on by itself when a day passes or your
+  device's time zone changes while it is open. **Plays per day** counts
+  calendar days, which can lower it a little for **All time** and raise it for
+  periods in which the clocks go back.
+- The listening report's chart no longer ends early in time zones where the
+  clocks change at midnight, such as in Chile and Cuba.
 - The **About** page is laid out like an album: the version and links on top,
   the versions and the AI models that helped build them as the track list, and
   short credits. **Report a problem** opens the issue tracker on GitHub.
+- A program played or queued from its card or menu follows the order of its
+  page. It used to follow the track numbers even when the page lists the
+  episodes by date. See [Programs](../user/playback.md#programs).
 
 </details>
 
@@ -77,6 +86,9 @@ Changes through v0.4.5 are summarized in [v0.4.5](v0.4.5.md).
   [Pinyin and romaji](../user/library.md#pinyin-and-romaji).
 - Songs, albums, and artists are also found by their sort tags, which often
   spell Japanese names in Latin letters.
+- FLAC in an Ogg file is labelled `FLAC` with its bit depth and sample rate,
+  like any other FLAC file. It used to be labelled `OGG`. WMA Lossless files
+  also show both instead of a bitrate.
 
 </details>
 
@@ -100,5 +112,7 @@ Changes through v0.4.5 are summarized in [v0.4.5](v0.4.5.md).
 
 - Apps that send your username in another case than your account has, such as
   `Alice` for `alice`, can list your playlists.
+- Musepack files are converted also for an app that sets a bitrate limit they
+  are within. Such an app used to get the original, which few can play.
 
 </details>

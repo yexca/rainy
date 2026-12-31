@@ -140,6 +140,7 @@ func TestLibraryAccessHidesOtherLibraries(t *testing.T) {
 	nativeExpect(t, e.do(http.MethodPut, "/admin/users/"+e.bob.ID, e.adminTok,
 		map[string]any{"restrictLibraries": true, "libraryIds": []int64{e.other.ID}}), http.StatusOK)
 	nativeExpect(t, e.do(http.MethodGet, cover, e.bobTok, nil), http.StatusNotFound)
+	nativeExpect(t, e.do(http.MethodGet, cover+"/colors", e.bobTok, nil), http.StatusNotFound)
 	nativeExpect(t, e.do(http.MethodGet, "/tracks/"+e.id("one"), e.bobTok, nil), http.StatusNotFound)
 }
 

@@ -25,6 +25,7 @@ export function segmentEntry(track: Track, segment: TrackSegment, fallbackTitle:
     title: segment.title || fallbackTitle,
     artist: segment.artist || track.artist,
     duration: Math.max(0, end - start),
+    instrumental: segment.instrumental,
     program: false,
     segmentCount: 0,
     segment: { position: segment.position, start, end, track },

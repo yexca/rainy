@@ -20,7 +20,6 @@ const KEYS = {
   history: ['listening', 'history', 0, 1],
   lyrics: queryKeys.lyrics('tr1'),
   segments: queryKeys.segments('tr1'),
-  bookmarks: ['bookmarks', ['tr1']],
   folders: ['manage', 'folders', 1, ''],
   libraries: ['admin', 'libraries'],
 } as const
@@ -44,16 +43,16 @@ describe('libraryEventAffects', () => {
   })
 
   it('leaves lists without tracks alone when one track gets lyrics or segments', () => {
-    const expected = without('home', 'albumList', 'artistList', 'artistIndex', 'genres', 'bookmarks')
+    const expected = without('home', 'albumList', 'artistList', 'artistIndex', 'genres')
     assert.deepEqual(refreshed('lyrics'), expected)
     assert.deepEqual(refreshed('segments'), expected)
   })
 
   it('refreshes every list after cover, program and artist name changes', () => {
-    assert.deepEqual(refreshed('cover'), without('genres', 'lyrics', 'segments', 'bookmarks'))
-    assert.deepEqual(refreshed('programs'), without('genres', 'lyrics', 'segments', 'bookmarks'))
+    assert.deepEqual(refreshed('cover'), without('genres', 'lyrics', 'segments'))
+    assert.deepEqual(refreshed('programs'), without('genres', 'lyrics', 'segments'))
     // Merged artists can merge albums, which the genre counts include.
-    assert.deepEqual(refreshed('artists'), without('lyrics', 'segments', 'bookmarks'))
+    assert.deepEqual(refreshed('artists'), without('lyrics', 'segments'))
   })
 
   it('never refreshes queries outside the library, such as the random song picks', () => {

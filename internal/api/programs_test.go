@@ -5,10 +5,12 @@ import (
 	"net/http"
 	"slices"
 	"strconv"
+	"strings"
 	"testing"
 
 	"rainy/internal/model"
 	"rainy/internal/store"
+	"rainy/internal/util"
 )
 
 // Only library managers mark program folders. A marked folder's tracks and its album carry
@@ -98,6 +100,61 @@ func TestProgramFolders(t *testing.T) {
 	nativeExpect(t, e.do(http.MethodDelete, "/manage/program-folders", managerTok, mark), http.StatusNotFound)
 	if !slices.Contains(tracks(""), tone) {
 		t.Error("an unmarked folder's track stays hidden")
+	}
+}
+
+// A show's page gets its episodes in playing order with the listener's own bookmarks; every
+// other album keeps the album order and has none.
+func TestProgramAlbumOrderAndBookmarks(t *testing.T) {
+	e := newNativeEnv(t)
+	ctx := context.Background()
+	show := util.AlbumID("Example Host", "Example Show")
+	var episodes []model.Track
+	for i, date := range []string{"2026-03-01", "", "2026-01-15", "2026"} {
+		n := strconv.Itoa(i + 1)
+		episodes = append(episodes, model.Track{ID: "ep" + n, LibraryID: e.lib.ID, Path: "Shows/Example Show/" + n + ".mp3", Size: 1, Mtime: 1,
+			Title: "Episode " + n, Artist: "Example Host", AlbumArtist: "Example Host", Album: "Example Show", AlbumID: show,
+			ArtistID: util.ArtistID("Example Host"), AlbumArtistID: util.ArtistID("Example Host"), TrackNumber: i + 1, Date: date, Duration: 1800})
+	}
+	save := func() {
+		t.Helper()
+		if err := e.app.Store.UpsertTracks(ctx, episodes); err != nil {
+			t.Fatal(err)
+		}
+		if err := e.app.Store.RefreshAll(ctx); err != nil {
+			t.Fatal(err)
+		}
+	}
+	save()
+	nativeExpect(t, e.do(http.MethodPut, "/bookmarks/ep3", e.aliceTok, map[string]any{"positionMs": 61_000}), http.StatusOK)
+	nativeExpect(t, e.do(http.MethodPut, "/bookmarks/ep1", e.bobTok, map[string]any{"positionMs": 5_000}), http.StatusOK)
+
+	// Still music: the album order, no bookmarks, and never null.
+	rec := e.do(http.MethodGet, "/albums/"+show, e.aliceTok, nil)
+	if al := nativeJSON[albumDetail](t, rec, http.StatusOK); al.Program || al.EpisodesByDate ||
+		!slices.Equal(nativeTrackIDs(al.Tracks), []string{"ep1", "ep2", "ep3", "ep4"}) || !strings.Contains(rec.Body.String(), `"episodesByDate":false,"bookmarks":[]`) {
+		t.Errorf("music album = %s", rec.Body.String())
+	}
+
+	if err := e.app.Store.AddProgramFolder(ctx, e.lib.ID, "Shows"); err != nil {
+		t.Fatal(err)
+	}
+	al := nativeJSON[albumDetail](t, e.do(http.MethodGet, "/albums/"+show, e.aliceTok, nil), http.StatusOK)
+	if !al.Program || !al.EpisodesByDate || !slices.Equal(nativeTrackIDs(al.Tracks), []string{"ep4", "ep3", "ep1", "ep2"}) {
+		t.Errorf("show = by date %v, %v", al.EpisodesByDate, nativeTrackIDs(al.Tracks))
+	}
+	if len(al.Bookmarks) != 1 || al.Bookmarks[0].TrackID != "ep3" || al.Bookmarks[0].PositionMs != 61_000 {
+		t.Errorf("alice's bookmarks = %+v", al.Bookmarks)
+	}
+
+	for i := range episodes {
+		episodes[i].Date = "2026"
+	}
+	save()
+	rec = e.do(http.MethodGet, "/albums/"+show, e.adminTok, nil)
+	if al := nativeJSON[albumDetail](t, rec, http.StatusOK); al.EpisodesByDate ||
+		!slices.Equal(nativeTrackIDs(al.Tracks), []string{"ep1", "ep2", "ep3", "ep4"}) || !strings.Contains(rec.Body.String(), `"bookmarks":[]`) {
+		t.Errorf("show with years only = %s", rec.Body.String())
 	}
 }
 

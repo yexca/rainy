@@ -48,8 +48,8 @@ are documented in [Database](../operations/database.md#backups).
 | `events`, `nowplaying` | In-process pub/sub for server-sent events, and the in-memory "now playing" list |
 | `tags` | TagLib wrapper for reading and writing tags and pictures, the read-only ffprobe fallback, and mojibake repair |
 | `scanner` | Library walks, scheduling, targeted rescans, and the library lock |
-| `artwork` | Cover resolution, resizing, and the disk cache |
-| `transcode`, `lyrics` | ffmpeg streaming, loudness and sound-span measurement, and LRC parsing |
+| `artwork` | Cover resolution, resizing, colors, and the disk cache |
+| `transcode`, `lyrics` | ffmpeg streaming, loudness and sound-span measurement, LRC parsing, and bilingual lyrics lines |
 | `loudness` | On-demand loudness and sound span of files, stored per file version |
 | `manage` | Tag editing, covers, lyrics, rename, upload, trash, the library doctor, and the edit log |
 | `metasearch` | Opt-in online metadata lookup for the tag editor, and the cover proxy for its providers' image hosts |

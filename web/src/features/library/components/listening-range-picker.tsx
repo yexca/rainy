@@ -35,7 +35,7 @@ export function ListeningRangePicker({
   const isMobile = useIsMobile()
   const [open, setOpen] = useState(false)
   const labelOf = useRangeLabel()
-  const span = useMemo(() => calendarSpan(firstPlayAt), [firstPlayAt])
+  const span = calendarSpan(firstPlayAt)
   const unit = monthOf(range) ? 'Month' : yearOf(range) !== null ? 'Year' : null
   const pick = (next: ListeningRange) => {
     setOpen(false)

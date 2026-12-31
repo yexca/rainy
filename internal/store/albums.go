@@ -362,6 +362,22 @@ func (s *Store) ListGenres(ctx context.Context) ([]model.Genre, error) {
 	return genres, err
 }
 
+const minListedYear, maxListedYear = 1900, 2099
+
+func (s *Store) ListYears(ctx context.Context) ([]model.Year, error) {
+	years := []model.Year{}
+	err := s.db.R.SelectContext(ctx, &years, `SELECT year, SUM(songs) AS song_count, SUM(albums) AS album_count FROM (
+			SELECT t.year AS year, COUNT(*) AS songs, 0 AS albums FROM `+TracksFrom(ctx)+` t
+				WHERE t.missing = 0 AND t.year BETWEEN ? AND ? GROUP BY t.year
+			UNION ALL
+			SELECT al.year, 0, COUNT(*) FROM `+AlbumsFrom(ctx)+` al WHERE al.year BETWEEN ? AND ? GROUP BY al.year
+		) GROUP BY year ORDER BY year DESC`, minListedYear, maxListedYear, minListedYear, maxListedYear)
+	if err != nil {
+		return nil, fmt.Errorf("listing years: %w", err)
+	}
+	return years, nil
+}
+
 type SearchQuery struct {
 	UserID       string
 	Q            string

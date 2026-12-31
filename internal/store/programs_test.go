@@ -168,6 +168,34 @@ func TestProgramShowsAndBookmarks(t *testing.T) {
 	}
 }
 
+// Episodes play by date once one of them tells its month: a year or month alone before the
+// days in it, undated ones last, the rest in the album order they come in.
+func TestOrderEpisodes(t *testing.T) {
+	episodes := func(dates ...string) []model.Track {
+		out := make([]model.Track, len(dates))
+		for i, d := range dates {
+			out[i] = model.Track{Title: string(rune('a' + i)), ReleaseDate: d}
+		}
+		return out
+	}
+	for name, c := range map[string]struct {
+		dates  []string
+		byDate bool
+		want   []string
+	}{
+		"dated":      {[]string{"2018-07-01", "", "2018-05-29", "2019-01-02", "2018", "2018-05-29", "", "2018-05"}, true, []string{"e", "h", "c", "f", "a", "d", "b", "g"}},
+		"one month":  {[]string{"2019", "", "2019-04", "2018"}, true, []string{"d", "a", "c", "b"}},
+		"years only": {[]string{"2019", "", "2018"}, false, []string{"a", "b", "c"}},
+		"undated":    {[]string{"", ""}, false, []string{"a", "b"}},
+		"empty":      {nil, false, []string{}},
+	} {
+		tracks := episodes(c.dates...)
+		if byDate := store.OrderEpisodes(tracks); byDate != c.byDate || !slices.Equal(trackTitles(tracks), c.want) {
+			t.Errorf("%s: by date %v, order %v; want %v, %v", name, byDate, trackTitles(tracks), c.byDate, c.want)
+		}
+	}
+}
+
 func createUser(t *testing.T, s *store.Store, name string) string {
 	t.Helper()
 	u := &model.User{Username: name, PasswordEnc: "synthetic"}

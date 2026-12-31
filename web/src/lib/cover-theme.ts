@@ -1,13 +1,6 @@
-export interface Oklch {
-  l: number
-  c: number
-  h: number
-}
+import type { CoverColors, Oklch } from './api/types.ts'
 
-export interface CoverSeeds {
-  background: Oklch
-  accent: Oklch | null
-}
+export type CoverSeeds = Pick<CoverColors, 'main' | 'vivid'>
 
 export interface CoverTheme {
   dark: boolean
@@ -22,26 +15,8 @@ function clamp(n: number, min: number, max: number): number {
   return Math.min(max, Math.max(min, n))
 }
 
-function toLinear(c: number): number {
-  return c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4
-}
-
 function fromLinear(c: number): number {
   return c <= 0.0031308 ? 12.92 * c : 1.055 * c ** (1 / 2.4) - 0.055
-}
-
-function rgbToOklab(r: number, g: number, b: number): [number, number, number] {
-  const lr = toLinear(r / 255)
-  const lg = toLinear(g / 255)
-  const lb = toLinear(b / 255)
-  const l = Math.cbrt(0.4122214708 * lr + 0.5363325363 * lg + 0.0514459929 * lb)
-  const m = Math.cbrt(0.2119034982 * lr + 0.6806995451 * lg + 0.1073969566 * lb)
-  const s = Math.cbrt(0.0883024619 * lr + 0.2817188376 * lg + 0.6299787005 * lb)
-  return [
-    0.2104542553 * l + 0.793617785 * m - 0.0040720468 * s,
-    1.9779984951 * l - 2.428592205 * m + 0.4505937099 * s,
-    0.0259040371 * l + 0.7827717662 * m - 0.808675766 * s,
-  ]
 }
 
 function oklabToLinear(L: number, a: number, b: number): Rgb {
@@ -53,16 +28,6 @@ function oklabToLinear(L: number, a: number, b: number): Rgb {
     -1.2684380046 * l + 2.6097574011 * m - 0.3413193965 * s,
     -0.0041960863 * l - 0.7034186147 * m + 1.707612701 * s,
   ]
-}
-
-function labToLch(L: number, a: number, b: number): Oklch {
-  const h = (Math.atan2(b, a) * 180) / Math.PI
-  return { l: L, c: Math.hypot(a, b), h: h < 0 ? h + 360 : h }
-}
-
-export function rgbToOklch(r: number, g: number, b: number): Oklch {
-  const [L, a, bb] = rgbToOklab(r, g, b)
-  return labToLch(L, a, bb)
 }
 
 function lchToLinear({ l, c, h }: Oklch): Rgb {
@@ -110,86 +75,6 @@ export function toHex(color: Oklch): string {
     .join('')}`
 }
 
-interface Cluster {
-  weight: number
-  L: number
-  a: number
-  b: number
-}
-
-const MERGE_DISTANCE = 0.09
-const MIN_ACCENT_SHARE = 0.02
-const MIN_ACCENT_CHROMA = 0.05
-
-export function extractCoverSeeds(data: ArrayLike<number>, width: number): CoverSeeds | null {
-  const pixels = Math.floor(data.length / 4)
-  const height = width > 0 ? Math.floor(pixels / width) : 0
-  if (width <= 0 || height <= 0) return null
-  const edge = Math.max(1, Math.round(Math.min(width, height) / 8))
-
-  const buckets = new Map<number, { weight: number; r: number; g: number; b: number }>()
-  let total = 0
-  for (let y = 0; y < height; y++) {
-    for (let x = 0; x < width; x++) {
-      const i = (y * width + x) * 4
-      if (data[i + 3] < 128) continue
-      const r = data[i]
-      const g = data[i + 1]
-      const b = data[i + 2]
-      const onEdge = x < edge || y < edge || x >= width - edge || y >= height - edge
-      const w = onEdge ? 2 : 1
-      const key = ((r >> 4) << 8) | ((g >> 4) << 4) | (b >> 4)
-      const bucket = buckets.get(key)
-      if (bucket) {
-        bucket.weight += w
-        bucket.r += r * w
-        bucket.g += g * w
-        bucket.b += b * w
-      } else {
-        buckets.set(key, { weight: w, r: r * w, g: g * w, b: b * w })
-      }
-      total += w
-    }
-  }
-  if (total === 0) return null
-
-  const clusters: Cluster[] = []
-  const sorted = [...buckets.values()].sort((x, y) => y.weight - x.weight)
-  for (const bucket of sorted) {
-    const [L, a, b] = rgbToOklab(bucket.r / bucket.weight, bucket.g / bucket.weight, bucket.b / bucket.weight)
-    const near = clusters.find((c) => Math.hypot(c.L - L, c.a - a, c.b - b) < MERGE_DISTANCE)
-    if (near) {
-      const w = near.weight + bucket.weight
-      near.L = (near.L * near.weight + L * bucket.weight) / w
-      near.a = (near.a * near.weight + a * bucket.weight) / w
-      near.b = (near.b * near.weight + b * bucket.weight) / w
-      near.weight = w
-    } else {
-      clusters.push({ weight: bucket.weight, L, a, b })
-    }
-  }
-  clusters.sort((x, y) => y.weight - x.weight)
-
-  const base = clusters[0]
-  const background = labToLch(base.L, base.a, base.b)
-
-  let accent: Oklch | null = null
-  let best = 0
-  for (const cluster of clusters) {
-    const share = cluster.weight / total
-    if (share < MIN_ACCENT_SHARE) continue
-    const lch = labToLch(cluster.L, cluster.a, cluster.b)
-    if (lch.c < MIN_ACCENT_CHROMA) continue
-    const distance = Math.hypot(cluster.L - base.L, cluster.a - base.a, cluster.b - base.b)
-    const score = lch.c * lch.c * Math.sqrt(share) * (1 + 4 * distance)
-    if (score > best) {
-      best = score
-      accent = lch
-    }
-  }
-  return { background, accent }
-}
-
 export const TEXT_CONTRAST = 4.5
 
 function withContrast(color: Oklch, bg: Oklch, ratio: number, direction: 1 | -1): Oklch {
@@ -205,23 +90,23 @@ function withContrast(color: Oklch, bg: Oklch, ratio: number, direction: 1 | -1)
 const DARK_COVER_LIGHTNESS = 0.6
 
 function backdropFields(seeds: CoverSeeds, bg: Oklch, dark: boolean): Oklch[] {
-  const seed = seeds.background
-  const accent = seeds.accent ?? { ...seed, h: seed.h + 40 }
+  const seed = seeds.main
+  const vivid = seeds.vivid ?? { ...seed, h: seed.h + 40 }
   return dark
     ? [
         { l: bg.l + 0.16, c: Math.min(seed.c * 1.4, 0.15), h: seed.h },
-        { l: bg.l + 0.14, c: Math.min(accent.c, 0.14), h: accent.h },
+        { l: bg.l + 0.14, c: Math.min(vivid.c, 0.14), h: vivid.h },
         { l: bg.l + 0.08, c: Math.min(seed.c * 1.4, 0.13), h: seed.h - 40 },
       ]
     : [
         { l: bg.l - 0.08, c: Math.min(seed.c, 0.1), h: seed.h },
-        { l: bg.l - 0.07, c: Math.min(accent.c * 0.7, 0.1), h: accent.h },
+        { l: bg.l - 0.07, c: Math.min(vivid.c * 0.7, 0.1), h: vivid.h },
         { l: bg.l - 0.04, c: Math.min(seed.c, 0.08), h: seed.h - 40 },
       ]
 }
 
 export function coverTheme(seeds: CoverSeeds, siteDark: boolean): CoverTheme {
-  const seed = seeds.background
+  const seed = seeds.main
   const hue = seed.h
   const dark = siteDark || seed.l < DARK_COVER_LIGHTNESS
 
@@ -261,14 +146,14 @@ export function coverTheme(seeds: CoverSeeds, siteDark: boolean): CoverTheme {
     '--input': dark ? 'rgb(255 255 255 / 16%)' : 'rgb(0 0 0 / 12%)',
   }
 
-  const accentSeed = seeds.accent
-  if (accentSeed) {
+  const vivid = seeds.vivid
+  if (vivid) {
     const start: Oklch = dark
-      ? { l: Math.max(accentSeed.l, 0.72), c: clamp(accentSeed.c, 0.08, 0.17), h: accentSeed.h }
-      : { l: Math.min(accentSeed.l, 0.56), c: clamp(accentSeed.c, 0.08, 0.19), h: accentSeed.h }
+      ? { l: Math.max(vivid.l, 0.72), c: clamp(vivid.c, 0.08, 0.17), h: vivid.h }
+      : { l: Math.min(vivid.l, 0.56), c: clamp(vivid.c, 0.08, 0.19), h: vivid.h }
     const primary = withContrast(start, surface, TEXT_CONTRAST, dark ? 1 : -1)
     const white: Oklch = { l: 1, c: 0, h: 0 }
-    const ink: Oklch = { l: 0.2, c: 0.02, h: accentSeed.h }
+    const ink: Oklch = { l: 0.2, c: 0.02, h: vivid.h }
     const onPrimary = contrast(white, primary) >= contrast(ink, primary) ? white : ink
     vars['--primary'] = toHex(primary)
     vars['--primary-foreground'] = toHex(onPrimary)
@@ -278,8 +163,10 @@ export function coverTheme(seeds: CoverSeeds, siteDark: boolean): CoverTheme {
   return { dark, vars, themeColor: toHex(bg), backdrop: fields.map(toHex) }
 }
 
+const GREY_CHROMA = 0.05
+
 function playerTone(seeds: CoverSeeds): Oklch {
-  return seeds.background.c < MIN_ACCENT_CHROMA && seeds.accent ? seeds.accent : seeds.background
+  return seeds.main.c < GREY_CHROMA && seeds.vivid ? seeds.vivid : seeds.main
 }
 
 const TINT_LIGHTNESS = 0.55

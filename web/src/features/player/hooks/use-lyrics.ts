@@ -1,43 +1,22 @@
 import { queryOptions, useQuery } from '@tanstack/react-query'
-import { useMemo } from 'react'
 
 import { isApiError } from '@/lib/api/client'
 import { api } from '@/lib/api/endpoints'
 import type { Lyrics } from '@/lib/api/types'
-import { groupBilingual } from '@/lib/lyrics/bilingual'
 import { queryKeys } from '@/lib/query-keys'
 
-import type { EntrySegment, PlayableTrack } from '../types'
+import type { PlayableTrack } from '../types'
 
 const NO_LYRICS: Lyrics = { synced: false, lines: [], source: 'none', raw: '', offset: 0, lang: '' }
-const SEGMENT_LEAD_MS = 2000
-
-export function segmentLyrics(lyrics: Lyrics, segment: Pick<EntrySegment, 'start' | 'end'>): Lyrics {
-  if (!lyrics.synced) return NO_LYRICS
-  const start = segment.start * 1000
-  const end = segment.end * 1000
-  const shift = (ms: number) => Math.max(0, ms - start)
-  const lines = lyrics.lines
-    .filter((line) => line.start >= start - SEGMENT_LEAD_MS && line.start < end)
-    .map((line) => ({
-      ...line,
-      start: shift(line.start),
-      words: line.words?.map((word) => ({ ...word, start: shift(word.start), end: word.end < 0 ? -1 : shift(word.end) })),
-    }))
-  if (lines.length === 0) return NO_LYRICS
-  return { ...lyrics, lines, raw: '' }
-}
 
 export function lyricsQuery(track: PlayableTrack | undefined) {
   const id = track && !track.isRadio ? track.id : ''
-  const segment = track?.segment
+  const segment = track?.segment?.position
   return queryOptions({
-    queryKey: segment ? ([...queryKeys.lyrics(id), segment.start, segment.end] as const) : queryKeys.lyrics(id),
+    queryKey: segment === undefined ? queryKeys.lyrics(id) : ([...queryKeys.lyrics(id), segment] as const),
     queryFn: async ({ signal }) => {
       try {
-        const raw = await api.lyrics(id, { signal })
-        const lyrics = { ...NO_LYRICS, ...raw, lines: raw.lines ?? [] }
-        return segment ? segmentLyrics(lyrics, segment) : lyrics
+        return await api.lyrics(id, { segment }, { signal })
       } catch (error) {
         if (isApiError(error) && (error.status === 404 || error.status === 501)) return NO_LYRICS
         throw error
@@ -54,10 +33,7 @@ export function useLyrics(track: PlayableTrack | undefined) {
 
 export function useHasLyricTranslations(track: PlayableTrack | undefined): boolean {
   const { data } = useLyrics(track)
-  return useMemo(
-    () => !!data && groupBilingual(data.lines, data.synced).some((line) => line.translations.length > 0),
-    [data],
-  )
+  return !!data && data.lines.some((line) => line.translations.length > 0)
 }
 
 export function activeLineIndex(lines: readonly { start: number }[], ms: number): number {

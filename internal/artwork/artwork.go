@@ -3,7 +3,6 @@ package artwork
 
 import (
 	"bytes"
-	"cmp"
 	"context"
 	"crypto/sha1"
 	"encoding/hex"
@@ -69,6 +68,21 @@ type source struct {
 }
 
 func (s *Service) Get(ctx context.Context, coverArtID string, size int) (*Image, error) {
+	if size > 0 {
+		size = min(max(size, MinSize), MaxSize)
+	}
+	return s.serve(ctx, coverArtID, func(srcs []*source) (*Image, error) {
+		switch {
+		case size > 0:
+			return s.thumbnail(srcs, size)
+		case len(srcs) > 1:
+			return s.thumbnail(srcs, mosaicDefaultSize)
+		}
+		return original(srcs[0])
+	})
+}
+
+func (s *Service) serve(ctx context.Context, coverArtID string, render func([]*source) (*Image, error)) (*Image, error) {
 	kind, id, version := util.SplitCoverArtID(coverArtID)
 	if id == "" {
 		return nil, ErrNotFound
@@ -77,14 +91,11 @@ func (s *Service) Get(ctx context.Context, coverArtID string, size int) (*Image,
 	if err != nil {
 		return nil, err
 	}
-	if size > 0 {
-		size = min(max(size, MinSize), MaxSize)
-	}
 	var img *Image
 	if len(srcs) == 1 {
-		img, err = s.single(ctx, srcs[0], size)
+		img, err = single(ctx, srcs[0], render)
 	} else {
-		img, err = s.cached(srcs, cmp.Or(size, mosaicDefaultSize))
+		img, err = render(srcs)
 	}
 	if errors.Is(err, errBadImage) {
 		slog.Warn("artwork: unusable image", "id", coverArtID, "err", err)
@@ -93,20 +104,20 @@ func (s *Service) Get(ctx context.Context, coverArtID string, size int) (*Image,
 	return img, err
 }
 
-func (s *Service) single(ctx context.Context, src *source, size int) (*Image, error) {
+func original(src *source) (*Image, error) {
+	data, err := src.load()
+	if err != nil {
+		return nil, err
+	}
+	if err := checkImage(data); err != nil {
+		return nil, err
+	}
+	return &Image{Data: data, ContentType: sniff(data), ModTime: src.modTime}, nil
+}
+
+func single(ctx context.Context, src *source, render func([]*source) (*Image, error)) (*Image, error) {
 	for {
-		var img *Image
-		var err error
-		if size <= 0 {
-			var data []byte
-			if data, err = src.load(); err == nil {
-				if err = checkImage(data); err == nil {
-					img = &Image{Data: data, ContentType: sniff(data), ModTime: src.modTime}
-				}
-			}
-		} else {
-			img, err = s.cached([]*source{src}, size)
-		}
+		img, err := render([]*source{src})
 		if err == nil || src.fallback == nil || ctx.Err() != nil || !unusable(err) {
 			return img, err
 		}
@@ -429,13 +440,26 @@ func (s *Service) embeddedSource(ctx context.Context, t *model.Track) (*source, 
 	}, nil
 }
 
-func (s *Service) cached(srcs []*source, size int) (*Image, error) {
+func (s *Service) thumbnail(srcs []*source, size int) (*Image, error) {
+	return s.cached(srcs, fmt.Sprintf("size=%d;v2", size), func() ([]byte, error) {
+		if len(srcs) > 1 {
+			return mosaic(srcs, size)
+		}
+		orig, err := srcs[0].load()
+		if err != nil {
+			return nil, err
+		}
+		return resize(orig, size)
+	})
+}
+
+func (s *Service) cached(srcs []*source, variant string, render func() ([]byte, error)) (*Image, error) {
 	h := sha1.New()
 	for _, src := range srcs {
 		h.Write([]byte(src.key))
 		h.Write([]byte{0xff})
 	}
-	_, _ = fmt.Fprintf(h, "size=%d;v2", size)
+	h.Write([]byte(variant))
 	key := hex.EncodeToString(h.Sum(nil))
 	modTime := srcs[0].modTime
 	for _, src := range srcs[1:] {
@@ -451,16 +475,7 @@ func (s *Service) cached(srcs []*source, size int) (*Image, error) {
 		if img := s.readCache(key, modTime); img != nil {
 			return img, nil
 		}
-		var data []byte
-		var err error
-		if len(srcs) == 4 {
-			data, err = mosaic(srcs, size)
-		} else {
-			var orig []byte
-			if orig, err = srcs[0].load(); err == nil {
-				data, err = resize(orig, size)
-			}
-		}
+		data, err := render()
 		if err != nil {
 			return nil, err
 		}

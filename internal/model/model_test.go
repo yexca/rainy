@@ -15,7 +15,7 @@ func TestTrackJSON(t *testing.T) {
 	}
 	s := string(b)
 	for _, want := range []string{`"genres":["Pop","Rock"]`, `"libraryId":0`, `"albumArtistId":""`, `"rgTrackGain":null`,
-		`"mbzTrackId":""`, `"starredAt":null`, `"hasLyrics":false`, `"contentType":""`, `"bpm":0`} {
+		`"mbzTrackId":""`, `"starredAt":null`, `"hasLyrics":false`, `"contentType":""`, `"bpm":0`, `"lossless":false`, `"instrumental":false`} {
 		if !strings.Contains(s, want) {
 			t.Errorf("missing %s in %s", want, s)
 		}

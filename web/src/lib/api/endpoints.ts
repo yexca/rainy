@@ -1,5 +1,3 @@
-import { batches } from '@/lib/batches'
-
 import { apiUrl, request, seg, upload, type CallOptions, type UploadProgress } from './client'
 import type {
   Album,
@@ -16,6 +14,7 @@ import type {
   BilibiliQRState,
   Bookmark,
   CookieSaveResult,
+  CoverColors,
   DailyMix,
   DemoInfo,
   DownloadFormat,
@@ -175,8 +174,8 @@ export interface ChangePasswordInput { currentPassword: string; newPassword: str
 
 export interface StarInput { type: StarType; ids: string[]; starred: boolean }
 export interface RatingInput { type: StarType; id: string; rating: number }
-export interface ListeningReportParams { from?: number; to?: number; tz?: string; limit?: number }
-export interface ListeningHistoryParams { from?: number; to?: number; offset?: number; limit?: number }
+export interface ListeningReportParams { period?: string; from?: number; to?: number; tz?: string; limit?: number }
+export interface ListeningHistoryParams { period?: string; from?: number; to?: number; tz?: string; offset?: number; limit?: number }
 export interface ScrobbleInput {
   trackId: string
   submission: boolean
@@ -216,7 +215,7 @@ export interface SetCoverInput {
   saveToFolder?: boolean
 }
 export interface RemoveCoverInput { trackIds?: string[]; albumId?: string; removeFolderImage?: boolean }
-export type SegmentInput = Omit<TrackSegment, 'position'>
+export type SegmentInput = Omit<TrackSegment, 'position' | 'instrumental'>
 export interface SetLyricsInput { text: string; target: 'embedded' | 'lrc' }
 export interface RenameInput { trackIds: string[]; pattern: string }
 
@@ -285,9 +284,6 @@ function uploadName(item: UploadItem): [Blob, string] {
 }
 
 const noAuthRedirect = { skipAuthHandler: true } as const
-
-// About 2.5 KB of query string: proxies limit the length of a URL.
-const BOOKMARK_BATCH = 100
 
 export const api = {
   auth: {
@@ -358,14 +354,8 @@ export const api = {
     request<Track[]>('/recent-tracks', { ...opts, query: { ...params } }),
   programs: (opts?: CallOptions) => request<ProgramShow[]>('/programs', opts),
   bookmarks: {
-    list: async (trackIds: string[], opts?: CallOptions) => {
-      const pages = await Promise.all(
-        batches(trackIds, BOOKMARK_BATCH).map((ids) =>
-          request<Bookmark[]>('/bookmarks', { ...opts, query: { trackIds: ids.join(',') } }),
-        ),
-      )
-      return pages.flat()
-    },
+    list: (trackIds: string[], opts?: CallOptions) =>
+      request<Bookmark[]>('/bookmarks', { ...opts, query: { trackIds: trackIds.join(',') } }),
     save: (trackId: string, positionMs: number, opts?: CallOptions) =>
       request<Bookmark>(`/bookmarks/${seg(trackId)}`, { ...opts, method: 'PUT', body: { positionMs } }),
     delete: (trackId: string, opts?: CallOptions) =>
@@ -422,7 +412,9 @@ export const api = {
     delete: (id: string) => request<void>(`/radios/${seg(id)}`, { method: 'DELETE' }),
   },
 
-  lyrics: (trackId: string, opts?: CallOptions) => request<Lyrics>(`/lyrics/${seg(trackId)}`, opts),
+  coverColors: (coverArt: string, opts?: CallOptions) => request<CoverColors | null>(`/cover/${seg(coverArt)}/colors`, opts),
+  lyrics: (trackId: string, params: { segment?: number } = {}, opts?: CallOptions) =>
+    request<Lyrics>(`/lyrics/${seg(trackId)}`, { ...opts, query: { ...params } }),
   loudness: (trackId: string, params: { sound?: boolean } = {}, opts?: CallOptions) =>
     request<Loudness>(`/loudness/${seg(trackId)}`, { ...opts, query: { ...params } }),
   streamUrl: (trackId: string, opts: StreamOptions = {}) =>

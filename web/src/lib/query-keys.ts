@@ -18,7 +18,6 @@ export const queryKeys = {
   segments: (trackId: string) => ['segments', trackId] as const,
   radios: ['radios'] as const,
   programs: ['programs'] as const,
-  bookmarks: ['bookmarks'] as const,
   queue: ['queue'] as const,
   listening: ['listening'] as const,
   recommend: ['recommend'] as const,
@@ -42,7 +41,6 @@ export const LIBRARY_QUERY_ROOTS: ReadonlySet<string> = new Set([
   'listening',
   'recommend',
   'programs',
-  'bookmarks',
   'playlists',
   'lyrics',
   'segments',
@@ -51,8 +49,8 @@ export const LIBRARY_QUERY_ROOTS: ReadonlySet<string> = new Set([
 ])
 
 const DISK_ROOTS: ReadonlySet<string> = new Set(['lyrics', 'manage', 'admin'])
-const PER_TRACK_ROOTS: ReadonlySet<string> = new Set(['lyrics', 'segments', 'bookmarks'])
-const TRACKLESS_ROOTS: ReadonlySet<string> = new Set(['home', 'genres', 'programs', 'bookmarks'])
+const PER_TRACK_ROOTS: ReadonlySet<string> = new Set(['lyrics', 'segments'])
+const TRACKLESS_ROOTS: ReadonlySet<string> = new Set(['home', 'genres', 'programs'])
 
 function isTracklessList(key: readonly unknown[]): boolean {
   return (key[0] === 'albums' || key[0] === 'artists') && (key[1] === 'list' || key[1] === 'index' || key[1] === 'picker')

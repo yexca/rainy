@@ -51,6 +51,13 @@ func NormalizeDate(s string) string {
 	return fmt.Sprintf("%04d-%02d-%02d", year, month, day)
 }
 
+func ReleaseDate(date string, year int) string {
+	if d := NormalizeDate(date); d != "" || year <= 0 {
+		return d
+	}
+	return fmt.Sprintf("%04d", year)
+}
+
 func DateParts(date string) (year, month, day int) {
 	parts := strings.SplitN(date, "-", 3)
 	year, _ = strconv.Atoi(parts[0])

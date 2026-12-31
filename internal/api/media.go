@@ -18,6 +18,7 @@ import (
 
 	"github.com/go-chi/chi/v5"
 
+	"rainy/internal/artwork"
 	"rainy/internal/loudness"
 	"rainy/internal/lyrics"
 	"rainy/internal/model"
@@ -35,6 +36,7 @@ func (a *API) routesMedia(r chi.Router) {
 	r.Head("/download/{trackId}", a.mediaDownload)
 	r.Get("/download/album/{albumId}", a.mediaDownloadAlbum)
 	r.Get("/cover/{coverArtId}", a.mediaCover)
+	r.Get("/cover/{coverArtId}/colors", a.mediaCoverColors)
 	r.Get("/lyrics/{trackId}", a.mediaLyrics)
 	r.Get("/loudness/{trackId}", a.mediaLoudness)
 }
@@ -236,6 +238,16 @@ func snapCoverSize(size int) int {
 }
 
 func (a *API) mediaCover(w http.ResponseWriter, r *http.Request) {
+	a.serveCover(w, r, func(ctx context.Context, id string) (*artwork.Image, error) {
+		return a.app.Artwork.Get(ctx, id, snapCoverSize(queryInt(r, "size", 0)))
+	})
+}
+
+func (a *API) mediaCoverColors(w http.ResponseWriter, r *http.Request) {
+	a.serveCover(w, r, a.app.Artwork.Colors)
+}
+
+func (a *API) serveCover(w http.ResponseWriter, r *http.Request, get func(ctx context.Context, id string) (*artwork.Image, error)) {
 	id := chi.URLParam(r, "coverArtId")
 	if kind, playlistID, _ := util.SplitCoverArtID(id); kind == util.CoverKindPlaylist || kind == "" {
 		if p, err := a.app.Store.GetPlaylist(r.Context(), playlistID); err == nil {
@@ -248,7 +260,7 @@ func (a *API) mediaCover(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 	}
-	img, err := a.app.Artwork.Get(r.Context(), id, snapCoverSize(queryInt(r, "size", 0)))
+	img, err := get(r.Context(), id)
 	if err != nil {
 		writeErr(w, r, err)
 		return
@@ -297,6 +309,11 @@ func (a *API) mediaLyrics(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, r, err)
 		return
 	}
+	segment, err := a.querySegment(r, t.ID)
+	if err != nil {
+		writeErr(w, r, err)
+		return
+	}
 	abs, err := a.mediaTrackPath(ctx, t)
 	if err != nil {
 		slog.Warn("lyrics: resolving track path", "track", t.ID, "err", err)
@@ -308,5 +325,29 @@ func (a *API) mediaLyrics(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, r, err)
 		return
 	}
-	writeJSON(w, http.StatusOK, l)
+	if segment != nil {
+		l = l.Segment(segment.StartMs, segment.EndMs)
+	}
+	writeJSON(w, http.StatusOK, l.Display())
+}
+
+func (a *API) querySegment(r *http.Request, trackID string) (*model.Segment, error) {
+	q := r.URL.Query()
+	if !q.Has("segment") {
+		return nil, nil
+	}
+	position, err := strconv.Atoi(q.Get("segment"))
+	if err != nil || position < 1 {
+		return nil, badRequest("segment must be a position, counted from 1")
+	}
+	segs, err := a.app.Store.ListSegments(r.Context(), trackID)
+	if err != nil {
+		return nil, err
+	}
+	for i := range segs {
+		if segs[i].Position == position {
+			return &segs[i], nil
+		}
+	}
+	return nil, notFound("segment not found")
 }

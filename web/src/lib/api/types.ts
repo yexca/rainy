@@ -23,11 +23,11 @@ export interface Track {
   title: string; album: string; artist: string; albumArtist: string
   albumId: string; artistId: string; albumArtistId: string
   trackNumber: number; trackTotal: number; discNumber: number; discTotal: number; discSubtitle: string
-  year: number; date: string; originalYear: number
+  year: number; date: string; releaseDate: string; originalYear: number
   genre: string; genres: string[]; composer: string; comment: string
   hasLrc: boolean; hasLyrics: boolean; bpm: number; compilation: boolean
   duration: number; bitrate: number; sampleRate: number; bitDepth: number; channels: number
-  codec: string; hasCover: boolean
+  codec: string; lossless: boolean; instrumental: boolean; hasCover: boolean
   rgTrackGain: number | null; rgTrackPeak: number | null; rgAlbumGain: number | null; rgAlbumPeak: number | null
   mbzTrackId: string; mbzAlbumId: string; mbzArtistId: string; mbzAlbumArtistId: string
   sortTitle: string; sortAlbum: string; sortArtist: string; sortAlbumArtist: string
@@ -40,7 +40,7 @@ export interface Track {
   albumArtists: ArtistRef[]
 }
 export interface ArtistRef { id: string; name: string }
-export interface TrackSegment { position: number; startMs: number; endMs: number; title: string; artist: string }
+export interface TrackSegment { position: number; startMs: number; endMs: number; title: string; artist: string; instrumental: boolean }
 export interface Album {
   id: string; libraryId: number; name: string; sortName: string; artist: string; artistId: string
   year: number; genre: string; compilation: boolean; songCount: number; discCount: number
@@ -52,10 +52,14 @@ export interface Album {
   artists: ArtistRef[]
 }
 export interface DiscArt { disc: number; coverArt: string }
+export interface Oklch { l: number; c: number; h: number }
+export interface CoverColors { main: Oklch; vivid: Oklch | null; glow: Oklch[] }
 export interface AlbumDetail extends Album {
   tracks: Track[]; discs: number[]
   discArt: DiscArt[]
   coverIsDisc: boolean
+  episodesByDate: boolean
+  bookmarks: Bookmark[]
 }
 export interface ProgramShow extends Album {
   episodes: number; played: number; inProgress: number; latestEpisodeAt: number; activityAt: number
@@ -77,6 +81,7 @@ export interface ArtistDetail extends Artist {
   names: ArtistAliases | null
 }
 export interface Genre { id: string; name: string; songCount: number; albumCount: number }
+export interface Year { year: number; songCount: number; albumCount: number }
 export interface SearchResult { artists: Artist[]; albums: Album[]; tracks: Track[] }
 export interface Home {
   recentlyAdded: Album[]; recentlyPlayed: Album[]; random: Album[]
@@ -92,7 +97,9 @@ export interface PlaylistImportPreview { entries: PlaylistImportEntry[]; librari
 export interface PlayQueue { trackIds: string[]; segments: number[]; currentId: string; currentIndex: number; positionMs: number; changedBy: string; updatedAt: number; tracks: Track[] }
 export interface RadioStation { id: string; name: string; streamUrl: string; homepageUrl: string; createdAt: number; updatedAt: number }
 export interface LyricsWord { start: number; end: number; text: string }
-export interface LyricsLine { start: number; text: string; words?: LyricsWord[] }
+export type LyricsLang = 'ja' | 'ko' | 'zh' | ''
+export interface LyricsTranslation { text: string; lang: LyricsLang }
+export interface LyricsLine { start: number; text: string; lang: LyricsLang; translations: LyricsTranslation[]; words?: LyricsWord[] }
 export type LyricsPriority = 'lrc' | 'embedded'
 export interface Lyrics { synced: boolean; lines: LyricsLine[]; source: 'lrc' | 'embedded' | 'none'; raw: string; offset: number; lang: string }
 
@@ -327,12 +334,14 @@ export interface ListeningTopEntry {
 }
 export interface ListeningTopTrack extends ListeningTopEntry { track: Track | null }
 export interface ListeningReport {
-  from: number; to: number; tz: string; bucket: ListeningBucket; firstPlayAt: number
+  period: string; from: number; to: number; days: number; tz: string; bucket: ListeningBucket; firstPlayAt: number
   totals: ListeningTotals
   previous: ListeningTotals | null
+  change: { plays: number | null; duration: number | null }
   newTracks: number; newArtists: number; activeDays: number; longestStreak: number
   timeline: ListeningTimelineBucket[]
   clock: number[][]
+  busiest: { weekday: number; hour: number } | null
   topArtists: ListeningTopEntry[]; topAlbums: ListeningTopEntry[]; topTracks: ListeningTopTrack[]
   topGenres: ListeningTopEntry[]; clients: ListeningTopEntry[]
 }

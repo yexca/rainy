@@ -98,8 +98,8 @@ the server answers. The rules are under *Playback failures* in
 
 `vite-plugin-pwa` generates the service worker and manifest from
 `web/pwa.config.ts`. The service worker precaches the built app shell and
-caches covers for offline browsing; streams, downloads, and the event stream
-bypass it entirely. A new version waits for the listener to accept an update
+caches covers and their colors for offline browsing; streams, downloads, and the
+event stream bypass it entirely. A new version waits for the listener to accept an update
 prompt instead of reloading during playback. Pages, the tag editor, and the
 languages other than English are separate chunks loaded when they are first
 used. The precache holds all of them, so they work offline and keep matching

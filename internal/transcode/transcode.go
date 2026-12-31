@@ -16,6 +16,7 @@ import (
 	"time"
 
 	"rainy/internal/model"
+	"rainy/internal/util"
 )
 
 const (
@@ -272,34 +273,6 @@ func Suffix(format string) string {
 	return ""
 }
 
-var losslessSuffixes = map[string]bool{
-	"flac": true, "wav": true, "aif": true, "aiff": true, "ape": true, "wv": true,
-	"alac": true, "dsf": true, "dff": true, "tta": true,
-}
-
-var (
-	losslessCodecs = []string{"flac", "alac", "pcm", "wav", "aiff", "ape", "monkey", "wavpack", "tta", "dsd"}
-	lossyCodecs    = []string{"aac", "mp3", "mpeg", "vorbis", "opus", "speex", "musepack", "mpc"}
-)
-
-func IsLossless(t *model.Track) bool {
-	if losslessSuffixes[strings.ToLower(t.Suffix)] {
-		return true
-	}
-	codec := strings.ToLower(t.Codec)
-	for _, c := range losslessCodecs {
-		if strings.Contains(codec, c) {
-			return true
-		}
-	}
-	for _, c := range lossyCodecs {
-		if strings.Contains(codec, c) {
-			return false
-		}
-	}
-	return t.BitDepth > 0
-}
-
 func sameFormat(t *model.Track, f string) bool {
 	suffix, codec := strings.ToLower(t.Suffix), strings.ToLower(t.Codec)
 	switch f {
@@ -331,7 +304,7 @@ func Decide(t *model.Track, requestedFormat string, maxBitRate int, defFormat st
 		}
 		return req, ClampBitRate(req, br), true
 	}
-	if maxBitRate > 0 && (IsLossless(t) || t.Bitrate > maxBitRate) {
+	if maxBitRate > 0 && (util.IsLossless(t.Suffix, t.Codec, t.BitDepth) || t.Bitrate > maxBitRate) {
 		f := strings.ToLower(defFormat)
 		if !IsFormat(f) {
 			f = FormatMP3
