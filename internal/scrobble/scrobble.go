@@ -177,24 +177,56 @@ func (s *Service) track(ctx context.Context, trackID string) (*model.Track, erro
 	return &ts[0], nil
 }
 
-func (s *Service) Played(ctx context.Context, userID, trackID string, at int64, client, origin string) error {
-	if at <= 0 {
-		at = s.nowMs()
+func (s *Service) startedAt(reported int64) int64 {
+	now := s.nowMs()
+	if reported <= 0 {
+		return now
 	}
-	if err := s.st.RecordPlay(ctx, userID, trackID, at, client, origin); err != nil {
+	return min(reported, now)
+}
+
+func (s *Service) Played(ctx context.Context, userID, trackID string, startedAt int64, client, origin string) error {
+	at := s.startedAt(startedAt)
+	if startedAt <= 0 {
+		if err := s.st.RecordPlay(ctx, userID, trackID, at, client, origin); err != nil {
+			return err
+		}
+	} else if recorded, err := s.st.RecordPlayOnce(ctx, userID, trackID, at, startedAt, client, origin); err != nil || !recorded {
 		return err
 	}
+	s.enqueue(ctx, userID, trackID, at)
+	return nil
+}
+
+func (s *Service) Report(ctx context.Context, userID, client string, p model.PlayReport) (result string, err error) {
+	p.StartedAt = s.startedAt(p.StartedAt)
+	r, err := s.st.ReportPlay(ctx, userID, client, p)
+	if errors.Is(err, store.ErrNotFound) {
+		return model.PlayResultNotFound, nil
+	}
+	if err != nil {
+		return "", err
+	}
+	if r.New {
+		s.enqueue(ctx, userID, r.TrackID, r.PlayedAt)
+	}
+	return r.Result, nil
+}
+
+func (s *Service) enqueue(ctx context.Context, userID, trackID string, at int64) {
+	// The play is recorded, so a repeated report would not queue it again.
+	ctx = context.WithoutCancel(ctx)
 	services, _ := s.active(ctx)
 	if len(services) == 0 {
-		return nil
+		return
 	}
 	t, err := s.track(ctx, trackID)
 	if err != nil {
 		slog.Warn("queueing scrobble", "err", err)
-		return nil
+		return
 	}
 	if t.Program {
-		return nil
+		return
 	}
 	tr := trackOf(t, at)
 	var want []string
@@ -208,12 +240,11 @@ func (s *Service) Played(ctx context.Context, userID, trackID string, at int64, 
 	queued, err := s.st.EnqueueScrobble(ctx, e, want)
 	if err != nil {
 		slog.Warn("queueing scrobble", "err", err)
-		return nil
+		return
 	}
 	if len(queued) > 0 {
 		s.Wake()
 	}
-	return nil
 }
 
 func (s *Service) Wake() {

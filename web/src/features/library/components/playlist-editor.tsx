@@ -26,7 +26,8 @@ import type { Track } from '@/lib/api/types'
 import { formatDuration } from '@/lib/format'
 import { cn } from '@/lib/utils'
 
-import { planPlaylistEdit, type PlaylistEditPlan } from '../lib/playlist-edits'
+import { isUnedited } from '../lib/playlist-edits'
+import type { ShownVersion } from '../lib/playlist-saves'
 
 interface Entry {
   key: string
@@ -36,25 +37,23 @@ interface Entry {
 
 export interface PlaylistEditorProps {
   tracks: Track[]
+  version: ShownVersion
   saving: boolean
   onCancel: () => void
-  onSave: (plan: PlaylistEditPlan, tracks: Track[]) => void
+  onSave: (tracks: Track[], version: ShownVersion) => void
 }
 
-export function PlaylistEditor({ tracks, saving, onCancel, onSave }: PlaylistEditorProps) {
+export function PlaylistEditor({ tracks, version, saving, onCancel, onSave }: PlaylistEditorProps) {
   const { t } = useTranslation('library')
+  // The playlist may be read again while it is being edited.
+  const [opened] = useState({ version, length: tracks.length })
   // Keys must be unique even when a track appears twice.
   const [entries, setEntries] = useState<Entry[]>(() =>
     tracks.map((track, index) => ({ key: `${index}:${track.id}`, index, track })),
   )
   const done = () => {
-    const plan = planPlaylistEdit(
-      tracks.length,
-      entries.map((e) => e.index),
-      entries.map((e) => e.track.id),
-    )
-    if (!plan) onCancel()
-    else onSave(plan, entries.map((e) => e.track))
+    if (isUnedited(opened.length, entries.map((e) => e.index))) onCancel()
+    else onSave(entries.map((e) => e.track), opened.version)
   }
 
   const sensors = useSensors(

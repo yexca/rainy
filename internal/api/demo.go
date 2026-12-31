@@ -12,6 +12,7 @@ const CodeDemoReadOnly = "demo_read_only"
 
 var demoReadPosts = map[string]bool{
 	"/recommend/mix":            true,
+	"/recommend/next":           true,
 	"/manage/rename/preview":    true,
 	"/playlists/import/preview": true,
 }

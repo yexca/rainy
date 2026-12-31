@@ -1,14 +1,15 @@
 # Unreleased
 
 > [!IMPORTANT]
-> This release adds three database migrations (`0023_play_origin_and_skips`,
-> `0024_search_readings`, and `0025_track_sound_span`). Back up the
-> application-state directory (`/config`) before upgrading. The first start
-> also prepares your library for pinyin and romaji search, which takes a few
-> seconds for a large library. Earlier
-> plays are kept, but they don't say whether you or Rainy chose the song: they
-> count in full for your favorite artists and genres, and those from the web
-> app don't count for songs that go together.
+> This release adds five database migrations (`0023_play_origin_and_skips`,
+> `0024_search_readings`, `0025_track_sound_span`, `0026_play_reports`, and
+> `0027_bookmark_deletions`). Back up the application-state directory
+> (`/config`) before upgrading. The first start also prepares your library for
+> pinyin and romaji search, which takes a few seconds for a large library.
+> Earlier plays are kept, but they don't say whether you or Rainy chose the
+> song: they count in full for your favorite artists and genres, and those from
+> the web app don't count for songs that go together. They don't say how long
+> you listened, either.
 
 Changes through v0.4.5 are summarized in [v0.4.5](v0.4.5.md).
 
@@ -51,6 +52,16 @@ Changes through v0.4.5 are summarized in [v0.4.5](v0.4.5.md).
   for 180 days and are not plays: your report, play counts, and scrobbles
   don't change. See
   [Skipped songs](../user/listening.md#skipped-songs).
+- Plays in the web app are reported when a song ends, when you go to another
+  one, or when you leave the page, instead of halfway through the song. Play
+  counts, the history, and Last.fm and ListenBrainz change then. See
+  [What Counts as a Play](../user/listening.md#what-counts-as-a-play).
+- A play is no longer lost when the server can't be reached or the browser
+  closes unexpectedly: the web app keeps it and sends it later, with the time
+  you listened. A play that is sent twice counts once.
+- Infinite mode and **Play similar songs** add a full set of songs when **Skip
+  long songs** or **Skip instrumental versions** is on. They used to add fewer
+  when some of the songs were left out.
 - Mixes and suggestions weigh what you like and dislike about an artist
   together: starred and rated songs, plays, skips, and the star or rating you
   gave the artist. **Try new** no longer drops an artist you like because of
@@ -74,6 +85,14 @@ Changes through v0.4.5 are summarized in [v0.4.5](v0.4.5.md).
 - A program played or queued from its card or menu follows the order of its
   page. It used to follow the track numbers even when the page lists the
   episodes by date. See [Programs](../user/playback.md#programs).
+- A tab left open or offline no longer replaces the queue or the place in a
+  program that you reached later on another device. See
+  [Queue](../user/playback.md#queue).
+- Removing or reordering songs on a playlist page that is out of date no
+  longer touches songs that were added or moved elsewhere: nothing is saved,
+  and the page shows the latest list. Editing a playlist's details saves only
+  what you changed. See
+  [Editing Playlists](../user/library.md#editing-playlists).
 
 </details>
 
@@ -112,6 +131,9 @@ Changes through v0.4.5 are summarized in [v0.4.5](v0.4.5.md).
 
 - Apps that send your username in another case than your account has, such as
   `Alice` for `alice`, can list your playlists.
+- A play that an app sends again with the same time, for example after a lost
+  connection, counts once in play counts, the history, and Last.fm and
+  ListenBrainz.
 - Musepack files are converted also for an app that sets a bitrate limit they
   are within. Such an app used to get the original, which few can play.
 

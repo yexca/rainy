@@ -95,6 +95,9 @@ func TestTracksWithUserData(t *testing.T) {
 	if err := s.UpsertBookmark(ctx, u, &model.Bookmark{TrackID: ts[2].ID, PositionMs: 1}); err != nil {
 		t.Fatal(err)
 	}
+	if err := s.DeleteBookmark(ctx, u, ts[4].ID, 0); err != nil { // a deletion is no user data
+		t.Fatal(err)
+	}
 	if err := s.CreatePlaylist(ctx, &model.Playlist{Name: "P", OwnerID: u}, []string{ts[3].ID}); err != nil {
 		t.Fatal(err)
 	}

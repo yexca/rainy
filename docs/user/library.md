@@ -253,6 +253,17 @@ Detection is conservative: text changes only when the decoded result is
 plausible Chinese or Japanese, so normal Western tags such as `Exémplé` are left
 alone.
 
+## Editing Playlists
+
+On your own playlist, **Edit order** lets you drag songs into place and take
+them out, and a song's **… → Remove from playlist** removes that one. **Edit
+details** changes the name, description, and visibility, and saves only what
+you changed.
+
+When the playlist was changed on another device or in another tab since the
+page loaded, a new order or a removal is not saved. The page then shows the
+latest songs, so you can make the change again.
+
 ## Playlist Files
 
 Choose **Import playlist** on the Playlists page and select a UTF-8

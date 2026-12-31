@@ -46,13 +46,13 @@ func TestSegmentsAndQueuePositions(t *testing.T) {
 	// Queue positions stay parallel to the ids; a list of another length is saved as zeros.
 	u := &model.User{Username: "u", PasswordEnc: "synthetic"}
 	_ = s.CreateUser(ctx, u)
-	if err := s.SavePlayQueue(ctx, u.ID, &model.PlayQueue{TrackIDs: []string{tr.ID, tr.ID}, Segments: []int{1, 2}, CurrentID: tr.ID}); err != nil {
+	if err := s.SavePlayQueue(ctx, u.ID, &model.PlayQueue{TrackIDs: []string{tr.ID, tr.ID}, Segments: []int{1, 2}, CurrentID: tr.ID}, 0); err != nil {
 		t.Fatal(err)
 	}
 	if q, _ := s.GetPlayQueue(ctx, u.ID); !reflect.DeepEqual(q.Segments, []int{1, 2}) {
 		t.Fatalf("queue segments %v", q.Segments)
 	}
-	if err := s.SavePlayQueue(ctx, u.ID, &model.PlayQueue{TrackIDs: []string{tr.ID, tr.ID, tr.ID}, Segments: []int{1}, CurrentID: tr.ID}); err != nil {
+	if err := s.SavePlayQueue(ctx, u.ID, &model.PlayQueue{TrackIDs: []string{tr.ID, tr.ID, tr.ID}, Segments: []int{1}, CurrentID: tr.ID}, 0); err != nil {
 		t.Fatal(err)
 	}
 	if q, _ := s.GetPlayQueue(ctx, u.ID); !reflect.DeepEqual(q.Segments, []int{0, 0, 0}) {

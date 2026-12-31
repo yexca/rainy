@@ -1,9 +1,12 @@
 package api
 
 import (
+	"net/http/httptest"
 	"slices"
 	"strings"
 	"testing"
+
+	"rainy/internal/util"
 )
 
 func TestNativeQueue(t *testing.T) {
@@ -83,4 +86,41 @@ func TestNativeQueueCurrentIndex(t *testing.T) {
 	if got := put(nil); got != 0 {
 		t.Fatalf("no index stored as %d, want 0", got)
 	}
+}
+
+// A queue saved late does not replace a newer one, and the client says who it is.
+func TestNativeQueueAge(t *testing.T) {
+	e := newNativeEnv(t)
+	one, tone := e.id("one"), e.id("tone")
+	put := func(id string, extra string) *httptest.ResponseRecorder {
+		return e.do("PUT", "/queue", e.aliceTok, `{"trackIds": ["`+id+`"], "currentId": "`+id+`"`+extra+`}`)
+	}
+	stored := func() queueResponse {
+		t.Helper()
+		return nativeJSON[queueResponse](t, e.do("GET", "/queue", e.aliceTok, nil), 200)
+	}
+	nativeExpect(t, put(one, `, "ageMs": 60000, "player": " Example Phone "`), 204)
+	q := stored()
+	if q.ChangedBy != "Example Phone" || q.UpdatedAt > util.NowMs()-60_000 {
+		t.Fatalf("saved %+v", q.PlayQueue)
+	}
+	if code := nativeErrorCode(t, put(tone, `, "ageMs": 120000`), 409); code != CodeOutdated {
+		t.Fatalf("code %s", code)
+	}
+	if got := stored(); got.CurrentID != one || got.UpdatedAt != q.UpdatedAt || got.ChangedBy != q.ChangedBy {
+		t.Fatalf("the late queue changed %+v", got.PlayQueue)
+	}
+	for _, extra := range []string{`, "ageMs": 1000`, `, "ageMs": 0, "player": ""`, ``, `, "ageMs": null`} {
+		nativeExpect(t, put(tone, extra), 204)
+	}
+	if got := stored(); got.CurrentID != tone || got.ChangedBy != "web" {
+		t.Fatalf("saved without the new fields %+v", got.PlayQueue)
+	}
+
+	for _, extra := range []string{`, "ageMs": -1`, `, "ageMs": 1.5`, `, "ageMs": "5"`, `, "player": "` + strings.Repeat("x", maxPlayer+1) + `"`} {
+		if code := nativeErrorCode(t, put(one, extra), 400); code != CodeBadRequest {
+			t.Errorf("%s: %s", extra, code)
+		}
+	}
+	nativeExpect(t, put(one, `, "player": "`+strings.Repeat("x", maxPlayer)+`"`), 204)
 }

@@ -36,7 +36,7 @@ import { QueryError } from '../components/query-error'
 import { TrackList, TrackListSkeleton } from '../components/track-list'
 import type { ActionGroups } from '../lib/actions'
 import { useCollectionQueueGroups } from '../lib/collection-action-items'
-import { applyPlaylistEdit, withTracks, type PlaylistEditPlan } from '../lib/playlist-edits'
+import { savePlaylistTracks, shownVersion, type ShownVersion } from '../lib/playlist-saves'
 import { playlistQuery } from '../lib/queries'
 import { useCoverTheme } from '../lib/use-cover-theme'
 
@@ -197,19 +197,18 @@ function PlaylistContent({
   const tracks = playlist.tracks
 
   const save = useMutation({
-    mutationFn: ({ plan }: { plan: PlaylistEditPlan; tracks: Track[] }) =>
-      applyPlaylistEdit(plan, { replace: (trackIds) => api.playlists.setTracks(playlist.id, trackIds) }),
-    onSuccess: (_, { tracks: next }) => {
-      queryClient.setQueryData<PlaylistDetail>(queryKeys.playlist(playlist.id), (old) =>
-        old ? withTracks(old, next) : old,
-      )
-      toast.success(t('toast.playlistSaved'))
+    mutationFn: (edit: { tracks: Track[]; version: ShownVersion }) =>
+      savePlaylistTracks(queryClient, playlist.id, edit.tracks, edit.version),
+    onSuccess: (result) => {
+      if (result === 'saved') toast.success(t('toast.playlistSaved'))
+      else toast.error(t('toast.playlistChanged'))
       onEditingChange(false)
     },
     onError: (error) => toast.error(errorMessage(error, t)),
     onSettled: () => queryClient.invalidateQueries({ queryKey: queryKeys.playlists }),
   })
-  const listContext = useMemo(() => ({ id: playlist.id, editable }), [playlist.id, editable])
+  const version = shownVersion(playlist)
+  const listContext = useMemo(() => ({ id: playlist.id, version, editable }), [playlist.id, version, editable])
 
   const meta = (
     <span className="inline-flex flex-wrap items-center justify-center gap-x-1.5 md:justify-start">
@@ -263,9 +262,10 @@ function PlaylistContent({
       {editing ? (
         <PlaylistEditor
           tracks={tracks}
+          version={version}
           saving={save.isPending}
           onCancel={() => onEditingChange(false)}
-          onSave={(plan, next) => save.mutate({ plan, tracks: next })}
+          onSave={(next, base) => save.mutate({ tracks: next, version: base })}
         />
       ) : (
         <TrackList

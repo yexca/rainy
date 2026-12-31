@@ -58,7 +58,7 @@ func queueSegments(ids []string, segs []int) []int {
 	return make([]int, len(ids))
 }
 
-func (s *Store) SavePlayQueue(ctx context.Context, userID string, q *model.PlayQueue) error {
+func (s *Store) SavePlayQueue(ctx context.Context, userID string, q *model.PlayQueue, ageMs int64) error {
 	ids := q.TrackIDs
 	if ids == nil {
 		ids = []string{}
@@ -72,39 +72,20 @@ func (s *Store) SavePlayQueue(ctx context.Context, userID string, q *model.PlayQ
 	if err != nil {
 		return err
 	}
-	q.UpdatedAt = util.NowMs()
+	now := util.NowMs()
+	q.UpdatedAt = changedAt(now, ageMs)
 	q.CurrentIndex = q.CurrentPos()
-	_, err = s.db.W.ExecContext(ctx, `INSERT INTO play_queues (user_id, track_ids, segments, current_id, position_ms, changed_by, updated_at, current_index)
+	res, err := s.db.W.ExecContext(ctx, `INSERT INTO play_queues (user_id, track_ids, segments, current_id, position_ms, changed_by, updated_at, current_index)
 		VALUES (?, ?, ?, ?, ?, ?, ?, ?)
 		ON CONFLICT (user_id) DO UPDATE SET track_ids = excluded.track_ids, segments = excluded.segments, current_id = excluded.current_id,
 			position_ms = excluded.position_ms, changed_by = excluded.changed_by, updated_at = excluded.updated_at,
-			current_index = excluded.current_index`,
-		userID, string(b), string(sb), q.CurrentID, q.PositionMs, q.ChangedBy, q.UpdatedAt, q.CurrentIndex)
-	return err
-}
-
-func (s *Store) ListBookmarks(ctx context.Context, userID string) ([]model.Bookmark, error) {
-	bms := []model.Bookmark{}
-	err := s.db.R.SelectContext(ctx, &bms, `SELECT track_id, position_ms, comment, created_at, updated_at
-		FROM bookmarks WHERE user_id = ? ORDER BY updated_at DESC, track_id`, userID)
-	return bms, err
-}
-
-func (s *Store) UpsertBookmark(ctx context.Context, userID string, b *model.Bookmark) error {
-	now := util.NowMs()
-	if b.CreatedAt == 0 {
-		b.CreatedAt = now
+			current_index = excluded.current_index
+		WHERE excluded.updated_at >= min(play_queues.updated_at, ?)`,
+		userID, string(b), string(sb), q.CurrentID, q.PositionMs, q.ChangedBy, q.UpdatedAt, q.CurrentIndex, now)
+	if err = requireAffected(res, err); errors.Is(err, ErrNotFound) {
+		return ErrOutdated
 	}
-	b.UpdatedAt = now
-	_, err := s.db.W.ExecContext(ctx, `INSERT INTO bookmarks (user_id, track_id, position_ms, comment, created_at, updated_at)
-		VALUES (?, ?, ?, ?, ?, ?)
-		ON CONFLICT (user_id, track_id) DO UPDATE SET position_ms = excluded.position_ms, comment = excluded.comment,
-			updated_at = excluded.updated_at`, userID, b.TrackID, b.PositionMs, b.Comment, b.CreatedAt, b.UpdatedAt)
 	return err
-}
-
-func (s *Store) DeleteBookmark(ctx context.Context, userID, trackID string) error {
-	return requireAffected(s.db.W.ExecContext(ctx, `DELETE FROM bookmarks WHERE user_id = ? AND track_id = ?`, userID, trackID))
 }
 
 const radioCols = `id, name, stream_url, homepage_url, created_at, updated_at`

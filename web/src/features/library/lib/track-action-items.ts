@@ -7,19 +7,19 @@ import { toast } from 'sonner'
 import { usePlayer, type PlayableTrack } from '@/features/player/store'
 import { useAuth } from '@/hooks/use-auth'
 import { api } from '@/lib/api/endpoints'
-import type { PlaylistDetail, Track } from '@/lib/api/types'
+import type { Track } from '@/lib/api/types'
 import { errorMessage } from '@/lib/errors'
 import { albumPath, isAlbumPath } from '@/lib/paths'
-import { queryKeys } from '@/lib/query-keys'
 import { useUI } from '@/stores/ui'
 
 import type { ActionGroups } from './actions'
 import { artistRefs, goToArtistItems } from './go-to-artist'
-import { withoutPositions } from './playlist-edits'
+import { removePlaylistRow, type ShownVersion } from './playlist-saves'
 import { useToggleStar } from './star'
 
 export interface TrackActionsContext {
   playlistId?: string
+  playlistVersion?: ShownVersion
   position?: number
   canEditPlaylist?: boolean
 }
@@ -49,25 +49,20 @@ export function useTrackActionGroups(tracks: readonly Track[], context?: TrackAc
       : []
   const allStarred = list.every((track) => track.starred)
   const canRemove =
-    !!context?.playlistId && context.position !== undefined && single && context.canEditPlaylist !== false
+    !!context?.playlistId &&
+    context.playlistVersion !== undefined &&
+    context.position !== undefined &&
+    single &&
+    context.canEditPlaylist !== false
 
   const removeFromPlaylist = async () => {
-    if (!context?.playlistId || context.position === undefined) return
-    const key = queryKeys.playlist(context.playlistId)
-    const position = context.position
-    // Positions are indexes into the visible list: without dropping the row now, a second removal before the refetch
-    // would hit the wrong one.
-    await queryClient.cancelQueries({ queryKey: key, exact: true })
-    const previous = queryClient.getQueryData<PlaylistDetail>(key)
-    if (previous) queryClient.setQueryData(key, withoutPositions(previous, [position]))
+    if (!context?.playlistId || context.playlistVersion === undefined || context.position === undefined) return
     try {
-      await api.playlists.removeTracks(context.playlistId, [position])
-      toast.success(t('common:toast.removedFromPlaylist'))
+      const result = await removePlaylistRow(queryClient, context.playlistId, context.position, context.playlistVersion)
+      if (result === 'saved') toast.success(t('common:toast.removedFromPlaylist'))
+      else if (result === 'changed') toast.error(t('library:toast.playlistChanged'))
     } catch (error) {
-      if (previous) queryClient.setQueryData(key, previous)
       toast.error(errorMessage(error, t))
-    } finally {
-      void queryClient.invalidateQueries({ queryKey: queryKeys.playlists })
     }
   }
 

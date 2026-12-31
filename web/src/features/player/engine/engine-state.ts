@@ -2,7 +2,7 @@ import type { AuthStatus } from '@/lib/api/types'
 import { authQueryKey, queryClient } from '@/lib/query-client'
 
 import { savePosition, saveQueue } from '../lib/queue-storage'
-import { usePlayback, usePlayer, type PlayerState } from '../store'
+import { entryKey, usePlayback, usePlayer, type PlayerState } from '../store'
 import { useStopTimer } from '../stop-timer'
 import type { StreamPlan } from '../lib/stream'
 import type { PlayableTrack } from '../types'
@@ -97,6 +97,17 @@ export function queueChanged(state: PlayerState, prev: PlayerState): boolean {
     state.shuffle !== prev.shuffle ||
     state.originalQueue !== prev.originalQueue ||
     state.similarTo !== prev.similarTo
+  )
+}
+
+/** Suggestions added at the end and refreshed track data are no change of the user. */
+export function entriesChanged(state: PlayerState, prev: PlayerState): boolean {
+  const { queue, index } = state
+  if (queue === prev.queue && index === prev.index) return false
+  return (
+    index !== prev.index ||
+    queue.length < prev.queue.length ||
+    queue.some((entry, i) => (i < prev.queue.length ? entryKey(entry) !== entryKey(prev.queue[i]) : !entry.autoAdded))
   )
 }
 

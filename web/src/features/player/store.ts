@@ -17,7 +17,7 @@ import {
   type NowPlayingLyrics,
   type NowPlayingSurface,
 } from './lib/now-playing-lyrics'
-import { inheritOutcome, markListened, markSkipped } from './lib/play-outcome'
+import { endPlay, inheritFacts, noteEarlier } from './lib/play-facts'
 import { withoutSkipped, withSkippedBack, type QueueFilter, type SkipRule } from './lib/queue-filter'
 import { longTrackLimit, usePlaybackPrefs, type PlaybackPrefs } from './prefs'
 import type { PlayableTrack, PlayerPanel, RepeatMode } from './types'
@@ -175,8 +175,8 @@ function restoreSkipped(all: readonly PlayableTrack[], skipped: ReadonlySet<Play
   })
 }
 
-function markLeft(entry: PlayableTrack | undefined): void {
-  if (!usePlayback.getState().overlap) markSkipped(entry)
+function endByListener(entry: PlayableTrack | undefined): void {
+  endPlay(entry, usePlayback.getState().overlap ? 'other' : 'next')
 }
 
 function advance(play: boolean): void {
@@ -304,11 +304,7 @@ export const usePlayer: UseBoundStore<StoreApi<PlayerState>> = create<PlayerStat
       appendAuto: (tracks) => {
         const { queue, index, originalQueue, awaitingMore, isPlaying } = get()
         if (!keepsGoing(get()) || queue.length === 0) return
-        const rules = skipRules(usePlaybackPrefs.getState())
-        const added = autoEntries(
-          tracks.filter((t) => !rules.some((rule) => rule.matches(t))),
-          queue,
-        )
+        const added = autoEntries(tracks, queue)
         if (added.length === 0) {
           if (awaitingMore) set({ awaitingMore: false })
           return
@@ -342,7 +338,7 @@ export const usePlayer: UseBoundStore<StoreApi<PlayerState>> = create<PlayerStat
 
       next: () => {
         const { queue, index } = get()
-        markLeft(queue[index])
+        endByListener(queue[index])
         advance(true)
       },
 
@@ -362,7 +358,7 @@ export const usePlayer: UseBoundStore<StoreApi<PlayerState>> = create<PlayerStat
       jumpTo: (target) => {
         const { queue, index } = get()
         if (target < 0 || target >= queue.length) return
-        if (target > index) markLeft(queue[index])
+        if (target > index) endByListener(queue[index])
         set({ index: target, isPlaying: true, awaitingMore: false })
       },
 
@@ -411,7 +407,7 @@ export const usePlayer: UseBoundStore<StoreApi<PlayerState>> = create<PlayerStat
 
       onTrackEnded: (stop = false) => {
         const { queue, index, repeat } = get()
-        markListened(queue[index])
+        endPlay(queue[index], 'finished')
         if (repeat === 'one') {
           usePlayback.getState().seek(0)
           set({ isPlaying: !stop })
@@ -495,7 +491,7 @@ export const usePlayer: UseBoundStore<StoreApi<PlayerState>> = create<PlayerStat
           get().clearQueue()
           return
         }
-        for (const entry of queue.slice(0, Math.max(index, 0))) if (!entry.autoAdded) markListened(entry)
+        for (const entry of queue.slice(0, Math.max(index, 0))) noteEarlier(entry)
         set({
           queue,
           index: clampIndex(index, queue.length),
@@ -569,7 +565,7 @@ export function entryKey(entry: PlayableTrack): string {
 
 function inheritKey(from: PlayableTrack, to: PlayableTrack): void {
   keys.set(to, entryKey(from))
-  inheritOutcome(from, to)
+  inheritFacts(from, to)
 }
 
 export type SeekHandler = (time: number) => void

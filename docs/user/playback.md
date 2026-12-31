@@ -121,6 +121,9 @@ keep every key; Esc clears a search field, and a second Esc leaves it.
 - The queue is saved on the device immediately and on the server shortly
   after, including when you seek while paused. Reload the page or continue
   where you left off in a Subsonic app that supports play-queue sync.
+- The device you used last wins: a tab left open, or one that was offline,
+  does not replace a queue that you played or changed later elsewhere. The
+  tab keeps its own queue until you use it again.
 
 ### Infinite Mode
 
@@ -351,7 +354,9 @@ stopped in each episode, saving the position about every 15 seconds and when
 you pause, seek, switch to another song, or close the page. Playing the episode
 again starts from there, unless that is within its first 5 seconds or its last
 30 seconds. Finishing an episode, or stopping in its last 30 seconds, forgets
-the position. The position is shared with Subsonic apps that use bookmarks.
+the position. The place you reached last counts, on whichever device: a tab
+that was left paused or offline does not bring an older one back. The position
+is shared with Subsonic apps that use bookmarks.
 Episodes are never skipped by **Skip long songs** or **Skip instrumental
 versions**.
 

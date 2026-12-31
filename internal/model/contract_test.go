@@ -61,7 +61,8 @@ func TestJSONMatchesTSContract(t *testing.T) {
 			starred starredAt rating playCount playedAt coverArt hasPage`, ""},
 		{"Genre", Genre{}, `id name songCount albumCount`, ""},
 		{"Year", Year{}, `year songCount albumCount`, ""},
-		{"Playlist", Playlist{}, `id name comment ownerId ownerName public songCount duration createdAt updatedAt coverArt`, ""},
+		{"Playlist", Playlist{Version: "v"}, `id name comment ownerId ownerName public songCount duration createdAt updatedAt
+			coverArt version`, ""},
 		{"PlayQueue", PlayQueue{}, `trackIds segments currentId positionMs updatedAt`, "changedBy"},
 		{"RadioStation", RadioStation{}, `id name streamUrl homepageUrl createdAt updatedAt`, ""},
 		{"EditLogEntry", EditLogEntry{}, `id userId username action trackId path details createdAt`, ""},

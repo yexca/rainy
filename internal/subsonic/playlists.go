@@ -95,12 +95,11 @@ func (a *API) createPlaylist(q *request) (*Response, error) {
 			if len([]rune(name)) > maxPlaylistNameRunes {
 				return nil, newError(codeGeneric, "Playlist name is too long (maximum %d characters)", maxPlaylistNameRunes)
 			}
-			p.Name = name
-			if err := a.app.Store.UpdatePlaylist(q.ctx, p); err != nil {
+			if _, err := a.app.Store.UpdatePlaylist(q.ctx, id, store.PlaylistChanges{Name: &name}); err != nil {
 				return nil, err
 			}
 		}
-		if err := a.app.Store.SetPlaylistTracks(q.ctx, id, songIDs); err != nil {
+		if _, err := a.app.Store.SetPlaylistTracks(q.ctx, id, songIDs, nil); err != nil {
 			return nil, err
 		}
 		return a.playlistResponse(q, id)
@@ -124,8 +123,7 @@ func (a *API) updatePlaylist(q *request) (*Response, error) {
 	if err != nil {
 		return nil, err
 	}
-	p, err := a.writablePlaylist(q, id)
-	if err != nil {
+	if _, err := a.writablePlaylist(q, id); err != nil {
 		return nil, err
 	}
 	public, err := q.optBool("public")
@@ -148,34 +146,32 @@ func (a *API) updatePlaylist(q *request) (*Response, error) {
 		}
 		remove = append(remove, n)
 	}
-	changed := false
-	if q.has("name") && q.str("name") != "" {
-		if len([]rune(q.str("name"))) > maxPlaylistNameRunes {
+	changes := store.PlaylistChanges{Public: public}
+	if name := q.str("name"); name != "" {
+		if len([]rune(name)) > maxPlaylistNameRunes {
 			return nil, newError(codeGeneric, "Playlist name is too long (maximum %d characters)", maxPlaylistNameRunes)
 		}
-		p.Name, changed = q.str("name"), true
+		changes.Name = &name
 	}
 	if q.has("comment") {
-		if len([]rune(q.params.Get("comment"))) > maxPlaylistCommentRunes {
+		comment := q.params.Get("comment")
+		if len([]rune(comment)) > maxPlaylistCommentRunes {
 			return nil, newError(codeGeneric, "Playlist comment is too long (maximum %d characters)", maxPlaylistCommentRunes)
 		}
-		p.Comment, changed = q.params.Get("comment"), true
+		changes.Comment = &comment
 	}
-	if public != nil {
-		p.Public, changed = *public, true
-	}
-	if changed {
-		if err := a.app.Store.UpdatePlaylist(q.ctx, p); err != nil {
+	if changes != (store.PlaylistChanges{}) {
+		if _, err := a.app.Store.UpdatePlaylist(q.ctx, id, changes); err != nil {
 			return nil, err
 		}
 	}
 	if len(remove) > 0 {
-		if err := a.app.Store.RemovePlaylistPositions(q.ctx, id, remove); err != nil {
+		if _, err := a.app.Store.RemovePlaylistPositions(q.ctx, id, remove, nil); err != nil {
 			return nil, err
 		}
 	}
 	if len(add) > 0 {
-		if err := a.app.Store.AppendPlaylistTracks(q.ctx, id, add); err != nil {
+		if _, err := a.app.Store.AppendPlaylistTracks(q.ctx, id, add); err != nil {
 			return nil, err
 		}
 	}

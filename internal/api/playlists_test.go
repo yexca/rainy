@@ -96,3 +96,60 @@ func TestNativePlaylists(t *testing.T) {
 		t.Fatalf("after delete %+v", lists)
 	}
 }
+
+// A list sent back with the version it was read with is not written over another change, and a
+// removal sent twice removes one song.
+func TestNativePlaylistVersion(t *testing.T) {
+	e := newNativeEnv(t)
+	one, tone, feature := e.id("one"), e.id("tone"), e.id("feature")
+	created := nativeJSON[model.Playlist](t, e.do("POST", "/playlists", e.aliceTok, map[string]any{"name": "Mix", "trackIds": []string{one, one, tone, one}}), 201)
+	path := "/playlists/" + created.ID
+	read := func() playlistDetail {
+		t.Helper()
+		return nativeJSON[playlistDetail](t, e.do("GET", path, e.aliceTok, nil), 200)
+	}
+	write := func(method, sub string, body map[string]any) string {
+		t.Helper()
+		p := nativeJSON[model.Playlist](t, e.do(method, path+sub, e.aliceTok, body), 200)
+		if p.Version == "" || p.Version != read().Version {
+			t.Fatalf("%s %s answers version %q, the playlist has %q", method, sub, p.Version, read().Version)
+		}
+		return p.Version
+	}
+	outdated := func(method string, body map[string]any) {
+		t.Helper()
+		before := read()
+		if code := nativeErrorCode(t, e.do(method, path+"/tracks", e.aliceTok, body), 409); code != CodeOutdated {
+			t.Fatalf("%s: %s", method, code)
+		}
+		if after := read(); after.Version != before.Version || after.UpdatedAt != before.UpdatedAt {
+			t.Fatalf("a refused %s changed the playlist", method)
+		}
+	}
+	if created.Version == "" || created.Version != read().Version {
+		t.Fatalf("created with version %q, read %q", created.Version, read().Version)
+	}
+	if body := e.do("GET", "/playlists", e.aliceTok, nil).Body.String(); strings.Contains(body, `"version"`) {
+		t.Fatalf("the list of playlists has versions: %s", body)
+	}
+
+	remove := map[string]any{"positions": []int{1}, "ifVersion": created.Version}
+	removed := write("DELETE", "/tracks", remove)
+	outdated("DELETE", remove)
+	if got := nativeTrackIDs(read().Tracks); !slices.Equal(got, []string{one, tone, one}) {
+		t.Fatalf("removed twice: %v", got)
+	}
+	replaced := write("PUT", "/tracks", map[string]any{"trackIds": []string{tone, one}, "ifVersion": removed})
+	outdated("PUT", map[string]any{"trackIds": []string{one}, "ifVersion": removed})
+
+	if got := write("PUT", "", map[string]any{"name": "Renamed"}); got != replaced {
+		t.Fatal("renaming changes the version")
+	}
+	if got := write("PUT", "", map[string]any{"public": true}); got != replaced || read().Name != "Renamed" {
+		t.Fatalf("sharing: version %s, name %s", got, read().Name)
+	}
+	// Adding ignores a version; without one, the other changes are made as well.
+	write("POST", "/tracks", map[string]any{"trackIds": []string{feature}, "ifVersion": "old"})
+	write("DELETE", "/tracks", map[string]any{"positions": []int{0}})
+	write("PUT", "/tracks", map[string]any{"trackIds": []string{one}})
+}

@@ -168,6 +168,9 @@ func build(ctx context.Context, cfg *config.Config, d *db.DB) (*App, error) {
 	if err := st.PruneSkips(ctx); err != nil {
 		slog.Warn("pruning skips", "err", err)
 	}
+	if err := st.PruneBookmarkDeletions(ctx); err != nil {
+		slog.Warn("pruning bookmark deletions", "err", err)
+	}
 	if cfg.Development() {
 		u, err := a.Auth.EnsureDevelopmentUser(ctx, cfg.DevUser)
 		if err != nil {

@@ -2,6 +2,7 @@ package api
 
 import (
 	"net/http"
+	"strings"
 
 	"github.com/go-chi/chi/v5"
 
@@ -50,6 +51,15 @@ type queueBody struct {
 	PositionMs   int64    `json:"positionMs"`
 	CurrentIndex *int     `json:"currentIndex"`
 	Segments     []int    `json:"segments"`
+	Player       string   `json:"player"`
+	AgeMs        int64    `json:"ageMs"`
+}
+
+func checkAge(ageMs int64) error {
+	if ageMs < 0 {
+		return badRequest("ageMs must be a non-negative number")
+	}
+	return nil
 }
 
 func (a *API) queuePut(w http.ResponseWriter, r *http.Request) {
@@ -61,6 +71,18 @@ func (a *API) queuePut(w http.ResponseWriter, r *http.Request) {
 	if len(body.TrackIDs) > maxQueueTracks {
 		writeErr(w, r, badRequest("the queue may hold at most %d tracks", maxQueueTracks))
 		return
+	}
+	if err := checkAge(body.AgeMs); err != nil {
+		writeErr(w, r, err)
+		return
+	}
+	player := strings.TrimSpace(body.Player)
+	if len(player) > maxPlayer {
+		writeErr(w, r, badRequest("player must be at most %d bytes", maxPlayer))
+		return
+	}
+	if player == "" {
+		player = queueChangedBy
 	}
 	if body.PositionMs < 0 {
 		body.PositionMs = 0
@@ -85,9 +107,9 @@ func (a *API) queuePut(w http.ResponseWriter, r *http.Request) {
 			segs = append(segs, seg)
 		}
 	}
-	q := &model.PlayQueue{TrackIDs: ids, Segments: segs, CurrentID: body.CurrentID, PositionMs: body.PositionMs, ChangedBy: queueChangedBy,
+	q := &model.PlayQueue{TrackIDs: ids, Segments: segs, CurrentID: body.CurrentID, PositionMs: body.PositionMs, ChangedBy: player,
 		CurrentIndex: index}
-	if err := a.app.Store.SavePlayQueue(r.Context(), userFrom(r).ID, q); err != nil {
+	if err := a.app.Store.SavePlayQueue(r.Context(), userFrom(r).ID, q, body.AgeMs); err != nil {
 		writeErr(w, r, err)
 		return
 	}

@@ -10,7 +10,6 @@ import (
 	"rainy/internal/model"
 	"rainy/internal/nowplaying"
 	"rainy/internal/store"
-	"rainy/internal/util"
 )
 
 const (
@@ -101,21 +100,22 @@ type scrobblePlay struct {
 	at int64
 }
 
-func scrobblePlays(rawIDs, rawTimes []string, now int64) ([]scrobblePlay, error) {
+// at is 0 without a time.
+func scrobblePlays(rawIDs, rawTimes []string) ([]scrobblePlay, error) {
 	plays := make([]scrobblePlay, 0, len(rawIDs))
 	for i, raw := range rawIDs {
 		id := strings.TrimSpace(raw)
 		if id == "" {
 			continue
 		}
-		at := now
+		at := int64(0)
 		if i < len(rawTimes) {
 			if v := strings.TrimSpace(rawTimes[i]); v != "" {
 				ms, err := strconv.ParseInt(v, 10, 64)
 				if err != nil || ms <= 0 {
 					return nil, newError(codeGeneric, "Invalid value for parameter time: %q", v)
 				}
-				at = min(ms, now)
+				at = ms
 			}
 		}
 		plays = append(plays, scrobblePlay{id: id, at: at})
@@ -147,7 +147,7 @@ func (a *API) scrobble(q *request) (*Response, error) {
 		a.app.Scrobble.NowPlaying(q.user.ID, id)
 		return newResponse(), nil
 	}
-	plays, err := scrobblePlays(q.params["id"], q.params["time"], util.NowMs())
+	plays, err := scrobblePlays(q.params["id"], q.params["time"])
 	if err != nil {
 		return nil, err
 	}

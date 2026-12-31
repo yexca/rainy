@@ -8,6 +8,7 @@ import { createServer } from 'vite'
 
 import { probeDelay, recoveryStep, serverStateOf, type PlaybackFailure } from '../src/features/player/lib/connection-loss.ts'
 import type { PlayableTrack } from '../src/features/player/types.ts'
+import type { PlayReport } from '../src/lib/api/types.ts'
 
 const NETWORK = 2
 const DECODE = 3
@@ -147,7 +148,7 @@ const { useStopTimer } = await vite.ssrLoadModule('/src/features/player/stop-tim
 const { PlayerEngine } = await vite.ssrLoadModule('/src/features/player/engine/engine.ts')
 const { queryClient } = await vite.ssrLoadModule('/src/lib/query-client.ts')
 const { StopTimerEngine } = await vite.ssrLoadModule('/src/features/player/engine/stop-timer.ts')
-const { outcomeOf } = await vite.ssrLoadModule('/src/features/player/lib/play-outcome.ts')
+const { factsOf } = await vite.ssrLoadModule('/src/features/player/lib/play-facts.ts')
 
 // The modules are loaded without them, as in the other tests: browser features count as missing.
 Object.defineProperty(globalThis, 'window', { configurable: true, value: page })
@@ -170,12 +171,13 @@ async function player(t: TestContext, queue: PlayableTrack[]) {
   const server = { answer: (): Promise<unknown> => Promise.resolve({ id: 'listener' }) }
   const probes = t.mock.method(api.me, 'get', () => server.answer())
   t.mock.method(api.queue, 'save', async () => undefined)
-  const plays: { trackId: string; origin?: string }[] = []
-  const skips: string[] = []
-  t.mock.method(api, 'scrobble', async ({ trackId, submission, origin }: { trackId: string; submission: boolean; origin?: string }) => {
-    if (submission) plays.push({ trackId, origin })
+  const reports: (PlayReport & { keepalive?: boolean })[] = []
+  t.mock.method(api, 'plays', async ({ plays }: { plays: PlayReport[] }, { keepalive }: { keepalive?: boolean } = {}) => {
+    reports.push(...plays.map((play) => (keepalive ? { ...play, keepalive } : play)))
+    return { results: [] }
   })
-  t.mock.method(api, 'skip', async ({ trackId }: { trackId: string }) => { skips.push(trackId) })
+  const announced: string[] = []
+  t.mock.method(api, 'nowPlaying', async ({ trackId }: { trackId: string }) => { announced.push(trackId) })
   const errors = t.mock.method(toast, 'error', () => 'player-error')
   const dismissals = t.mock.method(toast, 'dismiss', () => 'player-error')
 
@@ -199,8 +201,11 @@ async function player(t: TestContext, queue: PlayableTrack[]) {
     errors,
     dismissals,
     dispose,
-    /** The plays and skips reported so far. */
-    reports: { plays, skips },
+    /** The plays reported so far. */
+    reports,
+    /** They, as `song seconds end`. */
+    told: () => reports.map(({ trackId, listened, end }) => [trackId, listened, end].filter((v) => v !== undefined).join(' ')),
+    announced,
     el: elements[0],
     spare: elements[1],
     goDown: () => { server.answer = () => Promise.reject(offline()) },
@@ -267,9 +272,9 @@ test('songs that cannot be played are skipped, and playback stops after three in
   assert.equal(usePlayback.getState().buffering, false)
 })
 
-// ---- what counts as skipped by the listener (infinite mode's seeds) ---------------------------
+// ---- what is told of each play ----------------------------------------------------------------
 
-const outcomesOf = () => usePlayer.getState().queue.map((entry: PlayableTrack) => outcomeOf(entry))
+const factsOfQueue = () => usePlayer.getState().queue.map((entry: PlayableTrack) => factsOf(entry))
 
 /** Restores a queue once the engine runs, as at startup, and plays it. */
 function restoreAndPlay(queue: PlayableTrack[]) {
@@ -282,7 +287,7 @@ function listen(el: FakeAudio, from: number, to: number) {
   for (let time = from; time <= to; time++) el.progress(time)
 }
 
-test('moving on is a skip until 30 seconds were really listened to', async (t) => {
+test('a play tells what was really listened to, and that the listener moved on', async (t) => {
   const p = await player(t, ['a', 'b', 'c', 'd'].map((id) => track(id)))
   p.el.begin()
   listen(p.el, 0, 10)
@@ -293,17 +298,78 @@ test('moving on is a skip until 30 seconds were really listened to', async (t) =
   listen(p.el, 0, 31)
   usePlayer.getState().patchTrack('b', { starred: true })
   usePlayer.getState().next()
-  assert.deepEqual(outcomesOf(), ['skipped', 'listened', undefined, undefined])
+  await setImmediate()
+  assert.deepEqual(p.told(), ['a 25 next', 'b 31 next'])
 
-  // Going back is no skip, and a song skipped before can still be listened to.
+  // Going back is not moving on, and a song skipped before can still be listened to.
+  p.el.begin()
+  listen(p.el, 0, 5)
+  usePlayer.getState().prev()
+  listen(p.el, 0, 1)
+  usePlayer.getState().prev()
+  assert.deepEqual(p.told().slice(2), ['c 6 other'])
   usePlayer.getState().jumpTo(0)
   p.el.begin()
   listen(p.el, 0, 31)
   usePlayer.getState().jumpTo(3)
-  assert.deepEqual(outcomesOf(), ['listened', 'listened', undefined, undefined])
+  assert.deepEqual(factsOfQueue().map(({ listened }: { listened: number }) => listened), [31, 31, 6, 0])
 })
 
-test('the server is told of heard songs that were skipped, once each, and never as plays', async (t) => {
+test('a play is reported when it ends, and as far as it got when the page is left', async (t) => {
+  const p = await player(t, [track('a'), track('b')])
+  const leave = () => page.dispatchEvent(new Event('pagehide'))
+  const started = Date.now()
+  p.el.begin()
+  leave()
+  listen(p.el, 0, 100)
+  assert.deepEqual([p.told(), p.announced], [[], ['a']])
+  leave()
+  doc.visibilityState = 'hidden'
+  t.after(() => { doc.visibilityState = 'visible' })
+  doc.dispatchEvent(new Event('visibilitychange'))
+  assert.deepEqual(p.told(), ['a 100'], 'told once, though the page is hidden and closed')
+  listen(p.el, 101, 180)
+  p.el.emit('ended')
+  assert.deepEqual(p.told(), ['a 100', 'a 180 finished'])
+  const [first, last] = p.reports
+  assert.deepEqual([first.keepalive, last.keepalive, first.id], [true, undefined, last.id])
+  assert.ok(first.startedAt >= started && first.startedAt <= Date.now() && first.startedAt === last.startedAt)
+})
+
+test('every pass of a repeated song is a play of its own', async (t) => {
+  const p = await player(t, [track('a'), track('b')])
+  usePlayer.setState({ repeat: 'one' })
+  p.el.begin()
+  for (let pass = 0; pass < 2; pass++) {
+    listen(p.el, 0, 180)
+    p.el.emit('ended')
+    p.el.emit('playing')
+  }
+  listen(p.el, 0, 5)
+  usePlayer.getState().next()
+  await setImmediate()
+  assert.deepEqual(p.told(), ['a 180 finished', 'a 180 finished', 'a 5 other'], 'the last pass is no skip: it was heard before')
+  assert.equal(new Set(p.reports.map(({ id }) => id)).size, 3)
+  assert.deepEqual(p.announced, ['a', 'a', 'a'])
+})
+
+test('a song that goes on after a reload, or gives way to another queue, was not skipped', async (t) => {
+  data.set('rainy.queue', JSON.stringify({ v: 1, kind: 'full', userId: '', queue: [track('a'), track('b')], index: 0, shuffle: false, original: null }))
+  data.set('rainy.queue.position', JSON.stringify({ id: 'a', index: 0, time: 10 }))
+  t.after(() => data.clear())
+  const p = await player(t, [])
+  assert.deepEqual(p.state(), { id: 'a', isPlaying: true, time: 10 })
+  p.el.begin()
+  listen(p.el, 11, 15)
+  usePlayer.getState().next()
+  p.el.begin()
+  listen(p.el, 0, 5)
+  usePlayer.getState().playTracks([track('c')], undefined, { from: '/songs' })
+  await setImmediate()
+  assert.deepEqual(p.told(), ['a 5 other', 'b 5 other'])
+})
+
+test('songs that never sounded, stations and songs of a longer file are not reported, and a song is skipped once', async (t) => {
   const file = track('file', { duration: 3600 })
   const p = await player(t, [])
   restoreAndPlay([
@@ -330,12 +396,13 @@ test('the server is told of heard songs that were skipped, once each, and never 
     usePlayer.getState().next()
     assert.equal(p.state().id, next)
   }
-  assert.deepEqual(p.reports, { plays: [], skips: ['a'] })
+  assert.deepEqual(p.told(), ['a 10 next', 'c 40 next', 'd 0 other', 'episode 0 next'])
 
   usePlayer.getState().jumpTo(0)
   p.el.begin()
   usePlayer.getState().jumpTo(7)
-  assert.deepEqual(p.reports.skips, ['a'], 'skipped again: known already')
+  await setImmediate()
+  assert.deepEqual(p.told().slice(4), ['a 0 other'], 'skipped again: known already')
 })
 
 test('a demo server is told nothing', async (t) => {
@@ -348,7 +415,9 @@ test('a demo server is told nothing', async (t) => {
   usePlayer.getState().next()
   p.el.begin()
   listen(p.el, 0, 100)
-  assert.deepEqual(p.reports, { plays: [], skips: [] })
+  page.dispatchEvent(new Event('pagehide'))
+  usePlayer.getState().clearQueue()
+  assert.deepEqual([p.told(), p.announced, [...data.keys()].filter((key) => key.startsWith('rainy.plays'))], [[], [], []])
 })
 
 test('a play carries how its song got into the queue', async (t) => {
@@ -368,15 +437,11 @@ test('a play carries how its song got into the queue', async (t) => {
   usePlayer.getState().appendAuto([track('suggested')])
   usePlayer.getState().next()
   playThrough()
-  assert.deepEqual(p.reports, {
-    plays: [
-      { trackId: 'restored', origin: undefined },
-      { trackId: 'chosen', origin: 'user' },
-      { trackId: 'daily', origin: 'mix' },
-      { trackId: 'suggested', origin: 'auto' },
-    ],
-    skips: [],
-  })
+  p.el.emit('ended')
+  await setImmediate()
+  assert.deepEqual(p.reports.map(({ trackId, origin }) => [trackId, origin]), [
+    ['restored', undefined], ['chosen', 'user'], ['daily', 'mix'], ['suggested', 'auto'],
+  ])
 })
 
 test('a song of a longer file is timed like any other', async (t) => {
@@ -387,7 +452,7 @@ test('a song of a longer file is timed like any other', async (t) => {
   listen(p.el, 600, 631)
   usePlayer.getState().next()
   usePlayer.getState().next()
-  assert.deepEqual(outcomesOf(), ['listened', 'skipped', undefined])
+  assert.deepEqual(factsOfQueue(), [{ listened: 31, end: 'next' }, { listened: 0, end: 'next' }, { listened: 0 }])
 })
 
 test('a song that ends or fails was not skipped', async (t) => {
@@ -403,7 +468,8 @@ test('a song that ends or fails was not skipped', async (t) => {
   useStopTimer.setState({ sleep: { kind: 'track' } })
   p.el.emit('ended')
   assert.deepEqual(p.state(), { id: 'd', isPlaying: false, time: 0 })
-  assert.deepEqual(outcomesOf(), ['listened', undefined, 'listened', undefined])
+  assert.deepEqual(factsOfQueue().map(({ end }: { end?: string }) => end), ['finished', 'other', 'finished', undefined])
+  assert.deepEqual(p.told(), ['a 0 finished', 'b 0 other', 'c 0 finished'])
 })
 
 test('damaged audio data is skipped without another try', async (t) => {
@@ -645,7 +711,7 @@ test('an episode starts at the bookmark its cached show has, and saving moves th
   queryClient.setQueryData(key, show, { updatedAt: 1000 })
   t.after(() => queryClient.clear())
   t.mock.method(api.bookmarks, 'list', async () => [bookmark('episode', 600_000)])
-  t.mock.method(api.bookmarks, 'save', async (id: string, positionMs: number) => bookmark(id, positionMs))
+  t.mock.method(api.bookmarks, 'save', async (id: string, body: { positionMs: number }) => bookmark(id, body.positionMs))
   t.mock.method(api.bookmarks, 'delete', async () => undefined)
   const p = await player(t, [track('a'), track('episode', { program: true, duration: 3600, albumId: 'show' })])
   const pauseAt = async (time: number) => {

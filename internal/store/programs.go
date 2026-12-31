@@ -229,32 +229,3 @@ func OrderEpisodes(tracks []model.Track) (byDate bool) {
 	})
 	return true
 }
-
-func (s *Store) TrackBookmarks(ctx context.Context, userID string, trackIDs []string) ([]model.Bookmark, error) {
-	out := []model.Bookmark{}
-	for _, chunk := range chunks(dedupe(trackIDs)) {
-		var got []model.Bookmark
-		err := s.db.R.SelectContext(ctx, &got, `SELECT b.track_id, b.position_ms, b.comment, b.created_at, b.updated_at
-			FROM bookmarks b JOIN `+TracksFrom(ctx)+` t ON t.id = b.track_id
-			WHERE b.user_id = ? AND b.track_id IN (`+placeholders(len(chunk))+`)`, append([]any{userID}, anys(chunk)...)...)
-		if err != nil {
-			return nil, fmt.Errorf("listing bookmarks: %w", err)
-		}
-		out = append(out, got...)
-	}
-	return out, nil
-}
-
-func (s *Store) SetBookmarkPosition(ctx context.Context, userID, trackID string, positionMs int64) (*model.Bookmark, error) {
-	now := util.NowMs()
-	if _, err := s.db.W.ExecContext(ctx, `INSERT INTO bookmarks (user_id, track_id, position_ms, comment, created_at, updated_at)
-		VALUES (?, ?, ?, '', ?, ?)
-		ON CONFLICT (user_id, track_id) DO UPDATE SET position_ms = excluded.position_ms, updated_at = excluded.updated_at`,
-		userID, trackID, positionMs, now, now); err != nil {
-		return nil, fmt.Errorf("saving bookmark: %w", err)
-	}
-	var b model.Bookmark
-	err := s.db.R.GetContext(ctx, &b, `SELECT track_id, position_ms, comment, created_at, updated_at
-		FROM bookmarks WHERE user_id = ? AND track_id = ?`, userID, trackID)
-	return &b, notFound(err)
-}

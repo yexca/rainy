@@ -2,7 +2,6 @@ import { isIOS } from '@/lib/platform'
 
 import { announceStop } from '../components/stop-toast'
 import { canControlVolume, supportsAirPlay } from '../lib/audio-support'
-import { noteListening, onSkipped } from '../lib/play-outcome'
 import { RESUME_MIN_SECONDS } from '../lib/program-resume'
 import { planStream } from '../lib/stream'
 import type { Transition } from '../lib/transition'
@@ -37,12 +36,12 @@ import {
   setMediaSessionPlaybackState,
   setMediaSessionPosition,
 } from './media-session'
+import { PlayReporter } from './play-reporter'
 import { Preload } from './preload'
 import { ProgramResume } from './program-resume'
 import { QueueSync } from './queue-sync'
 import { PlaybackRecovery } from './recovery'
 import { restorePlayerQueue } from './restore'
-import { Scrobbler } from './scrobbler'
 import { stopsAtTrackEnd } from './stop-timer'
 import { EngineVolume } from './volume'
 
@@ -77,7 +76,7 @@ export class PlayerEngine {
   private lastPositionSave = 0
   private saveQueued = false
   private disposed = false
-  private readonly scrobbler = new Scrobbler()
+  private readonly plays = new PlayReporter()
   private readonly sync = new QueueSync()
   private readonly programs = new ProgramResume()
   private readonly abort = new AbortController()
@@ -105,7 +104,6 @@ export class PlayerEngine {
       // Runs synchronously, so play() stays inside the user's click, as iOS and autoplay policies demand.
       usePlayer.subscribe((state, prev) => this.onPlayerChange(state, prev)),
       usePlaybackPrefs.subscribe((prefs, prev) => this.onPrefsChange(prefs, prev)),
-      onSkipped(() => this.scrobbler.onSkipped()), // only the current entry is ever skipped
       useStopTimer.subscribe((state, prev) => {
         if (state.fade !== prev.fade && canControlVolume()) this.volume.update()
         this.crossfade.update()
@@ -124,6 +122,7 @@ export class PlayerEngine {
 
     const current = currentOf(usePlayer.getState())
     this.currentKey = current ? entryKey(current) : null
+    this.plays.start(current)
     if (current) this.announce(current)
     this.applyVolume()
     void this.restore()
@@ -138,6 +137,7 @@ export class PlayerEngine {
     this.volume.dispose()
     this.crossfade.stop()
     savePositionNow()
+    this.plays.dispose()
     this.programs.flush()
     for (const fn of this.cleanups.splice(0)) fn()
     this.sync.dispose()
@@ -172,7 +172,7 @@ export class PlayerEngine {
   private onPlayerChange(state: PlayerState, prev: PlayerState): void {
     if (queueChanged(state, prev)) {
       this.scheduleLocalSave()
-      this.sync.schedule()
+      this.sync.queueChanged(state, prev)
     }
 
     const current = currentOf(state)
@@ -207,7 +207,7 @@ export class PlayerEngine {
     if (!playing) this.recovery.dismissNotice()
     this.pendingSeek = null
     if (this.entrance?.fade === undefined) this.crossfade.stop()
-    this.scrobbler.reset(current)
+    this.plays.enter(current)
     const resumeAt = this.programs.enter(current)
     if (!current) {
       for (const el of this.els) this.unload(el)
@@ -442,7 +442,7 @@ export class PlayerEngine {
   private onSeek(time: number): void {
     this.cue.clear()
     this.crossfade.stop()
-    this.scrobbler.onSeek(time)
+    this.plays.onSeek(time)
     this.programs.stopped(time)
     this.sync.scheduleSeek()
     const loaded = this.loaded
@@ -571,8 +571,7 @@ export class PlayerEngine {
     const time = this.position()
     const playing = !this.el.paused
     usePlayback.getState().update({ currentTime: time })
-    this.scrobbler.onTime(time, playing)
-    noteListening(this.loaded?.entry, this.scrobbler.listenedSeconds)
+    this.plays.onTime(time, playing)
     this.programs.tick(time, playing)
     this.crossfade.update()
     if (playing) this.gapless.observe(this.el)
@@ -583,6 +582,7 @@ export class PlayerEngine {
     if (now - this.lastPositionSave >= POSITION_SAVE_INTERVAL) {
       this.lastPositionSave = now
       savePositionNow()
+      this.plays.save()
     }
   }
 
@@ -596,7 +596,7 @@ export class PlayerEngine {
     this.swappedFrom = null
     const time = this.position()
     usePlayback.getState().update({ buffering: false })
-    this.scrobbler.onPlaying(time)
+    this.plays.onPlaying(time)
     setMediaSessionPlaybackState('playing')
     setMediaSessionPosition(time, usePlayback.getState().duration)
   }
@@ -627,7 +627,6 @@ export class PlayerEngine {
     if (this.disposed || this.currentKey !== before) return
     const loaded = this.loaded
     if (!loaded || !usePlayer.getState().isPlaying) return
-    this.scrobbler.reset(loaded.entry)
     if (this.el.ended || loaded.entry.segment) usePlayback.getState().seek(0)
     if (this.el.paused && this.loaded) this.playElement()
   }

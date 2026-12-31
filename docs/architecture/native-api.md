@@ -60,7 +60,14 @@ private playlist answers `404`.
 
 - Errors use an HTTP status plus
   `{"error":{"code":"<code>","message":"<text>"}}`. The `readonly` code (409)
-  means the music files are not writable by the server.
+  means the music files are not writable by the server. The `outdated` code (409)
+  means that something newer is stored and nothing was changed.
+- Several devices can write the same queue, bookmarks, and playlists without
+  overwriting each other's newer changes. A client may send how long ago the
+  user made a change to the queue or a bookmark (`ageMs`), and the version of
+  the playlist it edited (`ifVersion`); a write based on something older is
+  answered `outdated`. Both are optional
+  ([contract §7.4](contract.md#74-playlists--queue--radio)).
 - Lists accept `offset`, `limit` (default 50, maximum 1000 unless the contract
   gives an endpoint a lower cap), `sort`, and `order`, and return
   `{"items":[...],"total":N}`. A list with `sort=random` is paged with a

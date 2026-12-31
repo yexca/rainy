@@ -3,6 +3,7 @@ package store
 import (
 	"context"
 	"database/sql"
+	"database/sql/driver"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -12,6 +13,8 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+
+	"modernc.org/sqlite"
 
 	"rainy/internal/db"
 	"rainy/internal/model"
@@ -307,6 +310,46 @@ type CandidateQuery struct {
 	Before    int64
 	Favorites bool
 	Limit     int
+	Only      *CandidateFilter
+}
+
+type CandidateFilter struct {
+	Exclude         []string
+	ShorterThan     float64
+	NoInstrumentals bool
+}
+
+const instrumentalFunc = "rainy_instrumental"
+
+func init() {
+	sqlite.MustRegisterDeterministicScalarFunction(instrumentalFunc, 1, func(_ *sqlite.FunctionContext, args []driver.Value) (driver.Value, error) {
+		title, ok := args[0].(string)
+		if !ok {
+			return nil, fmt.Errorf("%s: want (text)", instrumentalFunc)
+		}
+		return util.IsInstrumentalTitle(title), nil
+	})
+}
+
+func (w *where) only(f *CandidateFilter) error {
+	if f == nil {
+		return nil
+	}
+	w.add("COALESCE(an.rating, 0) != 1")
+	if len(f.Exclude) > 0 {
+		ids, err := json.Marshal(f.Exclude)
+		if err != nil {
+			return err
+		}
+		w.add("t.id NOT IN (SELECT value FROM json_each(?))", string(ids))
+	}
+	if f.ShorterThan > 0 {
+		w.add("t.duration < ?", f.ShorterThan)
+	}
+	if f.NoInstrumentals {
+		w.add("NOT " + instrumentalFunc + "(t.title)")
+	}
+	return nil
 }
 
 func (s *Store) RecommendCandidates(ctx context.Context, userID string, q CandidateQuery) ([]Candidate, error) {
@@ -324,6 +367,9 @@ func (s *Store) RecommendCandidates(ctx context.Context, userID string, q Candid
 	}
 
 	w := s.candidateWhere(ctx)
+	if err := w.only(q.Only); err != nil {
+		return nil, err
+	}
 	annotated := q.Favorites
 	switch q.Played {
 	case PlayedAny:

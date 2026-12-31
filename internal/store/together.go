@@ -35,6 +35,7 @@ type TogetherQuery struct {
 	SkipArtists []string
 	Since       int64
 	Limit       int
+	Only        *CandidateFilter
 }
 
 type TogetherCandidate struct {
@@ -234,6 +235,9 @@ func (s *Store) togetherCandidates(ctx context.Context, userID string, seeds []s
 	rand.Shuffle(len(ids), func(i, j int) { ids[i], ids[j] = ids[j], ids[i] })
 	slices.SortStableFunc(ids, func(a, b string) int { return cmp.Compare(strength[b], strength[a]) })
 	w := s.candidateWhere(ctx)
+	if err := w.only(q.Only); err != nil {
+		return nil, err
+	}
 	w.add("t.album_id NOT IN (SELECT album_id FROM tracks WHERE id IN ("+placeholders(len(seeds))+"))", anys(seeds)...)
 	if skip := dedupe(q.SkipArtists); len(skip) > 0 {
 		w.add("NOT ("+linkSet{artists: skip}.match()+")", anys(skip)...)

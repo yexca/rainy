@@ -31,12 +31,16 @@ func (s *Store) RecordSkip(ctx context.Context, userID, trackID string, at int64
 		if episode {
 			return nil
 		}
-		if _, err := tx.ExecContext(ctx, `INSERT INTO track_skips (user_id, track_id, skipped_at) VALUES (?, ?, ?)`,
-			userID, trackID, at); err != nil {
-			return err
-		}
-		return pruneSkips(ctx, tx, now)
+		return insertSkip(ctx, tx, userID, trackID, at, now)
 	})
+}
+
+func insertSkip(ctx context.Context, tx *sqlx.Tx, userID, trackID string, at, now int64) error {
+	if _, err := tx.ExecContext(ctx, `INSERT INTO track_skips (user_id, track_id, skipped_at) VALUES (?, ?, ?)`,
+		userID, trackID, at); err != nil {
+		return err
+	}
+	return pruneSkips(ctx, tx, now)
 }
 
 func (s *Store) PruneSkips(ctx context.Context) error {
@@ -44,7 +48,11 @@ func (s *Store) PruneSkips(ctx context.Context) error {
 }
 
 func pruneSkips(ctx context.Context, x sqlx.ExecerContext, now int64) error {
-	_, err := x.ExecContext(ctx, `DELETE FROM track_skips WHERE skipped_at < ?`, now-SkipKeep.Milliseconds())
+	before := now - SkipKeep.Milliseconds()
+	if _, err := x.ExecContext(ctx, `DELETE FROM track_skips WHERE skipped_at < ?`, before); err != nil {
+		return err
+	}
+	_, err := x.ExecContext(ctx, `DELETE FROM play_reports WHERE updated_at < ?`, before)
 	return err
 }
 

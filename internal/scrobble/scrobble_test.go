@@ -9,6 +9,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"net/url"
+	"slices"
 	"strconv"
 	"strings"
 	"sync"
@@ -245,6 +246,66 @@ func TestLastfmLinkAndScrobble(t *testing.T) {
 	st, _ := e.s.Status(ctx, e.user.ID)
 	if st[0].LastSentAt == 0 || st[0].LastError != "" || st[0].Queued != 0 {
 		t.Fatalf("status after sending %+v", st[0])
+	}
+}
+
+// A play counts and goes to the linked services once, at the time the song started, however often
+// it is reported: with an id or, without one, with its start time.
+func TestRepeatedPlaysAreSentOnce(t *testing.T) {
+	e := newEnv(t)
+	e.linkLastfm(t)
+	queued := func(want int) {
+		t.Helper()
+		if n, err := e.st.CountQueuedScrobbles(ctx, e.user.ID, model.ScrobbleLastfm); err != nil || n != want {
+			t.Fatalf("queued %d, %v; want %d", n, err, want)
+		}
+	}
+	at := e.clock.Add(-2 * time.Hour).UnixMilli()
+	report := func(listened float64, end, want string) {
+		t.Helper()
+		got, err := e.s.Report(ctx, e.user.ID, "Phone app", model.PlayReport{ID: "p", TrackID: e.track.ID, StartedAt: at, Listened: listened, End: end})
+		if err != nil || got != want {
+			t.Fatalf("result %s, %v; want %s", got, err, want)
+		}
+	}
+	report(20, "", model.PlayResultNone)
+	queued(0)
+	report(120, "", model.PlayResultPlayed)
+	report(215, model.PlayEndFinished, model.PlayResultPlayed)
+	queued(1)
+	for range 2 {
+		if err := e.s.Played(ctx, e.user.ID, e.track.ID, at+1000, "web", ""); err != nil {
+			t.Fatal(err)
+		}
+	}
+	queued(2)
+	e.s.Flush(ctx)
+	p := e.lf.last()
+	if got, want := []string{p.Get("timestamp[0]"), p.Get("timestamp[1]")}, []string{strconv.FormatInt(at/1000, 10), strconv.FormatInt(at/1000+1, 10)}; !slices.Equal(got, want) {
+		t.Fatalf("sent at %v, want %v", got, want)
+	}
+	report(215, model.PlayEndFinished, model.PlayResultPlayed)
+	queued(0)
+	if got, err := e.s.Report(ctx, e.user.ID, "Phone app", model.PlayReport{ID: "q", TrackID: "nope", Listened: 100}); err != nil || got != model.PlayResultNotFound {
+		t.Fatalf("unknown song: %s, %v", got, err)
+	}
+}
+
+// A player that is gone before the answer reports the play again, and by then it is no new one.
+func TestPlayIsQueuedAfterThePlayerIsGone(t *testing.T) {
+	e := newEnv(t)
+	e.linkLastfm(t)
+	gone, leave := context.WithCancel(ctx)
+	settings := e.s.settings
+	e.s.settings = func(ctx context.Context) model.Settings {
+		leave()
+		return settings(ctx)
+	}
+	if got, err := e.s.Report(gone, e.user.ID, "web", model.PlayReport{ID: "p", TrackID: e.track.ID, Listened: 215}); err != nil || got != model.PlayResultPlayed {
+		t.Fatalf("result %s, %v", got, err)
+	}
+	if n, err := e.st.CountQueuedScrobbles(ctx, e.user.ID, model.ScrobbleLastfm); err != nil || n != 1 {
+		t.Fatalf("queued %d, %v", n, err)
 	}
 }
 
@@ -512,6 +573,9 @@ func TestProgramEpisodesStayLocal(t *testing.T) {
 	if err := e.s.Played(ctx, e.user.ID, e.track.ID, e.clock.Add(-time.Hour).UnixMilli(), "web", ""); err != nil {
 		t.Fatal(err)
 	}
+	if got, err := e.s.Report(ctx, e.user.ID, "web", model.PlayReport{ID: "p", TrackID: e.track.ID, Listened: 200}); err != nil || got != model.PlayResultPlayed {
+		t.Fatalf("reported episode: %s, %v", got, err)
+	}
 	e.s.NowPlaying(e.user.ID, e.track.ID)
 	e.s.liveWG.Wait()
 	e.s.Loved(e.user.ID, []string{e.track.ID}, true)
@@ -530,7 +594,7 @@ func TestProgramEpisodesStayLocal(t *testing.T) {
 		t.Errorf("ListenBrainz bodies %v", e.lb.bodies)
 	}
 	e.lb.mu.Unlock()
-	if _, total, _ := e.st.ListPlays(ctx, e.user.ID, 0, 0, 0, 10); total != 1 {
+	if _, total, _ := e.st.ListPlays(ctx, e.user.ID, 0, 0, 0, 10); total != 2 {
 		t.Errorf("local history = %d plays", total)
 	}
 }

@@ -750,7 +750,7 @@ func TestPlaylists(t *testing.T) {
 	if !reflect.DeepEqual(trackTitles(tracks), []string{"One", "Two", "One"}) {
 		t.Fatalf("tracks %v", trackTitles(tracks))
 	}
-	if err := s.AppendPlaylistTracks(ctx, p.ID, []string{ts[4].ID}); err != nil {
+	if _, err := s.AppendPlaylistTracks(ctx, p.ID, []string{ts[4].ID}); err != nil {
 		t.Fatal(err)
 	}
 	// Hide "Two" (missing): visible = One, One, 示例专辑; remove visible index 1 (second One).
@@ -759,7 +759,7 @@ func TestPlaylists(t *testing.T) {
 	if !reflect.DeepEqual(trackTitles(tracks), []string{"One", "One", "示例专辑"}) {
 		t.Fatalf("visible %v", trackTitles(tracks))
 	}
-	if err := s.RemovePlaylistPositions(ctx, p.ID, []int{1, 99, -1}); err != nil {
+	if _, err := s.RemovePlaylistPositions(ctx, p.ID, []int{1, 99, -1}, nil); err != nil {
 		t.Fatal(err)
 	}
 	_ = s.MarkTracksMissing(ctx, []string{ts[1].ID}, false)
@@ -772,7 +772,7 @@ func TestPlaylists(t *testing.T) {
 	if !reflect.DeepEqual(positions, []int{0, 1, 2}) {
 		t.Fatalf("positions not contiguous: %v", positions)
 	}
-	if err := s.SetPlaylistTracks(ctx, p.ID, []string{ts[6].ID, ts[5].ID}); err != nil {
+	if _, err := s.SetPlaylistTracks(ctx, p.ID, []string{ts[6].ID, ts[5].ID}, nil); err != nil {
 		t.Fatal(err)
 	}
 	tracks, _ = s.PlaylistTracks(ctx, p.ID, owner.ID)
@@ -780,8 +780,8 @@ func TestPlaylists(t *testing.T) {
 		t.Fatalf("set %v", trackTitles(tracks))
 	}
 	before, _ := s.GetPlaylist(ctx, p.ID)
-	p.Name, p.Public = "Public Mix", true
-	if err := s.UpdatePlaylist(ctx, p); err != nil {
+	name, public := "Public Mix", true
+	if _, err := s.UpdatePlaylist(ctx, p.ID, store.PlaylistChanges{Name: &name, Public: &public}); err != nil {
 		t.Fatal(err)
 	}
 	after, _ := s.GetPlaylist(ctx, p.ID)
@@ -803,7 +803,7 @@ func TestPlaylists(t *testing.T) {
 	if _, err := s.GetPlaylist(ctx, p.ID); !errors.Is(err, store.ErrNotFound) {
 		t.Fatal(err)
 	}
-	if err := s.AppendPlaylistTracks(ctx, p.ID, []string{ts[0].ID}); !errors.Is(err, store.ErrNotFound) {
+	if _, err := s.AppendPlaylistTracks(ctx, p.ID, []string{ts[0].ID}); !errors.Is(err, store.ErrNotFound) {
 		t.Fatal(err)
 	}
 }
@@ -978,11 +978,13 @@ func TestDefaultArtistSeparatorsMigration(t *testing.T) {
 	} {
 		d := dbtest.New(t)
 		for _, stmt := range []string{
+			`DROP TABLE bookmark_deletions`, `DELETE FROM schema_migrations WHERE version = '0027_bookmark_deletions'`,
 			`DROP TABLE artist_aliases`, `DROP TABLE track_skips`, `ALTER TABLE play_history DROP COLUMN origin`,
+			`DROP TABLE play_reports`, `DROP INDEX idx_play_history_report`, `ALTER TABLE play_history DROP COLUMN report_key`, `ALTER TABLE play_history DROP COLUMN listened`,
 			`ALTER TABLE track_loudness DROP COLUMN sound_start`, `ALTER TABLE track_loudness DROP COLUMN sound_rise`,
 			`ALTER TABLE track_loudness DROP COLUMN sound_fall`, `ALTER TABLE track_loudness DROP COLUMN sound_end`,
 			`ALTER TABLE tracks DROP COLUMN search_readings`, `ALTER TABLE albums DROP COLUMN search_readings`, `ALTER TABLE artists DROP COLUMN search_readings`,
-			`DELETE FROM schema_migrations WHERE version IN ('0021_default_artist_separators', '0022_artist_aliases', '0023_play_origin_and_skips', '0024_search_readings', '0025_track_sound_span')`,
+			`DELETE FROM schema_migrations WHERE version IN ('0021_default_artist_separators', '0022_artist_aliases', '0023_play_origin_and_skips', '0024_search_readings', '0025_track_sound_span', '0026_play_reports')`,
 			`INSERT INTO settings (key, value) VALUES ('artistSeparators', '` + tc.stored + `')`,
 		} {
 			if _, err := d.W.ExecContext(ctx, stmt); err != nil {
@@ -1010,7 +1012,7 @@ func TestQueueBookmarksRadioTrashLog(t *testing.T) {
 	if err != nil || q.TrackIDs == nil || len(q.TrackIDs) != 0 {
 		t.Fatalf("empty queue %+v %v", q, err)
 	}
-	if err := s.SavePlayQueue(ctx, u.ID, &model.PlayQueue{TrackIDs: []string{"a", "b", "a"}, CurrentID: "b", PositionMs: 1234, ChangedBy: "web"}); err != nil {
+	if err := s.SavePlayQueue(ctx, u.ID, &model.PlayQueue{TrackIDs: []string{"a", "b", "a"}, CurrentID: "b", PositionMs: 1234, ChangedBy: "web"}, 0); err != nil {
 		t.Fatal(err)
 	}
 	q, _ = s.GetPlayQueue(ctx, u.ID)
@@ -1026,11 +1028,13 @@ func TestQueueBookmarksRadioTrashLog(t *testing.T) {
 	if len(bms) != 1 || bms[0].PositionMs != 20 || bms[0].Comment != "c" {
 		t.Fatalf("%+v", bms)
 	}
-	if err := s.DeleteBookmark(ctx, u.ID, "t1"); err != nil {
-		t.Fatal(err)
+	for range 2 { // deleting it again is no error
+		if err := s.DeleteBookmark(ctx, u.ID, "t1", 0); err != nil {
+			t.Fatal(err)
+		}
 	}
-	if err := s.DeleteBookmark(ctx, u.ID, "t1"); !errors.Is(err, store.ErrNotFound) {
-		t.Fatal(err)
+	if bms, _ := s.ListBookmarks(ctx, u.ID); len(bms) != 0 {
+		t.Fatalf("deleted bookmark is listed: %+v", bms)
 	}
 
 	r := &model.RadioStation{Name: "Radio", StreamURL: "https://radio.example.com/stream"}
@@ -1123,16 +1127,16 @@ func TestPlaylistSizeCap(t *testing.T) {
 	if err := s.CreatePlaylist(ctx, p, repeat(store.MaxPlaylistTracks-1)); err != nil {
 		t.Fatal(err)
 	}
-	if err := s.AppendPlaylistTracks(ctx, p.ID, repeat(2)); !errors.Is(err, store.ErrInvalid) {
+	if _, err := s.AppendPlaylistTracks(ctx, p.ID, repeat(2)); !errors.Is(err, store.ErrInvalid) {
 		t.Fatalf("append over the cap: %v", err)
 	}
-	if err := s.AppendPlaylistTracks(ctx, p.ID, repeat(1)); err != nil {
+	if _, err := s.AppendPlaylistTracks(ctx, p.ID, repeat(1)); err != nil {
 		t.Fatalf("append up to the cap: %v", err)
 	}
-	if err := s.SetPlaylistTracks(ctx, p.ID, repeat(store.MaxPlaylistTracks+1)); !errors.Is(err, store.ErrInvalid) {
+	if _, err := s.SetPlaylistTracks(ctx, p.ID, repeat(store.MaxPlaylistTracks+1), nil); !errors.Is(err, store.ErrInvalid) {
 		t.Fatalf("replace over the cap: %v", err)
 	}
-	if err := s.SetPlaylistTracks(ctx, p.ID, repeat(store.MaxPlaylistTracks)); err != nil {
+	if _, err := s.SetPlaylistTracks(ctx, p.ID, repeat(store.MaxPlaylistTracks), nil); err != nil {
 		t.Fatalf("replace at the cap: %v", err)
 	}
 }

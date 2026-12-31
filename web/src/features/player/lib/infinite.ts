@@ -1,18 +1,20 @@
-import type { MixInput } from '../../../lib/api/types.ts'
-import type { PlayOutcome } from './play-outcome.ts'
+import type { NextInput, PlayOrigin } from '../../../lib/api/types.ts'
+import { factsOf } from './play-facts.ts'
+import { playOrigin } from './play-source.ts'
 
 export interface QueueItem {
   id: string
   isRadio?: boolean
   program?: boolean
   autoAdded?: boolean
+  origin?: PlayOrigin
 }
 
 export const REFILL_THRESHOLD = 2
 export const REFILL_SIZE = 10
-export const MAX_SEEDS = 5
-const MAX_SEEDS_BESIDE = 2
-export const MAX_EXCLUDE = 500
+const KEY_SONGS = 5
+/** The server's limit. */
+export const MAX_QUEUE = 500
 
 export interface SimilarTo {
   id: string
@@ -38,43 +40,26 @@ export function needsRefill(state: InfiniteState): boolean {
   return queue.length - 1 - index <= REFILL_THRESHOLD
 }
 
-export function mixSeeds(
-  queue: readonly QueueItem[],
-  index: number,
-  outcomeOf: (entry: QueueItem) => PlayOutcome | undefined,
-): string[] {
-  const seeds = queue.filter((t, i) => {
-    if (t.isRadio || t.program) return false
-    const outcome = outcomeOf(t)
-    return outcome ? outcome === 'listened' : i >= index && !t.autoAdded
-  })
-  return dedupe(seeds.map((t) => t.id).reverse())
-    .slice(0, MAX_SEEDS)
-    .reverse()
-}
-
-export function mixRequest(
+export function nextInput(
   { queue, index, similarTo }: Pick<InfiniteState, 'queue' | 'index' | 'similarTo'>,
-  outcomeOf: (entry: QueueItem) => PlayOutcome | undefined,
-): MixInput {
-  const request = { exclude: mixExclude(queue), limit: REFILL_SIZE }
-  if (!similarTo) return { seeds: mixSeeds(queue, index, outcomeOf), ...request }
-  const from = Math.max(0, queue.slice(0, index + 1).findLastIndex((t) => t.id === similarTo.id))
-  const since = mixSeeds(queue.slice(from), index - from, outcomeOf).filter((id) => id !== similarTo.id)
-  return { seeds: [similarTo.id, ...since.slice(-MAX_SEEDS_BESIDE)], ...request, similar: true }
-}
-
-export function mixExclude(queue: readonly QueueItem[]): string[] {
-  return dedupe(
-    queue
-      .filter((t) => !t.isRadio)
-      .map((t) => t.id)
-      .reverse(),
-  ).slice(0, MAX_EXCLUDE)
+  filter: NextInput['filter'],
+): NextInput {
+  const songs = queue.map((entry, at) => ({ entry, at })).filter(({ entry }) => !entry.isRadio)
+  const sent = songs.slice(-MAX_QUEUE)
+  return {
+    queue: sent.map(({ entry }) => {
+      const { listened, end, earlier } = factsOf(entry)
+      return { trackId: entry.id, origin: playOrigin(entry), listened: earlier && listened === 0 ? undefined : listened, end }
+    }),
+    current: sent.findIndex(({ at }) => at === index),
+    similarTo: similarTo?.id ?? null,
+    limit: REFILL_SIZE,
+    filter,
+  }
 }
 
 export function refillKey(queue: readonly QueueItem[], index: number): string {
-  const around = queue.slice(Math.max(index + 1 - MAX_SEEDS, 0))
+  const around = queue.slice(Math.max(index + 1 - KEY_SONGS, 0))
   return `${queue.length}:${index}:${around.map((t) => t.id).join(',')}`
 }
 
@@ -94,8 +79,4 @@ export function autoEntries<T extends QueueItem>(tracks: readonly T[], queue: re
     out.push({ ...t, autoAdded: true })
   }
   return out
-}
-
-function dedupe(ids: string[]): string[] {
-  return [...new Set(ids)]
 }

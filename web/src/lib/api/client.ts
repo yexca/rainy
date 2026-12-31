@@ -8,6 +8,7 @@ export type ApiErrorCode =
   | 'forbidden'
   | 'not_found'
   | 'conflict'
+  | 'outdated'
   | 'readonly'
   | 'rate_limited'
   | 'internal'

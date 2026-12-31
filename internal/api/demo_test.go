@@ -149,6 +149,9 @@ func TestDemoServesTheDemoAccount(t *testing.T) {
 	if w := e.do(http.MethodPost, "/recommend/mix", `{"seeds":[]}`); w.Code != http.StatusOK {
 		t.Fatalf("mix: %d %s", w.Code, w.Body.String())
 	}
+	if w := e.do(http.MethodPost, "/recommend/next", `{"queue":[],"current":-1}`); w.Code != http.StatusOK {
+		t.Fatalf("next: %d %s", w.Code, w.Body.String())
+	}
 }
 
 // A demo server gives its visitors the copyright contact and the music credits from

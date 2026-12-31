@@ -46,6 +46,7 @@ func (a *API) Routes() http.Handler {
 		r.Use(auth.RequireUser)
 		a.routesLibrary(r)
 		a.routesAnnotations(r)
+		a.routesPlays(r)
 		a.routesPlaylists(r)
 		a.routesQueue(r)
 		a.routesMedia(r)

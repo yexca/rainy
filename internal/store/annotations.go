@@ -106,52 +106,6 @@ func (s *Store) SetRating(ctx context.Context, userID, itemType, id string, rati
 	})
 }
 
-func (s *Store) RecordPlay(ctx context.Context, userID, trackID string, at int64, client, origin string) error {
-	if at <= 0 {
-		at = util.NowMs()
-	}
-	return s.db.Tx(ctx, func(tx *sqlx.Tx) error {
-		var t struct {
-			Title         string  `db:"title"`
-			Artist        string  `db:"artist"`
-			Album         string  `db:"album"`
-			AlbumArtist   string  `db:"album_artist"`
-			AlbumID       string  `db:"album_id"`
-			ArtistID      string  `db:"artist_id"`
-			AlbumArtistID string  `db:"album_artist_id"`
-			Duration      float64 `db:"duration"`
-		}
-		if err := tx.GetContext(ctx, &t, `SELECT title, artist, album, album_artist, album_id, artist_id, album_artist_id, duration
-			FROM `+TracksFrom(ctx)+` WHERE id = ?`, trackID); err != nil {
-			return notFound(err)
-		}
-		artists, err := trackArtistIDs(ctx, tx, []string{trackID})
-		if err != nil {
-			return err
-		}
-		items := [][2]string{{"track", trackID}, {"album", t.AlbumID}}
-		for _, id := range artists {
-			items = append(items, [2]string{"artist", id})
-		}
-		for _, it := range items {
-			if it[1] == "" {
-				continue
-			}
-			if _, err := tx.ExecContext(ctx, `INSERT INTO annotations (user_id, item_type, item_id, play_count, played_at)
-				VALUES (?, ?, ?, 1, ?)
-				ON CONFLICT (user_id, item_type, item_id) DO UPDATE SET play_count = annotations.play_count + 1,
-					played_at = MAX(annotations.played_at, excluded.played_at)`, userID, it[0], it[1], at); err != nil {
-				return err
-			}
-		}
-		_, err = tx.ExecContext(ctx, `INSERT INTO play_history (user_id, track_id, played_at, client, origin,
-				title, artist, album, album_artist, artist_id, album_id, duration)
-			VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-			userID, trackID, at, client, origin, t.Title, t.Artist, t.Album, t.AlbumArtist, t.ArtistID, t.AlbumID, t.Duration)
-		return err
-	})
-}
-
 func (s *Store) RecentlyPlayedTracks(ctx context.Context, userID string, limit int) ([]model.Track, error) {
 	if limit <= 0 {
 		limit = 50

@@ -103,7 +103,8 @@ rainy/
 - The server may run on Windows during development — never hardcode `/` for OS paths.
 - Logging: `log/slog` (JSON handler in docker, text handler in dev). No `fmt.Println`.
 - Errors: wrap with `fmt.Errorf("doing x: %w", err)`. Store returns `store.ErrNotFound` for
-  missing rows (HTTP 404 / Subsonic error 70), `store.ErrConflict` for unique violations (409) and
+  missing rows (HTTP 404 / Subsonic error 70), `store.ErrConflict` for unique violations (409),
+  `store.ErrOutdated` for a write based on something older than what is stored (409 `outdated`) and
   `store.ErrInvalid` for bad arguments (400).
 - Context: every store / service method takes `ctx context.Context` first.
 - Keep packages free of import cycles: `db`, `model`, `util`, `config`, `buildinfo`, `deps`,
@@ -180,7 +181,7 @@ Runtime-editable settings live in the `settings` table (see `model.Settings`, §
 ## 5. Backend contracts
 
 ### 5.1 Database
-The schema is the numbered migrations `internal/db/migrations/0001_init.sql` … `0025_track_sound_span.sql`; read them,
+The schema is the numbered migrations `internal/db/migrations/0001_init.sql` … `0027_bookmark_deletions.sql`; read them,
 their column comments are part of this contract. Migrations are embedded, applied in lexical order, each in its own
 transaction, and tracked in `schema_migrations(version TEXT PK, applied_at INTEGER)`. Released migrations are immutable;
 a schema change adds the next number (see [Migrations](../development/migrations.md)).
@@ -204,11 +205,13 @@ with `/`, text columns `NOT NULL DEFAULT ''` unless NULL carries meaning.
 | `genres`, `track_genres` | hash id; `(track_id, genre_id)` | genre names (unique, NOCASE) and their tracks |
 | `track_artists` | `(track_id, role, position)` | every artist of a track (§5.8): one row per artist of its ARTIST tag (`role` `'artist'`) and of its effective album artist (`'album_artist'`), 0-based `position` in tag order, `artist_id` = `util.ArtistID` of the single name, or the artist that name is an alias of (`artist_aliases`), `name` as spelled on the track (two rows of a track may share an id); indexed by `(artist_id, role)`; cascade on track delete. `tracks.artist` / `album_artist` keep the joined display strings and `tracks.artist_id` / `album_artist_id` the first ids |
 | `annotations` | `(user_id, item_type, item_id)` | stars, ratings, play counts and last play per user for tracks, albums, artists |
-| `play_history` | autoincrement | one row per play with the client, a snapshot of title, artist, album, album artist, their ids and duration, and `origin`: how the song got into the web player's queue (`model.PlayOrigin…`: `user`, `auto` infinite mode or "Play similar songs", `mix` a daily or weekly mix, `picks` the home page's song picks; `''` unknown: recorded before the column, by a Subsonic client, or not reported). Only the recommendations read `origin` (§5.18) |
-| `track_skips` | autoincrement | songs a user moved on from early in the web player (§9.2), one row per skip with `skipped_at`: no play, so reports, histories, play counts and scrobbling know nothing of them; only the recommendations read them. Rows older than `store.SkipKeep` (180 days) are deleted with the next skip of any user and at startup; cascade on user and track delete |
+| `play_history` | autoincrement | one row per play with the client, a snapshot of title, artist, album, album artist, their ids and duration, and `origin`: how the song got into the web player's queue (`model.PlayOrigin…`: `user`, `auto` infinite mode or "Play similar songs", `mix` a daily or weekly mix, `picks` the home page's song picks; `''` unknown: recorded before the column, by a Subsonic client, or not reported). Only the recommendations read `origin` (§5.18). `listened`: seconds of the recording that were heard (0 = not reported). `report_key`, unique per user unless `''`: `id:` and the id the player gave the play, or `at:<track id>:<start ms>` for a play reported with a start time but no id; it tells a repeated report from a new play (§5.16) |
+| `track_skips` | autoincrement | songs a user moved on from early (§5.16), one row per skip with `skipped_at`, the time the song was played: no play, so reports, histories, play counts and scrobbling know nothing of them; only the recommendations read them. Rows older than `store.SkipKeep` (180 days) are deleted with the next skip of any user and at startup; cascade on user and track delete |
+| `play_reports` | `(user_id, id)` | the play reports with an id that are no play (§5.16): `track_id` and `started_at` of the first report, the largest `listened` of any, and `result`: `none` (a later report of the id may still make it a play or a skip) or `skipped` (final). A report that becomes a play moves to `play_history`. Rows not reported again for `store.SkipKeep` are deleted along with old skips; cascade on user and track delete |
 | `playlists`, `playlist_tracks` | id; `(playlist_id, position)` | positions are 0-based and contiguous; entries have no FK so they survive missing or purged tracks |
-| `play_queues` | `user_id` | JSON `track_ids` and parallel `segments` (segment position per entry, 0 = the whole track), `current_id`, `current_index` (−1 = first occurrence of `current_id`), `position_ms`, `changed_by` |
-| `bookmarks` | `(user_id, track_id)` | position and comment; shared by Subsonic bookmarks and the web player's program resume |
+| `play_queues` | `user_id` | JSON `track_ids` and parallel `segments` (segment position per entry, 0 = the whole track), `current_id`, `current_index` (−1 = first occurrence of `current_id`), `position_ms`, `changed_by`, `updated_at` (when the change was made, §7.4) |
+| `bookmarks` | `(user_id, track_id)` | position and comment; shared by Subsonic bookmarks and the web player's program resume; `updated_at` is when the change was made (§7.4) |
+| `bookmark_deletions` | `(user_id, track_id)` | `deleted_at`: when the user deleted the bookmark of a track, or cleared one that did not exist, so that an older position arriving later is refused (§7.4). No reader of `bookmarks` sees it. A track is here or in `bookmarks`, never in both. Rows older than `store.BookmarkDeletionKeep` (180 days) are deleted with the next deletion of any user and at startup; cascade on user and track delete |
 | `artist_members` | `(group_id, member_id)` | the members of a group (§5.4): artist ids (`util.ArtistID` of each name, never equal) and the names as a manager entered them, 0-based `position` in the group's list, `created_at`; indexed by `member_id`; no FK, so rows outlive the artists' songs and rescans |
 | `artist_aliases` | `alias_id` | the other names merged into an artist (§5.4): `alias_id` / `artist_id` = `util.ArtistID` of `alias_name` / `artist_name` (never equal; an artist with aliases is never an alias), 0-based `position` in the artist's list, `display` 1 on at most one alias per artist (partial unique index; none: shown with `artist_name`), `created_at`; indexed by `artist_id`; no FK, user state that rescans keep |
 | `program_folders` | `(library_id, path)` | library folders (library-relative, never the root) whose tracks, in them and below them, are program episodes (`Track.Program`, §5.4); cascade on library delete |
@@ -221,7 +224,7 @@ with `/`, text columns `NOT NULL DEFAULT ''` unless NULL carries meaning.
 
 Indexes cover the common lookups: tracks by album (`album_id, disc_number, track_number`), artist, album artist,
 `(library_id, dir)`, `created_at` and `(size, missing)` (moved-file candidates, §5.8; no index leads with the boolean `missing`, so the planner finds an album's tracks through the album index); albums by album artist, sort name, `created_at`, year; play history by
-`(user_id, played_at DESC)` and `(user_id, track_id, played_at)`; skips by `(user_id, skipped_at)`, track and time; the scrobble queue by `(service, next_attempt_at)`
+`(user_id, played_at DESC)` and `(user_id, track_id, played_at)`; skips by `(user_id, skipped_at)`, track and time; bookmark deletions by track and time; the scrobble queue by `(service, next_attempt_at)`
 and `(user_id, service, played_at)`.
 
 `internal/db`:
@@ -346,10 +349,11 @@ type Playlist struct {
     ID, Name, Comment, OwnerID string; OwnerName string /*joined*/; Public bool
     SongCount int; Duration float64 /*computed via join over non-missing tracks*/
     CreatedAt, UpdatedAt int64; CoverArt string /*computed "pl-<id>_<v>"*/
+    Version string /*json omitempty; of the visible tracks (§7.4), empty in lists and from GetPlaylist*/
     AlbumsUpdatedAt int64 /*json:"-"; latest updated_at of its tracks' albums, versions CoverArt*/
 }
 type PlayQueue struct { TrackIDs []string; Segments []int /*segment position per entry, 0 = whole track*/
-    CurrentID string; PositionMs int64; ChangedBy string /*"web" or the Subsonic client name*/; UpdatedAt int64
+    CurrentID string; PositionMs int64; ChangedBy string /*the player named by the web app or another /api client, or the Subsonic client name*/; UpdatedAt int64
     CurrentIndex int /*json:"-"; position of the current entry in TrackIDs, normalized by the store (CurrentPos)*/ }
 type Bookmark struct { TrackID string; PositionMs int64; Comment string; CreatedAt, UpdatedAt int64 }
 type ProgramFolder struct { LibraryID int64; Path string; CreatedAt int64 } // json: libraryId,path,createdAt; Path never ""
@@ -402,6 +406,12 @@ type LxSource struct {
 
 const PlayOriginUnknown, PlayOriginUser, PlayOriginAuto, PlayOriginMix, PlayOriginPicks = "", "user", "auto", "mix", "picks" // play_history.origin
 func PlayOrigin(reported string) string                  // reported when known, else PlayOriginUnknown
+const PlayEndFinished, PlayEndNext, PlayEndOther = "finished", "next", "other" // how a play ended; "" = it goes on, or unknown
+const PlayResultPlayed, PlayResultSkipped, PlayResultNone, PlayResultNotFound = "played", "skipped", "none", "notFound"
+type PlayReport struct { ID, TrackID string; StartedAt int64 /*unix ms*/; Listened float64 /*seconds of the recording*/; End, Origin string }
+func ValidPlayEnd(end string) bool; ValidPlayOrigin(origin string) bool                   // "" is valid
+func PlayResult(duration, listened float64, end string, program bool) string             // the rules of §5.16
+func Heard(duration, listened float64, end string) bool  // listened to: finished, or ≥ min(duration / 2, 30 s); an unknown duration (≤ 0) has no half
 // play_history row for the listening history (§5.17). Names, ids and duration come from the live track when it
 // still exists, else from the snapshot taken at play time; Track is the live track (annotations filled), nil when
 // purged or missing (a named field, never embedded: see Track.MarshalJSON).
@@ -526,7 +536,7 @@ annotation that credits someone (feat., ft., featuring, with, prod., CV, Vo.) ne
 
 ### 5.4 store (`internal/store`)
 ```go
-var ErrNotFound, ErrConflict /*unique violation*/, ErrInvalid /*bad argument, wrapped*/ error
+var ErrNotFound, ErrConflict /*unique violation*/, ErrOutdated /*something newer is stored*/, ErrInvalid /*bad argument, wrapped*/ error
 type Store struct{ ... }
 func New(d *db.DB) *Store
 func (s *Store) DB() *db.DB   // for package-local specialised queries elsewhere (read via R, write via W)
@@ -611,7 +621,7 @@ type Adoption struct { Keep, From string }; type Adopted struct { Albums, Artist
 AdoptFile(ctx, keepID, fromID string) error // the missing track keepID takes over the file of the live track fromID, so a
                                          // song keeps the id that existed first. One tx: fromID's track annotations merge into
                                          // keepID's per user (earliest star, keepID's rating unless 0, plays summed, latest play),
-                                         // bookmarks keep the later updated_at, play_history / track_skips / playlist_tracks / scrobble_queue /
+                                         // bookmarks and their deletions keep the later change, play_history / track_skips / play_reports / playlist_tracks / scrobble_queue /
                                          // edit_log / track_genres / track_artists / track_segments / track_loudness and the JSON ids of play_queues, daily_mixes,
                                          // weekly_mixes (deduplicated in mixes) move to keepID; fromID's row is deleted and keepID
                                          // gets its file, tag and segment columns (created_at stays), missing = 0; then albums,
@@ -717,10 +727,15 @@ SetRating(ctx, userID, itemType, id string, rating int) error   // 0 clears; unk
 RecordPlay(ctx, userID, trackID string, at int64, client, origin string /*model.PlayOrigin…*/) error // +1 play_count & latest played_at on track, its album and
                                      // each of its artists and album artists once;
                                      // insert play_history with the track's title/artist/album/album artist/ids/duration snapshot
+RecordPlayOnce(ctx, userID, trackID string, at, reported int64 /*the start as the player sent it*/, client, origin string) (bool, error)
+                                     // RecordPlay unless the user has a play of the track reported with the same start: false
+type ReportedPlay struct { Result /*model.PlayResult…*/, TrackID string; PlayedAt int64; New bool /*recorded by this call*/ }
+ReportPlay(ctx, userID, client string, p model.PlayReport) (ReportedPlay, error) // judges and stores a report (§5.16) in one tx, once per
+                                     // user and p.ID also when it comes twice at once; unknown track of a new report → ErrNotFound
 RecentlyPlayedTracks(ctx, userID string, limit int) ([]model.Track, error) // distinct, newest first, without missing ones; limit ≤ 0 = 50
 const SkipKeep = 180 days
 RecordSkip(ctx, userID, trackID string, at int64) error // a track_skips row, nothing else (0 = now); prunes; program episodes: no-op; ErrNotFound
-PruneSkips(ctx) error                // deletes the skips older than SkipKeep; app.New runs it
+PruneSkips(ctx) error                // deletes the skips and play_reports older than SkipKeep; app.New runs it
 type Skip struct { TrackID string; SkippedAt int64 }
 SkipsSincePlayed(ctx, userID string, since int64) ([]Skip, error) // the user's skips since then that no later play of the same track follows
 
@@ -745,7 +760,7 @@ SimilarArtistIDs(ctx, artistIDs []string, limit int) ([]string, error) // album 
                                      // given artists' ones, most similar first (§5.18 Similar artists); never a given artist
 TrackGenreIDs(ctx, trackIDs []string) ([]string, error)
 const WebPlayer = "web"              // the play_history client of the web player
-type TogetherQuery struct { Seeds []string; Skip map[string]bool; SkipArtists []string; Since int64; Limit int }
+type TogetherQuery struct { Seeds []string; Skip map[string]bool; SkipArtists []string; Since int64; Limit int; Only *CandidateFilter }
 type TogetherCandidate struct { Candidate; Strength float64 /*(0, 1]*/ }
 PlayedTogether(ctx, userID, q TogetherQuery) ([]TogetherCandidate, error) // songs the user plays around the same time as the seeds or keeps
                                      // in a playlist with them (§5.18), strongest first, equals in random order; only this user's
@@ -764,7 +779,10 @@ TrackLinksOf(ctx, trackIDs []string) (map[string]*TrackLinks, error) // track ar
                                      // with neither are left out
 type Candidate struct { ID, ArtistID, AlbumArtistID, AlbumID string; Duration float64; Plays int; PlayedAt int64; Starred bool; Rating int }
 type CandidateQuery struct { ArtistIDs, GenreIDs []string /*artist or album artist listed OR has a genre; both empty = all*/
-    Played string /*PlayedAny "" | PlayedNever | PlayedBefore*/; Before int64; Favorites bool /*starred or ≥ 2 plays*/; Limit int /*0 = 50, ≤ 1000*/ }
+    Played string /*PlayedAny "" | PlayedNever | PlayedBefore*/; Before int64; Favorites bool /*starred or ≥ 2 plays*/; Limit int /*0 = 50, ≤ 1000*/
+    Only *CandidateFilter }
+type CandidateFilter struct { Exclude []string; ShorterThan float64 /*seconds, 0 = any*/; NoInstrumentals bool } // applied before the
+                                     // limit, so a sample stays full; also leaves out songs the user rated one star
 RecommendCandidates(ctx, userID string, q CandidateQuery) ([]Candidate, error) // random sample of non-missing tracks outside program
                                      // folders with the user's signals; every match is as likely as any other, in random order
 type DailyMixRow struct { Day string; TrackIDs []string; CreatedAt int64 }
@@ -800,26 +818,39 @@ const MaxPlaylistTracks = 10000 // entries of a playlist, hidden ones included (
 ListPlaylists(ctx, userID string) ([]model.Playlist, error) // own + public, by name
 GetPlaylist(ctx, id string) (*model.Playlist, error) // whoever asks: callers check owner and public
 PlaylistTracks(ctx, id, userID string) ([]model.Track, error) // playlist order, missing and out-of-scope tracks skipped (the "visible" list)
-CreatePlaylist(ctx, *model.Playlist, trackIDs []string) error; UpdatePlaylist(ctx, *model.Playlist) error; DeletePlaylist(ctx, id) error
-SetPlaylistTracks(ctx, id string, trackIDs []string) error // replaces the visible order; entries of hidden tracks stay right after
+PlaylistVersion(visible []model.Track) string // of the PlaylistTracks answer (§7.4); a package function
+CreatePlaylist(ctx, *model.Playlist, trackIDs []string) error // fills the playlist with what was stored, Version included
+DeletePlaylist(ctx, id) error
+// The writes below answer with the playlist as they left it, Version included, read in their own transaction: read
+// afterwards, it could be the version of another change that the caller has not seen. A non-nil ifVersion other than the
+// version of the visible list → ErrOutdated and nothing changes.
+type PlaylistChanges struct { Name, Comment *string; Public *bool } // nil leaves a field as it is
+UpdatePlaylist(ctx, id string, PlaylistChanges) (*model.Playlist, error)
+SetPlaylistTracks(ctx, id string, trackIDs []string, ifVersion *string) (*model.Playlist, error) // replaces the visible order; entries of hidden tracks stay right after
                                      // the visible entry they followed (of a song listed twice, the same occurrence; at the end when it was
                                      // removed); entries of purged tracks are dropped
-AppendPlaylistTracks(ctx, id string, trackIDs []string) error
-RemovePlaylistPositions(ctx, id string, positions []int) error // indexes into the visible list (like Subsonic songIndexToRemove);
+AppendPlaylistTracks(ctx, id string, trackIDs []string) (*model.Playlist, error)
+RemovePlaylistPositions(ctx, id string, positions []int, ifVersion *string) (*model.Playlist, error) // indexes into the visible list (like Subsonic songIndexToRemove);
                                      // out-of-range ignored; then renumber contiguous
 
 // Queue, bookmarks, radio, settings, edit log, trash, stats
 GetPlayQueue(ctx, userID) (*model.PlayQueue, error) // empty queue (non-nil TrackIDs) when none is saved, never ErrNotFound;
                                      // Segments always holds one position per track id
-SavePlayQueue(ctx, userID string, q *model.PlayQueue) error // Segments of another length (Subsonic: nil) or with negatives → zeros
+SavePlayQueue(ctx, userID string, q *model.PlayQueue, ageMs int64) error // Segments of another length (Subsonic: nil) or with negatives → zeros;
+                                     // sets UpdatedAt; ErrOutdated when a later change is stored (§7.4)
 ListSegments(ctx, trackID) ([]model.Segment, error)  // in time order, [] without a sheet (no scope check: callers read the track first)
 SetSegments(ctx, trackID, sig string, segs []model.Segment) error // scanner only: replaces the rows (positions renumbered 1…n),
                                      // segment_count and segments_sig; bumps updated_at when the segments change; unknown track → no-op
 TrackLoudness(ctx, trackID string, size, mtime int64) (model.Loudness, error) // of that file version, else ErrNotFound (no scope check: callers read the track first)
 SetTrackLoudness(ctx, trackID string, size, mtime int64, l model.Loudness) error // replaces another version's; unknown track → no-op
-ListBookmarks(ctx, userID) ([]model.Bookmark, error); UpsertBookmark(ctx, userID string, b *model.Bookmark) error; DeleteBookmark(ctx, userID, trackID) error
+ListBookmarks(ctx, userID) ([]model.Bookmark, error)
+UpsertBookmark(ctx, userID string, b *model.Bookmark) error // with its comment, as a change made now
+DeleteBookmark(ctx, userID, trackID string, ageMs int64) error // no bookmark: no error; records the deletion; prunes; ErrOutdated like SavePlayQueue
 TrackBookmarks(ctx, userID string, trackIDs []string) ([]model.Bookmark, error) // of readable tracks only, unordered
-SetBookmarkPosition(ctx, userID, trackID string, positionMs int64) (*model.Bookmark, error) // keeps an existing comment
+SetBookmarkPosition(ctx, userID, trackID string, positionMs, ageMs int64) (*model.Bookmark, error) // keeps an existing comment; ErrOutdated like
+                                     // SavePlayQueue, also when the bookmark was deleted later
+const BookmarkDeletionKeep = 180 days
+PruneBookmarkDeletions(ctx) error    // deletes the records older than BookmarkDeletionKeep; app.New runs it
 ListRadioStations(ctx) ([]model.RadioStation, error); GetRadioStation(ctx, id); CreateRadioStation(ctx, *model.RadioStation) error; UpdateRadioStation; DeleteRadioStation
 GetSettings(ctx, defaults model.Settings) (model.Settings, error); SaveSettings(ctx, model.Settings) error // unknown keys and
                                      // values that do not decode are ignored, one by one: the default stands
@@ -856,7 +887,7 @@ All returned tracks/albums/artists/playlists have computed fields filled:
 returned by the API as they are.
 
 **Deletes.** What goes with a row, and what stays:
-- A track (`DeleteTracks`, `PurgeLibrary`) takes its genre and artist links, segments, loudness and skips (cascade), and
+- A track (`DeleteTracks`, `PurgeLibrary`) takes its genre and artist links, segments, loudness, skips and play reports (cascade), and
   every user's annotation and bookmark of it. Playlist entries, queues, stored mixes and plays (with their snapshot) keep
   its id, and edit log entries stay.
 - A library (`PurgeLibrary`, `DeleteEmptyRemovedLibraries`) takes its program folders and grants (cascade), and
@@ -1897,8 +1928,8 @@ Rules:
 ### 5.16 scrobble
 Sends plays, "now playing" and loved tracks to the users' linked Last.fm and ListenBrainz accounts. Nothing is sent for a
 service while its admin setting (`lastfmEnabled`, `listenBrainzEnabled`, both off by default) is off; Last.fm also needs
-the administrator's API key and shared secret. Every completed play goes through `Played` (native `POST /api/scrobble`
-and Subsonic `scrobble` with `submission=true`), "now playing" through `NowPlaying`, and starring / unstarring tracks
+the administrator's API key and shared secret. Every play goes through `Report` (native `POST /api/plays`) or `Played`
+(native `POST /api/scrobble` and Subsonic `scrobble` with `submission=true`), "now playing" through `NowPlaying`, and starring / unstarring tracks
 (native `POST /api/star` type `track`, Subsonic `star`/`unstar` song ids) through `Loved`.
 ```go
 func New(o Options) *scrobble.Service // starts the sender (unless o.NoWorker)
@@ -1906,8 +1937,11 @@ type Options struct { Store *store.Store; Cipher Cipher /* *auth.Crypto */; Sett
     UserAgent, LastfmAPI, LastfmAuthURL, ListenBrainzAPI string /*tests*/; NoWorker bool }
 func (s *Service) Close(); Wake(); Flush(ctx)                // Close waits for requests in flight; Flush: send every due queued play
                                                              // (the sender calls it)
-func (s *Service) Played(ctx, userID, trackID string, at int64, client, origin string) error // store.RecordPlay, then queue for enabled accounts (without origin);
-                                                             // at ≤ 0 = now; a queueing problem is logged only, the play stays recorded
+func (s *Service) Report(ctx, userID, client string, p model.PlayReport) (result string, err error) // store.ReportPlay, then queue a new play
+                                                             // like Played, also when ctx ends in between; an unknown track is the result notFound
+func (s *Service) Played(ctx, userID, trackID string, startedAt int64, client, origin string) error // store.RecordPlay, with a startedAt > 0
+                                                             // store.RecordPlayOnce, then queue a new play for enabled accounts (without
+                                                             // origin); a queueing problem is logged only, the play stays recorded
 func (s *Service) NowPlaying(userID, trackID string)          // background, best effort
 func (s *Service) Loved(userID string, trackIDs []string, loved bool) // Last.fm track.love / unlove; background, ≤ 50 tracks
 func (s *Service) Status(ctx, userID) ([]AccountStatus, error) // every service, in Services order
@@ -1927,7 +1961,17 @@ type Error struct { Service string; Code int; Message string }; func (e *Error) 
 var ErrInvalid, ErrDisabled, ErrNotConfigured, ErrNotLinked, ErrExpired error
 ```
 Rules:
-- **Queue**: `Played` queues a snapshot (title, artist, album, album artist, track number, duration, MusicBrainz id,
+- **Play reports**: a player says how long it played a song and how that ended; `model.PlayResult` decides what it was:
+  *played* once at least half of the song or 240 s were heard, whichever is less (240 s when its duration is unknown),
+  however and whether or not it ended; *skipped* when the listener moved on (`end` `next`) before half of it or 30 s,
+  whichever is less (30 s when unknown); *none* otherwise, and for a program episode in place of skipped. A play is
+  recorded with `listened`, a skip in `track_skips`, both with the time the song started; ≤ 0 or a time in the future is now.
+  Reports with the id of an earlier one of the user belong to the same play: the largest `listened` counts, *none* may
+  become *played* or *skipped*, and those two are final, so an answer that got lost is repeated without counting twice.
+  Track and start are those of the first report.
+- **Repeated plays without an id**: `Played` with a start time counts a song once per user and start in ms, and answers a
+  repeat like the first; without a start time every call counts.
+- **Queue**: `Report` and `Played` queue a snapshot (title, artist, album, album artist, track number, duration, MusicBrainz id,
   time) for each enabled, linked account of an active service, skipping tracks without a real title and artist
   (`[Unknown Artist]`) and, for Last.fm, tracks of 30 s or less (an unknown length is sent); `[Unknown Album]` is sent
   without an album. Program episodes (`Track.Program`) are never queued, reported as now playing or loved; their plays
@@ -2010,6 +2054,11 @@ func (s *Service) KeepMixesInMemory()                                           
 const DefaultMixSize, MaxMixSize, MaxSeeds, MaxExclude, DailySize, WeeklySize, PicksSize = 10, 50, 10, 1000, 30, 50, 12
 type MixQuery struct { Seeds, Exclude []string; Limit int; Similar bool }
 func (s *Service) Mix(ctx, userID string, q MixQuery) ([]model.Track, error)       // ErrInvalid beyond the limits
+const MaxQueue, MaxFilterMinutes = 500, 600
+type QueueEntry struct { TrackID, Origin string; Listened *float64 /*seconds, nil = unknown*/; End string }
+type NextQuery struct { Queue []QueueEntry; Current int /*-1: empty queue*/; SimilarTo string; Limit int /*as Mix*/
+    NoInstrumentals bool; Minutes int /*songs shorter than that only; 0 = any*/ }
+func (s *Service) Next(ctx, userID string, q NextQuery) ([]model.Track, error)     // ErrInvalid beyond the limits
 type DailyMix struct { Date string /*local YYYY-MM-DD*/; CreatedAt int64; Tracks []model.Track } // json date createdAt tracks
 func (s *Service) Daily(ctx, userID string, loc *time.Location) (*DailyMix, error)  // loc nil = UTC
 type WeeklyMix struct { Week string /*local YYYY-MM-DD of the week's Monday*/; CreatedAt int64; Tracks []model.Track } // json week createdAt tracks
@@ -2055,6 +2104,16 @@ Rules:
   played together with the seeds (0.6–0.9, only with seeds, see below), with the
   seeds' genres (0.55), and a random fill (0.25); seeds and `Exclude` are never picked. With `Similar` the random fill
   comes only after every song of the other sources, whatever its score, to fill a mix that these leave short.
+- **Next** continues a queue: a mix whose seeds are chosen from what happened to the queued songs, and which never picks a
+  queued song. The seeds are the last 5 distinct songs, in queue order, among
+  - the ones listened to (`model.Heard`), however far back;
+  - the current one and later ones that the user queued (any origin but `auto`) and has not skipped (the rule of §5.16);
+  - the ones whose `Listened` is unknown, unless their origin is `auto`: a queue restored from the server.
+  A suggestion (`auto`) is a seed only once it was listened to. Missing songs and program episodes never are. Without seeds
+  the mix goes by the user's top artists. With `SimilarTo` the seeds are that song and the last 2 of the above that follow it
+  in the queue (its last place up to the current entry), and the mix is `Similar`. `NoInstrumentals` and `Minutes` apply to every
+  source before its limit (`store.CandidateFilter`), like the exclusion of queued songs, so the answer has `Limit`
+  songs while the library has them.
 - **Played together** (`store.PlayedTogether`; the mixes of a day or week don't use it): computed on request from
   `play_history` and the playlists, nothing is stored. Only plays the user chose count, of the last two years: origin `user`,
   or unknown from another client than the web player. A web play of unknown origin (all of them before origins were
@@ -2365,7 +2424,8 @@ the span: then the file is measured again, and the stored measurement stands whe
 - `scrobble`: `submission=false` → now playing, the last `id` (+ `scrobble.NowPlaying`); `true` → `scrobble.Played`
   (`store.RecordPlay` plus the Last.fm / ListenBrainz queue, §5.16; at most 1000 ids per submission, enough for an
   offline backlog without keeping other writes waiting). Each `time` (ms) pairs with the `id` at its position; a blank
-  or missing `time` means now and a future one is clamped to now. Every `time` is checked before anything is recorded,
+  or missing `time` means now and a future one is clamped to now. A song counts once per user and `time`: a client
+  that sends a submission again gets ok, and nothing is added. Every `time` is checked before anything is recorded,
   so an invalid one fails the whole submission with error 0. Songs that are unknown, purged or outside the user's
   libraries are skipped and logged, the others are recorded and the answer is ok, so an offline backlog that names a
   deleted song is not failed and re-sent with its other plays counted again. A database error stops the submission; the
@@ -2397,10 +2457,10 @@ the span: then the file is measured again, and the stored measurement stands whe
 - JSON responses are `Cache-Control: no-store`.
 - Errors: HTTP status + `{"error":{"code":"<code>","message":"<human text>"}}`, codes:
   `bad_request 400, unauthorized 401, forbidden 403, not_found 404, method_not_allowed 405, conflict 409,
-  demo_read_only 403, readonly 409, rate_limited 429, internal 500, not_implemented 501, unavailable 503,
+  outdated 409, demo_read_only 403, readonly 409, rate_limited 429, internal 500, not_implemented 501, unavailable 503,
   totp_required 401, totp_invalid 401 at login and 400 elsewhere, setup_code_invalid 401`.
   In demo mode `demoReadOnly` (`internal/api/demo.go`) answers `403 demo_read_only` before routing for every method
-  but GET, HEAD and OPTIONS, except the read-only POSTs `/recommend/mix`, `/manage/rename/preview` and
+  but GET, HEAD and OPTIONS, except the read-only POSTs `/recommend/mix`, `/recommend/next`, `/manage/rename/preview` and
   `/playlists/import/preview`, and for the outbound GETs `/manage/metadata/{search,lyrics,cover}` and
   `/manage/online/{search,cover}`; `/admin/system`, `/admin/libraries`, `/admin/users`, `/admin/sources`,
   `/admin/scrobbling` and `/admin/scan` leave out host paths, email addresses, source links, the Last.fm API key and
@@ -2459,8 +2519,8 @@ the span: then the file is measured again, and the stored measurement stands whe
 | GET | `/api/recent-tracks` | `limit=50 (max 500)` | `Track[]` (this user's play history, newest first, distinct) |
 | GET | `/api/programs` | | `ProgramShow[]`: readable program shows with this user's progress, most recent activity first |
 | GET | `/api/bookmarks` | `trackIds` (comma, ≤ 1000) | `Bookmark[]`: this user's bookmarks of those readable tracks |
-| PUT | `/api/bookmarks/{trackId}` | body `{positionMs ≥ 0}` | `Bookmark` (keeps the comment); 404 for a track the user cannot read |
-| DELETE | `/api/bookmarks/{trackId}` | | 204, also when there is none; 404 for a track the user cannot read |
+| PUT | `/api/bookmarks/{trackId}` | body `{positionMs ≥ 0, ageMs?}` | `Bookmark` (keeps the comment); 404 for a track the user cannot read; 409 `outdated` when a later position or deletion is stored (§7.4) |
+| DELETE | `/api/bookmarks/{trackId}` | `ageMs?` | 204, also when there is none; 404 for a track the user cannot read; 409 `outdated` when a later position or deletion is stored (§7.4) |
 
 `Home` = `{recentlyAdded: Album[12], recentlyPlayed: Album[12], random: Album[12], stats: {tracks,albums,artists}}`; program shows and episodes stay out of the shelves and totals. `recentlyAdded` holds the newest albums whose `createdAt` lies within the last 14 days (none when nothing was added in that time); `stats.albums` counts every album. `random` (Discover) is a random pick the server keeps in memory per user for an hour (`discoverTTL`) and reads again on each request, so stars and names are current; it picks again when the hour is up, with `reshuffle=1`, when an album of the pick is gone or no longer readable, when a pick shorter than 12 no longer covers every album, and after a restart.
 Tracks in `/api/tracks` include `missing` only when requested; `missing` filter parameters are only
@@ -2477,8 +2537,10 @@ narrowed. Bookmarks are shared with Subsonic `getBookmarks`.
 |---|---|---|---|
 | POST | `/api/star` | `{type:'track'|'album'|'artist', ids:string[], starred:boolean}` | 204 |
 | POST | `/api/rating` | `{type, id, rating:0-5}` | 204 |
+| POST | `/api/plays` | `{player: string (1–64 bytes), plays: PlayReport[] (1–100)}` | `PlayResults`, in the order of `plays`: what each was, `played`, `skipped`, `none`, or `notFound` for a song that is gone or outside the user's libraries (`scrobble.Report`, §5.16). A player gives every play an `id` (1–64 characters) of its own and may report it again, with the same `id`, when it gets no answer or the song went on. `startedAt` ≤ 0 or in the future = now; `end` absent = it goes on or nobody knows; 400, with nothing recorded, for a missing or negative `listened`, a missing `trackId` or `id`, and unknown `end` or `origin` values |
+| POST | `/api/now-playing` | `{trackId, player: string (1–64 bytes)}` | 204 (now playing + `scrobble.NowPlaying`; 404 unknown track) |
 | POST | `/api/scrobble` | `{trackId, submission:boolean, time?:number /*ms, 0 = now*/, player?:string /*default "web"*/, origin?:PlayOrigin}` | 204 (`origin` of a completed play is stored with it, a missing or unknown one as unknown; submission → `scrobble.Played`, else now playing + `scrobble.NowPlaying`; starring tracks → `scrobble.Loved`, §5.16) |
-| POST | `/api/skip` | `{trackId}` | 204 (`store.RecordSkip`: the user moved on early; no play, never sent to a scrobbling service; ignored for program episodes) |
+| POST | `/api/skip` | `{trackId}` | 204 (`store.RecordSkip`: a client that judges skips itself; no play, never sent to a scrobbling service; ignored for program episodes) |
 
 Star and rating requests reject unknown item ids with `404` and leave annotations unchanged.
 
@@ -2486,22 +2548,40 @@ Star and rating requests reject unknown item ids with `404` and leave annotation
 | Method | Path | Body | Response |
 |---|---|---|---|
 | GET | `/api/playlists` | | `Playlist[]` (own + public) |
-| POST | `/api/playlists` | `{name (≤ 200), comment? (≤ 2000), public?, trackIds? (≤ 10000)}` | 201 `Playlist` |
+| POST | `/api/playlists` | `{name (≤ 200), comment? (≤ 2000), public?, trackIds? (≤ 10000)}` | 201 `SavedPlaylist` (`Playlist & {version: string}`) |
 | POST | `/api/playlists/import/preview` | `{text, baseDir?, libraryId?}` | `PlaylistImportPreview`; reads the index without creating a playlist |
 | GET | `/api/playlists/{id}/export` | | UTF-8 M3U8 attachment; same visibility as the playlist |
-| GET | `/api/playlists/{id}` | | `PlaylistDetail` (`Playlist & {tracks: Track[], readonly: boolean}`) |
-| PUT | `/api/playlists/{id}` | `{name?, comment?, public?}` | `Playlist` |
+| GET | `/api/playlists/{id}` | | `PlaylistDetail` (`SavedPlaylist & {tracks: Track[], readonly: boolean}`) |
+| PUT | `/api/playlists/{id}` | `{name?, comment?, public?}` (a field left out keeps what is stored) | `SavedPlaylist` |
 | DELETE | `/api/playlists/{id}` | | 204 |
-| POST | `/api/playlists/{id}/tracks` | `{trackIds}` (append) | `Playlist`; `400` when the playlist would exceed 10000 entries (`store.MaxPlaylistTracks`; create and replace too, except a replace that does not grow a larger playlist) |
-| PUT | `/api/playlists/{id}/tracks` | `{trackIds}` (replace the visible order, `store.SetPlaylistTracks`) | `Playlist` |
-| DELETE | `/api/playlists/{id}/tracks` | `{positions:number[]}` (indexes into the visible list) | `Playlist` |
+| POST | `/api/playlists/{id}/tracks` | `{trackIds}` (append) | `SavedPlaylist`; `400` when the playlist would exceed 10000 entries (`store.MaxPlaylistTracks`; create and replace too, except a replace that does not grow a larger playlist) |
+| PUT | `/api/playlists/{id}/tracks` | `{trackIds, ifVersion?}` (replace the visible order, `store.SetPlaylistTracks`) | `SavedPlaylist`; 409 `outdated` when the version differs |
+| DELETE | `/api/playlists/{id}/tracks` | `{positions:number[], ifVersion?}` (indexes into the visible list) | `SavedPlaylist`; 409 `outdated` when the version differs |
 | GET | `/api/queue` | | `{trackIds, segments, currentId, currentIndex, positionMs, changedBy, updatedAt, tracks: Track[]}` (`tracks` without missing ones; `segments` and `currentIndex` index the unfiltered `trackIds`, −1 when absent; `positionMs` is the position in the current track's file, also when it plays a segment) |
-| PUT | `/api/queue` | `{trackIds (≤ 10000), currentId, positionMs, currentIndex?, segments?}` (`currentIndex` picks which copy of a song queued twice is current; `segments` holds one segment position per id, 0 = the whole track, else `400`; `positionMs` is a position in the file, so Subsonic clients resume the right place) | 204 |
+| PUT | `/api/queue` | `{trackIds (≤ 10000), currentId, positionMs, currentIndex?, segments?, ageMs?, player? (≤ 64 bytes)}` (`currentIndex` picks which copy of a song queued twice is current; `segments` holds one segment position per id, 0 = the whole track, else `400`; `positionMs` is a position in the file, so Subsonic clients resume the right place; `player` names the device or app for `changedBy`, `web` when it is left out or blank) | 204; 409 `outdated` when a later change is stored |
 | GET | `/api/radios` | | `RadioStation[]` |
 | POST/PUT/DELETE | `/api/radios`, `/api/radios/{id}` (admin) | `{name (≤ 200), streamUrl, homepageUrl?}` (absolute `http(s)` links, ≤ 2048 bytes) | 201 / 200 `RadioStation`, 204 |
 
 Only the owner (or an admin) may modify a playlist; others get 403. Someone else's private playlist, its cover included, is 404 for
 everyone but an admin.
+
+**The last change wins** for the queue and for each bookmark. `ageMs` tells how many milliseconds before the request the
+user made the change (played, moved, edited the queue), so that a client which was offline or in the background does not
+overwrite what another did since; the server's clock decides, and the clocks of the clients play no part. The change is
+dated `ageMs` before the request arrived, which is also the stored `updatedAt`. When something later is stored, the
+request is answered `409 outdated` and changes nothing; a change of the same time or later is stored. For a bookmark the
+latest deletion counts too, also one made while there was none. `ageMs` 0 or left out means just now and is always
+stored, as is every Subsonic write. A stored time in the future (the server's clock was set back) counts as now. A
+negative or fractional `ageMs` is `400`. A client works out `ageMs` when it sends, so a retry reports the same moment.
+
+**Playlist versions**: `version` is an opaque string for the tracks a user sees in a playlist and their order. Another
+order, an added or removed song, and a file that goes missing or comes back change it; the name, comment and visibility
+do not. `GET /api/playlists/{id}` and every write that answers with the playlist carry it, the list of playlists does
+not. A write with `ifVersion` is refused with `409 outdated`, and changes nothing, unless the playlist still has that
+version, so positions never hit another song and a new order never drops one added since; without `ifVersion` nothing is
+checked. After a replace or removal with `ifVersion`, the answered `version` belongs to the list the client made. An
+answer to an append or to new details may include changes that the client has not seen, so its `version` must not be
+paired with an older list. An `outdated` answer does not carry the latest content; the client reads it again.
 
 Playlist files contain at most 10,000 entries and 512 KiB of UTF-8 text. Import accepts
 M3U/M3U8, a BOM, CRLF, comments, and either path separator. Paths are library-relative,
@@ -2773,6 +2853,7 @@ Automatic fallback or one fixed source is chosen with `PUT /api/admin/settings` 
 | Method | Path | Body / Query | Response |
 |---|---|---|---|
 | POST | `/api/recommend/mix` | `{seeds: string[] (≤ 10, newest last), exclude?: string[] (≤ 1000), limit?: number (≤ 50, default 10), similar?: boolean (songs like the seeds only, while there are any)}` | `Track[]` (§5.18; 400 beyond the limits) |
+| POST | `/api/recommend/next` | `NextInput`: the queue (≤ 500, in playing order; `listened` absent = unknown, 0 for songs passed over), `current` (index of the current song, −1 for an empty queue), `similarTo` ("Play similar songs"), `limit` (≤ 50, default 10), `filter` (`instrumentals: true` leaves them out, `minutes` 1–600: shorter songs only) | `{tracks: Track[]}` (`recommend.Next`, §5.18; stores nothing; 400 beyond the limits and for unknown `end` or `origin` values) |
 | GET | `/api/recommend/daily` | `tz?` (IANA; the day the mix belongs to) | `DailyMix` (made and stored on the first request of the day) |
 | GET | `/api/recommend/weekly` | `tz?` (IANA; the week, Monday to Sunday, the mix belongs to) | `WeeklyMix` (made and stored on the first request of the week) |
 | GET | `/api/recommend/picks` | | `SongPicks` (§5.18; every shelf but `onRepeat` is picked anew on every request) |
@@ -2894,7 +2975,9 @@ export interface Playlist {
   id: string; name: string; comment: string; ownerId: string; ownerName: string; public: boolean
   songCount: number; duration: number; createdAt: number; updatedAt: number; coverArt: string
 }
-export interface PlaylistDetail extends Playlist { tracks: Track[]; readonly: boolean }
+/** What the writes answer; `version` is that of the tracks the user sees (§7.4). */
+export interface SavedPlaylist extends Playlist { version: string }
+export interface PlaylistDetail extends SavedPlaylist { tracks: Track[]; readonly: boolean }
 export interface PlaylistImportEntry { line: number; path: string; status: 'matched' | 'missing' | 'ambiguous' | 'invalid'; trackId: string }
 export interface PlaylistImportPreview { entries: PlaylistImportEntry[]; libraries: { id: number; name: string }[] }
 export interface PlayQueue { trackIds: string[]; /** Segment position of each entry (0 = the whole track). */ segments: number[]; currentId: string; currentIndex: number; positionMs: number; /** Client name of the last writer. */ changedBy: string; updatedAt: number; tracks: Track[] }
@@ -3083,6 +3166,11 @@ export interface ServerEvent { type: 'scan' | 'library' | 'nowPlaying'; data: un
 
 // ---- listening & scrobbling
 export type PlayOrigin = 'user' | 'auto' | 'mix' | 'picks' // omitted when unknown
+export type PlayEnd = 'finished' | 'next' /* the listener moved on */ | 'other'
+export interface PlayReport {
+  id: string; trackId: string; startedAt: number /*ms*/; listened: number /*seconds of the recording*/; end?: PlayEnd; origin?: PlayOrigin
+}
+export interface PlayResults { results: { id: string; result: 'played' | 'skipped' | 'none' | 'notFound' }[] }
 export interface Play {
   id: number; trackId: string; playedAt: number; client: string
   title: string; artist: string; album: string; albumArtist: string; artistId: string; albumId: string; duration: number
@@ -3104,7 +3192,11 @@ export interface ListeningReport {
   topArtists: ListeningTopEntry[]; topAlbums: ListeningTopEntry[]; topTracks: ListeningTopTrack[]
   topGenres: ListeningTopEntry[]; clients: ListeningTopEntry[]
 }
-export interface MixInput { seeds: string[]; exclude?: string[]; limit?: number; similar?: boolean }
+export interface NextInput {
+  queue: { trackId: string; origin?: PlayOrigin; listened?: number; end?: PlayEnd }[]
+  current: number; similarTo?: string | null; limit?: number
+  filter?: { instrumentals?: boolean; minutes?: number }
+}
 export interface DailyMix { date: string; createdAt: number; tracks: Track[] }
 export interface WeeklyMix { week: string /* the Monday, local YYYY-MM-DD */; createdAt: number; tracks: Track[] }
 export interface PickReason { kind: 'newArtist' | 'rareArtist' | 'newGenre' | 'rareGenre'; name: string /*of the genre, '' for an artist reason*/ }
@@ -3208,7 +3300,8 @@ features only through the player store, types and dock and the shell slots liste
   aborted one rejects with the browser's `AbortError`. `401` from any call (except auth endpoints)
   invalidates the `['auth']` query so the router redirects to `/login`, after `clearUserSessionState()` (`@/lib/query-client`;
   also on sign-out, even when that request fails, and when another user signs in) has dropped what the user left in this browser: cached queries, the queue,
-  recent searches, and whatever a module registered with `registerSessionReset` (`@/lib/session-reset`). A query is fresh for
+  recent searches, and whatever a module registered with `registerSessionReset` (`@/lib/session-reset`). What still needs the
+  session goes to `registerBeforeSignOut` of the same module: signing out waits for it. A query is fresh for
   30 s, is not refetched on window focus, and is retried once unless the answer was a 4xx.
 - `@/lib/cover` — `coverUrl(coverArt: string, size: number): string` snaps size to 64/128/256/512/1024 (device-pixel aware), returns `''` for empty ids.
 - `@/lib/format` — `formatDuration(sec)`, `formatDurationLong(sec)`, `formatBytes(n)`, `formatDate(ms)`, `formatRelative(ms)`, `formatBitrate`; 0 shows as "—" for dates and as "Never" for a relative time, bytes use binary multiples.
@@ -3269,27 +3362,31 @@ features only through the player store, types and dock and the shell slots liste
   without one, `undefined` for one restored from ids or the server.
   Infinite mode (`engine/infinite.ts`, pure helpers in `lib/infinite.ts`, started by `<AudioEngine/>`): with
   `infinite` on, `repeat` off and a current entry that is neither radio nor a program episode (`program`), when two or
-  fewer entries follow the current one it posts `/recommend/mix` (seeds: see below, ≤ 5;
-  exclude: the last 500 songs of the queue, skipped ones too; limit 10) and calls `appendAuto` (duplicates of queued songs dropped);
+  fewer entries follow the current one it posts `/recommend/next` (`nextInput`: the last 500 songs of the queue with their
+  play facts, no stations; limit 10; `filter` from the queue filters below) and calls `appendAuto` (duplicates of queued songs dropped);
   a request that failed or added nothing is not repeated until the queue changes or moves on (`refillKey`: length, index and
   the ids around the current entry, not what was skipped), and results for a replaced queue are dropped.
   "Play similar songs" (`playSimilar`) sets `similarTo` and `repeat` off, and its queue is refilled the same way whatever
-  `infinite` says (`keepsGoing`), with `similar: true` and other seeds (`mixRequest`): the chosen song, always, and the
-  last 2 seeds below of what follows it in the queue. When the song is the current entry (not as a segment), only what
+  `infinite` says (`keepsGoing`). When the song is the current entry (not as a segment), only what
   follows it is replaced. `similarTo` ends with `playTracks`, `clearQueue`, `clearUpcoming`, `stopSimilar` and with infinite mode
   turned off; the local queue keeps it, the server's does not. While it is set the queue names the song in its header,
   in place of the counts (`player:queue.similarTo`), and the ∞ button is on; without `infinite` it runs `stopSimilar`.
-  Seeds (`mixSeeds`) are the last 5 distinct songs, in queue order, among the entries listened to, however far back, and the
-  current and upcoming entries the user queued themselves and has not skipped. A suggestion (`autoAdded`) is a seed only once it was
-  listened to, also while it is the current entry; radio and program episodes never are. Without any, the request has no
-  seeds and the server goes by the user's top artists (§5.18). The player keeps an outcome per queue entry in memory
-  (`lib/play-outcome.ts`, unit-tested): *listened* after 30 s of real listening (seeks left out; half the length for songs
-  under a minute) or when the entry played to its end, and it stays so; *skipped* when the user moves forward before that
-  (`next()`, `jumpTo` a later entry), unless `overlap` is on (`usePlayback`): the song before counts as listened to by
-  then, and the current one has hardly been heard. Going back, a playback failure (`onTrackFailed`), the auto-stop timer and a new queue
-  skip nothing, and entries passed over have no outcome. `onSkipped` tells the engine of each new skip, and the `Scrobbler`
-  posts `/api/skip` when the entry had started to play and is no radio station, segment entry or program episode. After a restore, the entries before the current one that the
-  user queued count as listened to, as does the current one when its saved position is past that time.
+  Play facts (`lib/play-facts.ts`, unit-tested) are what the player keeps in memory of each queue entry, for the server to
+  judge: `listened`, the seconds heard in the pass that went furthest (seeks left out), and `end`, the strongest of `finished`
+  (played to its end), `next` (the user moved forward: `next()`, `jumpTo` a later entry) and `other`: going back, a playback
+  failure (`onTrackFailed`), the auto-stop timer, a new or changed queue, and any move while `overlap` is on (`usePlayback`), as the
+  song before has been listened to by then and the current one has hardly been heard. Entries passed over have 0 and no `end`.
+  After a restore, `listened` is unknown for the entries before the current one, and the current one has its saved position.
+  Play reports (`engine/play-reporter.ts`): every pass of an entry that sounds, except stations and segment entries, and
+  all of them in demo mode, is a play of its own with a random `id`; repeat-one starts another. When a pass starts
+  sounding the player posts `/now-playing`, and when it ends `/plays`. `end` is `next` at most once per entry, and only when no other
+  pass went further and the entry wasn't played before the page loaded; else it is `other`. When the page is hidden or closed the
+  pass is reported as far as it got, with keepalive and without `end`, and later once more with the same `id`.
+  The outbox (`engine/play-outbox.ts`, unit-tested) stores each report under a `localStorage` key of its own, `rainy.plays.<user id>.<id>`,
+  until the server answered it: also the pass that goes on, once a second, in case the page dies. What is waiting is sent when
+  the player starts and with every ended pass, oldest first, 100 at a time, for the signed-in user only. An answer, or a
+  refusal with a 4xx other than 401 and 429, settles a report; at most 200 wait, the newest. Before signing out the
+  player pauses, sends what is left for at most 3 s, and then deletes the user's reports.
   Queue filters (`lib/queue-filter.ts` `withoutSkipped`, rules in order): long songs (`lib/long-tracks.ts`, while the
   playback pref `skipLongTracks` is on; default on; `longTrackMinutes`, whole minutes 1–600, default 10: `duration` at
   least the limit), then instrumental versions (`instrumental` of the entry, while `skipInstrumentals` is on; default on:
@@ -3497,8 +3594,18 @@ features only through the player store, types and dock and the shell slots liste
   saved with `PUT /api/bookmarks/{id}` every 15 s, on pause, on seek, when the entry changes and on `pagehide`
   (keepalive); within the first 5 s or the last 30 s, and at the end, the bookmark is deleted instead. Unchanged saves
   are skipped. A successful one refreshes the `programs` query and puts the position into the cached album; a deleted
-  bookmark, or an album that is stale or loading, refreshes the album instead.
-  Seeking, play counting and queue sync are the same as for songs; scrobbles of episodes stay local (§5.16).
+  bookmark, or an album that is stale or loading, refreshes the album instead. Each save and deletion carries the age of
+  the position (`changeAge` in `lib/change-age.ts`): 0 while it plays, else the time since the position was reached, so a save
+  that failed keeps that moment when it is sent again. When the server has a later one (`outdated`), the position is
+  given up until playback or a seek moves it, playback goes on where it is, and the `programs` query and the album are read again.
+  Seeking, play reports and queue sync are the same as for songs; plays of episodes stay local (§5.16), and the show's play
+  counts are read again once the end of one was reported.
+- **Queue sync** (`engine/queue-sync.ts`, unit-tested): `PUT /api/queue` 10 s after a change of the queue, play, pause or
+  seek, every 30 s during playback and on `pagehide` (keepalive), unless nothing changed. `ageMs` is 0 while it plays, else the
+  time since it last played or the user last changed the queue or the position; songs added by infinite mode and
+  refreshed track data are not changes of the user, and a queue that has not been touched since the page opened is not
+  sent. A player that means to play but makes no sound for 5 s counts as stopped. A failed save is sent again with the
+  same moment. After `outdated` the tab keeps its own queue and sends it only once it plays or is changed.
 - **PWA**: `vite-plugin-pwa` (generateSW, `registerType: 'prompt'` with an "update available" toast; an open, online app checks for an update every hour, and a toast says once, after the first install, that the app works offline), manifest (name "Rainy", short_name "Rainy", `display: standalone`, launching it again focuses the open window, shortcuts to Search and Favorites, theme/background colours for light+dark, icons 64/192/512/maskable + apple-touch-icon 180 and `favicon.ico`, generated by `pnpm generate-pwa-assets` from `public/icon-source.png` (rounded tile) and `public/icon-source-maskable.png` (full bleed), which the precache ignores; `webp` is precached so the mascot art works offline), iOS meta tags (`apple-mobile-web-app-capable`, `apple-mobile-web-app-status-bar-style=black-translucent`, `viewport-fit=cover`), navigateFallback `index.html` with denylist `/api`, `/rest`. Runtime caching: `/api/cover/*`, covers and their colours, CacheFirst (500 entries, 30 days); never cache `/api/stream`, `/api/download`, `/api/events`.
 
 ### 9.5 Management UI
@@ -3600,6 +3707,12 @@ features only through the player store, types and dock and the shell slots liste
 - **Playlists**: Add to playlist lists the user's own playlists, the last changed first, with a filter field from 8 playlists
   on, and can create one with the songs. The edit mode of a playlist reorders songs by dragging (pointer, touch or keyboard)
   and removes them; nothing is sent before Done, which replaces the visible order in one request (§5.4, `SetPlaylistTracks`).
+  It edits the list as it was when the edit began, whatever is read meanwhile. Done and **Remove from playlist** send the
+  version of the list on screen (`lib/playlist-saves.ts`, unit-tested). A removed row goes at once, and a removal made
+  before the answer waits for the version of the one before it; it is dropped when that one was not saved. On
+  `outdated` the playlist is read again: when it already is what the user asked for the save counts as done, else the
+  edit ends, the latest songs are shown and a toast says that the playlist was changed elsewhere. Editing the details
+  sends only the fields that were changed.
 - **Search** (`/search?q=`): shows the first 8 of up to 50 songs until Show all. A term is remembered as a recent search
   (`@/lib/recent-searches`, this browser only) once it is submitted or a result is clicked.
 - **Albums in random order** (`/albums?sort=random`): the order comes from a seed in the URL (`lib/shuffle-seed.ts`,

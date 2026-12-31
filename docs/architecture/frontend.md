@@ -52,7 +52,10 @@ first account exists).
   playback never waits for a render.
 - The queue is saved to `localStorage` immediately and to `/api/queue` after a
   short debounce, so a Subsonic client can resume where the browser stopped.
-  Seeking while paused schedules a server save as well. Restoration preserves
+  Seeking while paused schedules a server save as well. A save carries how long
+  ago the queue last played or was changed, so a tab left open does not
+  overwrite the newer queue of another device
+  ([contract §9.4](contract.md#94-ios-style-player)). Restoration preserves
   the current occurrence and its position when a compact local snapshot omits
   radio entries, or when the restored queue omits unavailable files. If the
   current song is unavailable, playback starts paused at the first playable

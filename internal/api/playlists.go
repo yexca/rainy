@@ -121,16 +121,15 @@ func (a *API) plCreate(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, r, err)
 		return
 	}
-	a.writePlaylist(w, r, p.ID, http.StatusCreated)
+	writeJSON(w, http.StatusCreated, p)
 }
 
-func (a *API) writePlaylist(w http.ResponseWriter, r *http.Request, id string, status int) {
-	p, err := a.app.Store.GetPlaylist(r.Context(), id)
+func writePlaylist(w http.ResponseWriter, r *http.Request, saved *model.Playlist, err error) {
 	if err != nil {
 		writeErr(w, r, err)
 		return
 	}
-	writeJSON(w, status, p)
+	writeJSON(w, http.StatusOK, saved)
 }
 
 func (a *API) plGet(w http.ResponseWriter, r *http.Request) {
@@ -145,6 +144,7 @@ func (a *API) plGet(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, r, err)
 		return
 	}
+	p.Version = store.PlaylistVersion(tracks)
 	writeJSON(w, http.StatusOK, playlistDetail{Playlist: *p, Tracks: nonNil(tracks), Readonly: !canEditPlaylist(u, p)})
 }
 
@@ -169,20 +169,8 @@ func (a *API) plUpdate(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, r, err)
 		return
 	}
-	if body.Name != nil {
-		p.Name = *body.Name
-	}
-	if body.Comment != nil {
-		p.Comment = *body.Comment
-	}
-	if body.Public != nil {
-		p.Public = *body.Public
-	}
-	if err := a.app.Store.UpdatePlaylist(r.Context(), p); err != nil {
-		writeErr(w, r, err)
-		return
-	}
-	a.writePlaylist(w, r, p.ID, http.StatusOK)
+	saved, err := a.app.Store.UpdatePlaylist(r.Context(), p.ID, store.PlaylistChanges{Name: body.Name, Comment: body.Comment, Public: body.Public})
+	writePlaylist(w, r, saved, err)
 }
 
 func (a *API) plDelete(w http.ResponseWriter, r *http.Request) {
@@ -199,7 +187,8 @@ func (a *API) plDelete(w http.ResponseWriter, r *http.Request) {
 }
 
 type playlistTracksBody struct {
-	TrackIDs []string `json:"trackIds"`
+	TrackIDs  []string `json:"trackIds"`
+	IfVersion *string  `json:"ifVersion"` // of a replacement only
 }
 
 func (a *API) plAppendTracks(w http.ResponseWriter, r *http.Request) {
@@ -226,19 +215,16 @@ func (a *API) plChangeTracks(w http.ResponseWriter, r *http.Request, replace boo
 		return
 	}
 	if replace {
-		err = a.app.Store.SetPlaylistTracks(r.Context(), p.ID, body.TrackIDs)
+		p, err = a.app.Store.SetPlaylistTracks(r.Context(), p.ID, body.TrackIDs, body.IfVersion)
 	} else {
-		err = a.app.Store.AppendPlaylistTracks(r.Context(), p.ID, body.TrackIDs)
+		p, err = a.app.Store.AppendPlaylistTracks(r.Context(), p.ID, body.TrackIDs)
 	}
-	if err != nil {
-		writeErr(w, r, err)
-		return
-	}
-	a.writePlaylist(w, r, p.ID, http.StatusOK)
+	writePlaylist(w, r, p, err)
 }
 
 type playlistPositionsBody struct {
-	Positions []int `json:"positions"`
+	Positions []int   `json:"positions"`
+	IfVersion *string `json:"ifVersion"`
 }
 
 func (a *API) plRemoveTracks(w http.ResponseWriter, r *http.Request) {
@@ -256,9 +242,6 @@ func (a *API) plRemoveTracks(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, r, err)
 		return
 	}
-	if err := a.app.Store.RemovePlaylistPositions(r.Context(), p.ID, body.Positions); err != nil {
-		writeErr(w, r, err)
-		return
-	}
-	a.writePlaylist(w, r, p.ID, http.StatusOK)
+	p, err = a.app.Store.RemovePlaylistPositions(r.Context(), p.ID, body.Positions, body.IfVersion)
+	writePlaylist(w, r, p, err)
 }

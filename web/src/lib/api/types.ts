@@ -91,7 +91,8 @@ export interface Playlist {
   id: string; name: string; comment: string; ownerId: string; ownerName: string; public: boolean
   songCount: number; duration: number; createdAt: number; updatedAt: number; coverArt: string
 }
-export interface PlaylistDetail extends Playlist { tracks: Track[]; readonly: boolean }
+export interface SavedPlaylist extends Playlist { version: string }
+export interface PlaylistDetail extends SavedPlaylist { tracks: Track[]; readonly: boolean }
 export interface PlaylistImportEntry { line: number; path: string; status: 'matched' | 'missing' | 'ambiguous' | 'invalid'; trackId: string }
 export interface PlaylistImportPreview { entries: PlaylistImportEntry[]; libraries: { id: number; name: string }[] }
 export interface PlayQueue { trackIds: string[]; segments: number[]; currentId: string; currentIndex: number; positionMs: number; changedBy: string; updatedAt: number; tracks: Track[] }
@@ -321,6 +322,11 @@ export interface NowPlayingEntry { userId: string; username: string; trackId: st
 export interface ServerEvent { type: 'scan' | 'library' | 'nowPlaying'; data: unknown }
 
 export type PlayOrigin = 'user' | 'auto' | 'mix' | 'picks'
+export type PlayEnd = 'finished' | 'next' | 'other'
+export interface PlayReport {
+  id: string; trackId: string; startedAt: number; listened: number; end?: PlayEnd; origin?: PlayOrigin
+}
+export interface PlayResults { results: { id: string; result: 'played' | 'skipped' | 'none' | 'notFound' }[] }
 export interface Play {
   id: number; trackId: string; playedAt: number; client: string
   title: string; artist: string; album: string; albumArtist: string; artistId: string; albumId: string; duration: number
@@ -346,7 +352,13 @@ export interface ListeningReport {
   topGenres: ListeningTopEntry[]; clients: ListeningTopEntry[]
 }
 
-export interface MixInput { seeds: string[]; exclude?: string[]; limit?: number; similar?: boolean }
+export interface NextInput {
+  queue: { trackId: string; origin?: PlayOrigin; listened?: number; end?: PlayEnd }[]
+  current: number
+  similarTo?: string | null
+  limit?: number
+  filter?: { instrumentals?: boolean; minutes?: number }
+}
 export interface DailyMix { date: string; createdAt: number; tracks: Track[] }
 export interface WeeklyMix { week: string; createdAt: number; tracks: Track[] }
 export interface PickReason { kind: 'newArtist' | 'rareArtist' | 'newGenre' | 'rareGenre'; name: string }

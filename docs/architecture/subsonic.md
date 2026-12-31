@@ -61,7 +61,8 @@ credentials automatically.
   requests. Formats most clients cannot decode (APE, WMA, DSF/DFF, WavPack,
   Musepack, TTA) are transcoded to the server default unless `format=raw`.
 - **Play queues** are shared with the web player, including the index-based
-  variants, so playback can move between devices.
+  variants, so playback can move between devices. A saved queue and a created
+  or deleted bookmark count as made at that moment, so they are always stored.
 - **Scrobbling** with `submission=false` updates "now playing"; `true`
   records a play. Both are forwarded to the user's linked Last.fm or
   ListenBrainz accounts, and stars are mirrored to Last.fm loved tracks, as

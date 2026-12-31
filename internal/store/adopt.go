@@ -128,8 +128,16 @@ func adopt(ctx context.Context, tx *sqlx.Tx, keepID, fromID string) ([]string, e
 				created_at = min(bookmarks.created_at, excluded.created_at),
 				updated_at = max(bookmarks.updated_at, excluded.updated_at)`, []any{keepID, fromID}},
 		{`DELETE FROM bookmarks WHERE track_id = ?`, []any{fromID}},
+		{`INSERT INTO bookmark_deletions (user_id, track_id, deleted_at)
+			SELECT user_id, ?, deleted_at FROM bookmark_deletions WHERE track_id = ?
+			ON CONFLICT (user_id, track_id) DO UPDATE SET deleted_at = max(bookmark_deletions.deleted_at, excluded.deleted_at)`, []any{keepID, fromID}},
+		{`DELETE FROM bookmarks WHERE track_id = ? AND updated_at < (SELECT d.deleted_at FROM bookmark_deletions d
+			WHERE d.user_id = bookmarks.user_id AND d.track_id = bookmarks.track_id)`, []any{keepID}},
+		{`DELETE FROM bookmark_deletions WHERE track_id = ? AND EXISTS (SELECT 1 FROM bookmarks b
+			WHERE b.user_id = bookmark_deletions.user_id AND b.track_id = bookmark_deletions.track_id)`, []any{keepID}},
 		{`UPDATE play_history SET track_id = ? WHERE track_id = ?`, []any{keepID, fromID}},
 		{`UPDATE track_skips SET track_id = ? WHERE track_id = ?`, []any{keepID, fromID}},
+		{`UPDATE play_reports SET track_id = ? WHERE track_id = ?`, []any{keepID, fromID}},
 		{`UPDATE playlist_tracks SET track_id = ? WHERE track_id = ?`, []any{keepID, fromID}},
 		{`UPDATE scrobble_queue SET track_id = ? WHERE track_id = ?`, []any{keepID, fromID}},
 		{`UPDATE edit_log SET track_id = ? WHERE track_id = ?`, []any{keepID, fromID}},

@@ -1,8 +1,8 @@
 package api
 
 import (
-	"errors"
 	"net/http"
+	"strconv"
 
 	"github.com/go-chi/chi/v5"
 
@@ -62,6 +62,7 @@ func (a *API) bookmarkList(w http.ResponseWriter, r *http.Request) {
 func (a *API) bookmarkSet(w http.ResponseWriter, r *http.Request) {
 	var body struct {
 		PositionMs *int64 `json:"positionMs"`
+		AgeMs      int64  `json:"ageMs"`
 	}
 	if err := decodeJSON(w, r, &body); err != nil {
 		writeErr(w, r, err)
@@ -71,12 +72,16 @@ func (a *API) bookmarkSet(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, r, badRequest("positionMs must be a non-negative number"))
 		return
 	}
+	if err := checkAge(body.AgeMs); err != nil {
+		writeErr(w, r, err)
+		return
+	}
 	ctx, uid, id := r.Context(), userFrom(r).ID, chi.URLParam(r, "trackId")
 	if _, err := a.app.Store.GetTrack(ctx, id, ""); err != nil {
 		writeErr(w, r, err)
 		return
 	}
-	b, err := a.app.Store.SetBookmarkPosition(ctx, uid, id, *body.PositionMs)
+	b, err := a.app.Store.SetBookmarkPosition(ctx, uid, id, *body.PositionMs, body.AgeMs)
 	if err != nil {
 		writeErr(w, r, err)
 		return
@@ -85,12 +90,21 @@ func (a *API) bookmarkSet(w http.ResponseWriter, r *http.Request) {
 }
 
 func (a *API) bookmarkDelete(w http.ResponseWriter, r *http.Request) {
+	var ageMs int64
+	if q := r.URL.Query(); q.Has("ageMs") {
+		n, err := strconv.ParseInt(q.Get("ageMs"), 10, 64)
+		if err != nil || n < 0 {
+			writeErr(w, r, badRequest("ageMs must be a non-negative number"))
+			return
+		}
+		ageMs = n
+	}
 	ctx, uid, id := r.Context(), userFrom(r).ID, chi.URLParam(r, "trackId")
 	if _, err := a.app.Store.GetTrack(ctx, id, ""); err != nil {
 		writeErr(w, r, err)
 		return
 	}
-	if err := a.app.Store.DeleteBookmark(ctx, uid, id); err != nil && !errors.Is(err, store.ErrNotFound) {
+	if err := a.app.Store.DeleteBookmark(ctx, uid, id, ageMs); err != nil {
 		writeErr(w, r, err)
 		return
 	}

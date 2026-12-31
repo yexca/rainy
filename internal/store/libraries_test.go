@@ -211,12 +211,17 @@ func TestAdoptFile(t *testing.T) {
 	exec(`INSERT INTO bookmarks (user_id, track_id, position_ms, comment, created_at, updated_at) VALUES
 		(?, ?, 1000, 'old', 10, 100), (?, ?, 2000, 'new', 20, 200), (?, ?, 3000, 'b', 30, 300)`,
 		a, keep.ID, a, from.ID, b, from.ID)
+	// The newer of a bookmark and a deletion stays: c deleted it last, d saved a position after deleting it.
+	c, d := createUser(t, s, "c"), createUser(t, s, "d")
+	exec(`INSERT INTO bookmarks (user_id, track_id, position_ms, comment, created_at, updated_at) VALUES
+		(?, ?, 4000, 'c', 40, 400), (?, ?, 5000, 'd', 50, 500)`, c, keep.ID, d, from.ID)
+	exec(`INSERT INTO bookmark_deletions (user_id, track_id, deleted_at) VALUES (?, ?, 450), (?, ?, 420)`, c, from.ID, d, keep.ID)
 	exec(`INSERT INTO play_history (user_id, track_id, played_at) VALUES (?, ?, 1500), (?, ?, 7000)`, a, from.ID, b, from.ID)
 	pl := &model.Playlist{Name: "List", OwnerID: a}
 	if err := s.CreatePlaylist(ctx, pl, []string{from.ID, other.ID}); err != nil {
 		t.Fatal(err)
 	}
-	if err := s.SavePlayQueue(ctx, a, &model.PlayQueue{TrackIDs: []string{from.ID, other.ID, from.ID}, CurrentID: from.ID}); err != nil {
+	if err := s.SavePlayQueue(ctx, a, &model.PlayQueue{TrackIDs: []string{from.ID, other.ID, from.ID}, CurrentID: from.ID}, 0); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := s.SaveDailyMix(ctx, a, store.DailyMixRow{Day: "2026-01-05", TrackIDs: []string{keep.ID, other.ID, from.ID}, CreatedAt: 1}, 0); err != nil {
@@ -257,9 +262,15 @@ func TestAdoptFile(t *testing.T) {
 	if err := s.DB().R.Select(&bm, `SELECT track_id, position_ms, comment, created_at, updated_at FROM bookmarks ORDER BY position_ms`); err != nil {
 		t.Fatal(err)
 	}
-	if len(bm) != 2 || bm[0].TrackID != keep.ID || bm[0].PositionMs != 2000 || bm[0].Comment != "new" || bm[0].CreatedAt != 10 ||
+	if len(bm) != 3 || bm[2].TrackID != keep.ID || bm[2].Comment != "d" || bm[0].TrackID != keep.ID || bm[0].PositionMs != 2000 || bm[0].Comment != "new" || bm[0].CreatedAt != 10 ||
 		bm[1].TrackID != keep.ID || bm[1].PositionMs != 3000 {
 		t.Errorf("bookmarks = %+v", bm)
+	}
+	if n := count(t, s, `SELECT COUNT(*) FROM bookmark_deletions WHERE user_id = ? AND track_id = ? AND deleted_at = 450`, c, keep.ID); n != 1 {
+		t.Errorf("deletion on the kept id = %d", n)
+	}
+	if n := count(t, s, `SELECT COUNT(*) FROM bookmark_deletions`); n != 1 {
+		t.Errorf("deletions = %d, want only the newest change of each user", n)
 	}
 	if n := count(t, s, `SELECT COUNT(*) FROM play_history WHERE track_id = ?`, keep.ID); n != 2 {
 		t.Errorf("play history on the kept id = %d", n)

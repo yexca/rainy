@@ -8,7 +8,7 @@ import { createServer } from 'vite'
 
 import { fadeOutGain, followsOnAlbum, planTransition, type TransitionSong } from '../src/features/player/lib/transition.ts'
 import type { PlayableTrack } from '../src/features/player/types.ts'
-import type { SoundSpan } from '../src/lib/api/types.ts'
+import type { PlayReport, SoundSpan } from '../src/lib/api/types.ts'
 
 // ---- when the next song starts ------------------------------------------------------------------
 
@@ -206,10 +206,11 @@ async function play(t: TestContext, queue: PlayableTrack[]) {
     const known = SOUNDS[id] && (id !== LOUDNESS_ONLY || params.sound)
     return { gain: -6, peak: 1, ...(known ? { sound: SOUNDS[id] } : {}) }
   })
-  for (const [group, method] of [['queue', 'save'], ['queue', 'get'], ['', 'scrobble'], ['', 'skip']] as const) {
+  for (const [group, method] of [['queue', 'save'], ['queue', 'get'], ['', 'nowPlaying']] as const) {
     const owner = group ? api[group] : api
     if (typeof owner?.[method] === 'function') t.mock.method(owner, method, async () => undefined)
   }
+  t.mock.method(api, 'plays', async () => ({ results: [] }))
   const engine = new PlayerEngine()
   t.after(() => engine.dispose())
   engine.start()
@@ -338,7 +339,7 @@ test('pausing, seeking and skipping during the crossfade leave only the current 
 test('moving on while the songs play together skips neither, and later the current one', async (t) => {
   const moves = { next: () => usePlayer.getState().next(), jump: () => usePlayer.getState().jumpTo(2) }
   for (const [name, move] of Object.entries(moves)) {
-    for (const [when, seconds, skipped] of [['during', 2, []], ['after', 5, ['late']]] as const) {
+    for (const [when, seconds, end] of [['during', 2, 'other'], ['after', 5, 'next']] as const) {
       await t.test(`${name} ${when} the crossfade`, async (t) => {
         elements = []
         const { first, second, wait } = await play(t, [track('fades'), track('late'), track('x')])
@@ -349,7 +350,9 @@ test('moving on while the songs play together skips neither, and later the curre
         wait(seconds)
         move()
         assert.equal(index(), 2)
-        assert.deepEqual(api.skip.mock.calls.map((c: { arguments: [{ trackId: string }] }) => c.arguments[0].trackId), skipped)
+        await setImmediate()
+        const reports = api.plays.mock.calls.flatMap((c: { arguments: [{ plays: PlayReport[] }] }) => c.arguments[0].plays)
+        assert.deepEqual(reports.map((r: PlayReport) => [r.trackId, r.end]), [['fades', 'finished'], ['late', end]])
       })
     }
   }

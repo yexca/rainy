@@ -307,6 +307,7 @@
     "nothingToPlay": "Nothing to play here yet",
     "playlistCreated": "Created “{{name}}”",
     "playlistSaved": "Playlist saved",
+    "playlistChanged": "This playlist was changed elsewhere, so your change wasn't saved. You're now seeing the latest version.",
     "playlistDeleted": "Deleted “{{name}}”",
     "stationAdded": "Added “{{name}}”",
     "stationSaved": "Station saved",

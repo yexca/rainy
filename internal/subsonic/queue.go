@@ -1,10 +1,7 @@
 package subsonic
 
 import (
-	"errors"
-
 	"rainy/internal/model"
-	"rainy/internal/store"
 )
 
 func (a *API) getBookmarks(q *request) (*Response, error) {
@@ -75,7 +72,7 @@ func (a *API) deleteBookmark(q *request) (*Response, error) {
 	if err != nil {
 		return nil, err
 	}
-	if err := a.app.Store.DeleteBookmark(q.ctx, q.user.ID, id); err != nil && !errors.Is(err, store.ErrNotFound) {
+	if err := a.app.Store.DeleteBookmark(q.ctx, q.user.ID, id, 0); err != nil {
 		return nil, err
 	}
 	return newResponse(), nil
@@ -180,7 +177,7 @@ func (a *API) savePlayQueue(q *request) (*Response, error) {
 		current = ids[0]
 	}
 	pq := &model.PlayQueue{TrackIDs: ids, CurrentID: current, PositionMs: max(pos, 0), ChangedBy: q.client}
-	if err := a.app.Store.SavePlayQueue(q.ctx, q.user.ID, pq); err != nil {
+	if err := a.app.Store.SavePlayQueue(q.ctx, q.user.ID, pq, 0); err != nil {
 		return nil, err
 	}
 	return newResponse(), nil
@@ -211,7 +208,7 @@ func (a *API) savePlayQueueByIndex(q *request) (*Response, error) {
 		}
 		pq.CurrentID, pq.CurrentIndex = ids[idx], idx
 	}
-	if err := a.app.Store.SavePlayQueue(q.ctx, q.user.ID, pq); err != nil {
+	if err := a.app.Store.SavePlayQueue(q.ctx, q.user.ID, pq, 0); err != nil {
 		return nil, err
 	}
 	return newResponse(), nil

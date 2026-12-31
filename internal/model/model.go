@@ -420,6 +420,7 @@ type Playlist struct {
 	CreatedAt       int64   `db:"created_at" json:"createdAt"`
 	UpdatedAt       int64   `db:"updated_at" json:"updatedAt"`
 	CoverArt        string  `db:"-" json:"coverArt"`
+	Version         string  `db:"-" json:"version,omitempty"`
 	AlbumsUpdatedAt int64   `db:"albums_updated_at" json:"-"`
 }
 

@@ -307,6 +307,7 @@
     "nothingToPlay": "再生できる曲がまだありません",
     "playlistCreated": "「{{name}}」を作成しました",
     "playlistSaved": "プレイリストを保存しました",
+    "playlistChanged": "プレイリストが別の場所で変更されたため、変更は保存されませんでした。最新の内容を表示しています。",
     "playlistDeleted": "「{{name}}」を削除しました",
     "stationAdded": "「{{name}}」を追加しました",
     "stationSaved": "ラジオ局を保存しました",

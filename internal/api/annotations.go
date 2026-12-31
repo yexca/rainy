@@ -6,11 +6,8 @@ import (
 
 	"github.com/go-chi/chi/v5"
 
-	"rainy/internal/events"
 	"rainy/internal/model"
-	"rainy/internal/nowplaying"
 	"rainy/internal/store"
-	"rainy/internal/util"
 )
 
 const defaultPlayer = store.WebPlayer
@@ -117,22 +114,10 @@ func (a *API) annScrobble(w http.ResponseWriter, r *http.Request) {
 		player = defaultPlayer
 	}
 	if !body.Submission {
-		t, err := a.app.Store.GetTrack(ctx, body.TrackID, u.ID)
-		if err != nil {
-			writeErr(w, r, err)
-			return
-		}
-		a.app.NowPlaying.Set(nowplaying.Entry{UserID: u.ID, Username: u.Username, TrackID: t.ID, Player: player})
-		a.app.Bus.Publish(events.Event{Type: events.TypeNowPlaying, Data: a.app.NowPlaying.List()})
-		a.app.Scrobble.NowPlaying(u.ID, t.ID)
-		writeNoContent(w)
+		a.nowPlaying(w, r, body.TrackID, player)
 		return
 	}
-	at := body.Time
-	if now := util.NowMs(); at <= 0 || at > now {
-		at = now
-	}
-	if err := a.app.Scrobble.Played(ctx, u.ID, body.TrackID, at, player, model.PlayOrigin(body.Origin)); err != nil {
+	if err := a.app.Scrobble.Played(ctx, u.ID, body.TrackID, body.Time, player, model.PlayOrigin(body.Origin)); err != nil {
 		writeErr(w, r, err)
 		return
 	}

@@ -151,7 +151,7 @@ func TestProgramShowsAndBookmarks(t *testing.T) {
 	}
 
 	// Moving the position keeps a comment set through Subsonic.
-	b, err := s.SetBookmarkPosition(ctx, listener, ep2, 90000)
+	b, err := s.SetBookmarkPosition(ctx, listener, ep2, 90000, 0)
 	if err != nil || b.PositionMs != 90000 || b.Comment != "synthetic note" {
 		t.Errorf("moved bookmark = %+v, %v", b, err)
 	}

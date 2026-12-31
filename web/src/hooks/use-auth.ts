@@ -3,6 +3,7 @@ import { queryOptions, useMutation, useQuery, useQueryClient } from '@tanstack/r
 import { api, type LoginInput, type SetupInput } from '@/lib/api/endpoints'
 import type { AuthStatus, User } from '@/lib/api/types'
 import { authQueryKey, clearUserSessionState } from '@/lib/query-client'
+import { runBeforeSignOut } from '@/lib/session-reset'
 
 export const authStatusQuery = queryOptions({
   queryKey: authQueryKey,
@@ -106,7 +107,10 @@ export function useLogout() {
   const queryClient = useQueryClient()
   return useMutation({
     mutationKey: ['auth', 'logout'],
-    mutationFn: () => api.auth.logout(),
+    mutationFn: async () => {
+      await runBeforeSignOut()
+      await api.auth.logout()
+    },
     onSettled: () => {
       clearUserSessionState(queryClient)
       queryClient.setQueryData<AuthStatus>(authQueryKey, (old) => ({

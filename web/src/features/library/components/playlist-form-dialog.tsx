@@ -70,17 +70,23 @@ function PlaylistForm({
   const { t } = useTranslation()
   const queryClient = useQueryClient()
   const id = useId()
-  const [name, setName] = useState(playlist?.name ?? '')
-  const [comment, setComment] = useState(playlist?.comment ?? '')
-  const [isPublic, setIsPublic] = useState(playlist?.public ?? false)
+  const [opened] = useState(playlist)
+  const [name, setName] = useState(opened?.name ?? '')
+  const [comment, setComment] = useState(opened?.comment ?? '')
+  const [isPublic, setIsPublic] = useState(opened?.public ?? false)
   const [touched, setTouched] = useState(false)
   const trimmed = name.trim()
   const invalid = trimmed.length === 0
 
   const save = useMutation({
     mutationFn: () =>
-      playlist
-        ? api.playlists.update(playlist.id, { name: trimmed, comment: comment.trim(), public: isPublic })
+      opened
+        ? // Someone may have changed the other fields since the dialog was opened.
+          api.playlists.update(opened.id, {
+            name: name === opened.name ? undefined : trimmed,
+            comment: comment === opened.comment ? undefined : comment.trim(),
+            public: isPublic === opened.public ? undefined : isPublic,
+          })
         : api.playlists.create({ name: trimmed, comment: comment.trim(), public: isPublic, trackIds }),
     onSuccess: (saved) => {
       toast.success(playlist ? t('library:toast.playlistSaved') : t('library:toast.playlistCreated', { name: saved.name }))

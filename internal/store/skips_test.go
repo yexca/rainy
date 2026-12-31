@@ -191,11 +191,13 @@ func TestListeningFavorites(t *testing.T) {
 func TestPlayOriginMigration(t *testing.T) {
 	d := dbtest.New(t)
 	for _, stmt := range []string{
+		`DROP TABLE bookmark_deletions`, `DELETE FROM schema_migrations WHERE version = '0027_bookmark_deletions'`,
 		`DROP TABLE track_skips`, `ALTER TABLE play_history DROP COLUMN origin`,
+		`DROP TABLE play_reports`, `DROP INDEX idx_play_history_report`, `ALTER TABLE play_history DROP COLUMN report_key`, `ALTER TABLE play_history DROP COLUMN listened`,
 		`ALTER TABLE track_loudness DROP COLUMN sound_start`, `ALTER TABLE track_loudness DROP COLUMN sound_rise`,
 		`ALTER TABLE track_loudness DROP COLUMN sound_fall`, `ALTER TABLE track_loudness DROP COLUMN sound_end`,
 		`ALTER TABLE tracks DROP COLUMN search_readings`, `ALTER TABLE albums DROP COLUMN search_readings`, `ALTER TABLE artists DROP COLUMN search_readings`,
-		`DELETE FROM schema_migrations WHERE version IN ('0023_play_origin_and_skips', '0024_search_readings', '0025_track_sound_span')`,
+		`DELETE FROM schema_migrations WHERE version IN ('0023_play_origin_and_skips', '0024_search_readings', '0025_track_sound_span', '0026_play_reports')`,
 		`INSERT INTO users (id, username, password_enc, created_at, updated_at) VALUES ('u', 'u', 'x', 1, 1)`,
 		`INSERT INTO play_history (user_id, track_id, played_at, client, title, artist_id, duration) VALUES
 			('u', 't1', 1000, 'web', 'One', 'ar', 200), ('u', 't1', 2000, 'Phone app', 'One', 'ar', 200)`,

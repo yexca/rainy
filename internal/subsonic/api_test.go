@@ -321,12 +321,18 @@ func TestScrobbleSubmissionSkipsUnknownSongs(t *testing.T) {
 		t.Fatalf("track2 play %d at %d", tr.PlayCount, tr.PlayedAt)
 	}
 
+	// The same song at the same time is the same play; the client is told that all went well.
+	f.ok("scrobble", p, "id", "track1", "id", "track2", "time", "", "time", "1690000100000")
+	if a, b := track("track1").PlayCount, track("track2").PlayCount; a != 3 || b != 1 {
+		t.Fatalf("play counts %d and %d after a repeat, want 3 and 1", a, b)
+	}
+
 	// A bad time fails the whole batch before anything is recorded.
 	if code := f.failCode("scrobble", p, "id", "track3", "id", "track2", "time", "1690000000000", "time", "soon"); code != codeGeneric {
 		t.Fatalf("bad time: code %d", code)
 	}
-	if n := history(); n != 4 {
-		t.Fatalf("play history has %d plays after a rejected batch, want 4", n)
+	if n := history(); n != 5 {
+		t.Fatalf("play history has %d plays after a rejected batch, want 5", n)
 	}
 }
 
@@ -380,8 +386,27 @@ func TestPlayQueueAndBookmarks(t *testing.T) {
 	}
 	f.ok("deleteBookmark", p, "id", "track3")
 	f.ok("deleteBookmark", p, "id", "track3") // idempotent
+	f.ok("deleteBookmark", p, "id", "nope")
 	if n := length(t, jpath(t, f.ok("getBookmarks", p), "bookmarks", "bookmark")); n != 0 {
 		t.Fatalf("bookmarks after delete: %d", n)
+	}
+
+	// These apps don't say when something happened: they are always the newest, also when the clock was set back.
+	f.exec(`UPDATE play_queues SET updated_at = updated_at + 86400000`)
+	f.exec(`UPDATE bookmark_deletions SET deleted_at = deleted_at + 86400000`)
+	f.ok("createBookmark", p, "id", "track3", "position", "70000")
+	env = f.ok("getBookmarks", p)
+	if jpath(t, env, "bookmarks", "bookmark", 0, "position") != float64(70000) || jpath(t, env, "bookmarks", "bookmark", 0, "comment") != nil {
+		t.Fatalf("bookmark after a deletion: %v", env)
+	}
+	f.exec(`UPDATE bookmarks SET updated_at = updated_at + 86400000`)
+	f.ok("deleteBookmark", p, "id", "track3")
+	if n := length(t, jpath(t, f.ok("getBookmarks", p), "bookmarks", "bookmark")); n != 0 {
+		t.Fatalf("bookmarks after the second delete: %d", n)
+	}
+	f.ok("savePlayQueue", p, "id", "track2")
+	if env = f.ok("getPlayQueue", p); jpath(t, env, "playQueue", "current") != "track2" {
+		t.Fatalf("queue saved over one from the future: %v", env)
 	}
 }
 

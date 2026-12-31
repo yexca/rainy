@@ -2,6 +2,8 @@ package store
 
 import (
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
 	"fmt"
 	"sort"
 
@@ -20,10 +22,42 @@ func playlistSelect(ctx context.Context) string {
 	LEFT JOIN (
 		SELECT pt.playlist_id, COUNT(*) AS song_count, SUM(t.duration) AS duration,
 			MAX(COALESCE(al.updated_at, 0)) AS albums_updated_at
-		FROM playlist_tracks pt JOIN ` + TracksFrom(ctx) + ` t ON t.id = pt.track_id AND t.missing = 0
+		FROM ` + visibleEntriesFrom(ctx) + `
 		LEFT JOIN albums al ON al.id = t.album_id
 		GROUP BY pt.playlist_id
 	) agg ON agg.playlist_id = p.id`
+}
+
+func visibleEntriesFrom(ctx context.Context) string {
+	return `playlist_tracks pt JOIN ` + TracksFrom(ctx) + ` t ON t.id = pt.track_id AND t.missing = 0`
+}
+
+type visibleEntry struct {
+	Position int    `db:"position"`
+	TrackID  string `db:"track_id"`
+}
+
+func visibleEntries(ctx context.Context, q queryer, id string) ([]visibleEntry, error) {
+	var out []visibleEntry
+	err := q.SelectContext(ctx, &out, `SELECT pt.position, pt.track_id FROM `+visibleEntriesFrom(ctx)+`
+		WHERE pt.playlist_id = ? ORDER BY pt.position`, id)
+	return out, err
+}
+
+func versionOf(n int, trackID func(int) string) string {
+	h := sha256.New()
+	for i := range n {
+		_, _ = h.Write([]byte(trackID(i) + "\n"))
+	}
+	return hex.EncodeToString(h.Sum(nil)[:16])
+}
+
+func PlaylistVersion(visible []model.Track) string {
+	return versionOf(len(visible), func(i int) string { return visible[i].ID })
+}
+
+func entriesVersion(visible []visibleEntry) string {
+	return versionOf(len(visible), func(i int) string { return visible[i].TrackID })
 }
 
 func (s *Store) ListPlaylists(ctx context.Context, userID string) ([]model.Playlist, error) {
@@ -40,17 +74,45 @@ func (s *Store) ListPlaylists(ctx context.Context, userID string) ([]model.Playl
 }
 
 func (s *Store) GetPlaylist(ctx context.Context, id string) (*model.Playlist, error) {
+	return getPlaylist(ctx, s.db.R, id)
+}
+
+func getPlaylist(ctx context.Context, q queryer, id string) (*model.Playlist, error) {
 	var p model.Playlist
-	if err := s.db.R.GetContext(ctx, &p, playlistSelect(ctx)+` WHERE p.id = ?`, id); err != nil {
+	if err := q.GetContext(ctx, &p, playlistSelect(ctx)+` WHERE p.id = ?`, id); err != nil {
 		return nil, notFound(err)
 	}
 	fillPlaylist(&p)
 	return &p, nil
 }
 
+// savePlaylist answers with the playlist as this change left it: read after the transaction, the version could already
+// be of another change that the caller has not seen.
+func (s *Store) savePlaylist(ctx context.Context, id string, change func(tx *sqlx.Tx) error) (*model.Playlist, error) {
+	var p *model.Playlist
+	err := s.db.Tx(ctx, func(tx *sqlx.Tx) error {
+		if err := change(tx); err != nil {
+			return err
+		}
+		visible, err := visibleEntries(ctx, tx, id)
+		if err != nil {
+			return err
+		}
+		if p, err = getPlaylist(ctx, tx, id); err != nil {
+			return err
+		}
+		p.Version = entriesVersion(visible)
+		return nil
+	})
+	if err != nil {
+		return nil, err
+	}
+	return p, nil
+}
+
 func (s *Store) PlaylistTracks(ctx context.Context, id, userID string) ([]model.Track, error) {
 	var tracks []model.Track
-	q := s.trackSelect(ctx, `playlist_tracks pt JOIN `+TracksFrom(ctx)+` t ON t.id = pt.track_id AND t.missing = 0`, false) +
+	q := s.trackSelect(ctx, visibleEntriesFrom(ctx), false) +
 		` WHERE pt.playlist_id = ? ORDER BY pt.position`
 	if err := s.db.R.SelectContext(ctx, &tracks, q, userID, id); err != nil {
 		return nil, err
@@ -100,6 +162,7 @@ func touchPlaylist(ctx context.Context, tx *sqlx.Tx, id string) error {
 	return requireAffected(tx.ExecContext(ctx, `UPDATE playlists SET updated_at = `+bumpVersion+` WHERE id = ?`, now, now, id))
 }
 
+// CreatePlaylist fills p with what was stored.
 func (s *Store) CreatePlaylist(ctx context.Context, p *model.Playlist, trackIDs []string) error {
 	if p.ID == "" {
 		p.ID = util.NewID()
@@ -109,7 +172,7 @@ func (s *Store) CreatePlaylist(ctx context.Context, p *model.Playlist, trackIDs 
 		p.CreatedAt = now
 	}
 	p.UpdatedAt = now
-	err := s.db.Tx(ctx, func(tx *sqlx.Tx) error {
+	saved, err := s.savePlaylist(ctx, p.ID, func(tx *sqlx.Tx) error {
 		if _, err := tx.ExecContext(ctx, `INSERT INTO playlists (id, name, comment, owner_id, public, created_at, updated_at)
 			VALUES (?, ?, ?, ?, ?, ?, ?)`, p.ID, p.Name, p.Comment, p.OwnerID, p.Public, p.CreatedAt, p.UpdatedAt); err != nil {
 			return constraint(err, "playlist")
@@ -126,23 +189,46 @@ func (s *Store) CreatePlaylist(ctx context.Context, p *model.Playlist, trackIDs 
 	if err != nil {
 		return fmt.Errorf("creating playlist: %w", err)
 	}
-	fillPlaylist(p)
+	*p = *saved
 	return nil
 }
 
-func (s *Store) UpdatePlaylist(ctx context.Context, p *model.Playlist) error {
+// PlaylistChanges holds the fields to write; nil leaves one as it is.
+type PlaylistChanges struct {
+	Name    *string
+	Comment *string
+	Public  *bool
+}
+
+func (s *Store) UpdatePlaylist(ctx context.Context, id string, c PlaylistChanges) (*model.Playlist, error) {
 	now := util.NowMs()
-	return requireAffected(s.db.W.ExecContext(ctx, `UPDATE playlists SET name = ?, comment = ?, public = ?,
-		updated_at = `+bumpVersion+` WHERE id = ?`, p.Name, p.Comment, p.Public, now, now, p.ID))
+	return s.savePlaylist(ctx, id, func(tx *sqlx.Tx) error {
+		return requireAffected(tx.ExecContext(ctx, `UPDATE playlists SET name = COALESCE(?, name), comment = COALESCE(?, comment),
+			public = COALESCE(?, public), updated_at = `+bumpVersion+` WHERE id = ?`, c.Name, c.Comment, c.Public, now, now, id))
+	})
 }
 
 func (s *Store) DeletePlaylist(ctx context.Context, id string) error {
 	return requireAffected(s.db.W.ExecContext(ctx, `DELETE FROM playlists WHERE id = ?`, id))
 }
 
-func (s *Store) SetPlaylistTracks(ctx context.Context, id string, trackIDs []string) error {
-	return s.db.Tx(ctx, func(tx *sqlx.Tx) error {
+func entriesAt(ctx context.Context, tx *sqlx.Tx, id string, ifVersion *string) ([]visibleEntry, error) {
+	visible, err := visibleEntries(ctx, tx, id)
+	if err != nil {
+		return nil, err
+	}
+	if ifVersion != nil && entriesVersion(visible) != *ifVersion {
+		return nil, ErrOutdated
+	}
+	return visible, nil
+}
+
+func (s *Store) SetPlaylistTracks(ctx context.Context, id string, trackIDs []string, ifVersion *string) (*model.Playlist, error) {
+	return s.savePlaylist(ctx, id, func(tx *sqlx.Tx) error {
 		if err := touchPlaylist(ctx, tx, id); err != nil {
+			return err
+		}
+		if _, err := entriesAt(ctx, tx, id, ifVersion); err != nil {
 			return err
 		}
 		var old []playlistEntry
@@ -223,8 +309,8 @@ func checkPlaylistSize(total, before int) error {
 	return nil
 }
 
-func (s *Store) AppendPlaylistTracks(ctx context.Context, id string, trackIDs []string) error {
-	return s.db.Tx(ctx, func(tx *sqlx.Tx) error {
+func (s *Store) AppendPlaylistTracks(ctx context.Context, id string, trackIDs []string) (*model.Playlist, error) {
+	return s.savePlaylist(ctx, id, func(tx *sqlx.Tx) error {
 		if err := touchPlaylist(ctx, tx, id); err != nil {
 			return err
 		}
@@ -245,21 +331,19 @@ func (s *Store) AppendPlaylistTracks(ctx context.Context, id string, trackIDs []
 	})
 }
 
-func (s *Store) RemovePlaylistPositions(ctx context.Context, id string, positions []int) error {
-	return s.db.Tx(ctx, func(tx *sqlx.Tx) error {
+func (s *Store) RemovePlaylistPositions(ctx context.Context, id string, positions []int, ifVersion *string) (*model.Playlist, error) {
+	return s.savePlaylist(ctx, id, func(tx *sqlx.Tx) error {
 		if err := touchPlaylist(ctx, tx, id); err != nil {
 			return err
 		}
-		var visible []int
-		if err := tx.SelectContext(ctx, &visible, `SELECT pt.position FROM playlist_tracks pt
-			JOIN `+TracksFrom(ctx)+` t ON t.id = pt.track_id AND t.missing = 0
-			WHERE pt.playlist_id = ? ORDER BY pt.position`, id); err != nil {
+		visible, err := entriesAt(ctx, tx, id, ifVersion)
+		if err != nil {
 			return err
 		}
 		remove := map[int]bool{}
 		for _, idx := range positions {
 			if idx >= 0 && idx < len(visible) {
-				remove[visible[idx]] = true
+				remove[visible[idx].Position] = true
 			}
 		}
 		if len(remove) == 0 {

@@ -1,26 +1,11 @@
 import type { PlaylistDetail, Track } from '@/lib/api/types'
 
-export interface PlaylistEditPlan {
-  order: string[]
+/** `kept`: the original positions of the rows, in their present order. */
+export function isUnedited(originalLength: number, kept: readonly number[]): boolean {
+  return kept.length === originalLength && kept.every((index, i) => index === i)
 }
 
-export function planPlaylistEdit(
-  originalLength: number,
-  kept: readonly number[],
-  trackIds: readonly string[],
-): PlaylistEditPlan | null {
-  const unchanged = kept.length === originalLength && kept.every((index, i) => index === i)
-  return unchanged ? null : { order: [...trackIds] }
-}
-
-export async function applyPlaylistEdit(
-  plan: PlaylistEditPlan,
-  ops: { replace: (trackIds: string[]) => Promise<unknown> },
-): Promise<void> {
-  await ops.replace(plan.order)
-}
-
-export function withTracks(detail: PlaylistDetail, tracks: Track[]): PlaylistDetail {
+function withTracks(detail: PlaylistDetail, tracks: Track[]): PlaylistDetail {
   const sum = (list: readonly Track[]) => list.reduce((total, t) => total + (t.duration || 0), 0)
   const duration = Math.max(0, detail.duration - sum(detail.tracks) + sum(tracks))
   const songCount = Math.max(0, detail.songCount - detail.tracks.length + tracks.length)

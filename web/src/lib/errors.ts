@@ -16,6 +16,7 @@ const GENERIC_CODES: ReadonlySet<string> = new Set([
   'not_implemented',
   'demo_read_only',
   'totp_invalid',
+  'outdated',
 ])
 
 export function errorMessage(error: unknown, t: TFunction): string {
@@ -26,6 +27,11 @@ export function errorMessage(error: unknown, t: TFunction): string {
   }
   if (error instanceof Error && error.message) return error.message
   return t('common:errors.unknown')
+}
+
+/** The server has something newer than what the request was based on. */
+export function isOutdated(error: unknown): boolean {
+  return isApiError(error) && error.code === 'outdated'
 }
 
 export function isNetworkError(error: unknown): boolean {

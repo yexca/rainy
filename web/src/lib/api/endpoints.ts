@@ -45,7 +45,7 @@ import type {
   MetadataProviderId,
   MetadataResult,
   MetadataStatus,
-  MixInput,
+  NextInput,
   OnlinePlatform,
   OnlineQualityType,
   OnlineSearchResult,
@@ -54,8 +54,9 @@ import type {
   Page,
   Placement,
   Play,
-  PlayOrigin,
   PlayQueue,
+  PlayReport,
+  PlayResults,
   Playlist,
   PlaylistDetail,
   PlaylistImportPreview,
@@ -64,6 +65,7 @@ import type {
   RadioStation,
   RelinkCandidate,
   RenamePlan,
+  SavedPlaylist,
   ScanStatus,
   ScrobbleAccount,
   ScrobbleService,
@@ -176,13 +178,8 @@ export interface StarInput { type: StarType; ids: string[]; starred: boolean }
 export interface RatingInput { type: StarType; id: string; rating: number }
 export interface ListeningReportParams { period?: string; from?: number; to?: number; tz?: string; limit?: number }
 export interface ListeningHistoryParams { period?: string; from?: number; to?: number; tz?: string; offset?: number; limit?: number }
-export interface ScrobbleInput {
-  trackId: string
-  submission: boolean
-  time?: number
-  origin?: PlayOrigin
-}
-export interface SkipInput { trackId: string }
+export interface PlaysInput { player: string; plays: PlayReport[] }
+export interface NowPlayingInput { trackId: string; player: string }
 
 export type Starred = SearchResult
 
@@ -195,6 +192,8 @@ export interface SaveQueueInput {
   positionMs: number
   currentIndex?: number
   segments?: number[]
+  ageMs?: number
+  player?: string
 }
 
 export interface RadioInput { name: string; streamUrl: string; homepageUrl?: string }
@@ -356,10 +355,10 @@ export const api = {
   bookmarks: {
     list: (trackIds: string[], opts?: CallOptions) =>
       request<Bookmark[]>('/bookmarks', { ...opts, query: { trackIds: trackIds.join(',') } }),
-    save: (trackId: string, positionMs: number, opts?: CallOptions) =>
-      request<Bookmark>(`/bookmarks/${seg(trackId)}`, { ...opts, method: 'PUT', body: { positionMs } }),
-    delete: (trackId: string, opts?: CallOptions) =>
-      request<void>(`/bookmarks/${seg(trackId)}`, { ...opts, method: 'DELETE' }),
+    save: (trackId: string, body: { positionMs: number; ageMs?: number }, opts?: CallOptions) =>
+      request<Bookmark>(`/bookmarks/${seg(trackId)}`, { ...opts, method: 'PUT', body }),
+    delete: (trackId: string, params: { ageMs?: number } = {}, opts?: CallOptions) =>
+      request<void>(`/bookmarks/${seg(trackId)}`, { ...opts, method: 'DELETE', query: { ...params } }),
   },
 
   listening: {
@@ -370,7 +369,8 @@ export const api = {
   },
 
   recommend: {
-    mix: (body: MixInput, opts?: CallOptions) => request<Track[]>('/recommend/mix', { ...opts, method: 'POST', body }),
+    next: (body: NextInput, opts?: CallOptions) =>
+      request<{ tracks: Track[] }>('/recommend/next', { ...opts, method: 'POST', body }),
     daily: (params: { tz?: string } = {}, opts?: CallOptions) =>
       request<DailyMix>('/recommend/daily', { ...opts, query: { ...params } }),
     weekly: (params: { tz?: string } = {}, opts?: CallOptions) =>
@@ -380,26 +380,26 @@ export const api = {
 
   star: (body: StarInput) => request<void>('/star', { method: 'POST', body }),
   rating: (body: RatingInput) => request<void>('/rating', { method: 'POST', body }),
-  scrobble: (body: ScrobbleInput, opts?: CallOptions) =>
-    request<void>('/scrobble', { ...opts, method: 'POST', body }),
-  skip: (body: SkipInput, opts?: CallOptions) => request<void>('/skip', { ...opts, method: 'POST', body }),
+  plays: (body: PlaysInput, opts?: CallOptions) => request<PlayResults>('/plays', { ...opts, method: 'POST', body }),
+  nowPlaying: (body: NowPlayingInput, opts?: CallOptions) =>
+    request<void>('/now-playing', { ...opts, method: 'POST', body }),
 
   playlists: {
     previewImport: (body: { text: string; baseDir?: string; libraryId?: number }) =>
       request<PlaylistImportPreview>('/playlists/import/preview', { method: 'POST', body }),
     exportUrl: (id: string) => apiUrl(`/playlists/${seg(id)}/export`),
     list: (opts?: CallOptions) => request<Playlist[]>('/playlists', opts),
-    create: (body: CreatePlaylistInput) => request<Playlist>('/playlists', { method: 'POST', body }),
+    create: (body: CreatePlaylistInput) => request<SavedPlaylist>('/playlists', { method: 'POST', body }),
     get: (id: string, opts?: CallOptions) => request<PlaylistDetail>(`/playlists/${seg(id)}`, opts),
     update: (id: string, body: UpdatePlaylistInput) =>
-      request<Playlist>(`/playlists/${seg(id)}`, { method: 'PUT', body }),
+      request<SavedPlaylist>(`/playlists/${seg(id)}`, { method: 'PUT', body }),
     delete: (id: string) => request<void>(`/playlists/${seg(id)}`, { method: 'DELETE' }),
     addTracks: (id: string, trackIds: string[]) =>
-      request<Playlist>(`/playlists/${seg(id)}/tracks`, { method: 'POST', body: { trackIds } }),
-    setTracks: (id: string, trackIds: string[]) =>
-      request<Playlist>(`/playlists/${seg(id)}/tracks`, { method: 'PUT', body: { trackIds } }),
-    removeTracks: (id: string, positions: number[]) =>
-      request<Playlist>(`/playlists/${seg(id)}/tracks`, { method: 'DELETE', body: { positions } }),
+      request<SavedPlaylist>(`/playlists/${seg(id)}/tracks`, { method: 'POST', body: { trackIds } }),
+    setTracks: (id: string, trackIds: string[], ifVersion?: string) =>
+      request<SavedPlaylist>(`/playlists/${seg(id)}/tracks`, { method: 'PUT', body: { trackIds, ifVersion } }),
+    removeTracks: (id: string, positions: number[], ifVersion?: string) =>
+      request<SavedPlaylist>(`/playlists/${seg(id)}/tracks`, { method: 'DELETE', body: { positions, ifVersion } }),
   },
   queue: {
     get: (opts?: CallOptions) => request<PlayQueue>('/queue', opts),

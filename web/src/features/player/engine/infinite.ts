@@ -1,7 +1,7 @@
 import { api } from '@/lib/api/endpoints'
 
-import { keepsGoing, mixRequest, needsRefill, refillKey, type SimilarTo } from '../lib/infinite'
-import { outcomeOf } from '../lib/play-outcome'
+import { keepsGoing, needsRefill, nextInput, refillKey, type SimilarTo } from '../lib/infinite'
+import { usePlaybackPrefs } from '../prefs'
 import { entryKey, usePlayer, type PlayerState } from '../store'
 
 export class InfiniteRefill {
@@ -41,7 +41,9 @@ export class InfiniteRefill {
     const ctrl = new AbortController()
     this.inFlight = ctrl
     try {
-      const tracks = await api.recommend.mix(mixRequest(state, outcomeOf), { signal: ctrl.signal })
+      const { skipInstrumentals, skipLongTracks, longTrackMinutes } = usePlaybackPrefs.getState()
+      const filter = { instrumentals: skipInstrumentals, minutes: skipLongTracks ? longTrackMinutes : undefined }
+      const { tracks } = await api.recommend.next(nextInput(state, filter), { signal: ctrl.signal })
       const now = usePlayer.getState()
       const same = now.queue.length > 0 && entryKey(now.queue[0]) === entryKey(state.queue[0])
       if (!ctrl.signal.aborted && same) now.appendAuto(tracks)

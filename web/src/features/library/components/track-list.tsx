@@ -17,6 +17,7 @@ import { cn } from '@/lib/utils'
 
 import { ActionMenuContext, type ActionMenuContextValue } from '../lib/actions'
 import { formatQuality, trackQuality } from '../lib/format'
+import type { ShownVersion } from '../lib/playlist-saves'
 import type { TrackActionsContext } from '../lib/track-action-items'
 import { createTrackRows, type TrackSection } from '../lib/track-rows'
 import { useElementGeometry } from '../lib/use-element-geometry'
@@ -40,7 +41,7 @@ export interface TrackListProps {
   albumArtist?: string
   hideArtist?: boolean
   sectionOf?: (track: Track, index: number) => TrackSection | null
-  playlist?: { id: string; editable: boolean }
+  playlist?: { id: string; version: ShownVersion; editable: boolean }
   onPlay?: (index: number) => void
   progressOf?: (track: Track) => ReactNode
   numberOf?: (track: Track) => ReactNode
@@ -242,7 +243,7 @@ function playlistContext(
   index: number,
 ): TrackActionsContext | undefined {
   if (!playlist) return undefined
-  return { playlistId: playlist.id, position: index, canEditPlaylist: playlist.editable }
+  return { playlistId: playlist.id, playlistVersion: playlist.version, position: index, canEditPlaylist: playlist.editable }
 }
 
 function trackNumberLabel(track: Track, index: number, isAlbum: boolean): string {

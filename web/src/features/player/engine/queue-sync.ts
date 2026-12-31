@@ -1,8 +1,12 @@
 import { api, type SaveQueueInput } from '@/lib/api/endpoints'
 import { isDemo } from '@/lib/demo'
+import { isOutdated } from '@/lib/errors'
 
-import { usePlayback, usePlayer } from '../store'
+import { changeAge } from '../lib/change-age'
+import { usePlayback, usePlayer, type PlayerState } from '../store'
 import { fileTime } from '../types'
+import { entriesChanged } from './engine-state'
+import { PLAYER_NAME } from './play-outbox'
 
 const DEBOUNCE_MS = 10_000
 const PLAYING_INTERVAL_MS = 30_000
@@ -18,6 +22,8 @@ export class QueueSync {
   private seeked = false
   private enabled = false
   private lastSaveAt = 0
+  /** When this tab last played or its user changed the queue; 0: not since it opened. */
+  private changedAt = 0
 
   /** Only after the startup restore, so the server's queue is not overwritten. */
   enable(): void {
@@ -34,14 +40,23 @@ export class QueueSync {
     this.timer = setTimeout(() => void this.flush(), delay)
   }
 
+  queueChanged(state: PlayerState, prev: PlayerState): void {
+    if (!this.enabled) return
+    if (entriesChanged(state, prev)) this.changedAt = Date.now()
+    this.schedule()
+  }
+
   scheduleSeek(): void {
     if (!this.enabled) return
     this.seeked = true
+    this.changedAt = Date.now()
     this.schedule()
   }
 
   tick(): void {
-    if (!this.enabled || this.timer !== undefined) return
+    if (!this.enabled) return
+    this.changedAt = Date.now()
+    if (this.timer !== undefined) return
     if (Date.now() - this.lastSaveAt >= PLAYING_INTERVAL_MS) this.schedule(0)
   }
 
@@ -67,24 +82,31 @@ export class QueueSync {
   }
 
   private async save(keepalive: boolean): Promise<void> {
-    if (!this.enabled || !this.dirty || isDemo()) return
+    if (!this.enabled || !this.dirty || this.changedAt === 0 || isDemo()) return
     const body = this.payload()
     if (!body) return
     const serialized = this.serialize(body)
     const seeked = this.seeked
     this.seeked = false
     this.dirty = false
-    this.lastSaveAt = Date.now()
+    const sentAt = Date.now()
+    this.lastSaveAt = sentAt
     if (serialized === this.lastSent && (!seeked || body.positionMs === this.lastPositionMs)) return
+    const ageMs = changeAge(this.changedAt, usePlayer.getState().isPlaying, sentAt)
     try {
-      await api.queue.save(body, { keepalive: keepalive && serialized.length < 60_000 })
+      await api.queue.save({ ...body, ageMs, player: PLAYER_NAME }, { keepalive: keepalive && serialized.length < 60_000 })
       this.lastSent = serialized
       this.lastPositionMs = body.positionMs
-    } catch {
+    } catch (error) {
       // A lost response can leave the server ahead of the last acknowledged save.
       this.lastSent = ''
+      // Another device is ahead: this queue is sent again once it plays or changes.
+      if (isOutdated(error)) return
       this.dirty = true
       this.seeked ||= seeked
+    } finally {
+      // The server dates this request by its arrival, which must not make a change since then older.
+      if (this.changedAt > sentAt) this.changedAt = Date.now()
     }
   }
 

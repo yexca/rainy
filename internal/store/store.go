@@ -22,6 +22,7 @@ var (
 	ErrNotFound = errors.New("not found")
 	ErrConflict = errors.New("conflict")
 	ErrInvalid  = errors.New("invalid argument")
+	ErrOutdated = errors.New("outdated: something newer is stored")
 )
 
 type Store struct {

@@ -7,10 +7,21 @@ can also send your plays to Last.fm or ListenBrainz ("scrobbling").
 ## What Counts as a Play
 
 In the web app, a song counts as played once you have listened to half of it
-or 4 minutes of it, whichever comes first. Subsonic apps that report plays to
-the server (most do) decide themselves when a play is complete, usually by the
-same rule. Plays from both are counted alike in play counts, **Recently
-played**, and your report, and each play records which player it came from.
+or 4 minutes of it, whichever comes first. The play shows up when the song
+ends, when you go to another song, or when you close the page or switch away
+from it: play counts, your history, and Last.fm or ListenBrainz change then,
+not in the middle of the song. With repeat-one, every time through is a play.
+
+When the server can't be reached, the web app keeps up to 200 plays in the
+browser and sends them the next time a song ends or you open Rainy, with the
+time you listened. Signing out sends them, too; what can't be sent then is
+lost.
+
+Subsonic apps that report plays to the server (most do) decide themselves when
+a play is complete, usually by the same rule. When an app reports a play twice
+with the same time, it counts once. Plays from both are counted alike in play
+counts, **Recently played**, and your report, and each play records which
+player it came from.
 
 Your report and history are private: other users, including administrators,
 cannot see them in the app.
@@ -36,8 +47,9 @@ Suggested songs count half when Rainy works out which artists and genres you
 like, so it follows your own choices more than its own; your report counts
 every play the same.
 
-Both are stored in the server's database, only for you. Skips are deleted
-after 180 days, and with your account.
+These are stored in the server's database, only for you, with how long you
+listened to each song in the web app. Skips and plays that were too short to
+count are deleted after 180 days, and with your account.
 
 ## The Report
 

@@ -1,10 +1,13 @@
 import { api } from '@/lib/api/endpoints'
 import { isDemo } from '@/lib/demo'
 import type { AlbumDetail, Bookmark } from '@/lib/api/types'
+import { isOutdated } from '@/lib/errors'
 import { queryClient } from '@/lib/query-client'
 import { queryKeys } from '@/lib/query-keys'
 
+import { changeAge } from '../lib/change-age'
 import { bookmarkAction, resumeAt, sameAction, saveDue, type BookmarkAction } from '../lib/program-resume'
+import { usePlayer } from '../store'
 import type { PlayableTrack } from '../types'
 
 const LOOKUP_TIMEOUT_MS = 4000
@@ -39,6 +42,9 @@ export class ProgramResume {
   private seq = 0
   /** Null until played, paused or sought: a restored entry must not overwrite its bookmark with 0. */
   private time: number | null = null
+  private timeAt = 0
+  /** The `timeAt` of a position that another device's newer one kept out. */
+  private outdatedAt = 0
   private lastSaveAt = 0
   private last: BookmarkAction | null = null
   private lookup: AbortController | null = null
@@ -63,6 +69,7 @@ export class ProgramResume {
     this.ready = false
     this.lookupFailed = false
     this.time = null
+    this.outdatedAt = 0
     this.last = null
     this.lastSaveAt = Date.now()
     const target = this.entry
@@ -90,13 +97,13 @@ export class ProgramResume {
 
   tick(time: number, playing: boolean): void {
     if (!this.entry || !playing) return
-    this.time = time
+    this.reach(time)
     if (saveDue(Date.now(), this.lastSaveAt)) this.save()
   }
 
   stopped(time: number): void {
     if (!this.entry) return
-    this.time = time
+    this.reach(time)
     this.save()
   }
 
@@ -108,18 +115,27 @@ export class ProgramResume {
     if (this.entry) this.save(keepalive)
   }
 
+  private reach(time: number): void {
+    // Pausing a player that has stalled is no progress.
+    if (time === this.time) return
+    this.time = time
+    this.timeAt = Date.now()
+  }
+
   private save(keepalive = false): void {
     const entry = this.entry
-    if (!entry || !this.ready || this.time === null || isDemo()) return
+    const at = this.timeAt
+    if (!entry || !this.ready || this.time === null || at === this.outdatedAt || isDemo()) return
     this.lastSaveAt = Date.now()
     const action = bookmarkAction(this.time, entry.duration)
     if (sameAction(this.last, action)) return
     this.last = action
     this.known.set(entry.id, action.kind === 'save' ? action.positionMs : 0)
+    const ageMs = changeAge(at, usePlayer.getState().isPlaying, this.lastSaveAt)
     const request: Promise<Bookmark | void> =
       action.kind === 'save'
-        ? api.bookmarks.save(entry.id, action.positionMs, { keepalive })
-        : api.bookmarks.delete(entry.id, { keepalive })
+        ? api.bookmarks.save(entry.id, { positionMs: action.positionMs, ageMs }, { keepalive })
+        : api.bookmarks.delete(entry.id, { ageMs }, { keepalive })
     const write = request.then(
       (saved) => {
         if (keepalive) return
@@ -127,9 +143,14 @@ export class ProgramResume {
         if (saved) showSaved(entry.albumId, saved)
         else void queryClient.invalidateQueries({ queryKey: queryKeys.album(entry.albumId) })
       },
-      () => {
+      (error: unknown) => {
         this.known.delete(entry.id)
-        if (this.entry === entry && this.last === action) this.last = null
+        const latest = this.entry === entry && this.last === action
+        if (latest) this.last = null
+        if (!isOutdated(error)) return
+        if (latest) this.outdatedAt = at
+        void queryClient.invalidateQueries({ queryKey: queryKeys.programs })
+        void queryClient.invalidateQueries({ queryKey: queryKeys.album(entry.albumId) })
       },
     )
     this.writes.set(entry.id, write)

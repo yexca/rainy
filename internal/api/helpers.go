@@ -29,6 +29,7 @@ const (
 	CodeForbidden      = "forbidden"
 	CodeNotFound       = "not_found"
 	CodeConflict       = "conflict"
+	CodeOutdated       = "outdated"
 	CodeReadonly       = "readonly"
 	CodeRateLimited    = "rate_limited"
 	CodeInternal       = "internal"
@@ -94,6 +95,8 @@ func errorFrom(err error) (status int, code, msg string) {
 	case errors.Is(err, store.ErrConflict), errors.Is(err, scanner.ErrScanInProgress):
 		// Shown as it is: the sources of conflict messages keep host paths and raw system errors out.
 		return http.StatusConflict, CodeConflict, err.Error()
+	case errors.Is(err, store.ErrOutdated):
+		return http.StatusConflict, CodeOutdated, "something newer is stored; read it again"
 	case errors.Is(err, syscall.EROFS), errors.Is(err, fs.ErrPermission):
 		return http.StatusConflict, CodeReadonly,
 			"the music folder is read-only or not writable by the server; mount it read-write to edit files"

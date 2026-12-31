@@ -3,6 +3,7 @@ package api
 import (
 	"context"
 	"net/http"
+	"net/http/httptest"
 	"slices"
 	"strconv"
 	"strings"
@@ -253,5 +254,54 @@ func TestAdminProgramLibrary(t *testing.T) {
 		map[string]any{"path": t.TempDir(), "program": true}), http.StatusCreated)
 	if !created.Program {
 		t.Errorf("created = %+v", created)
+	}
+}
+
+// A position heard before the bookmark was moved or deleted does not come back.
+func TestBookmarkAge(t *testing.T) {
+	e := newNativeEnv(t)
+	path := "/bookmarks/" + e.id("one")
+	put := func(pos, ageMs int) *httptest.ResponseRecorder {
+		return e.do(http.MethodPut, path, e.aliceTok, map[string]any{"positionMs": pos, "ageMs": ageMs})
+	}
+	stored := func() []model.Bookmark {
+		t.Helper()
+		return nativeJSON[[]model.Bookmark](t, e.do(http.MethodGet, "/bookmarks?trackIds="+e.id("one"), e.aliceTok, nil), http.StatusOK)
+	}
+	outdated := func(what string, rec *httptest.ResponseRecorder) {
+		t.Helper()
+		if code := nativeErrorCode(t, rec, http.StatusConflict); code != CodeOutdated {
+			t.Fatalf("%s: %s", what, code)
+		}
+	}
+
+	b := nativeJSON[model.Bookmark](t, put(1000, 60_000), http.StatusOK)
+	if b.UpdatedAt > util.NowMs()-60_000 {
+		t.Fatalf("saved %+v", b)
+	}
+	outdated("older position", put(2000, 120_000))
+	outdated("older deletion", e.do(http.MethodDelete, path+"?ageMs=120000", e.aliceTok, nil))
+	if got := stored(); len(got) != 1 || got[0] != b {
+		t.Fatalf("after late changes %+v", got)
+	}
+	nativeExpect(t, e.do(http.MethodDelete, path+"?ageMs=30000", e.aliceTok, nil), http.StatusNoContent)
+	outdated("position from before the deletion", put(3000, 45_000))
+	if got := stored(); len(got) != 0 {
+		t.Fatalf("the deleted bookmark is back: %+v", got)
+	}
+	nativeExpect(t, put(4000, 15_000), http.StatusOK)
+	nativeExpect(t, e.do(http.MethodDelete, path, e.aliceTok, nil), http.StatusNoContent)
+	nativeExpect(t, e.do(http.MethodDelete, path+"?ageMs=0", e.aliceTok, nil), http.StatusNoContent)
+	nativeExpect(t, e.do(http.MethodPut, path, e.aliceTok, map[string]any{"positionMs": 5000}), http.StatusOK)
+
+	for _, age := range []string{"-1", "1.5", "x", ""} {
+		if code := nativeErrorCode(t, e.do(http.MethodDelete, path+"?ageMs="+age, e.aliceTok, nil), http.StatusBadRequest); code != CodeBadRequest {
+			t.Errorf("ageMs=%q: %s", age, code)
+		}
+	}
+	nativeExpect(t, put(1, -1), http.StatusBadRequest)
+	nativeExpect(t, e.do(http.MethodPut, path, e.aliceTok, `{"positionMs": 1, "ageMs": 0.5}`), http.StatusBadRequest)
+	if got := stored(); len(got) != 1 || got[0].PositionMs != 5000 {
+		t.Fatalf("after refused requests %+v", got)
 	}
 }

@@ -8,11 +8,13 @@ import (
 	"github.com/go-chi/chi/v5"
 
 	"rainy/internal/listening"
+	"rainy/internal/model"
 	"rainy/internal/recommend"
 )
 
 func (a *API) routesRecommend(r chi.Router) {
 	r.Post("/recommend/mix", a.recommendMix)
+	r.Post("/recommend/next", a.recommendNext)
 	r.Get("/recommend/daily", a.recommendDaily)
 	r.Get("/recommend/weekly", a.recommendWeekly)
 	r.Get("/recommend/picks", a.recommendPicks)
@@ -48,6 +50,77 @@ func (a *API) recommendMix(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	writeJSON(w, http.StatusOK, nonNil(tracks))
+}
+
+type nextRequest struct {
+	Queue []struct {
+		TrackID  string   `json:"trackId"`
+		Origin   string   `json:"origin"`
+		Listened *float64 `json:"listened"`
+		End      string   `json:"end"`
+	} `json:"queue"`
+	Current   *int   `json:"current"`
+	SimilarTo string `json:"similarTo"`
+	Limit     int    `json:"limit"`
+	Filter    struct {
+		Instrumentals bool `json:"instrumentals"`
+		Minutes       *int `json:"minutes"`
+	} `json:"filter"`
+}
+
+type nextResponse struct {
+	Tracks []model.Track `json:"tracks"`
+}
+
+func (req *nextRequest) query() (recommend.NextQuery, error) {
+	q := recommend.NextQuery{SimilarTo: req.SimilarTo, Limit: req.Limit, NoInstrumentals: req.Filter.Instrumentals}
+	n := len(req.Queue)
+	if n > recommend.MaxQueue || req.Limit < 0 || req.Limit > recommend.MaxMixSize {
+		return q, badRequest("at most %d queued tracks and a limit of %d", recommend.MaxQueue, recommend.MaxMixSize)
+	}
+	if req.Current == nil || *req.Current >= n || *req.Current < -1 || (*req.Current == -1 && n > 0) {
+		return q, badRequest("current must be a position in the queue, or -1 for an empty one")
+	}
+	q.Current = *req.Current
+	if m := req.Filter.Minutes; m != nil {
+		if *m < 1 || *m > recommend.MaxFilterMinutes {
+			return q, badRequest("minutes must be 1 to %d", recommend.MaxFilterMinutes)
+		}
+		q.Minutes = *m
+	}
+	q.Queue = make([]recommend.QueueEntry, n)
+	for i, e := range req.Queue {
+		if strings.TrimSpace(e.TrackID) == "" {
+			return q, badRequest("trackId is required")
+		}
+		if e.Listened != nil && *e.Listened < 0 {
+			return q, badRequest("listened must be 0 or more seconds")
+		}
+		if err := validEndAndOrigin(e.End, e.Origin); err != nil {
+			return q, err
+		}
+		q.Queue[i] = recommend.QueueEntry{TrackID: e.TrackID, Origin: e.Origin, Listened: e.Listened, End: e.End}
+	}
+	return q, nil
+}
+
+func (a *API) recommendNext(w http.ResponseWriter, r *http.Request) {
+	var req nextRequest
+	if err := decodeJSON(w, r, &req); err != nil {
+		writeErr(w, r, err)
+		return
+	}
+	q, err := req.query()
+	if err != nil {
+		writeErr(w, r, err)
+		return
+	}
+	tracks, err := a.app.Recommend.Next(r.Context(), userFrom(r).ID, q)
+	if err != nil {
+		writeErr(w, r, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, nextResponse{Tracks: nonNil(tracks)})
 }
 
 func (a *API) recommendDaily(w http.ResponseWriter, r *http.Request) {

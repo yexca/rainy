@@ -46,6 +46,7 @@ type MixQuery struct {
 	Exclude []string
 	Limit   int
 	Similar bool
+	only    *store.CandidateFilter
 }
 
 func (s *Service) Mix(ctx context.Context, userID string, q MixQuery) ([]model.Track, error) {
@@ -101,11 +102,11 @@ func (s *Service) mix(ctx context.Context, userID string, q MixQuery, likes *tas
 	p.taste = likes
 	sample := 4 * limit
 	sources := []source{
-		{weight: 1.0, q: store.CandidateQuery{ArtistIDs: artists, Limit: sample}, narrow: true},
-		{weight: 0.8, q: store.CandidateQuery{ArtistIDs: similar, Limit: sample}, narrow: true},
-		{weight: 0.55, q: store.CandidateQuery{GenreIDs: genres, Limit: sample}, narrow: true},
+		{weight: 1.0, q: store.CandidateQuery{ArtistIDs: artists, Limit: sample, Only: q.only}, narrow: true},
+		{weight: 0.8, q: store.CandidateQuery{ArtistIDs: similar, Limit: sample, Only: q.only}, narrow: true},
+		{weight: 0.55, q: store.CandidateQuery{GenreIDs: genres, Limit: sample, Only: q.only}, narrow: true},
 	}
-	anything := source{weight: 0.25, q: store.CandidateQuery{Limit: 2 * limit}}
+	anything := source{weight: 0.25, q: store.CandidateQuery{Limit: 2 * limit, Only: q.only}}
 	if !q.Similar {
 		sources = append(sources, anything)
 	}
@@ -113,7 +114,7 @@ func (s *Service) mix(ctx context.Context, userID string, q MixQuery, likes *tas
 		return nil, err
 	}
 	together, err := s.st.PlayedTogether(ctx, userID, store.TogetherQuery{Seeds: seedIDs, Skip: exclude, SkipArtists: artists,
-		Since: now.Add(-togetherSpan).UnixMilli(), Limit: 2 * limit})
+		Since: now.Add(-togetherSpan).UnixMilli(), Limit: 2 * limit, Only: q.only})
 	if err != nil {
 		return nil, err
 	}
