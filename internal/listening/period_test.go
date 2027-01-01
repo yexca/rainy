@@ -49,7 +49,7 @@ func TestPeriodBounds(t *testing.T) {
 		// 24:00 becomes 23:00.
 		{"7d", "America/Santiago", "2026-04-11T15:00:00Z", "2026-04-05T04:00:00Z", ""},
 		// 01:00 becomes 00:00: midnight comes twice.
-		{"2026-11", "America/Havana", "2026-12-01T12:00:00Z", "2026-11-01T04:00:00Z", "2026-12-01T05:00:00Z"},
+		{"2020-11", "America/Havana", "2020-12-01T12:00:00Z", "2020-11-01T04:00:00Z", "2020-12-01T05:00:00Z"},
 		{"7d", "Asia/Amman", "2021-11-04T12:00:00Z", "2021-10-28T21:00:00Z", ""},
 		// 30 December 2011 did not exist in Samoa.
 		{"7d", "Pacific/Apia", "2012-01-05T00:00:00Z", "2011-12-30T10:00:00Z", ""},
@@ -195,7 +195,7 @@ func TestReportPeriods(t *testing.T) {
 	}
 
 	// 1 November has 00:00 to 01:00 twice in Cuba; the day has 25 hours.
-	r = report("repeated", "2026-11", "America/Havana", "2026-11-01 23:30")
+	r = report("repeated", "2020-11", "America/Havana", "2020-11-01 23:30")
 	if r.Bucket != BucketHour || len(r.Timeline) != 25 || r.Days != 1 {
 		t.Errorf("first day of a month with two midnights: %s, %d buckets, %d days", r.Bucket, len(r.Timeline), r.Days)
 	}
