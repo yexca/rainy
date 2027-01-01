@@ -175,8 +175,11 @@ func TestNativeRecommendNext(t *testing.T) {
 	if got := next(map[string]any{"queue": queue, "current": 0, "similarTo": e.id("one"), "limit": 2}); len(got) != 2 || slices.Contains(got, e.id("tone")) {
 		t.Fatalf("similar songs %v", got)
 	}
-	if got := next(map[string]any{"queue": queue, "current": 2, "filter": map[string]any{"minutes": 3}}); !slices.Equal(got, []string{e.id("tone")}) {
+	if got := next(map[string]any{"queue": queue, "current": 2, "filter": map[string]any{"skipLongTracks": true, "longTrackMinutes": 3}}); !slices.Equal(got, []string{e.id("tone")}) {
 		t.Fatalf("songs under 3 minutes: %v", got)
+	}
+	if got := next(map[string]any{"queue": queue, "current": 2, "filter": model.Preferences{LongTrackMinutes: 3}}); !slices.Equal(got, all) {
+		t.Fatalf("preferences that keep long songs: %v", got)
 	}
 	if got := next(map[string]any{"queue": []any{}, "current": -1}); len(got) != 6 {
 		t.Fatalf("for an empty queue: %v", got)
@@ -193,8 +196,9 @@ func TestNativeRecommendNext(t *testing.T) {
 		"empty queue":          {"queue": []any{}, "current": 0},
 		"long queue":           {"queue": many, "current": 0},
 		"limit":                {"queue": queue, "current": 0, "limit": recommend.MaxMixSize + 1},
-		"no minutes":           {"queue": queue, "current": 0, "filter": map[string]any{"minutes": 0}},
-		"too many minutes":     {"queue": queue, "current": 0, "filter": map[string]any{"minutes": 601}},
+		"no minutes":           {"queue": queue, "current": 0, "filter": map[string]any{"longTrackMinutes": 0}},
+		"too many minutes":     {"queue": queue, "current": 0, "filter": map[string]any{"longTrackMinutes": 601}},
+		"long without minutes": {"queue": queue, "current": 0, "filter": map[string]any{"skipLongTracks": true}},
 		"no song":              {"queue": []any{map[string]any{"origin": "user"}}, "current": 0},
 		"unknown origin":       {"queue": []any{map[string]any{"trackId": "x", "origin": "radio"}}, "current": 0},
 		"unknown end":          {"queue": []any{map[string]any{"trackId": "x", "end": "stopped"}}, "current": 0},

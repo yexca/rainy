@@ -1,16 +1,16 @@
 # Unreleased
 
 > [!IMPORTANT]
-> This release adds seven database migrations (`0023_play_origin_and_skips`,
+> This release adds eight database migrations (`0023_play_origin_and_skips`,
 > `0024_search_readings`, `0025_track_sound_span`, `0026_play_reports`,
-> `0027_bookmark_deletions`, `0028_session_device`, and
-> `0029_user_preferences`). Back up the application-state directory (`/config`)
-> before upgrading. Everyone stays signed in. The first start also prepares
-> your library for pinyin and romaji search, which takes a few seconds for a
-> large library. Earlier plays are kept, but they don't say whether you or
-> Rainy chose the song: they count in full for your favorite artists and
-> genres, and those from the web app don't count for songs that go together.
-> They don't say how long you listened, either.
+> `0027_bookmark_deletions`, `0028_session_device`, `0029_user_preferences`, and
+> `0030_annotation_changes`). Back up the application-state directory
+> (`/config`) before upgrading. Everyone stays signed in. The first start also
+> prepares your library for pinyin and romaji search, which takes a few seconds
+> for a large library. Earlier plays are kept, but they don't say whether you or
+> Rainy chose the song: they count in full for your favorite artists and genres,
+> and those from the web app don't count for songs that go together. They don't
+> say how long you listened, either.
 >
 > The web app reads its live updates from `/api/v1/events` instead of
 > `/api/events`. An nginx or Synology configuration keeps working as it is. If
@@ -195,8 +195,10 @@ Changes through v0.4.5 are summarized in [v0.4.5](v0.4.5.md).
 - The answers of every endpoint come as
   [samples](../architecture/native-api.md#samples) for the tests of apps.
 - It refuses values that it doesn't understand instead of ignoring them, and
-  asks for `ageMs` and `ifVersion` with changes to the queue, bookmarks, and
-  the songs of a playlist, so that no device overwrites a later change.
+  asks for `ageMs` and `ifVersion` with changes to the queue, bookmarks,
+  favorites, ratings, and the songs of a playlist, so that no device overwrites
+  a later change. A request that lacks a field is refused too, so it never
+  empties a list or takes a star away by mistake.
 - The same paths without `/v1` keep working as before for pages and installed
   web apps that are still open during the update. A later version removes
   them. Scripts should use `/api/v1`, and see

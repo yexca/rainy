@@ -5,12 +5,11 @@
 # GET /x ?name integer   a parameter with its type and range
 # PUT /x .name string    a field of the JSON body
 
-revision 1 ca7870088b62
+revision 1 9f54646e2d8e
 GET /auth/status
 POST /auth/setup
 POST /auth/setup .username string
 POST /auth/setup .password string
-POST /auth/setup .code string
 POST /auth/setup .setupCode string
 POST /auth/login
 POST /auth/login .username string
@@ -167,12 +166,14 @@ GET /recent-tracks
 GET /recent-tracks ?limit integer 1..500
 POST /star
 POST /star .type string
-POST /star .ids[] string
-POST /star .starred boolean
+POST /star .ids[] string required
+POST /star .starred boolean required
+POST /star .ageMs integer required
 POST /rating
 POST /rating .type string
 POST /rating .id string
-POST /rating .rating integer
+POST /rating .rating integer required
+POST /rating .ageMs integer required
 POST /plays
 POST /plays .player string
 POST /plays .plays[]
@@ -203,18 +204,18 @@ PUT /playlists/{id} .comment string
 PUT /playlists/{id} .public boolean
 DELETE /playlists/{id}
 POST /playlists/{id}/tracks
-POST /playlists/{id}/tracks .trackIds[] string
+POST /playlists/{id}/tracks .trackIds[] string required
 PUT /playlists/{id}/tracks
-PUT /playlists/{id}/tracks .trackIds[] string
+PUT /playlists/{id}/tracks .trackIds[] string required
 PUT /playlists/{id}/tracks .ifVersion string required
 DELETE /playlists/{id}/tracks
-DELETE /playlists/{id}/tracks .positions[] integer
+DELETE /playlists/{id}/tracks .positions[] integer required
 DELETE /playlists/{id}/tracks .ifVersion string required
 GET /queue
 PUT /queue
-PUT /queue .trackIds[] string
-PUT /queue .currentId string
-PUT /queue .positionMs integer
+PUT /queue .trackIds[] string required
+PUT /queue .currentId string required
+PUT /queue .positionMs integer required
 PUT /queue .currentIndex integer
 PUT /queue .segments[] integer
 PUT /queue .player string
@@ -288,8 +289,9 @@ POST /recommend/next .current integer required
 POST /recommend/next .similarTo string
 POST /recommend/next .limit integer
 POST /recommend/next .filter
-POST /recommend/next .filter.instrumentals boolean
-POST /recommend/next .filter.minutes integer
+POST /recommend/next .filter.skipLongTracks boolean
+POST /recommend/next .filter.longTrackMinutes integer
+POST /recommend/next .filter.skipInstrumentals boolean
 GET /recommend/daily
 GET /recommend/daily ?tz timezone
 GET /recommend/weekly

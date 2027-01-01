@@ -124,3 +124,27 @@ func TestNativeQueueAge(t *testing.T) {
 	}
 	nativeExpect(t, put(one, `, "player": "`+strings.Repeat("x", maxPlayer)+`"`), 204)
 }
+
+// A device recognizes its own queue by the time that v1 answers a save with.
+func TestV1QueueSaveAnswersTheStoredTime(t *testing.T) {
+	e := newNativeEnv(t)
+	one := e.id("one")
+	body := map[string]any{"trackIds": []string{one}, "currentId": one, "positionMs": 1000, "ageMs": 60_000}
+	stored := func() int64 {
+		t.Helper()
+		return nativeJSON[queueResponse](t, e.do("GET", onV1+"/queue", e.aliceTok, nil), 200).UpdatedAt
+	}
+	saved := nativeJSON[queueSaved](t, e.do("PUT", onV1+"/queue", e.aliceTok, body), 200).UpdatedAt
+	if saved == 0 || saved > util.NowMs()-60_000 || stored() != saved {
+		t.Fatalf("saved at %d, stored %d", saved, stored())
+	}
+	body["ageMs"] = 120_000
+	nativeErrorCode(t, e.do("PUT", onV1+"/queue", e.aliceTok, body), 409)
+	if stored() != saved {
+		t.Fatal("a refused queue changed the time")
+	}
+	body["ageMs"] = 0
+	if rec := e.do("PUT", onOld+"/queue", e.aliceTok, body); rec.Code != 204 || rec.Body.Len() != 0 || stored() == saved {
+		t.Fatalf("the old path: %d %q", rec.Code, rec.Body)
+	}
+}

@@ -59,9 +59,11 @@ type nextRequest struct {
 	Current   *int   `json:"current" v1:"required"`
 	SimilarTo string `json:"similarTo"`
 	Limit     *int   `json:"limit"`
-	Filter    struct {
-		Instrumentals bool `json:"instrumentals"`
-		Minutes       *int `json:"minutes"`
+	// The fields of preferencesBody, with the same meaning.
+	Filter struct {
+		SkipLongTracks    bool `json:"skipLongTracks"`
+		LongTrackMinutes  *int `json:"longTrackMinutes"`
+		SkipInstrumentals bool `json:"skipInstrumentals"`
 	} `json:"filter"`
 }
 
@@ -70,7 +72,7 @@ type nextResponse struct {
 }
 
 func (req *nextRequest) query() (recommend.NextQuery, error) {
-	q := recommend.NextQuery{SimilarTo: req.SimilarTo, NoInstrumentals: req.Filter.Instrumentals}
+	q := recommend.NextQuery{SimilarTo: req.SimilarTo, NoInstrumentals: req.Filter.SkipInstrumentals}
 	if req.Limit != nil {
 		q.Limit = *req.Limit
 	}
@@ -82,9 +84,13 @@ func (req *nextRequest) query() (recommend.NextQuery, error) {
 		return q, badRequest("current must be a position in the queue, or -1 for an empty one")
 	}
 	q.Current = *req.Current
-	if m := req.Filter.Minutes; m != nil {
-		if *m < 1 || *m > recommend.MaxFilterMinutes {
-			return q, badRequest("minutes must be 1 to %d", recommend.MaxFilterMinutes)
+	m := req.Filter.LongTrackMinutes
+	if m != nil && (*m < 1 || *m > recommend.MaxFilterMinutes) {
+		return q, badRequest("longTrackMinutes must be 1 to %d", recommend.MaxFilterMinutes)
+	}
+	if req.Filter.SkipLongTracks {
+		if m == nil {
+			return q, badRequest("longTrackMinutes is required with skipLongTracks")
 		}
 		q.Minutes = *m
 	}

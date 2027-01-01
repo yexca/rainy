@@ -2,6 +2,7 @@ package api
 
 import (
 	"context"
+	"maps"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -223,8 +224,10 @@ func TestV1RequiredAndStrictBodies(t *testing.T) {
 	e := newNativeEnv(t)
 	one, umbrella := e.id("one"), e.id("umbrella")
 	pl := nativeJSON[model.Playlist](t, e.do(http.MethodPost, onV1+"/playlists", e.aliceTok, map[string]any{"name": "Mine", "trackIds": []string{one, umbrella}}), http.StatusCreated)
-	nativeExpect(t, e.do(http.MethodPut, onV1+"/queue", e.aliceTok, map[string]any{"trackIds": []string{one}, "currentId": one, "positionMs": 7000, "ageMs": 0}), http.StatusNoContent)
+	nativeExpect(t, e.do(http.MethodPut, onV1+"/queue", e.aliceTok, map[string]any{"trackIds": []string{one}, "currentId": one, "positionMs": 7000, "ageMs": 0}), http.StatusOK)
 	nativeExpect(t, e.do(http.MethodPut, onV1+"/bookmarks/"+one, e.aliceTok, map[string]any{"positionMs": 61_000, "ageMs": 0}), http.StatusOK)
+	nativeExpect(t, e.do(http.MethodPost, onV1+"/star", e.aliceTok, map[string]any{"type": "track", "ids": []string{one}, "starred": true, "ageMs": 0}), http.StatusNoContent)
+	nativeExpect(t, e.do(http.MethodPost, onV1+"/rating", e.aliceTok, map[string]any{"type": "track", "id": one, "rating": 4, "ageMs": 0}), http.StatusNoContent)
 
 	queue := func(more map[string]any) map[string]any {
 		b := map[string]any{"trackIds": []string{one, umbrella}, "currentId": umbrella, "positionMs": 1000, "ageMs": 0}
@@ -239,7 +242,8 @@ func TestV1RequiredAndStrictBodies(t *testing.T) {
 	version := nativeJSON[playlistDetail](t, e.do(http.MethodGet, onV1+"/playlists/"+pl.ID, e.aliceTok, nil), http.StatusOK).Version
 	state := func() string {
 		return e.do(http.MethodGet, "/queue", e.aliceTok, nil).Body.String() + e.do(http.MethodGet, "/bookmarks?trackIds="+one, e.aliceTok, nil).Body.String() +
-			e.do(http.MethodGet, "/playlists/"+pl.ID, e.aliceTok, nil).Body.String() + e.do(http.MethodGet, "/listening/history", e.aliceTok, nil).Body.String()
+			e.do(http.MethodGet, "/playlists/"+pl.ID, e.aliceTok, nil).Body.String() + e.do(http.MethodGet, "/listening/history", e.aliceTok, nil).Body.String() +
+			e.do(http.MethodGet, "/tracks/"+one, e.aliceTok, nil).Body.String()
 	}
 	before := state()
 	cases := []struct {
@@ -248,8 +252,8 @@ func TestV1RequiredAndStrictBodies(t *testing.T) {
 		about        string
 	}{
 		{http.MethodPut, "/queue", queue(map[string]any{"ageMs": nil}), "ageMs"},
-		{http.MethodPut, "/queue", `{"trackIds":["` + one + `"],"ageMs":null}`, "ageMs"},
-		{http.MethodPut, "/queue", "", "ageMs"},
+		{http.MethodPut, "/queue", `{"trackIds":["` + one + `"],"currentId":"","positionMs":0,"ageMs":null}`, "ageMs"},
+		{http.MethodPut, "/queue", "", "trackIds"},
 		{http.MethodPut, "/queue", queue(map[string]any{"positionMs": -5}), "positionMs"},
 		{http.MethodPut, "/queue", queue(map[string]any{"currentIndex": 2}), "currentIndex"},
 		{http.MethodPut, "/queue", queue(map[string]any{"currentIndex": -2}), "currentIndex"},
@@ -264,6 +268,25 @@ func TestV1RequiredAndStrictBodies(t *testing.T) {
 	}
 	for _, c := range cases {
 		v1Refuses(t, c.method+" "+c.path, e.do(c.method, onV1+c.path, e.aliceTok, c.body), c.about)
+	}
+	for _, c := range []struct {
+		method, path string
+		body         map[string]any
+	}{
+		{http.MethodPost, "/star", map[string]any{"type": "track", "ids": []string{one}, "starred": false, "ageMs": 0}},
+		{http.MethodPost, "/rating", map[string]any{"type": "track", "id": one, "rating": 0, "ageMs": 0}},
+		{http.MethodPut, "/queue", queue(nil)},
+		{http.MethodPost, tracks, map[string]any{"trackIds": []string{one}}},
+		{http.MethodPut, tracks, map[string]any{"trackIds": []string{one}, "ifVersion": version}},
+		{http.MethodDelete, tracks, map[string]any{"positions": []int{0}, "ifVersion": version}},
+	} {
+		for name := range c.body {
+			without := maps.Clone(c.body)
+			delete(without, name)
+			v1Refuses(t, c.method+" "+c.path+" without "+name, e.do(c.method, onV1+c.path, e.aliceTok, without), name)
+			without[name] = nil
+			v1Refuses(t, c.method+" "+c.path+" with no "+name, e.do(c.method, onV1+c.path, e.aliceTok, without), name)
+		}
 	}
 	nativeExpect(t, e.do(http.MethodPut, onV1+tracks, e.aliceTok, map[string]any{"trackIds": []string{one}, "ifVersion": ""}), http.StatusConflict)
 	for _, positions := range [][]int{{0, 2}, {-1}} {
@@ -285,7 +308,7 @@ func TestV1RequiredAndStrictBodies(t *testing.T) {
 		}
 	}
 
-	nativeExpect(t, e.do(http.MethodPut, onV1+"/queue", e.aliceTok, queue(map[string]any{"currentIndex": -1, "segments": []int{0, 1}, "somethingNew": true})), http.StatusNoContent)
+	nativeExpect(t, e.do(http.MethodPut, onV1+"/queue", e.aliceTok, queue(map[string]any{"currentIndex": -1, "segments": []int{0, 1}, "somethingNew": true})), http.StatusOK)
 	nativeExpect(t, e.do(http.MethodPut, onV1+tracks, e.aliceTok, map[string]any{"trackIds": []string{one}, "ifVersion": version}), http.StatusConflict)
 	nativeExpect(t, e.do(http.MethodDelete, onV1+"/bookmarks/"+one+"?ageMs=0", e.aliceTok, nil), http.StatusNoContent)
 }

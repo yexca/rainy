@@ -181,7 +181,7 @@ Runtime-editable settings live in the `settings` table (see `model.Settings`, §
 ## 5. Backend contracts
 
 ### 5.1 Database
-The schema is the numbered migrations `internal/db/migrations/0001_init.sql` … `0029_user_preferences.sql`; read them,
+The schema is the numbered migrations `internal/db/migrations/0001_init.sql` … `0030_annotation_changes.sql`; read them,
 their column comments are part of this contract. Migrations are embedded, applied in lexical order, each in its own
 transaction, and tracked in `schema_migrations(version TEXT PK, applied_at INTEGER)`. Released migrations are immutable;
 a schema change adds the next number (see [Migrations](../development/migrations.md)).
@@ -205,7 +205,7 @@ with `/`, text columns `NOT NULL DEFAULT ''` unless NULL carries meaning.
 | `track_loudness` | `track_id` | the measured loudness of one version of a track's file (§5.22): `size` and `mtime` of that version, `gain`, `peak`, and the sound span `sound_start` ≤ `sound_rise` ≤ `sound_fall` ≤ `sound_end` in seconds (`sound_end` 0 = not measured); written on demand, used only while they match the file; cascade on track delete |
 | `genres`, `track_genres` | hash id; `(track_id, genre_id)` | genre names (unique, NOCASE) and their tracks |
 | `track_artists` | `(track_id, role, position)` | every artist of a track (§5.8): one row per artist of its ARTIST tag (`role` `'artist'`) and of its effective album artist (`'album_artist'`), 0-based `position` in tag order, `artist_id` = `util.ArtistID` of the single name, or the artist that name is an alias of (`artist_aliases`), `name` as spelled on the track (two rows of a track may share an id); indexed by `(artist_id, role)`; cascade on track delete. `tracks.artist` / `album_artist` keep the joined display strings and `tracks.artist_id` / `album_artist_id` the first ids |
-| `annotations` | `(user_id, item_type, item_id)` | stars, ratings, play counts and last play per user for tracks, albums, artists |
+| `annotations` | `(user_id, item_type, item_id)` | stars, ratings, play counts and last play per user for tracks, albums, artists; `star_changed_at` and `rating_changed_at`: when the user last changed each, a removed star included, so that an older change arriving later is refused (§7.4); 0 = unknown |
 | `play_history` | autoincrement | one row per play with the client, a snapshot of title, artist, album, album artist, their ids and duration, and `origin`: how the song got into the web player's queue (`model.PlayOrigin…`: `user`, `auto` infinite mode or "Play similar songs", `mix` a daily or weekly mix, `picks` the home page's song picks; `''` unknown: recorded before the column, by a Subsonic client, or not reported). Only the recommendations read `origin` (§5.18). `listened`: seconds of the recording that were heard (0 = not reported). `report_key`, unique per user unless `''`: `id:` and the id the player gave the play, or `at:<track id>:<start ms>` for a play reported with a start time but no id; it tells a repeated report from a new play (§5.16) |
 | `track_skips` | autoincrement | songs a user moved on from early (§5.16), one row per skip with `skipped_at`, the time the song was played: no play, so reports, histories, play counts and scrobbling know nothing of them; only the recommendations read them. Rows older than `store.SkipKeep` (180 days) are deleted with the next skip of any user and at startup; cascade on user and track delete |
 | `play_reports` | `(user_id, id)` | the play reports with an id that are no play (§5.16): `track_id` and `started_at` of the first report, the largest `listened` of any, and `result`: `none` (a later report of the id may still make it a play or a skip) or `skipped` (final). A report that becomes a play moves to `play_history`. Rows not reported again for `store.SkipKeep` are deleted along with old skips; cascade on user and track delete |
@@ -630,7 +630,7 @@ AlbumIDsForTracks(ctx, ids []string) ([]string, error); ArtistIDsForTracks(ctx, 
 type Adoption struct { Keep, From string }; type Adopted struct { Albums, Artists []string }
 AdoptFile(ctx, keepID, fromID string) error // the missing track keepID takes over the file of the live track fromID, so a
                                          // song keeps the id that existed first. One tx: fromID's track annotations merge into
-                                         // keepID's per user (earliest star, keepID's rating unless 0, plays summed, latest play),
+                                         // keepID's per user (earliest star, keepID's rating unless 0, the later time each was changed, plays summed, latest play),
                                          // bookmarks and their deletions keep the later change, play_history / track_skips / play_reports / playlist_tracks / scrobble_queue /
                                          // edit_log / track_genres / track_artists / track_segments / track_loudness and the JSON ids of play_queues, daily_mixes,
                                          // weekly_mixes (deduplicated in mixes) move to keepID; fromID's row is deleted and keepID
@@ -652,7 +652,7 @@ SetAlbumArtists(ctx, changes []AlbumArtistChange) error // one tx (scanner album
                                                    // album_artist_id, album_id, the album-artist links, the search columns, bumps
                                                    // updated_at; the album
                                                    // annotations of an album left without non-missing tracks move to the albums
-                                                   // its tracks went to (earliest star, highest rating, summed plays, latest play)
+                                                   // its tracks went to (earliest star, highest rating, the latest time each was changed, summed plays, latest play)
 
 // Aggregates (called by scanner/manage after track changes: the track writes above and RemoveLibrary do not refresh
 // them; AdoptFile, PurgeLibrary, SetArtistAliases, DeleteArtistAliases and RelinkArtistAliases refresh what they change)
@@ -732,9 +732,13 @@ Search(ctx, SearchQuery) (*SearchResult, error) // every token must match search
                                      // a limit <= 0 returns no items of that kind; slices never nil
 
 // Annotations & plays (itemType: "track"|"album"|"artist")
-SetStarred(ctx, userID, itemType string, ids []string, starred bool) error // unknown ids → ErrNotFound; batch is atomic; starring again
-                                     // keeps the first time
-SetRating(ctx, userID, itemType, id string, rating int) error   // 0 clears; unknown id → ErrNotFound
+SetStarred(ctx, userID, itemType string, ids []string, starred bool) error // SetStarredAgo, made now
+SetStarredAgo(ctx, userID, itemType string, ids []string, starred bool, ageMs int64) error // unknown ids → ErrNotFound; starred_at is when the change
+                                     // was made, and starring again keeps the first time; ErrOutdated when the star of one of ids
+                                     // was changed later (§7.4); batch is atomic
+SetRating(ctx, userID, itemType, id string, rating int) error   // SetRatingAgo, made now
+SetRatingAgo(ctx, userID, itemType, id string, rating int, ageMs int64) error // 0 clears; unknown id → ErrNotFound; ErrOutdated when the
+                                     // rating was changed later
 RecordPlay(ctx, userID, trackID string, at int64, client, origin string /*model.PlayOrigin…*/) error // +1 play_count & latest played_at on track, its album and
                                      // each of its artists and album artists once;
                                      // insert play_history with the track's title/artist/album/album artist/ids/duration snapshot
@@ -973,7 +977,7 @@ SetArtistAliases(ctx, artistID, artistName string, names []string, display strin
                                                                          // case-insensitive duplicates dropped) and shows the artist as display ("" or its own name, else
                                                                          // an alias); relinks track_artists, tracks.artist_id / album_artist_id of the tracks of every name
                                                                          // gained or lost (updated_at bumped), gives the artist each user's earliest favorite, highest rating,
-                                                                         // most plays and latest play among it and new aliases (the aliases keep theirs), refreshes the touched albums
+                                                                         // the latest time each was changed, most plays and latest play among it and new aliases (the aliases keep theirs), refreshes the touched albums
                                                                          // and artists; ErrInvalid for its own name, a name over 200 runes, over 50 names, another artist's
                                                                          // alias, an artist with aliases, an artistID that is an alias or a display that is not its name
 DeleteArtistAliases(ctx, artistID string) error                          // splits every alias off (relinking as above); ErrNotFound without aliases
@@ -1687,8 +1691,8 @@ the credentials of Subsonic clients. `GET` and `HEAD` log at debug, other method
 `func (a *API) routesX(r routes)`, which `routesShared` runs once for `/api/v1` and once for the old `/api` (§7.10), so both
 have the same handlers. Each route declares what it takes: query parameters (`text`, `flag`, `integer`, `number`, `oneOf`,
 `oneOfAnyCase`, `list`, `timeZone`, `period`; `need()` for a required one) and its JSON body (`takes[T]()`; the tag
-`v1:"required"` marks pointer fields that v1 needs). Only v1 checks the declarations, after the guards and before the
-handler: a bad value never reaches a handler, an undeclared parameter is hidden from it, and a body of another type than
+`v1:"required"` marks the pointer and list fields that v1 needs: an empty list counts as given, `null` does not). Only v1
+checks the declarations, after the guards and before the handler: a bad value never reaches a handler, an undeclared parameter is hidden from it, and a body of another type than
 the declared one fails. The declarations are also what `internal/api/testdata/v1.txt` is compared with
 ([Compatibility](native-api.md#compatibility)). A handler asks `isV1(r)` only where the two differ otherwise. An endpoint
 for v1 alone is registered in `routesV1`, one for the old path alone in `routesOld`. The areas of `/manage` and `/admin`
@@ -2606,12 +2610,15 @@ Bookmarks are shared with Subsonic `getBookmarks`.
 ### 7.3 Annotations
 | Method | Path | Body | Response |
 |---|---|---|---|
-| POST | `/api/v1/star` | `{type:'track'|'album'|'artist', ids:string[], starred:boolean}` | 204 |
-| POST | `/api/v1/rating` | `{type, id, rating:0-5}` | 204 |
+| POST | `/api/v1/star` | `{type:'track'|'album'|'artist', ids:string[], starred:boolean, ageMs ≥ 0}` | 204; 409 `outdated` when the star of one of the items was changed later (§7.4) |
+| POST | `/api/v1/rating` | `{type, id, rating:0-5, ageMs ≥ 0}` | 204; 409 `outdated` when the rating was changed later (§7.4) |
 | POST | `/api/v1/plays` | `{player: string (1–64 bytes), plays: PlayReport[] (1–100)}` | `PlayResults`, in the order of `plays`: what each was, `played`, `skipped`, `none`, or `notFound` for a song that is gone or outside the user's libraries (`scrobble.Report`, §5.16). A player gives every play an `id` (1–64 characters) of its own and may report it again, with the same `id`, when it gets no answer or the song went on. `startedAt` 0 or in the future = now; `end` absent = it goes on or nobody knows; 400, with nothing recorded, for a missing or negative `listened`, a negative `startedAt`, a missing `trackId` or `id`, and unknown `end` or `origin` values |
 | POST | `/api/v1/now-playing` | `{trackId, player: string (1–64 bytes)}` | 204 (now playing + `scrobble.NowPlaying`; 404 unknown track) |
 
-Star and rating requests reject unknown item ids with `404` and leave annotations unchanged.
+Star and rating requests need every field, so one without `starred` or `rating` is `400` instead of taking a star or a
+rating away, and answer `404` for an unknown item id. A refused request leaves annotations unchanged, those of the other
+`ids` included: a client that sends changes late sends one per item, or repeats them one by one after `outdated`.
+`starredAt` is when the star was set, not when the request arrived, and starring again keeps it.
 
 ### 7.4 Playlists & queue & radio
 | Method | Path | Body | Response |
@@ -2627,21 +2634,25 @@ Star and rating requests reject unknown item ids with `404` and leave annotation
 | PUT | `/api/v1/playlists/{id}/tracks` | `{trackIds, ifVersion}` (replace the visible order, `store.SetPlaylistTracks`) | `SavedPlaylist`; 409 `outdated` when the version differs |
 | DELETE | `/api/v1/playlists/{id}/tracks` | `{positions:number[], ifVersion}` (indexes into the visible list) | `SavedPlaylist`; 409 `outdated` when the version differs, else 400 for a position that the list does not have |
 | GET | `/api/v1/queue` | | `{trackIds, segments, currentId, currentIndex, positionMs, changedBy, updatedAt, tracks: Track[]}` (`tracks` without missing ones; `segments` and `currentIndex` index the unfiltered `trackIds`, −1 when absent; `positionMs` is the position in the current track's file, also when it plays a segment) |
-| PUT | `/api/v1/queue` | `{trackIds (≤ 10000), currentId, positionMs (≥ 0), currentIndex?, segments?, ageMs (≥ 0), player? (≤ 64 bytes)}` (`currentIndex` picks which copy of a song queued twice is current, −1 = none, else an index into `trackIds`; `segments` holds one segment position per id, 0 = the whole track, else `400`; `positionMs` is a position in the file, so Subsonic clients resume the right place; `player` names the device or app for `changedBy`, `web` when it is left out or blank) | 204; 409 `outdated` when a later change is stored |
+| PUT | `/api/v1/queue` | `{trackIds (≤ 10000), currentId, positionMs (≥ 0), currentIndex?, segments?, ageMs (≥ 0), player? (≤ 64 bytes)}` (`currentIndex` picks which copy of a song queued twice is current, −1 = none, else an index into `trackIds`; `segments` holds one segment position per id, 0 = the whole track, else `400`; `positionMs` is a position in the file, so Subsonic clients resume the right place; `player` names the device or app for `changedBy`, `web` when it is left out or blank; `currentId` `""` = no current song) | `{updatedAt}`: the time stored with this queue, which `GET /api/v1/queue` shows until another change is stored, so a device recognizes its own queue; 409 `outdated` when a later change is stored |
 | GET | `/api/v1/radios` | | `RadioStation[]` |
 | POST/PUT/DELETE | `/api/v1/radios`, `/api/v1/radios/{id}` (admin) | `{name (≤ 200), streamUrl, homepageUrl?}` (absolute `http(s)` links, ≤ 2048 bytes) | 201 / 200 `RadioStation`, 204 |
 
 Only the owner (or an admin) may modify a playlist; others get 403. Someone else's private playlist, its cover included, is 404 for
 everyone but an admin.
 
-**The last change wins** for the queue and for each bookmark. `ageMs` tells how many milliseconds before the request the
-user made the change (played, moved, edited the queue), so that a client which was offline or in the background does not
-overwrite what another did since; the server's clock decides, and the clocks of the clients play no part. The change is
-dated `ageMs` before the request arrived, which is also the stored `updatedAt`. When something later is stored, the
-request is answered `409 outdated` and changes nothing; a change of the same time or later is stored. For a bookmark the
-latest deletion counts too, also one made while there was none. `ageMs` 0 means just now and is always
-stored, as is every Subsonic write. A stored time in the future (the server's clock was set back) counts as now. A
-negative or fractional `ageMs` is `400`. A client works out `ageMs` when it sends, so a retry reports the same moment.
+Writes to the queue and to the songs of a playlist need every field shown without `?`. A list that is left out is `400` and
+changes nothing; `[]` empties the queue or the playlist.
+
+**The last change wins** for the queue, for each bookmark, and for the star and the rating of each item, which count
+apart. `ageMs` tells how many milliseconds before the request the user made the change (played, moved, edited the
+queue), so that a client which was offline or in the background does not overwrite what another did since; the server's
+clock decides, and the clocks of the clients play no part. The change is dated `ageMs` before the request arrived, which
+is also the stored `updatedAt` or `starredAt`. When something later is stored, the request is answered `409 outdated`
+and changes nothing; a change of the same time or later is stored. For a bookmark the latest deletion counts too, also
+one made while there was none, and so does a star or a rating taken away. `ageMs` 0 means just now and is always stored,
+as is every Subsonic write. A stored time in the future (the server's clock was set back) counts as now. A negative or
+fractional `ageMs` is `400`. A client works out `ageMs` when it sends, so a retry reports the same moment.
 
 **Playlist versions**: `version` is an opaque string for the tracks a user sees in a playlist and their order. Another
 order, an added or removed song, and a file that goes missing or comes back change it; the name, comment and visibility
@@ -2923,7 +2934,7 @@ Automatic fallback or one fixed source is chosen with `PUT /api/admin/settings` 
 ### 7.9 Recommendations (any user; only their own data)
 | Method | Path | Body / Query | Response |
 |---|---|---|---|
-| POST | `/api/v1/recommend/next` | `NextInput`: the queue (≤ 500, in playing order; `listened` absent = unknown, 0 for songs passed over), `current` (index of the current song, −1 for an empty queue), `similarTo` ("Play similar songs"), `limit` (1–50, default 10), `filter` (`instrumentals: true` leaves them out, `minutes` 1–600: shorter songs only) | `{tracks: Track[]}` (`recommend.Next`, §5.18; stores nothing; 400 beyond the limits and for unknown `end` or `origin` values) |
+| POST | `/api/v1/recommend/next` | `NextInput`: the queue (≤ 500, in playing order; `listened` absent = unknown, 0 for songs passed over), `current` (index of the current song, −1 for an empty queue), `similarTo` ("Play similar songs"), `limit` (1–50, default 10), `filter` (`skipLongTracks?`, `longTrackMinutes?`, `skipInstrumentals?`: the fields of `Preferences` (§7.1) with the same meaning, so a client can pass what it got there; nothing is left out without them, and `skipLongTracks: true` needs `longTrackMinutes`) | `{tracks: Track[]}` (`recommend.Next`, §5.18; stores nothing; 400 beyond the limits and for unknown `end` or `origin` values) |
 | GET | `/api/v1/recommend/daily` | `tz?` (IANA; the day the mix belongs to) | `DailyMix` (made and stored on the first request of the day) |
 | GET | `/api/v1/recommend/weekly` | `tz?` (IANA; the week, Monday to Sunday, the mix belongs to) | `WeeklyMix` (made and stored on the first request of the week) |
 | GET | `/api/v1/recommend/picks` | | `SongPicks` (§5.18; every shelf but `onRepeat` is picked anew on every request) |
@@ -2936,7 +2947,10 @@ release drops these paths (`routesOld` in `internal/api/v1.go`). They forgive wh
 - An unknown value counts as not given, and a number outside its range as the default or the nearest allowed one.
   `limit` above the maximum is lowered to it, and of a parameter given twice the first counts. `bitrate` is a ceiling of
   any height. An unknown `tz` is UTC. Only an unknown `period` and an invalid `seed` are `400` here too.
-- `ageMs` left out is 0, and without `ifVersion` nothing is checked.
+- `ageMs` left out is 0, and without `ifVersion` nothing is checked. Of the other fields that v1 requires for stars,
+  ratings, the queue and the songs of a playlist, a list left out is empty, `starred` false, `currentId` `""`, and `rating`
+  and `positionMs` 0.
+- `PUT /queue` answers `204` without a body.
 - `PUT /queue` takes a negative `positionMs` or segment as 0 and ignores a `currentIndex` outside the list. Removing from
   a playlist skips positions that it does not have. A negative `startedAt` is now, and `limit` 0 of `/recommend/next` 10.
 - `programs` does nothing on a narrowed or random list, and `missing` nothing for a listener.
@@ -3297,7 +3311,7 @@ export interface ListeningReport {
 export interface NextInput {
   queue: { trackId: string; origin?: PlayOrigin; listened?: number; end?: PlayEnd }[]
   current: number; similarTo?: string | null; limit?: number
-  filter?: { instrumentals?: boolean; minutes?: number }
+  filter?: Partial<Omit<Preferences, 'updatedAt'>>
 }
 export interface DailyMix { date: string; createdAt: number; tracks: Track[] }
 export interface WeeklyMix { week: string /* the Monday, local YYYY-MM-DD */; createdAt: number; tracks: Track[] }

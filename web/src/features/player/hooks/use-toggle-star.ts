@@ -21,7 +21,7 @@ export function useToggleStar(): (track: PlayableTrack) => Promise<void> {
       const previous = { starred: track.starred, starredAt: track.starredAt }
       usePlayer.getState().patchTrack(track.id, { starred, starredAt: starred ? Date.now() : null })
       try {
-        await api.star({ type: 'track', ids: [track.id], starred })
+        await api.star({ type: 'track', ids: [track.id], starred, ageMs: 0 })
         void queryClient.invalidateQueries({ predicate: (q) => LIBRARY_QUERY_ROOTS.has(String(q.queryKey[0])) })
       } catch (error) {
         usePlayer.getState().patchTrack(track.id, previous)

@@ -69,14 +69,16 @@ func (s *Store) SetAlbumArtists(ctx context.Context, changes []AlbumArtistChange
 			gone = append(gone, olds...)
 			for _, chunk := range chunks(olds) {
 				args := append([]any{n}, anys(chunk)...)
-				if _, err := tx.ExecContext(ctx, `INSERT INTO annotations (user_id, item_type, item_id, starred_at, rating, play_count, played_at)
-				SELECT user_id, 'album', ?, MIN(starred_at), MAX(rating), SUM(play_count), MAX(played_at)
+				if _, err := tx.ExecContext(ctx, `INSERT INTO annotations (user_id, item_type, item_id, starred_at, star_changed_at, rating, rating_changed_at, play_count, played_at)
+				SELECT user_id, 'album', ?, MIN(starred_at), MAX(star_changed_at), MAX(rating), MAX(rating_changed_at), SUM(play_count), MAX(played_at)
 				FROM annotations WHERE item_type = 'album' AND item_id IN (`+placeholders(len(chunk))+`) GROUP BY user_id
 				ON CONFLICT (user_id, item_type, item_id) DO UPDATE SET
 					starred_at = CASE WHEN annotations.starred_at IS NULL THEN excluded.starred_at
 						WHEN excluded.starred_at IS NULL THEN annotations.starred_at
 						ELSE MIN(annotations.starred_at, excluded.starred_at) END,
+					star_changed_at = MAX(annotations.star_changed_at, excluded.star_changed_at),
 					rating = MAX(annotations.rating, excluded.rating),
+					rating_changed_at = MAX(annotations.rating_changed_at, excluded.rating_changed_at),
 					play_count = annotations.play_count + excluded.play_count,
 					played_at = MAX(annotations.played_at, excluded.played_at)`, args...); err != nil {
 					return fmt.Errorf("carrying album annotations: %w", err)

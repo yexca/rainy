@@ -83,18 +83,22 @@ func (a *API) authStatus(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, st)
 }
 
-type loginBody struct {
+type credentials struct {
 	Username string `json:"username"`
 	Password string `json:"password"`
-	Code     string `json:"code"`
+}
+
+type loginBody struct {
+	credentials
+	Code string `json:"code"`
 }
 
 type setupBody struct {
-	loginBody
+	credentials
 	SetupCode string `json:"setupCode"`
 }
 
-func (c *loginBody) validate() error {
+func (c *credentials) validate() error {
 	c.Username = strings.TrimSpace(c.Username)
 	if c.Username == "" || c.Password == "" {
 		return badRequest("username and password are required")

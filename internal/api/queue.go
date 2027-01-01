@@ -45,19 +45,23 @@ func (a *API) queueGet(w http.ResponseWriter, r *http.Request) {
 }
 
 type queueBody struct {
-	TrackIDs     []string `json:"trackIds"`
-	CurrentID    string   `json:"currentId"`
-	PositionMs   int64    `json:"positionMs"`
+	TrackIDs     []string `json:"trackIds" v1:"required"`
+	CurrentID    *string  `json:"currentId" v1:"required"`
+	PositionMs   *int64   `json:"positionMs" v1:"required"`
 	CurrentIndex *int     `json:"currentIndex"`
 	Segments     []int    `json:"segments"`
 	Player       string   `json:"player"`
 	AgeMs        *int64   `json:"ageMs" v1:"required"`
 }
 
+type queueSaved struct {
+	UpdatedAt int64 `json:"updatedAt"`
+}
+
 // check refuses what the old /api takes for something else.
 func (b *queueBody) check() error {
 	switch {
-	case b.PositionMs < 0:
+	case *b.PositionMs < 0:
 		return badRequest("positionMs must be a non-negative number")
 	case b.CurrentIndex != nil && (*b.CurrentIndex < -1 || *b.CurrentIndex >= len(b.TrackIDs)):
 		return badRequest("currentIndex must be a position in trackIds, or -1 for none")
@@ -103,8 +107,13 @@ func (a *API) queuePut(w http.ResponseWriter, r *http.Request) {
 	if player == "" {
 		player = queueChangedBy
 	}
-	if body.PositionMs < 0 {
-		body.PositionMs = 0
+	var currentID string
+	if body.CurrentID != nil {
+		currentID = *body.CurrentID
+	}
+	var positionMs int64
+	if body.PositionMs != nil {
+		positionMs = max(*body.PositionMs, 0)
 	}
 	if body.Segments != nil && len(body.Segments) != len(body.TrackIDs) {
 		writeErr(w, r, badRequest("segments must hold one position per track id"))
@@ -126,10 +135,14 @@ func (a *API) queuePut(w http.ResponseWriter, r *http.Request) {
 			segs = append(segs, seg)
 		}
 	}
-	q := &model.PlayQueue{TrackIDs: ids, Segments: segs, CurrentID: body.CurrentID, PositionMs: body.PositionMs, ChangedBy: player,
+	q := &model.PlayQueue{TrackIDs: ids, Segments: segs, CurrentID: currentID, PositionMs: positionMs, ChangedBy: player,
 		CurrentIndex: index}
 	if err := a.app.Store.SavePlayQueue(r.Context(), userFrom(r).ID, q, ageMs); err != nil {
 		writeErr(w, r, err)
+		return
+	}
+	if isV1(r) {
+		writeJSON(w, http.StatusOK, queueSaved{UpdatedAt: q.UpdatedAt})
 		return
 	}
 	writeNoContent(w)

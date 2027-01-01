@@ -639,10 +639,10 @@ func (s *sampler) play(l *sampleLibrary) {
 			map[string]any{"trackId": l.rain, "origin": "user", "listened": 185.4, "end": "finished"},
 			map[string]any{"trackId": l.umbrella, "origin": "auto"},
 		},
-		"current": 1, "similarTo": l.rain, "limit": 20, "filter": map[string]any{"instrumentals": true, "minutes": 10},
+		"current": 1, "similarTo": l.rain, "limit": 20, "filter": map[string]any{"skipLongTracks": true, "longTrackMinutes": 10, "skipInstrumentals": true},
 	}, 200, "tracks")
-	s.call("", "PUT", "/queue", map[string]any{"trackIds": []string{l.rain, l.tone, l.tone}, "segments": []int{0, 1, 2},
-		"currentId": l.tone, "currentIndex": 2, "positionMs": 1800, "ageMs": 2000, "player": "Example phone"}, 204)
+	s.call("queueSaved.json", "PUT", "/queue", map[string]any{"trackIds": []string{l.rain, l.tone, l.tone}, "segments": []int{0, 1, 2},
+		"currentId": l.tone, "currentIndex": 2, "positionMs": 1800, "ageMs": 2000, "player": "Example phone"}, 200)
 	s.call("queue.json", "GET", "/queue", nil, 200)
 
 	s.call("bookmarks.json", "GET", "/bookmarks?trackIds="+l.talk1+","+l.rain, nil, 200)
@@ -650,8 +650,8 @@ func (s *sampler) play(l *sampleLibrary) {
 	s.call("errorOutdated.json", "PUT", "/bookmarks/"+l.talk1, map[string]any{"positionMs": 700_000, "ageMs": 60_000}, 409)
 	s.call("", "DELETE", "/bookmarks/"+l.talk1+"?ageMs=0", nil, 204)
 
-	s.call("", "POST", "/star", map[string]any{"type": "album", "ids": []string{l.hits}, "starred": true}, 204)
-	s.call("", "POST", "/rating", map[string]any{"type": "album", "id": l.hits, "rating": 4}, 204)
+	s.call("", "POST", "/star", map[string]any{"type": "album", "ids": []string{l.hits}, "starred": true, "ageMs": 0}, 204)
+	s.call("", "POST", "/rating", map[string]any{"type": "album", "id": l.hits, "rating": 4, "ageMs": 0}, 204)
 }
 
 func (s *sampler) events(l *sampleLibrary) {

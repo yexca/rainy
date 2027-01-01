@@ -239,6 +239,7 @@ func TestPlayReportsAdoptedAndPruned(t *testing.T) {
 func TestPlayReportsMigration(t *testing.T) {
 	d := dbtest.New(t)
 	for _, stmt := range []string{
+		`ALTER TABLE annotations DROP COLUMN star_changed_at`, `ALTER TABLE annotations DROP COLUMN rating_changed_at`, `DELETE FROM schema_migrations WHERE version = '0030_annotation_changes'`,
 		`DROP TABLE user_preferences`, `DELETE FROM schema_migrations WHERE version = '0029_user_preferences'`,
 		`ALTER TABLE sessions DROP COLUMN device_name`, `DELETE FROM schema_migrations WHERE version = '0028_session_device'`,
 		`DROP TABLE bookmark_deletions`, `DELETE FROM schema_migrations WHERE version = '0027_bookmark_deletions'`,

@@ -31,14 +31,15 @@ func TestOpenMigrate(t *testing.T) {
 		t.Fatalf("second migrate: %v", err)
 	}
 	v, err := d.Versions(ctx)
-	if err != nil || len(v) != 29 || v[0] != "0001_init" || v[1] != "0002_play_queue_index" || v[2] != "0003_lx_sources" ||
+	if err != nil || len(v) != 30 || v[0] != "0001_init" || v[1] != "0002_play_queue_index" || v[2] != "0003_lx_sources" ||
 		v[3] != "0004_listening" || v[4] != "0005_daily_mixes" || v[5] != "0006_weekly_mixes" ||
 		v[6] != "0007_user_libraries" || v[7] != "0008_user_folders" || v[8] != "0009_program_folders" || v[9] != "0010_album_artist_tag" ||
 		v[10] != "0011_track_segments" || v[11] != "0012_removed_libraries" || v[12] != "0013_track_artists" ||
 		v[13] != "0014_album_release_date" || v[14] != "0015_album_discs" ||
 		v[15] != "0016_tracks_size_index" || v[16] != "0017_track_cover_hash" || v[17] != "0018_track_loudness" || v[18] != "0019_user_two_factor" ||
 		v[19] != "0020_artist_members" || v[20] != "0021_default_artist_separators" || v[21] != "0022_artist_aliases" || v[22] != "0023_play_origin_and_skips" || v[23] != "0024_search_readings" || v[24] != "0025_track_sound_span" ||
-		v[25] != "0026_play_reports" || v[26] != "0027_bookmark_deletions" || v[27] != "0028_session_device" || v[28] != "0029_user_preferences" {
+		v[25] != "0026_play_reports" || v[26] != "0027_bookmark_deletions" || v[27] != "0028_session_device" || v[28] != "0029_user_preferences" ||
+		v[29] != "0030_annotation_changes" {
 		t.Fatalf("versions = %v, %v", v, err)
 	}
 	var mode string
@@ -139,6 +140,7 @@ func TestListeningMigrationBackfill(t *testing.T) {
 	d := dbtest.New(t)
 	// Turn the migrated database back into a 0003 one.
 	for _, stmt := range []string{
+		`ALTER TABLE annotations DROP COLUMN star_changed_at`, `ALTER TABLE annotations DROP COLUMN rating_changed_at`, `DELETE FROM schema_migrations WHERE version = '0030_annotation_changes'`,
 		`DROP TABLE user_preferences`, `DELETE FROM schema_migrations WHERE version = '0029_user_preferences'`,
 		`ALTER TABLE sessions DROP COLUMN device_name`, `DELETE FROM schema_migrations WHERE version = '0028_session_device'`,
 		`DROP TABLE bookmark_deletions`, `DELETE FROM schema_migrations WHERE version = '0027_bookmark_deletions'`,
@@ -203,6 +205,7 @@ func TestAlbumArtistTagMigrationBackfill(t *testing.T) {
 	insert := `INSERT INTO tracks (id, library_id, path, dir, filename, suffix, size, mtime, title, album, artist, album_artist,
 		album_id, artist_id, album_artist_id, compilation, created_at, updated_at) VALUES `
 	for _, stmt := range []string{
+		`ALTER TABLE annotations DROP COLUMN star_changed_at`, `ALTER TABLE annotations DROP COLUMN rating_changed_at`, `DELETE FROM schema_migrations WHERE version = '0030_annotation_changes'`,
 		`DROP TABLE user_preferences`, `DELETE FROM schema_migrations WHERE version = '0029_user_preferences'`,
 		`ALTER TABLE sessions DROP COLUMN device_name`, `DELETE FROM schema_migrations WHERE version = '0028_session_device'`,
 		`DROP TABLE bookmark_deletions`, `DELETE FROM schema_migrations WHERE version = '0027_bookmark_deletions'`,
@@ -263,6 +266,7 @@ func TestRemovedLibrariesMigration(t *testing.T) {
 	ctx := context.Background()
 	d := dbtest.New(t)
 	for _, stmt := range []string{
+		`ALTER TABLE annotations DROP COLUMN star_changed_at`, `ALTER TABLE annotations DROP COLUMN rating_changed_at`, `DELETE FROM schema_migrations WHERE version = '0030_annotation_changes'`,
 		`DROP TABLE user_preferences`, `DELETE FROM schema_migrations WHERE version = '0029_user_preferences'`,
 		`ALTER TABLE sessions DROP COLUMN device_name`, `DELETE FROM schema_migrations WHERE version = '0028_session_device'`,
 		`DROP TABLE bookmark_deletions`, `DELETE FROM schema_migrations WHERE version = '0027_bookmark_deletions'`,
@@ -296,6 +300,7 @@ func TestTracksSizeIndexMigration(t *testing.T) {
 	ctx := context.Background()
 	d := dbtest.New(t)
 	for _, stmt := range []string{
+		`ALTER TABLE annotations DROP COLUMN star_changed_at`, `ALTER TABLE annotations DROP COLUMN rating_changed_at`, `DELETE FROM schema_migrations WHERE version = '0030_annotation_changes'`,
 		`DROP TABLE user_preferences`, `DELETE FROM schema_migrations WHERE version = '0029_user_preferences'`,
 		`ALTER TABLE sessions DROP COLUMN device_name`, `DELETE FROM schema_migrations WHERE version = '0028_session_device'`,
 		`DROP TABLE bookmark_deletions`, `DELETE FROM schema_migrations WHERE version = '0027_bookmark_deletions'`,
@@ -377,6 +382,7 @@ func TestTrackArtistsMigrationBackfill(t *testing.T) {
 	ctx := context.Background()
 	d := dbtest.New(t)
 	for _, stmt := range []string{
+		`ALTER TABLE annotations DROP COLUMN star_changed_at`, `ALTER TABLE annotations DROP COLUMN rating_changed_at`, `DELETE FROM schema_migrations WHERE version = '0030_annotation_changes'`,
 		`DROP TABLE user_preferences`, `DELETE FROM schema_migrations WHERE version = '0029_user_preferences'`,
 		`ALTER TABLE sessions DROP COLUMN device_name`, `DELETE FROM schema_migrations WHERE version = '0028_session_device'`,
 		`DROP TABLE bookmark_deletions`, `DELETE FROM schema_migrations WHERE version = '0027_bookmark_deletions'`,
@@ -422,6 +428,7 @@ func TestTrackCoverHashMigration(t *testing.T) {
 	ctx := context.Background()
 	d := dbtest.New(t)
 	for _, stmt := range []string{
+		`ALTER TABLE annotations DROP COLUMN star_changed_at`, `ALTER TABLE annotations DROP COLUMN rating_changed_at`, `DELETE FROM schema_migrations WHERE version = '0030_annotation_changes'`,
 		`DROP TABLE user_preferences`, `DELETE FROM schema_migrations WHERE version = '0029_user_preferences'`,
 		`ALTER TABLE sessions DROP COLUMN device_name`, `DELETE FROM schema_migrations WHERE version = '0028_session_device'`,
 		`DROP TABLE bookmark_deletions`, `DELETE FROM schema_migrations WHERE version = '0027_bookmark_deletions'`,
@@ -466,7 +473,8 @@ func TestBookmarkDeletionsMigration(t *testing.T) {
 			}
 		}
 	}
-	exec(`DROP TABLE user_preferences`, `DELETE FROM schema_migrations WHERE version = '0029_user_preferences'`,
+	exec(`ALTER TABLE annotations DROP COLUMN star_changed_at`, `ALTER TABLE annotations DROP COLUMN rating_changed_at`, `DELETE FROM schema_migrations WHERE version = '0030_annotation_changes'`,
+		`DROP TABLE user_preferences`, `DELETE FROM schema_migrations WHERE version = '0029_user_preferences'`,
 		`ALTER TABLE sessions DROP COLUMN device_name`, `DELETE FROM schema_migrations WHERE version = '0028_session_device'`,
 		`DROP TABLE bookmark_deletions`, `DELETE FROM schema_migrations WHERE version = '0027_bookmark_deletions'`,
 		`INSERT INTO libraries (id, name, path, created_at, updated_at) VALUES (1, 'Music', '/path/to/music', 1, 1)`,
@@ -512,6 +520,7 @@ func TestSessionDeviceMigration(t *testing.T) {
 	ctx := context.Background()
 	d := dbtest.New(t)
 	for _, stmt := range []string{
+		`ALTER TABLE annotations DROP COLUMN star_changed_at`, `ALTER TABLE annotations DROP COLUMN rating_changed_at`, `DELETE FROM schema_migrations WHERE version = '0030_annotation_changes'`,
 		`DROP TABLE user_preferences`, `DELETE FROM schema_migrations WHERE version = '0029_user_preferences'`,
 		`ALTER TABLE sessions DROP COLUMN device_name`, `DELETE FROM schema_migrations WHERE version = '0028_session_device'`,
 		`INSERT INTO users (id, username, password_enc, created_at, updated_at) VALUES ('u', 'u', 'x', 1, 1)`,
@@ -530,6 +539,31 @@ func TestSessionDeviceMigration(t *testing.T) {
 		last_seen_at || ' ' || expires_at || ' [' || device_name || ']' FROM sessions`); err != nil ||
 		got != "synthetic-hash u Example/1.0 192.0.2.1 5 6 7 []" {
 		t.Fatalf("session after the upgrade: %q, %v", got, err)
+	}
+}
+
+// Upgrading to 0030_annotation_changes keeps every star and rating. A star dates its last change; the rest is unknown.
+func TestAnnotationChangesMigration(t *testing.T) {
+	ctx := context.Background()
+	d := dbtest.New(t)
+	for _, stmt := range []string{
+		`ALTER TABLE annotations DROP COLUMN star_changed_at`, `ALTER TABLE annotations DROP COLUMN rating_changed_at`, `DELETE FROM schema_migrations WHERE version = '0030_annotation_changes'`,
+		`INSERT INTO users (id, username, password_enc, created_at, updated_at) VALUES ('u', 'u', 'x', 1, 1)`,
+		`INSERT INTO annotations (user_id, item_type, item_id, starred_at, rating, play_count, played_at) VALUES
+			('u', 'track', 'a', 500, 4, 3, 2000), ('u', 'album', 'b', NULL, 2, 0, 0)`,
+	} {
+		if _, err := d.W.ExecContext(ctx, stmt); err != nil {
+			t.Fatalf("%s: %v", stmt, err)
+		}
+	}
+	if err := d.Migrate(ctx); err != nil {
+		t.Fatal(err)
+	}
+	var got []string
+	if err := d.R.SelectContext(ctx, &got, `SELECT item_id || ' ' || COALESCE(starred_at, '-') || ' ' || star_changed_at || ' ' ||
+		rating || ' ' || rating_changed_at || ' ' || play_count || ' ' || played_at FROM annotations ORDER BY item_id`); err != nil ||
+		!slices.Equal(got, []string{"a 500 500 4 0 3 2000", "b - 0 2 0 0 0"}) {
+		t.Fatalf("annotations after the upgrade: %q, %v", got, err)
 	}
 }
 
@@ -552,7 +586,8 @@ func TestUserPreferencesMigration(t *testing.T) {
 		}
 		return n
 	}
-	exec(`DROP TABLE user_preferences`, `DELETE FROM schema_migrations WHERE version = '0029_user_preferences'`,
+	exec(`ALTER TABLE annotations DROP COLUMN star_changed_at`, `ALTER TABLE annotations DROP COLUMN rating_changed_at`, `DELETE FROM schema_migrations WHERE version = '0030_annotation_changes'`,
+		`DROP TABLE user_preferences`, `DELETE FROM schema_migrations WHERE version = '0029_user_preferences'`,
 		`INSERT INTO users (id, username, password_enc, created_at, updated_at) VALUES ('u', 'u', 'x', 1, 1)`)
 	if err := d.Migrate(ctx); err != nil {
 		t.Fatal(err)

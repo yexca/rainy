@@ -107,7 +107,7 @@ export function useToggleStar() {
       }
       patchQueue(starred)
       try {
-        await api.star({ type, ids: [...ids], starred })
+        await api.star({ type, ids: [...ids], starred, ageMs: 0 })
         if (!opts.silent) toast.success(starred ? t('common:toast.favorited') : t('common:toast.unfavorited'))
         void queryClient.invalidateQueries({ queryKey: queryKeys.starred })
         void queryClient.invalidateQueries({ queryKey: queryKeys.home, refetchType: 'none' })

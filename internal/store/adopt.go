@@ -109,14 +109,16 @@ func adopt(ctx context.Context, tx *sqlx.Tx, keepID, fromID string) ([]string, e
 		q    string
 		args []any
 	}{
-		{`INSERT INTO annotations (user_id, item_type, item_id, starred_at, rating, play_count, played_at)
-			SELECT user_id, 'track', ?, starred_at, rating, play_count, played_at FROM annotations
+		{`INSERT INTO annotations (user_id, item_type, item_id, starred_at, star_changed_at, rating, rating_changed_at, play_count, played_at)
+			SELECT user_id, 'track', ?, starred_at, star_changed_at, rating, rating_changed_at, play_count, played_at FROM annotations
 			WHERE item_type = 'track' AND item_id = ?
 			ON CONFLICT (user_id, item_type, item_id) DO UPDATE SET
 				starred_at = CASE WHEN annotations.starred_at IS NULL THEN excluded.starred_at
 					WHEN excluded.starred_at IS NULL THEN annotations.starred_at
 					ELSE min(annotations.starred_at, excluded.starred_at) END,
+				star_changed_at = max(annotations.star_changed_at, excluded.star_changed_at),
 				rating = CASE WHEN annotations.rating = 0 THEN excluded.rating ELSE annotations.rating END,
+				rating_changed_at = max(annotations.rating_changed_at, excluded.rating_changed_at),
 				play_count = annotations.play_count + excluded.play_count,
 				played_at = max(annotations.played_at, excluded.played_at)`, []any{keepID, fromID}},
 		{`DELETE FROM annotations WHERE item_type = 'track' AND item_id = ?`, []any{fromID}},

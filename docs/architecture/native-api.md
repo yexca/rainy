@@ -97,7 +97,8 @@ go test ./internal/api -run TestV1Samples -update
 - `/api/v1/me/preferences` holds the settings a user has on every device: which
   songs to leave out of queues and recommendations. The server applies them to
   the daily and weekly mix and the song picks. A client applies them to the
-  queues it builds and passes them to `/api/v1/recommend/next` as `filter`
+  queues it builds and passes them, under the same names, to
+  `/api/v1/recommend/next` as `filter`
   ([contract §7.1](contract.md#71-auth--me)).
 - Sessions use a sliding expiry controlled by `RAINY_SESSION_TTL`.
 - With `RAINY_MODE=development`, `/api` requests without valid credentials
@@ -150,12 +151,15 @@ private playlist answers `404`.
   means that something newer is stored and nothing was changed.
 - Every `429` carries `Retry-After`, the seconds until the request is worth
   repeating.
-- Several devices can write the same queue, bookmarks, and playlists without
-  overwriting each other's newer changes. A client sends how long ago the
-  user made a change to the queue or a bookmark (`ageMs`), and the version of
-  the playlist it reordered or removed songs from (`ifVersion`); a write based
-  on something older is answered `outdated`. Both are required
-  ([contract §7.4](contract.md#74-playlists--queue--radio)).
+- Several devices can write the same queue, bookmarks, stars, ratings, and
+  playlists without overwriting each other's newer changes. A client sends how
+  long ago the user made a change to the queue, a bookmark, a star, or a rating
+  (`ageMs`), and the version of the playlist it reordered or removed songs from
+  (`ifVersion`); a write based on something older is answered `outdated`. Both
+  are required ([contract §7.4](contract.md#74-playlists--queue--radio)).
+- A star, a rating, and a change to the queue or to the songs of a playlist
+  need all their fields. A request that lacks one is refused, so a mistake in a
+  client never empties a list or takes a star away.
 - Lists accept `offset`, `limit` (default 50, maximum 1000 unless the contract
   gives an endpoint a lower cap), `sort`, and `order`, and return
   `{"items":[...],"total":N}`. A list with `sort=random` is paged with a

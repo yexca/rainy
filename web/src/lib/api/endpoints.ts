@@ -178,8 +178,8 @@ export interface TotpInput { password: string; code: string }
 export interface UpdateMeInput { displayName?: string; email?: string }
 export interface ChangePasswordInput { currentPassword: string; newPassword: string }
 
-export interface StarInput { type: StarType; ids: string[]; starred: boolean }
-export interface RatingInput { type: StarType; id: string; rating: number }
+export interface StarInput { type: StarType; ids: string[]; starred: boolean; ageMs: number }
+export interface RatingInput { type: StarType; id: string; rating: number; ageMs: number }
 export interface ListeningReportParams { period?: string; from?: number; to?: number; tz?: string; limit?: number }
 export interface ListeningHistoryParams { period?: string; from?: number; to?: number; tz?: string; offset?: number; limit?: number }
 export interface PlaysInput { player: string; plays: PlayReport[] }
@@ -415,7 +415,7 @@ export const api = {
   },
   queue: {
     get: (opts?: CallOptions) => request<PlayQueue>('/queue', opts),
-    save: (body: SaveQueueInput, opts?: CallOptions) => request<void>('/queue', { ...opts, method: 'PUT', body }),
+    save: (body: SaveQueueInput, opts?: CallOptions) => request<Pick<PlayQueue, 'updatedAt'>>('/queue', { ...opts, method: 'PUT', body }),
   },
   radios: {
     list: (opts?: CallOptions) => request<RadioStation[]>('/radios', opts),

@@ -187,11 +187,11 @@ func (a *API) plDelete(w http.ResponseWriter, r *http.Request) {
 }
 
 type playlistAppendBody struct {
-	TrackIDs []string `json:"trackIds"`
+	TrackIDs []string `json:"trackIds" v1:"required"`
 }
 
 type playlistReplaceBody struct {
-	TrackIDs  []string `json:"trackIds"`
+	TrackIDs  []string `json:"trackIds" v1:"required"`
 	IfVersion *string  `json:"ifVersion" v1:"required"`
 }
 
@@ -232,7 +232,7 @@ func (a *API) plChangeTracks(w http.ResponseWriter, r *http.Request, trackIDs []
 }
 
 type playlistPositionsBody struct {
-	Positions []int   `json:"positions"`
+	Positions []int   `json:"positions" v1:"required"`
 	IfVersion *string `json:"ifVersion" v1:"required"`
 }
 

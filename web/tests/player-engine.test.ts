@@ -118,7 +118,7 @@ test('a request tells how each song ended, and a skip asks at most once', async 
   await setImmediate()
   assert.deepEqual(requests.map(ends), [['a finished', 'b finished', 's1 next', 's2 next', '>s3', 's4', 's5']])
   assert.deepEqual(requests[0].queue.map(({ origin }) => origin), [undefined, undefined, 'auto', 'auto', 'auto', 'auto', 'auto'])
-  assert.deepEqual([requests[0].limit, requests[0].similarTo, requests[0].filter], [10, null, { instrumentals: true, minutes: 10 }])
+  assert.deepEqual([requests[0].limit, requests[0].similarTo, requests[0].filter], [10, null, { skipLongTracks: true, longTrackMinutes: 10, skipInstrumentals: true }])
   usePlaybackPrefs.getState().setPrefs({ skipInstrumentals: false, skipLongTracks: false })
 
   // Changes that are not a move in the queue ask nothing.
@@ -137,7 +137,7 @@ test('a request tells how each song ended, and a skip asks at most once', async 
   assert.equal(usePlayer.getState().index, 6)
   assert.equal(requests.length, 3)
   assert.deepEqual(ends(requests[2]), ['a finished', 'b finished', 's1 next', 's2 next', 's3 next', 's4 next', '>s5'])
-  assert.deepEqual(requests[2].filter, { instrumentals: false, minutes: undefined })
+  assert.deepEqual(requests[2].filter, { skipLongTracks: false, longTrackMinutes: 10, skipInstrumentals: false })
 })
 
 test('after a reload it is not known how long the songs before the current one were heard', async (t) => {

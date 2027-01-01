@@ -322,8 +322,9 @@
     "body": {
       "current": 1,
       "filter": {
-        "instrumentals": true,
-        "minutes": 10
+        "longTrackMinutes": 10,
+        "skipInstrumentals": true,
+        "skipLongTracks": true
       },
       "limit": 20,
       "queue": [
@@ -362,7 +363,8 @@
         "track-tone"
       ]
     },
-    "status": 204
+    "status": 200,
+    "answer": "queueSaved.json"
   },
   {
     "request": "GET /api/v1/queue",
@@ -399,6 +401,7 @@
   {
     "request": "POST /api/v1/star",
     "body": {
+      "ageMs": 0,
       "ids": [
         "78d18b67a772b35cbc3c2c"
       ],
@@ -410,6 +413,7 @@
   {
     "request": "POST /api/v1/rating",
     "body": {
+      "ageMs": 0,
       "id": "78d18b67a772b35cbc3c2c",
       "rating": 4,
       "type": "album"

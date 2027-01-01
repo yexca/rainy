@@ -19,8 +19,9 @@ func validStarType(t string) bool { return t == "track" || t == "album" || t == 
 
 type starBody struct {
 	Type    string   `json:"type"`
-	IDs     []string `json:"ids"`
-	Starred bool     `json:"starred"`
+	IDs     []string `json:"ids" v1:"required"`
+	Starred *bool    `json:"starred" v1:"required"`
+	AgeMs   *int64   `json:"ageMs" v1:"required"`
 }
 
 func (a *API) annStar(w http.ResponseWriter, r *http.Request) {
@@ -44,12 +45,18 @@ func (a *API) annStar(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	u := userFrom(r)
-	if err := a.app.Store.SetStarred(r.Context(), u.ID, body.Type, ids, body.Starred); err != nil {
+	starred := body.Starred != nil && *body.Starred
+	ageMs, err := ageOf(body.AgeMs)
+	if err != nil {
+		writeErr(w, r, err)
+		return
+	}
+	if err := a.app.Store.SetStarredAgo(r.Context(), u.ID, body.Type, ids, starred, ageMs); err != nil {
 		writeErr(w, r, err)
 		return
 	}
 	if body.Type == "track" {
-		a.app.Scrobble.Loved(u.ID, ids, body.Starred)
+		a.app.Scrobble.Loved(u.ID, ids, starred)
 	}
 	writeNoContent(w)
 }
@@ -57,7 +64,8 @@ func (a *API) annStar(w http.ResponseWriter, r *http.Request) {
 type ratingBody struct {
 	Type   string `json:"type"`
 	ID     string `json:"id"`
-	Rating int    `json:"rating"`
+	Rating *int   `json:"rating" v1:"required"`
+	AgeMs  *int64 `json:"ageMs" v1:"required"`
 }
 
 func (a *API) annRating(w http.ResponseWriter, r *http.Request) {
@@ -66,6 +74,10 @@ func (a *API) annRating(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, r, err)
 		return
 	}
+	rating := 0
+	if body.Rating != nil {
+		rating = *body.Rating
+	}
 	switch {
 	case !validStarType(body.Type):
 		writeErr(w, r, badRequest("type must be track, album or artist"))
@@ -73,12 +85,17 @@ func (a *API) annRating(w http.ResponseWriter, r *http.Request) {
 	case strings.TrimSpace(body.ID) == "":
 		writeErr(w, r, badRequest("id is required"))
 		return
-	case body.Rating < 0 || body.Rating > 5:
+	case rating < 0 || rating > 5:
 		writeErr(w, r, badRequest("rating must be between 0 and 5"))
 		return
 	}
+	ageMs, err := ageOf(body.AgeMs)
+	if err != nil {
+		writeErr(w, r, err)
+		return
+	}
 	body.ID = strings.TrimSpace(body.ID)
-	if err := a.app.Store.SetRating(r.Context(), userFrom(r).ID, body.Type, body.ID, body.Rating); err != nil {
+	if err := a.app.Store.SetRatingAgo(r.Context(), userFrom(r).ID, body.Type, body.ID, rating, ageMs); err != nil {
 		writeErr(w, r, err)
 		return
 	}

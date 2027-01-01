@@ -51,7 +51,7 @@ describe('needsRefill', () => {
 })
 
 describe('nextInput', () => {
-  const filter = { instrumentals: true, minutes: 10 }
+  const filter = { skipLongTracks: true, longTrackMinutes: 10, skipInstrumentals: true }
 
   it('sends what is known of every song, and leaves the choice to the server', () => {
     const queue = [

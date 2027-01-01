@@ -7,6 +7,7 @@ import (
 	"rainy/internal/events"
 	"rainy/internal/model"
 	"rainy/internal/nowplaying"
+	"rainy/internal/util"
 )
 
 func TestNativeStarAndRating(t *testing.T) {
@@ -53,6 +54,61 @@ func TestNativeStarAndRating(t *testing.T) {
 	nativeErrorCode(t, e.do("POST", "/rating", e.aliceTok, map[string]any{"type": "track", "id": e.id("tone"), "rating": -1}), 400)
 	nativeErrorCode(t, e.do("POST", "/rating", e.aliceTok, map[string]any{"type": "genre", "id": "x", "rating": 1}), 400)
 	nativeErrorCode(t, e.do("POST", "/rating", e.aliceTok, map[string]any{"type": "album", "rating": 1}), 400)
+}
+
+// A star or a rating from a device that was offline does not replace a later one; the old path takes one without an age as made now.
+func TestV1StarsAndRatingsKeepTheLastChange(t *testing.T) {
+	e := newNativeEnv(t)
+	const minute = 60_000
+	one, tone := e.id("one"), e.id("tone")
+	send := func(path string, body map[string]any, status int) {
+		t.Helper()
+		rec := e.do("POST", path, e.aliceTok, body)
+		if status != 409 {
+			nativeExpect(t, rec, status)
+		} else if code := nativeErrorCode(t, rec, status); code != CodeOutdated {
+			t.Errorf("%s %v: %s", path, body, code)
+		}
+	}
+	star := func(starred bool, ageMs int64, status int, ids ...string) {
+		t.Helper()
+		send(onV1+"/star", map[string]any{"type": "track", "ids": ids, "starred": starred, "ageMs": ageMs}, status)
+	}
+	rate := func(rating int, ageMs int64, status int) {
+		t.Helper()
+		send(onV1+"/rating", map[string]any{"type": "track", "id": one, "rating": rating, "ageMs": ageMs}, status)
+	}
+	expect := func(id string, starred bool, rating int) model.Track {
+		t.Helper()
+		tr := nativeJSON[model.Track](t, e.do("GET", onV1+"/tracks/"+id, e.aliceTok, nil), 200)
+		if tr.Starred != starred || tr.Rating != rating {
+			t.Errorf("%s: starred %v, rating %d; want %v, %d", tr.Title, tr.Starred, tr.Rating, starred, rating)
+		}
+		return tr
+	}
+
+	star(true, 10*minute, 204, one)
+	rate(4, 10*minute, 204)
+	tr := expect(one, true, 4)
+	if ago := util.NowMs() - *tr.StarredAt; ago < 10*minute || ago > 11*minute {
+		t.Errorf("starred %d ms ago, want ten minutes", ago)
+	}
+	star(false, 20*minute, 409, one)
+	star(true, 20*minute, 409, tone, one)
+	rate(0, 20*minute, 409)
+	expect(one, true, 4)
+	expect(tone, false, 0)
+	star(false, -1, 400, one)
+	rate(0, -1, 400)
+	star(false, 0, 204, one)
+	rate(0, 0, 204)
+	expect(one, false, 0)
+
+	send("/star", map[string]any{"type": "track", "ids": []string{one}, "starred": true}, 204)
+	send("/rating", map[string]any{"type": "track", "id": one, "rating": 3}, 204)
+	star(false, minute, 409, one)
+	rate(1, minute, 409)
+	expect(one, true, 3)
 }
 
 // A completed play keeps the origin the player reports; one without it, or with a value this

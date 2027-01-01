@@ -367,7 +367,7 @@ export interface NextInput {
   current: number
   similarTo?: string | null
   limit?: number
-  filter?: { instrumentals?: boolean; minutes?: number }
+  filter?: Partial<Omit<Preferences, 'updatedAt'>>
 }
 export interface DailyMix { date: string; createdAt: number; tracks: Track[] }
 export interface WeeklyMix { week: string; createdAt: number; tracks: Track[] }

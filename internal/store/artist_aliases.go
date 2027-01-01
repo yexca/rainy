@@ -313,14 +313,16 @@ func relinkArtists(ctx context.Context, tx *sqlx.Tx, ids []string) (albums, arti
 func carryArtistAnnotations(ctx context.Context, tx *sqlx.Tx, artistID string, aliasIDs []string) error {
 	for _, chunk := range chunks(aliasIDs) {
 		args := append([]any{artistID}, anys(chunk)...)
-		if _, err := tx.ExecContext(ctx, `INSERT INTO annotations (user_id, item_type, item_id, starred_at, rating, play_count, played_at)
-			SELECT user_id, 'artist', ?, MIN(starred_at), MAX(rating), MAX(play_count), MAX(played_at)
+		if _, err := tx.ExecContext(ctx, `INSERT INTO annotations (user_id, item_type, item_id, starred_at, star_changed_at, rating, rating_changed_at, play_count, played_at)
+			SELECT user_id, 'artist', ?, MIN(starred_at), MAX(star_changed_at), MAX(rating), MAX(rating_changed_at), MAX(play_count), MAX(played_at)
 			FROM annotations WHERE item_type = 'artist' AND item_id IN (`+placeholders(len(chunk))+`) GROUP BY user_id
 			ON CONFLICT (user_id, item_type, item_id) DO UPDATE SET
 				starred_at = CASE WHEN annotations.starred_at IS NULL THEN excluded.starred_at
 					WHEN excluded.starred_at IS NULL THEN annotations.starred_at
 					ELSE MIN(annotations.starred_at, excluded.starred_at) END,
+				star_changed_at = MAX(annotations.star_changed_at, excluded.star_changed_at),
 				rating = MAX(annotations.rating, excluded.rating),
+				rating_changed_at = MAX(annotations.rating_changed_at, excluded.rating_changed_at),
 				play_count = MAX(annotations.play_count, excluded.play_count),
 				played_at = MAX(annotations.played_at, excluded.played_at)`, args...); err != nil {
 			return fmt.Errorf("carrying artist annotations: %w", err)
