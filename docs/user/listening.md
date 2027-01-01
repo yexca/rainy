@@ -155,6 +155,18 @@ button beside either shelf picks new ones at once.
 A song appears in one mode only, and modes without songs are hidden, so a new
 user sees **Quick picks** directly, drawn from the whole library.
 
+## Songs Left Out
+
+Your mixes, Quick picks, Try new, Rediscover, and infinite mode leave out long
+songs and instrumental versions, such as `Song (Instrumental)` or `歌名 (伴奏)`.
+Turn either off, or change what counts as long, under
+[Settings → Playback](playback.md#playback-settings). A change shows in the
+song shelves at once and in your Daily Mix and Weekly Mix from the next one on.
+
+When the library has too few other songs, such songs fill up the end of the
+mixes and of Quick picks. Try new and Rediscover show them only when they have
+nothing else to choose from. **On repeat** always shows what you played most.
+
 ## Artists You Like and Dislike
 
 The mixes, infinite mode, Quick picks, and Try new weigh everything you have

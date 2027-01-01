@@ -5,7 +5,7 @@
 # GET /x ?name integer   a parameter with its type and range
 # PUT /x .name string    a field of the JSON body
 
-revision 1 6171a092806f
+revision 1 ca7870088b62
 GET /auth/status
 POST /auth/setup
 POST /auth/setup .username string
@@ -34,6 +34,11 @@ DELETE /me/apikey
 GET /me/sessions
 DELETE /me/sessions
 DELETE /me/sessions/{id}
+GET /me/preferences
+PUT /me/preferences
+PUT /me/preferences .skipLongTracks boolean
+PUT /me/preferences .longTrackMinutes integer
+PUT /me/preferences .skipInstrumentals boolean
 POST /me/totp/setup
 DELETE /me/totp/setup
 PUT /me/totp

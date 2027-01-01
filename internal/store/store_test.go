@@ -978,6 +978,7 @@ func TestDefaultArtistSeparatorsMigration(t *testing.T) {
 	} {
 		d := dbtest.New(t)
 		for _, stmt := range []string{
+			`DROP TABLE user_preferences`, `DELETE FROM schema_migrations WHERE version = '0029_user_preferences'`,
 			`ALTER TABLE sessions DROP COLUMN device_name`, `DELETE FROM schema_migrations WHERE version = '0028_session_device'`,
 			`DROP TABLE bookmark_deletions`, `DELETE FROM schema_migrations WHERE version = '0027_bookmark_deletions'`,
 			`DROP TABLE artist_aliases`, `DROP TABLE track_skips`, `ALTER TABLE play_history DROP COLUMN origin`,

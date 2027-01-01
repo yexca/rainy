@@ -60,6 +60,7 @@ import type {
   Playlist,
   PlaylistDetail,
   PlaylistImportPreview,
+  Preferences,
   Programs,
   ProgramShow,
   RadioStation,
@@ -300,8 +301,11 @@ export const api = {
   me: {
     get: (opts?: CallOptions) => request<User>('/me', opts),
     update: (body: UpdateMeInput) => request<User>('/me', { method: 'PUT', body }),
-    changePassword: (body: ChangePasswordInput) =>
-      request<void>('/me/password', { method: 'PUT', body }),
+    preferences: {
+      get: (opts?: CallOptions) => request<Preferences>('/me/preferences', opts),
+      update: (body: Partial<Omit<Preferences, 'updatedAt'>>) => request<Preferences>('/me/preferences', { method: 'PUT', body }),
+    },
+    changePassword: (body: ChangePasswordInput) => request<void>('/me/password', { method: 'PUT', body }),
     createApiKey: () => request<{ apiKey: string }>('/me/apikey', { method: 'POST' }),
     deleteApiKey: () => request<void>('/me/apikey', { method: 'DELETE' }),
     totp: {

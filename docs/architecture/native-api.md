@@ -94,6 +94,11 @@ go test ./internal/api -run TestV1Samples -update
   Each device has an id made for this list, so no response carries a token,
   its hash, or the browser's user agent
   ([contract §7.1](contract.md#71-auth--me)).
+- `/api/v1/me/preferences` holds the settings a user has on every device: which
+  songs to leave out of queues and recommendations. The server applies them to
+  the daily and weekly mix and the song picks. A client applies them to the
+  queues it builds and passes them to `/api/v1/recommend/next` as `filter`
+  ([contract §7.1](contract.md#71-auth--me)).
 - Sessions use a sliding expiry controlled by `RAINY_SESSION_TTL`.
 - With `RAINY_MODE=development`, `/api` requests without valid credentials
   act as the development user (`RAINY_DEV_USER`); see
@@ -126,7 +131,7 @@ Three guards protect the routes:
 
 | Guard | Applies to |
 | --- | --- |
-| Signed-in user | Their profile, password, API key, and signed-in devices; browsing, search, streaming, covers, lyrics, favorites, ratings, playlists, queue, radio stations, program shows, their own bookmarks of tracks they can read, events, their own listening report and history, mixes, the daily and weekly mixes and song picks, and their own scrobbling accounts |
+| Signed-in user | Their profile, preferences, password, API key, and signed-in devices; browsing, search, streaming, covers, lyrics, favorites, ratings, playlists, queue, radio stations, program shows, their own bookmarks of tracks they can read, events, their own listening report and history, mixes, the daily and weekly mixes and song picks, and their own scrobbling accounts |
 | Manager (`canManage` or administrator) | `/api/manage/*`: tags, tag rebuild, covers, lyrics, rename, active libraries without host paths, placement, upload, online metadata lookup, link and online music downloads, downloads held for review, delete, trash, missing-track purge, folders, program folders, doctor, encoding repair, and history |
 | Administrator | `/api/admin/*`: users, libraries, scans, server settings, statistics, system information, cache, yt-dlp and its cookies, scrobbling credentials, and music sources; plus creating, editing, and deleting radio stations under `/api/v1/radios` |
 

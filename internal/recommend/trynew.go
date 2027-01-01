@@ -56,7 +56,7 @@ type tryNewPick struct {
 	reason PickReason
 }
 
-func (s *Service) tryNew(ctx context.Context, userID string, likes *taste, exclude map[string]bool) ([]model.Track, map[string]PickReason, error) {
+func (s *Service) tryNew(ctx context.Context, userID string, likes *taste, wanted store.CandidateFilter, exclude map[string]bool) ([]model.Track, map[string]PickReason, error) {
 	exp, err := s.st.ListeningExposure(ctx, userID)
 	if err != nil {
 		return nil, nil, err
@@ -64,7 +64,15 @@ func (s *Service) tryNew(ctx context.Context, userID string, likes *taste, exclu
 	if exp.Plays < tryNewMinPlays {
 		return []model.Track{}, map[string]PickReason{}, nil
 	}
-	cands, err := s.st.RecommendCandidates(ctx, userID, store.CandidateQuery{Played: store.PlayedNever, Limit: tryNewSample * PicksSize})
+	tracks, reasons, err := s.pickNew(ctx, userID, exp, likes, wanted, exclude)
+	if err != nil || len(tracks) > 0 || !leavesOut(wanted) {
+		return tracks, reasons, err
+	}
+	return s.pickNew(ctx, userID, exp, likes, store.CandidateFilter{}, exclude)
+}
+
+func (s *Service) pickNew(ctx context.Context, userID string, exp *store.ListeningExposure, likes *taste, wanted store.CandidateFilter, exclude map[string]bool) ([]model.Track, map[string]PickReason, error) {
+	cands, err := s.st.RecommendCandidates(ctx, userID, store.CandidateQuery{Played: store.PlayedNever, Limit: tryNewSample * PicksSize, Only: &wanted})
 	if err != nil {
 		return nil, nil, err
 	}

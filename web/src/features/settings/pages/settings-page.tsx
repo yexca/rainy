@@ -15,7 +15,7 @@ import { AppearanceSection } from '../components/appearance-section'
 import { InstallSection, ShortcutsSection } from '../components/device-sections'
 import { DevicesSection } from '../components/devices-section'
 import { MascotSection } from '../components/mascot-section'
-import { PlaybackSection } from '../components/playback-section'
+import { PlaybackSection, SkippingSection } from '../components/playback-section'
 import { ScrobblingSection } from '../components/scrobbling-section'
 import { SubsonicSection } from '../components/subsonic-section'
 import { TwoFactorSection } from '../components/two-factor-section'
@@ -57,6 +57,7 @@ const SECTION_TABS = new Map<string, Tab>([
   ['appearance', 'appearance'],
   ['mascot', 'appearance'],
   ['playback', 'playback'],
+  ['skipping', 'playback'],
   ['shortcuts', 'playback'],
   ['subsonic', 'apps'],
   ['install', 'apps'],
@@ -111,6 +112,7 @@ export default function SettingsPage() {
           ) : tab === 'playback' ? (
             <>
               <PlaybackSection />
+              <SkippingSection />
               <ShortcutsSection />
             </>
           ) : tab === 'apps' ? (

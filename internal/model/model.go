@@ -49,6 +49,18 @@ type User struct {
 	LastSeenAt        int64           `db:"last_seen_at" json:"lastSeenAt"`
 }
 
+// Preferences are the settings a user has on every device: what the queue and the recommendations leave out.
+type Preferences struct {
+	SkipLongTracks    bool  `db:"skip_long_tracks" json:"skipLongTracks"`
+	LongTrackMinutes  int   `db:"long_track_minutes" json:"longTrackMinutes"`
+	SkipInstrumentals bool  `db:"skip_instrumentals" json:"skipInstrumentals"`
+	UpdatedAt         int64 `db:"updated_at" json:"updatedAt"` // 0 = never saved
+}
+
+func DefaultPreferences() Preferences {
+	return Preferences{SkipLongTracks: true, LongTrackMinutes: 10, SkipInstrumentals: true}
+}
+
 type LibraryFolder struct {
 	LibraryID int64  `db:"library_id" json:"libraryId"`
 	Path      string `db:"path" json:"path"`

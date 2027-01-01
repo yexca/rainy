@@ -1,16 +1,16 @@
 # Unreleased
 
 > [!IMPORTANT]
-> This release adds six database migrations (`0023_play_origin_and_skips`,
+> This release adds seven database migrations (`0023_play_origin_and_skips`,
 > `0024_search_readings`, `0025_track_sound_span`, `0026_play_reports`,
-> `0027_bookmark_deletions`, and `0028_session_device`). Back up the
-> application-state directory (`/config`) before upgrading. Everyone stays
-> signed in. The first start also prepares your library for
-> pinyin and romaji search, which takes a few seconds for a large library.
-> Earlier plays are kept, but they don't say whether you or Rainy chose the
-> song: they count in full for your favorite artists and genres, and those from
-> the web app don't count for songs that go together. They don't say how long
-> you listened, either.
+> `0027_bookmark_deletions`, `0028_session_device`, and
+> `0029_user_preferences`). Back up the application-state directory (`/config`)
+> before upgrading. Everyone stays signed in. The first start also prepares
+> your library for pinyin and romaji search, which takes a few seconds for a
+> large library. Earlier plays are kept, but they don't say whether you or
+> Rainy chose the song: they count in full for your favorite artists and
+> genres, and those from the web app don't count for songs that go together.
+> They don't say how long you listened, either.
 >
 > The web app reads its live updates from `/api/v1/events` instead of
 > `/api/events`. An nginx or Synology configuration keeps working as it is. If
@@ -72,6 +72,14 @@ Changes through v0.4.5 are summarized in [v0.4.5](v0.4.5.md).
 - Infinite mode and **Play similar songs** add a full set of songs when **Skip
   long songs** or **Skip instrumental versions** is on. They used to add fewer
   when some of the songs were left out.
+- Your Daily Mix, Weekly Mix, and the songs picked for you on the home page
+  leave out long songs and instrumental versions, like the queue does.
+  **Skip long songs** and **Skip instrumental versions** in **Settings →
+  Playback** turn this off. See
+  [Songs left out](../user/listening.md#songs-left-out).
+- **Skip long songs** and **Skip instrumental versions** are saved in your
+  account and hold on all your devices. What you had changed in a browser is
+  kept; when browsers differ, the first one you open after the update decides.
 - Mixes and suggestions weigh what you like and dislike about an artist
   together: starred and rated songs, plays, skips, and the star or rating you
   gave the artist. **Try new** no longer drops an artist you like because of

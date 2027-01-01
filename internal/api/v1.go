@@ -101,6 +101,7 @@ func (a *API) routesV1(r chi.Router) []endpoint {
 	v1 := routes{r: r, declared: &declared}
 	a.routesShared(v1)
 	a.routesSessions(v1)
+	a.routesPreferences(v1)
 	return declared
 }
 

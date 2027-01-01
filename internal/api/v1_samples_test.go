@@ -739,6 +739,8 @@ func (s *sampler) account(l *sampleLibrary) {
 	}
 	s.call("", "DELETE", "/me/sessions", nil, 204)
 	s.call("meUpdated.json", "PUT", "/me", map[string]any{"displayName": "Rainy Listener", "email": ""}, 200)
+	s.call("preferences.json", "GET", "/me/preferences", nil, 200)
+	s.call("preferencesUpdated.json", "PUT", "/me/preferences", map[string]any{"longTrackMinutes": 15, "skipInstrumentals": false}, 200)
 	s.secret(s.call("apiKey.json", "POST", "/me/apikey", nil, 200), "apiKey", "example-api-key")
 	s.call("", "DELETE", "/me/apikey", nil, 204)
 

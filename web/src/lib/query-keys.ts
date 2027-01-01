@@ -1,6 +1,7 @@
 export const queryKeys = {
   auth: ['auth'] as const,
   sessions: ['sessions'] as const,
+  preferences: ['preferences'] as const,
   playlists: ['playlists'] as const,
   playlist: (id: string) => ['playlists', id] as const,
   home: ['home'] as const,
@@ -14,6 +15,7 @@ export const queryKeys = {
   search: (q: string) => ['search', q] as const,
   starred: ['starred'] as const,
   random: ['random'] as const,
+  picks: ['random', 'picks'] as const,
   recentTracks: ['recent-tracks'] as const,
   lyrics: (trackId: string) => ['lyrics', trackId] as const,
   segments: (trackId: string) => ['segments', trackId] as const,

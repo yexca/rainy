@@ -1,3 +1,4 @@
+export { saveSkipPrefs } from './engine/skip-prefs'
 export { canControlVolume, canPlayFormat } from './lib/audio-support'
 export { promptInstall, useInstallPrompt } from './lib/install-prompt'
 export { clampLongTrackMinutes, MAX_LONG_TRACK_MINUTES, MIN_LONG_TRACK_MINUTES } from './lib/long-tracks'

@@ -199,7 +199,7 @@ The data folder (`/config` in Docker) contains:
 
 | Location | Contents |
 | --- | --- |
-| `rainy.db` | Usernames, display names, email addresses (optional), roles, encrypted passwords, hashed API keys, encrypted two-factor secrets and app passwords, sessions (hashed token, user agent, the device name an app sent, IP address, timestamps), favorites, ratings, play counts, play history with the client name, whether the user or Rainy chose the song, how long the song was listened to in the web app, and a copy of each played song's title, artist, album, and duration, songs skipped early in the web app (song and time, kept 180 days), plays there that were too short to count (song, time, and how long it was listened to, kept 180 days), linked Last.fm and ListenBrainz accounts (account name and encrypted session key or token) and plays waiting to be sent to them, daily and weekly mixes, playlists, play queues (with the name of the player that saved them), bookmarks, when bookmarks were deleted (track and time, kept 180 days), radio stations, library names and paths, server settings (including the Last.fm API key and the encrypted shared secret), imported music source scripts, the library index, trash entries (with who deleted each file), and the edit history (who changed which file, when, and the old and new values) |
+| `rainy.db` | Usernames, display names, email addresses (optional), roles, encrypted passwords, hashed API keys, encrypted two-factor secrets and app passwords, sessions (hashed token, user agent, the device name an app sent, IP address, timestamps), which songs to leave out of queues and recommendations, favorites, ratings, play counts, play history with the client name, whether the user or Rainy chose the song, how long the song was listened to in the web app, and a copy of each played song's title, artist, album, and duration, songs skipped early in the web app (song and time, kept 180 days), plays there that were too short to count (song, time, and how long it was listened to, kept 180 days), linked Last.fm and ListenBrainz accounts (account name and encrypted session key or token) and plays waiting to be sent to them, daily and weekly mixes, playlists, play queues (with the name of the player that saved them), bookmarks, when bookmarks were deleted (track and time, kept 180 days), radio stations, library names and paths, server settings (including the Last.fm API key and the encrypted shared secret), imported music source scripts, the library index, trash entries (with who deleted each file), and the edit history (who changed which file, when, and the old and new values) |
 | `secret.key` | The key that encrypts stored passwords, two-factor secrets and app passwords, the Last.fm and ListenBrainz credentials, and the yt-dlp sign-in cookies and bilibili refresh token |
 | `trash/` | Music files deleted through Rainy, until the trash is emptied |
 | `cache/` | Resized cover images |
@@ -282,14 +282,14 @@ but no audio or authentication credentials.
 Backups of the data folder carry the same sensitivity as the originals,
 including recoverable passwords. Store them encrypted and access-controlled.
 
-Deleting a user removes their sessions, favorites, ratings, play history,
-skipped songs, plays too short to count, playlists, queue, bookmarks, daily
-and weekly mixes, linked scrobbling accounts, and waiting plays through
-database cascades. Plays already sent to
-Last.fm or ListenBrainz stay there. Edit-history and trash entries keep the
-username that made each change. Deleting a user, a database row, or
-the container does not remove copies in backups, reverse-proxy logs, or client
-apps; operators are responsible for those systems.
+Deleting a user removes their sessions, preferences, favorites, ratings, play
+history, skipped songs, plays too short to count, playlists, queue, bookmarks,
+daily and weekly mixes, linked scrobbling accounts, and waiting plays through
+database cascades. Plays already sent to Last.fm or ListenBrainz stay there.
+Edit-history and trash entries keep the username that made each change.
+Deleting a user, a database row, or the container does not remove copies in
+backups, reverse-proxy logs, or client apps; operators are responsible for
+those systems.
 
 ## Related Documentation
 

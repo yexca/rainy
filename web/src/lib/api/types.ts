@@ -9,6 +9,8 @@ export interface User {
   createdAt: number; updatedAt: number; lastLoginAt: number; lastSeenAt: number
 }
 export interface LibraryFolder { libraryId: number; path: string }
+/** `updatedAt` is 0 until the user saves one of them. */
+export interface Preferences { skipLongTracks: boolean; longTrackMinutes: number; skipInstrumentals: boolean; updatedAt: number }
 export interface AuthStatus {
   initialized: boolean; user: User | null; serverId: string; version: string; apiRevision: number; demo: boolean; mayDownload: boolean
   transcodeFormats: string[]; loudness: boolean

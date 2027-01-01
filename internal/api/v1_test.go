@@ -294,7 +294,7 @@ func TestV1RequiredAndStrictBodies(t *testing.T) {
 func TestV1GuardsLikeTheOldPath(t *testing.T) {
 	e := newNativeEnv(t)
 	public := []string{"/auth/status", "/auth/setup", "/auth/login", "/auth/logout", "/auth/token"}
-	onlyV1 := []string{"/auth/token", "/me/sessions", "/me/sessions/{id}"}
+	onlyV1 := []string{"/auth/token", "/me/sessions", "/me/sessions/{id}", "/me/preferences"}
 	prefixes := []string{onV1, onOld}
 	same := func(what string, status int, send func(prefix string) *httptest.ResponseRecorder) {
 		t.Helper()

@@ -269,16 +269,22 @@ func (s *Service) makeStored(ctx context.Context, rows mixRows, userID, period s
 	p.recentPenalty = plan.recentPenalty
 	p.offered = offered
 	sample := func(n int) int { return n * plan.size / DailySize }
-	sources := []source{
-		{src: srcSimilar, weight: 0.9, q: store.CandidateQuery{ArtistIDs: similar, Limit: sample(150)}, narrow: true},
-		{src: srcRediscover, weight: 0.9, q: store.CandidateQuery{Favorites: true, Played: store.PlayedBefore,
-			Before: now.Add(-30 * day).UnixMilli(), Limit: sample(150)}},
-		{src: srcDiscover, weight: 0.8, q: store.CandidateQuery{GenreIDs: genres, Played: store.PlayedNever, Limit: sample(150)}, narrow: true},
-		{src: srcFamiliar, weight: 0.7, q: store.CandidateQuery{ArtistIDs: top, Limit: sample(100)}, narrow: true},
-		{src: srcFamiliar, weight: 0.7, q: store.CandidateQuery{Favorites: true, Limit: sample(60)}},
-		{src: srcFill, weight: 0.2, q: store.CandidateQuery{Limit: sample(120)}},
+	sources := func(only *store.CandidateFilter) []source {
+		return []source{
+			{src: srcSimilar, weight: 0.9, q: store.CandidateQuery{ArtistIDs: similar, Limit: sample(150), Only: only}, narrow: true},
+			{src: srcRediscover, weight: 0.9, q: store.CandidateQuery{Favorites: true, Played: store.PlayedBefore,
+				Before: now.Add(-30 * day).UnixMilli(), Limit: sample(150), Only: only}},
+			{src: srcDiscover, weight: 0.8, q: store.CandidateQuery{GenreIDs: genres, Played: store.PlayedNever, Limit: sample(150), Only: only}, narrow: true},
+			{src: srcFamiliar, weight: 0.7, q: store.CandidateQuery{ArtistIDs: top, Limit: sample(100), Only: only}, narrow: true},
+			{src: srcFamiliar, weight: 0.7, q: store.CandidateQuery{Favorites: true, Limit: sample(60), Only: only}},
+			{src: srcFill, weight: 0.2, q: store.CandidateQuery{Limit: sample(120), Only: only}},
+		}
 	}
-	if err := p.load(ctx, userID, sources); err != nil {
+	wanted, err := s.wanted(ctx, userID)
+	if err != nil {
+		return nil, err
+	}
+	if err := p.load(ctx, userID, sources(&wanted)); err != nil {
 		return nil, err
 	}
 
@@ -288,7 +294,14 @@ func (s *Service) makeStored(ctx context.Context, rows mixRows, userID, period s
 	}
 	picked := interleave(groups)
 	picked = append(picked, p.pick(plan.size-len(picked), plan.perArtist)...)
-	return p.spread(picked), nil
+	picked = p.spread(picked)
+	if short := plan.size - len(picked); short > 0 && leavesOut(wanted) {
+		if err := p.load(ctx, userID, sources(nil)); err != nil {
+			return nil, err
+		}
+		picked = append(picked, p.spread(p.pick(short, plan.perArtist))...)
+	}
+	return picked, nil
 }
 
 func offeredBefore(ctx context.Context, rows mixRows, userID, date string, penalties []float64) (map[string]float64, error) {
@@ -347,19 +360,25 @@ func (s *Service) Picks(ctx context.Context, userID string) (*SongPicks, error) 
 	if err != nil {
 		return nil, err
 	}
+	wanted, err := s.wanted(ctx, userID)
+	if err != nil {
+		return nil, err
+	}
 	p := newPicker(s, now, nil)
 	p.taste = likes
 	p.scorer = p.rediscoverScore
-	if err := p.load(ctx, userID, []source{{weight: 1, q: store.CandidateQuery{Favorites: true, Played: store.PlayedBefore,
-		Before: now.Add(-rediscoverAfter).UnixMilli(), Limit: rediscoverSample}}}); err != nil {
+	unheard, err := s.candidates(ctx, userID, store.CandidateQuery{Favorites: true, Played: store.PlayedBefore,
+		Before: now.Add(-rediscoverAfter).UnixMilli(), Limit: rediscoverSample}, wanted)
+	if err != nil {
 		return nil, err
 	}
+	p.add("", 1, unheard)
 	rediscover, err := s.tracks(ctx, userID, p.spread(p.pick(PicksSize, 2)))
 	if err != nil {
 		return nil, err
 	}
 
-	tryNew, reasons, err := s.tryNew(ctx, userID, likes, nil)
+	tryNew, reasons, err := s.tryNew(ctx, userID, likes, wanted, nil)
 	if err != nil {
 		return nil, err
 	}
@@ -368,11 +387,58 @@ func (s *Service) Picks(ctx context.Context, userID string) (*SongPicks, error) 
 	for _, t := range slices.Concat(onRepeat, rediscover, tryNew) {
 		exclude = append(exclude, t.ID)
 	}
-	quick, err := s.mix(ctx, userID, MixQuery{Exclude: exclude, Limit: PicksSize}, likes)
+	quick, err := s.quick(ctx, userID, exclude, likes, wanted)
 	if err != nil {
 		return nil, err
 	}
 	return &SongPicks{Quick: quick, TryNew: tryNew, OnRepeat: onRepeat, Rediscover: rediscover, Reasons: reasons}, nil
+}
+
+func (s *Service) quick(ctx context.Context, userID string, exclude []string, likes *taste, wanted store.CandidateFilter) ([]model.Track, error) {
+	// Left out of the samples too, or a sample of a small library holds little else.
+	wanted.Exclude = exclude
+	quick, err := s.mix(ctx, userID, MixQuery{Exclude: exclude, Limit: PicksSize, only: &wanted}, likes)
+	if err != nil {
+		return nil, err
+	}
+	short := PicksSize - len(quick)
+	if short == 0 || !leavesOut(wanted) {
+		return quick, nil
+	}
+	for _, t := range quick {
+		exclude = append(exclude, t.ID)
+	}
+	rest, err := s.mix(ctx, userID, MixQuery{Exclude: exclude, Limit: short, only: &store.CandidateFilter{Exclude: exclude}}, likes)
+	if err != nil {
+		return nil, err
+	}
+	return append(quick, rest...), nil
+}
+
+// wanted is what the user's preferences let into recommendations.
+func (s *Service) wanted(ctx context.Context, userID string) (store.CandidateFilter, error) {
+	p, err := s.st.GetPreferences(ctx, userID)
+	if err != nil {
+		return store.CandidateFilter{}, err
+	}
+	f := store.CandidateFilter{NoInstrumentals: p.SkipInstrumentals}
+	if p.SkipLongTracks {
+		f.ShorterThan = float64(p.LongTrackMinutes) * 60
+	}
+	return f, nil
+}
+
+func leavesOut(f store.CandidateFilter) bool { return f.NoInstrumentals || f.ShorterThan > 0 }
+
+// candidates: like in the player's queue, preferences that would leave no song leave nothing out.
+func (s *Service) candidates(ctx context.Context, userID string, q store.CandidateQuery, wanted store.CandidateFilter) ([]store.Candidate, error) {
+	q.Only = &wanted
+	cands, err := s.st.RecommendCandidates(ctx, userID, q)
+	if err != nil || len(cands) > 0 || !leavesOut(wanted) {
+		return cands, err
+	}
+	q.Only = nil
+	return s.st.RecommendCandidates(ctx, userID, q)
 }
 
 func (s *Service) topIDs(ctx context.Context, userID, kind string, since time.Time, n int) ([]string, error) {

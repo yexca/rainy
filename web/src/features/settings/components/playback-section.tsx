@@ -1,5 +1,6 @@
 import { useState, type FormEvent } from 'react'
 import { useTranslation } from 'react-i18next'
+import { toast } from 'sonner'
 
 import { Segmented } from '@/components/segmented'
 import { Input } from '@/components/ui/input'
@@ -12,11 +13,13 @@ import {
   idleOptions,
   MAX_LONG_TRACK_MINUTES,
   MIN_LONG_TRACK_MINUTES,
+  saveSkipPrefs,
   usePlaybackPrefs,
   useStopTimer,
 } from '@/features/player/settings-api'
 import { usePlayer } from '@/features/player/store'
 import type { ReplayGainMode, StreamQuality, TranscodeFormat } from '@/features/player/types'
+import { errorMessage } from '@/lib/errors'
 import { formatNumber } from '@/lib/format'
 import { isIOS } from '@/lib/platform'
 
@@ -34,9 +37,6 @@ export function PlaybackSection() {
   const preloadNext = usePlaybackPrefs((s) => s.preloadNext)
   const smartCrossfade = usePlaybackPrefs((s) => s.smartCrossfade)
   const lyricsTranslation = usePlaybackPrefs((s) => s.lyricsTranslation)
-  const skipLongTracks = usePlaybackPrefs((s) => s.skipLongTracks)
-  const longTrackMinutes = usePlaybackPrefs((s) => s.longTrackMinutes)
-  const skipInstrumentals = usePlaybackPrefs((s) => s.skipInstrumentals)
   const setPrefs = usePlaybackPrefs((s) => s.setPrefs)
   const infinite = usePlayer((s) => s.infinite)
   const toggleInfinite = usePlayer((s) => s.toggleInfinite)
@@ -142,43 +142,6 @@ export function PlaybackSection() {
         </SettingsRow>
       ) : null}
       <SettingsRow
-        label={t('playback.skipLong')}
-        description={t('playback.skipLongHint', { minutes: longTrackMinutes })}
-        htmlFor="settings-skip-long"
-      >
-        <Switch
-          id="settings-skip-long"
-          checked={skipLongTracks}
-          onCheckedChange={(checked) => setPrefs({ skipLongTracks: checked })}
-        />
-      </SettingsRow>
-      {skipLongTracks ? (
-        <SettingsRow
-          label={t('playback.longMinutes')}
-          description={t('playback.longMinutesHint', { min: MIN_LONG_TRACK_MINUTES, max: MAX_LONG_TRACK_MINUTES })}
-          htmlFor="settings-long-minutes"
-        >
-          {/* Keyed, so the field resets to the clamped value after an edit. */}
-          <LongMinutesInput
-            key={longTrackMinutes}
-            value={longTrackMinutes}
-            unit={t('playback.minutesUnit')}
-            onCommit={(minutes) => setPrefs({ longTrackMinutes: minutes })}
-          />
-        </SettingsRow>
-      ) : null}
-      <SettingsRow
-        label={t('playback.skipInstrumentals')}
-        description={t('playback.skipInstrumentalsHint')}
-        htmlFor="settings-skip-instrumentals"
-      >
-        <Switch
-          id="settings-skip-instrumentals"
-          checked={skipInstrumentals}
-          onCheckedChange={(checked) => setPrefs({ skipInstrumentals: checked })}
-        />
-      </SettingsRow>
-      <SettingsRow
         label={t('playback.lyricsTranslation')}
         description={t('playback.lyricsTranslationHint')}
         htmlFor="settings-lyrics-translation"
@@ -187,6 +150,58 @@ export function PlaybackSection() {
           id="settings-lyrics-translation"
           checked={lyricsTranslation}
           onCheckedChange={(checked) => setPrefs({ lyricsTranslation: checked })}
+        />
+      </SettingsRow>
+    </SettingsSection>
+  )
+}
+
+export function SkippingSection() {
+  const { t } = useTranslation('settings')
+  const skipLongTracks = usePlaybackPrefs((s) => s.skipLongTracks)
+  const longTrackMinutes = usePlaybackPrefs((s) => s.longTrackMinutes)
+  const skipInstrumentals = usePlaybackPrefs((s) => s.skipInstrumentals)
+  const save = (patch: Parameters<typeof saveSkipPrefs>[0]) => {
+    saveSkipPrefs(patch).catch((error: unknown) => toast.error(errorMessage(error, t)))
+  }
+
+  return (
+    <SettingsSection id="skipping" title={t('skipping.title')} footer={t('skipping.footer')}>
+      <SettingsRow
+        label={t('skipping.skipLong')}
+        description={t('skipping.skipLongHint', { minutes: longTrackMinutes })}
+        htmlFor="settings-skip-long"
+      >
+        <Switch
+          id="settings-skip-long"
+          checked={skipLongTracks}
+          onCheckedChange={(checked) => save({ skipLongTracks: checked })}
+        />
+      </SettingsRow>
+      {skipLongTracks ? (
+        <SettingsRow
+          label={t('skipping.longMinutes')}
+          description={t('skipping.longMinutesHint', { min: MIN_LONG_TRACK_MINUTES, max: MAX_LONG_TRACK_MINUTES })}
+          htmlFor="settings-long-minutes"
+        >
+          {/* Keyed, so the field resets to the clamped value after an edit. */}
+          <LongMinutesInput
+            key={longTrackMinutes}
+            value={longTrackMinutes}
+            unit={t('skipping.minutesUnit')}
+            onCommit={(minutes) => save({ longTrackMinutes: minutes })}
+          />
+        </SettingsRow>
+      ) : null}
+      <SettingsRow
+        label={t('skipping.skipInstrumentals')}
+        description={t('skipping.skipInstrumentalsHint')}
+        htmlFor="settings-skip-instrumentals"
+      >
+        <Switch
+          id="settings-skip-instrumentals"
+          checked={skipInstrumentals}
+          onCheckedChange={(checked) => save({ skipInstrumentals: checked })}
         />
       </SettingsRow>
     </SettingsSection>

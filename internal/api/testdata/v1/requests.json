@@ -605,6 +605,20 @@
     "answer": "meUpdated.json"
   },
   {
+    "request": "GET /api/v1/me/preferences",
+    "status": 200,
+    "answer": "preferences.json"
+  },
+  {
+    "request": "PUT /api/v1/me/preferences",
+    "body": {
+      "longTrackMinutes": 15,
+      "skipInstrumentals": false
+    },
+    "status": 200,
+    "answer": "preferencesUpdated.json"
+  },
+  {
     "request": "POST /api/v1/me/apikey",
     "status": 200,
     "answer": "apiKey.json"

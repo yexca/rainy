@@ -255,8 +255,9 @@ button again or close the window to stop.
 
 ## Playback Settings
 
-These are under **Settings → Playback** and are saved on the current device
-only.
+These are under **Settings → Playback**. **Skip long songs**, its length, and
+**Skip instrumental versions** are saved in your account and hold on all your
+devices; the others are saved on the current device only.
 
 | Setting | Options |
 | --- | --- |
@@ -265,8 +266,8 @@ only.
 | Volume normalization | Off, Song, or Album. Uses ReplayGain tags or, for a song without them, the loudness the server measures. Not available on iPhone and iPad, where the system controls volume |
 | Gapless playback | On by default. Starts the next song right as the current one ends; see [Gapless playback](#gapless-playback). Not available on iPhone and iPad |
 | Smart crossfade | Off by default. Starts the next song as the current one fades out; see [Smart crossfade](#smart-crossfade). Not available on iPhone and iPad |
-| Skip long songs | On by default. Leaves songs of the chosen length (1–600 minutes, 10 by default) or longer out of the queue and out of infinite mode's suggestions |
-| Skip instrumental versions | On by default. Leaves songs marked Instrumental, Off Vocal, Karaoke, 伴奏, and the like in their title out of the queue and out of infinite mode's suggestions |
+| Skip long songs | On by default. Leaves songs of the chosen length (1–600 minutes, 10 by default) or longer out of the queue and out of [recommendations](listening.md#songs-left-out) |
+| Skip instrumental versions | On by default. Leaves songs marked Instrumental, Off Vocal, Karaoke, 伴奏, and the like in their title out of the queue and out of [recommendations](listening.md#songs-left-out) |
 
 The server measures a song without ReplayGain tags with ffmpeg when it is
 first played with **Volume normalization** on, and the next song in the queue

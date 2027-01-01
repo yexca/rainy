@@ -84,7 +84,7 @@ export const weeklyMixQuery = () => {
 
 export const songPicksQuery = () =>
   queryOptions({
-    queryKey: [...queryKeys.random, 'picks'],
+    queryKey: queryKeys.picks,
     queryFn: ({ signal }) => api.recommend.picks({ signal }),
     staleTime: 30 * 60_000,
   })

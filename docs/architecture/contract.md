@@ -181,7 +181,7 @@ Runtime-editable settings live in the `settings` table (see `model.Settings`, §
 ## 5. Backend contracts
 
 ### 5.1 Database
-The schema is the numbered migrations `internal/db/migrations/0001_init.sql` … `0028_session_device.sql`; read them,
+The schema is the numbered migrations `internal/db/migrations/0001_init.sql` … `0029_user_preferences.sql`; read them,
 their column comments are part of this contract. Migrations are embedded, applied in lexical order, each in its own
 transaction, and tracked in `schema_migrations(version TEXT PK, applied_at INTEGER)`. Released migrations are immutable;
 a schema change adds the next number (see [Migrations](../development/migrations.md)).
@@ -197,6 +197,7 @@ with `/`, text columns `NOT NULL DEFAULT ''` unless NULL carries meaning.
 | `user_libraries` | `(user_id, library_id)` | the libraries a user with `restrict_libraries = 1` may read; both sides cascade on delete |
 | `user_folders` | `(user_id, library_id, path)` | the folders (library-relative, never the root) a user with `restrict_libraries = 1` may read besides `user_libraries`: tracks whose `dir` is the folder or lies below it; both sides cascade on delete |
 | `sessions` | `token_hash` | user, user agent, `device_name` (what the app called its device; `''` = a web sign-in), ip at sign-in, `expires_at` (sliding) |
+| `user_preferences` | `user_id` | what the user wants left out of queues and recommendations (`model.Preferences`): `skip_long_tracks`, `long_track_minutes`, `skip_instrumentals`, `updated_at`; no row: never saved, the defaults of `model.DefaultPreferences`; cascade on user delete |
 | `artists`, `albums` | hash id | aggregates refreshed from tracks (§5.4); `albums.release_date` (`YYYY-MM` or `YYYY-MM-DD` in `albums.year`, or `''`), `albums.cover_path` / `cover_track_id`, `artists.image_path`, `search_text` and `search_readings` |
 | `album_discs` | `(album_id, disc)` | disc art (§5.8): the absolute `path` of the picture of each disc's printed face, `disc` ≥ 1 (tracks without a disc number are disc 1); cascade on album delete |
 | `tracks` | random id | one audio file; `UNIQUE (library_id, path)`; tag, property and sort columns, the effective `album_artist` and the raw `album_artist_tag` (§5.8), `cover_hash` (the embedded picture's hash, indexed; tracks with the same one share a cover-art id, §5.2), `search_text` (`util.NormalizeSearch` of the names, file name and sort tags) and `search_readings` (`util.Readings` of the same), `missing`, `segment_count` and `segments_sig` (size and mtime of the indexed `.cue` and the file's duration) |
@@ -270,6 +271,9 @@ type User struct {
     TwoFactor, HasAppPassword bool // computed: two-factor sign-in on; an app password exists
     CreatedAt, UpdatedAt, LastLoginAt, LastSeenAt int64
 }
+type Preferences struct { SkipLongTracks bool; LongTrackMinutes int /*1–600*/; SkipInstrumentals bool; UpdatedAt int64 /*0 = never saved*/ }
+// json: skipLongTracks,longTrackMinutes,skipInstrumentals,updatedAt — a user's settings on every device
+func DefaultPreferences() Preferences              // skip both; 10 minutes
 type LibraryFolder struct { LibraryID int64; Path string } // json: libraryId,path; Path library-relative, never ""
 func (f LibraryFolder) Contains(libraryID int64, dir string) bool // dir is f or lies below it
 func CleanFolderPath(p string) (string, bool)        // "/" separators, no surrounding slashes; false for the root, "", ".", ".." segments, control characters, invalid UTF-8, over 1024 bytes
@@ -548,6 +552,9 @@ GetUserByUsername(ctx, username) (*model.User, error); GetUserByAPIKeyHash(ctx, 
 ListUsers(ctx) ([]model.User, error); UpdateUser(ctx, u *model.User) error; DeleteUser(ctx, id) error // Create/UpdateUser apply NormalizeLibraries
                                          // and replace the library and folder grants, except those on removed libraries: they stay even when left
                                          // out and apply again after a restore. UpdateUser writes no password, API key or sign-in time
+GetPreferences(ctx, userID string) (model.Preferences, error)      // the defaults when the user never saved any
+type PreferencesPatch struct { SkipLongTracks *bool; LongTrackMinutes *int; SkipInstrumentals *bool } // nil keeps one
+UpdatePreferences(ctx, userID string, patch PreferencesPatch) (model.Preferences, error) // returns what is stored
 SetUserProfile(ctx, id string, displayName, email *string) error // a user's own save: writes only these two (nil keeps one), never username, roles or library access
 CountUsers(ctx) (int, error); SetUserPassword(ctx, id, passwordEnc string) error // also removes the app password
 SetUserAPIKeyHash(ctx, id string, hash *string) error; TouchUserLogin(ctx, id) error; TouchUserSeen(ctx, id) error
@@ -2132,6 +2139,13 @@ Rules:
   enough when nothing else is known, one rated two stars is not, and neither is one bad song of an artist the user likes.
   It is the liking of the track artist, else the album artist, except in **Try new**; **Rediscover** goes by the song alone.
 - **Program episodes** are never seeds and never returned, not even from a stored mix older than the marking of their folder.
+- **Preferences** (`store.GetPreferences`): the daily and weekly mix, `Quick`, `TryNew` and `Rediscover` leave out songs of at
+  least `LongTrackMinutes` while `SkipLongTracks` is on, and instrumental versions (§5.3) while `SkipInstrumentals` is on; both
+  are on by default. The rule applies to every source before its limit (`store.CandidateFilter`), so the mixes and shelves are
+  as full as without it while the library has enough other songs. When it has not, the daily and weekly mix and `Quick` are
+  filled up with songs left out, after all others. `TryNew` and `Rediscover` offer songs left out only when they would
+  be empty without them, whichever of their rules the other songs fail. `OnRepeat` shows what the user played, whatever it is. A stored mix keeps its songs when the preferences
+  change. **Mix** and **Next** go by their query alone.
 - **Mix**: seeds are the given tracks that exist and aren't missing (the user's top artists of 90 days without any).
   Sources: tracks by the seeds' artists and album artists (1.0), by `SimilarArtistIDs` of them (0.8, 10 artists), songs
   played together with the seeds (0.6–0.9, only with seeds, see below), with the
@@ -2542,6 +2556,8 @@ the span: then the file is measured again, and the stored measurement stands whe
 | GET | `/api/v1/me` | | `User` |
 | PUT | `/api/v1/me` | `{displayName? (≤ 100), email? (≤ 254, valid address)}` | `User`, read after the save. Only the given fields are written (`SetUserProfile`, under `App.UsersMu`), so a save never changes the user's roles or library access, even one an administrator changed meanwhile |
 | PUT | `/api/v1/me/password` | `{currentPassword,newPassword}` | 204 (ends the user's other sessions and revokes the API key and the app password); 403 wrong current password (not 401, so the client stays signed in), 429 after too many wrong passwords |
+| GET | `/api/v1/me/preferences` | | `Preferences`: what the user wants left out of queues, which clients see to, and of recommendations (§5.18), on every device; the defaults with `updatedAt` 0 until the user saves one |
+| PUT | `/api/v1/me/preferences` | `{skipLongTracks?, longTrackMinutes? (1–600), skipInstrumentals?}` | `Preferences`, as stored. Only the given fields change; 400 for minutes out of range |
 | GET | `/api/v1/me/sessions` | | `SessionInfo[]`: the user's signed-in devices, last used first, without expired ones; `[]` in demo mode. `name` and `id`: §5.5; `ip` is the address at sign-in; `current` marks the session of the request, none with an API key |
 | DELETE | `/api/v1/me/sessions` | | 204: ends every session but the current one; all of them with an API key |
 | DELETE | `/api/v1/me/sessions/{id}` | | 204; 404 for an unknown, ended or expired session and for another user's. Ending the current one is signing out: it clears the cookie unless the request has a `Bearer` header |
@@ -2913,7 +2929,7 @@ Automatic fallback or one fixed source is chosen with `PUT /api/admin/settings` 
 | GET | `/api/v1/recommend/picks` | | `SongPicks` (§5.18; every shelf but `onRepeat` is picked anew on every request) |
 
 ### 7.10 `/api` without a version
-The endpoints of §7.1–§7.5, §7.8 and §7.9, except `/auth/token` and `/me/sessions`, also answer under `/api/…`, with the
+The endpoints of §7.1–§7.5, §7.8 and §7.9, except `/auth/token`, `/me/sessions` and `/me/preferences`, also answer under `/api/…`, with the
 same handlers, so that a page or an installed web app from before v1 works through an update. New clients use v1; a later
 release drops these paths (`routesOld` in `internal/api/v1.go`). They forgive what v1 refuses:
 
@@ -2949,6 +2965,8 @@ export interface User {
   createdAt: number; updatedAt: number; lastLoginAt: number; lastSeenAt: number
 }
 export interface LibraryFolder { libraryId: number; path: string } // path: never the root
+/** `updatedAt` is 0 until the user saves one of them. */
+export interface Preferences { skipLongTracks: boolean; longTrackMinutes: number; skipInstrumentals: boolean; updatedAt: number }
 export interface AuthStatus {
   initialized: boolean; user: User | null; serverId: string; version: string; apiRevision: number; demo: boolean; mayDownload: boolean
   transcodeFormats: string[]; loudness: boolean
@@ -3344,7 +3362,7 @@ web/src/
 | `/listening` | Listening report (overview + history; `?range=7d|30d|90d|12m|all|m<YYYY-MM>|y<year>&tab=history`) | library |
 | `/daily` | Daily mix (today's songs, play / shuffle) | library |
 | `/weekly` | Weekly mix (this week's songs, play / shuffle) | library |
-| `/settings`, `/settings/:tab` | User settings as route tabs: Account (`/settings`: profile, password, two-factor sign-in, signed-in devices, log out), `appearance` (+ mascot), `playback` (+ keyboard shortcuts, except on touch-only devices), `apps` (Subsonic apps; install app: the browser's prompt or the iOS steps, absent where neither applies or once installed), `scrobbling`. A demo server leaves out the profile form, password, two-factor sign-in, signed-in devices, log out and API keys. `/settings/:tab#<section>` scrolls to the section, `/settings#<section>` redirects to the section's tab, `#about` to `/about`, an unknown tab to `/settings` | settings |
+| `/settings`, `/settings/:tab` | User settings as route tabs: Account (`/settings`: profile, password, two-factor sign-in, signed-in devices, log out), `appearance` (+ mascot), `playback` (+ skipped songs, keyboard shortcuts, except on touch-only devices), `apps` (Subsonic apps; install app: the browser's prompt or the iOS steps, absent where neither applies or once installed), `scrobbling`. A demo server leaves out the profile form, password, two-factor sign-in, signed-in devices, log out and API keys. `/settings/:tab#<section>` scrolls to the section, `/settings#<section>` redirects to the section's tab, `#about` to `/about`, an unknown tab to `/settings` | settings |
 | `/settings/lastfm` | Last.fm sign-in callback (links the account, then back to `/settings/scrobbling`) | settings |
 | `/about` | About Rainy as an album page: version, links to the release notes, source code, and issue tracker; the version ranges as a track list, newest first, with the AI models used in each as featured artists; credits (reference projects, technologies with **Show all**, Subsonic compatibility); usage notice and license (linked from the sidebar footer and the account menu) | settings |
 | `/manage/sections` | Manage list (`MANAGE_HOME`): the manager sections the role can see, opened by the phone Manage tab | manage |
@@ -3475,7 +3493,15 @@ features only through the player store, types and dock and the shell slots liste
   playback pref `skipLongTracks` is on; default on; `longTrackMinutes`, whole minutes 1–600, default 10: `duration` at
   least the limit), then instrumental versions (`instrumental` of the entry, while `skipInstrumentals` is on; default on:
   the server goes by the title, §5.3). All prefs live in `usePlaybackPrefs`, persisted as
-  `rainy.playback`; radio and program episodes never match. `playTracks`, `playNext` and `addToQueue` leave out what the
+  `rainy.playback`; radio and program episodes never match. The three prefs of these filters (`SkipPrefs`) belong to the account
+  (`/me/preferences`, §7.1), and the persisted ones are a copy: `engine/skip-prefs.ts` (unit-tested) replaces it with the
+  account's when the player starts and when the page gets the focus back after a minute or more, and `saveSkipPrefs(patch)`
+  applies a change at once, sends changes one at a time, marks the home page's song picks as outdated, and puts back what the
+  account has when it could not be changed, or what the browser had until the account answers. An answer requested before a
+  change was saved never replaces it. Sign-out resets the copy to the defaults. Prefs of version 1 of `rainy.playback`,
+  which were the browser's alone, wait as `unsaved` when they differ from the defaults, and are saved to the first account
+  signed in here that never saved any. While there are some, every change first asks the account whether it has saved any
+  (`updatedAt`), and sends nothing when it does not answer; an account that has keeps its own and `unsaved` is dropped. In demo mode the prefs stay in the browser. `playTracks`, `playNext` and `addToQueue` leave out what the
   rules match and toast how many (`player:skipped.long`, `.instrumental`, or `.both`) with an undo icon button
   (`components/skipped-toast.tsx`) that puts them back (`withSkippedBack`: after the entry each followed in the list,
   in both orders, but none before the current entry: those go right after it; nothing when the queue no longer holds
@@ -3510,7 +3536,7 @@ features only through the player store, types and dock and the shell slots liste
 - Shell slots imported from the player feature: `<PlayerDock/>` (tablet/desktop: bottom bar or floating window; positions itself), `<MiniPlayer/>` (mobile, above tab bar), `<NowPlayingSheet/>`, `<AudioEngine/>` (headless), `<MascotCompanion/>` (tablet/desktop while `mascotCompanion` is on; positions itself above the player chrome).
 - Other shell slots: `<ImmersiveTheme/>` and `<CoverGlow/>` (from `@/features/library/components/immersive-theme`) and the header's
   appearance controls `StylePicker` and `AccentPicker` (from `@/features/settings/components/appearance-section`).
-- `@/features/player/settings-api` — what the settings pages read and change in the player: `usePlaybackPrefs`,
+- `@/features/player/settings-api` — what the settings pages read and change in the player: `usePlaybackPrefs`, `saveSkipPrefs`,
   `clampLongTrackMinutes`, `MIN_LONG_TRACK_MINUTES`/`MAX_LONG_TRACK_MINUTES`, `useStopTimer` and `idleOptions` ("When you're away", §9.4 *Auto-stop timer*), `useInstallPrompt`/`promptInstall`, and
   `canControlVolume()`/`canPlayFormat(format)`.
 - `@/features/player/dock` — `usePlayerDock` zustand store (persisted as `rainy.player-dock`): `mode: 'window' | 'bar'` (unknown values, including the retired `compact`, fall back to `bar`), `barAutoHide: boolean` (the bar is unpinned), `barLyrics: boolean` (§9.4 *Lyrics in the bar*), `setMode(mode)`, `setBarAutoHide(b)`, `setBarLyrics(b)`. `<PlayerDock/>` mirrors it to `<html data-player-dock="bar|collapsed|window|idle">`, which `index.css` maps to `--player-reserve` (full-width bottom space: sidebar, side panel; none for the floating bar), `--player-clearance` (`.page-pad`, sticky footers) and `--player-toast-bottom/right`.

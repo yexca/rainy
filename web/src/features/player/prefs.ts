@@ -23,8 +23,16 @@ export interface PlaybackPrefs {
   skipInstrumentals: boolean
 }
 
-export interface PlaybackPrefsState extends PlaybackPrefs {
-  setPrefs(patch: Partial<PlaybackPrefs>): void
+/** The user's, on every device: the account has them (`engine/skip-prefs.ts`) and this browser a copy. */
+export type SkipPrefs = Pick<PlaybackPrefs, 'skipLongTracks' | 'longTrackMinutes' | 'skipInstrumentals'>
+
+interface StoredPrefs extends PlaybackPrefs {
+  /** Chosen in this browser before accounts had them; for the account when it has none. */
+  unsaved: SkipPrefs | null
+}
+
+export interface PlaybackPrefsState extends StoredPrefs {
+  setPrefs(patch: Partial<StoredPrefs>): void
   resetPrefs(): void
 }
 
@@ -40,7 +48,20 @@ export const DEFAULT_PLAYBACK_PREFS: PlaybackPrefs = {
   skipInstrumentals: true,
 }
 
-function sanitize(input: Partial<PlaybackPrefs> | undefined): PlaybackPrefs {
+export function skipPrefsOf({ skipLongTracks, longTrackMinutes, skipInstrumentals }: SkipPrefs): SkipPrefs {
+  return { skipLongTracks, longTrackMinutes, skipInstrumentals }
+}
+
+function sanitizeSkips(p: Partial<SkipPrefs>): SkipPrefs {
+  return {
+    skipLongTracks: typeof p.skipLongTracks === 'boolean' ? p.skipLongTracks : DEFAULT_PLAYBACK_PREFS.skipLongTracks,
+    longTrackMinutes: clampLongTrackMinutes(p.longTrackMinutes),
+    skipInstrumentals:
+      typeof p.skipInstrumentals === 'boolean' ? p.skipInstrumentals : DEFAULT_PLAYBACK_PREFS.skipInstrumentals,
+  }
+}
+
+function sanitize(input: Partial<StoredPrefs> | undefined): StoredPrefs {
   const p = input ?? {}
   return {
     quality: (STREAM_QUALITIES as readonly string[]).includes(p.quality ?? '')
@@ -56,11 +77,17 @@ function sanitize(input: Partial<PlaybackPrefs> | undefined): PlaybackPrefs {
     smartCrossfade: typeof p.smartCrossfade === 'boolean' ? p.smartCrossfade : DEFAULT_PLAYBACK_PREFS.smartCrossfade,
     lyricsTranslation:
       typeof p.lyricsTranslation === 'boolean' ? p.lyricsTranslation : DEFAULT_PLAYBACK_PREFS.lyricsTranslation,
-    skipLongTracks: typeof p.skipLongTracks === 'boolean' ? p.skipLongTracks : DEFAULT_PLAYBACK_PREFS.skipLongTracks,
-    longTrackMinutes: clampLongTrackMinutes(p.longTrackMinutes),
-    skipInstrumentals:
-      typeof p.skipInstrumentals === 'boolean' ? p.skipInstrumentals : DEFAULT_PLAYBACK_PREFS.skipInstrumentals,
+    ...sanitizeSkips(p),
+    unsaved: p.unsaved ? sanitizeSkips(p.unsaved) : null,
   }
+}
+
+function keepForAccount(prefs: Partial<PlaybackPrefs>): Partial<StoredPrefs> {
+  const skips = sanitizeSkips(prefs)
+  const { skipLongTracks, longTrackMinutes, skipInstrumentals } = DEFAULT_PLAYBACK_PREFS
+  const chosen =
+    skips.skipLongTracks !== skipLongTracks || skips.longTrackMinutes !== longTrackMinutes || skips.skipInstrumentals !== skipInstrumentals
+  return { ...prefs, unsaved: chosen ? skips : null }
 }
 
 export function longTrackLimit(prefs: Pick<PlaybackPrefs, 'skipLongTracks' | 'longTrackMinutes'>): number {
@@ -71,14 +98,17 @@ export const usePlaybackPrefs = create<PlaybackPrefsState>()(
   persist(
     (set) => ({
       ...DEFAULT_PLAYBACK_PREFS,
+      unsaved: null,
       setPrefs: (patch) => set((s) => sanitize({ ...s, ...patch })),
       resetPrefs: () => set(DEFAULT_PLAYBACK_PREFS),
     }),
     {
       name: 'rainy.playback',
-      version: 1,
+      version: 2,
+      migrate: (persisted, version) =>
+        version < 2 ? keepForAccount((persisted ?? {}) as Partial<PlaybackPrefs>) : (persisted as Partial<StoredPrefs>),
       storage: createJSONStorage(() => localStorage),
-      partialize: (s): PlaybackPrefs => ({
+      partialize: (s): StoredPrefs => ({
         quality: s.quality,
         format: s.format,
         replayGain: s.replayGain,
@@ -88,8 +118,9 @@ export const usePlaybackPrefs = create<PlaybackPrefsState>()(
         skipLongTracks: s.skipLongTracks,
         longTrackMinutes: s.longTrackMinutes,
         skipInstrumentals: s.skipInstrumentals,
+        unsaved: s.unsaved,
       }),
-      merge: (persisted, current) => ({ ...current, ...sanitize(persisted as Partial<PlaybackPrefs>) }),
+      merge: (persisted, current) => ({ ...current, ...sanitize(persisted as Partial<StoredPrefs>) }),
     },
   ),
 )
